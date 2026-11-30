@@ -5,6 +5,7 @@ import { Search, X, Copy, ChevronsUpDown, ChevronsDownUp, Settings, Undo2 } from
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
 import { flattenTabTree } from "@/services/snapshotParser";
+import { filterTree } from "@/services/treeOperations";
 import { Button } from "@/components/ui/button";
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
 import { WorkbenchSettingsModal } from "./WorkbenchSettingsModal";
@@ -17,9 +18,11 @@ export function SearchFilter() {
     panelFilter,
     setActivePanelId,
     containerFilter,
+    setContainerFilter,
     onlyDuplicates,
     setOnlyDuplicates,
     onlyPinned,
+    setOnlyPinned,
     duplicateUrls,
     rawSnapshot,
     expandAll,
@@ -31,7 +34,7 @@ export function SearchFilter() {
     undo,
   } = useSnapshotStore();
 
-  const { cascadeSelectChildren, setCascadeSelectChildren, uiSettings } = useConfigStore();
+  const { cascadeSelectChildren, setCascadeSelectChildren, uiSettings, setUISettings } = useConfigStore();
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const panelLayout = uiSettings?.workbenchPanelLayout || "sidebar";
@@ -56,10 +59,26 @@ export function SearchFilter() {
   }, [rawSnapshot?.panels, allTabs, uiSettings?.hideEmptyPanels]);
 
   const hasFilterBadges = Boolean(containerFilter || onlyDuplicates || onlyPinned);
+  const matchCount = React.useMemo(() => {
+    const tree = filterTree(rootNodes, searchQuery, { panelId: panelFilter || undefined,
+      containerId: containerFilter || undefined, showOnlyDuplicates: onlyDuplicates,
+      showOnlyPinned: onlyPinned, duplicateUrls });
+    // Ancestors retained only for context are not counted as matching results.
+    return flattenTabTree(tree).filter(t =>
+      (!panelFilter || t.panelId === panelFilter) && (!containerFilter || t.containerId === containerFilter) &&
+      (!onlyPinned || t.pinned) && (!onlyDuplicates || duplicateUrls.has(t.url)) &&
+      (!searchQuery.trim() || `${t.title} ${t.url}`.toLowerCase().includes(searchQuery.trim().toLowerCase()))
+    ).length;
+  }, [rootNodes, searchQuery, panelFilter, containerFilter, onlyDuplicates, onlyPinned, duplicateUrls]);
+  const clearFilters = () => {
+    setSearchQuery(""); setActivePanelId(null); setContainerFilter(null);
+    setOnlyDuplicates(false); setOnlyPinned(false);
+  };
 
   return (
     <>
       <div
+        className="sr-page-toolbar"
         style={{
           display: "flex",
           alignItems: "center",
@@ -103,7 +122,8 @@ export function SearchFilter() {
             <Search size={13} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
             <input
               type="text"
-              placeholder="搜索..."
+              aria-label="搜索标签标题或网址"
+              placeholder="搜索标题或网址…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               style={{
@@ -168,8 +188,8 @@ export function SearchFilter() {
               variant={onlyDuplicates ? "subtle" : "outline"}
               onClick={() => setOnlyDuplicates(!onlyDuplicates)}
               style={{
-                borderColor: onlyDuplicates ? "rgba(239, 68, 68, 0.45)" : undefined,
-                backgroundColor: onlyDuplicates ? "rgba(239, 68, 68, 0.14)" : undefined,
+                borderColor: onlyDuplicates ? "var(--danger-border)" : undefined,
+                backgroundColor: onlyDuplicates ? "var(--danger-subtle)" : undefined,
                 color: onlyDuplicates ? "var(--danger)" : "var(--text-muted)",
                 fontSize: "0.72rem",
               }}
@@ -236,8 +256,8 @@ export function SearchFilter() {
               variant="subtle"
               onClick={clearSelection}
               style={{
-                backgroundColor: "rgba(239, 68, 68, 0.14)",
-                borderColor: "rgba(239, 68, 68, 0.35)",
+                backgroundColor: "var(--danger-subtle)",
+                borderColor: "var(--danger-border)",
                 color: "var(--danger)",
                 fontSize: "0.72rem",
               }}
@@ -280,7 +300,6 @@ export function SearchFilter() {
           </Button>
         </div>
       </div>
-
       <WorkbenchSettingsModal isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </>
   );

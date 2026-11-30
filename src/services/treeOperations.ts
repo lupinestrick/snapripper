@@ -153,6 +153,8 @@ export function reorganizeTreeIntoCategories(
   classificationMap: Map<string, string>,
   categoryNames: string[],
   options?: {
+    categoryLabels?: ReadonlyMap<string, string>;
+    allocateHeaderId?: () => string;
     crossPanelMerge?: boolean;
     createGroupTab?: boolean;
     extensionBaseUrl?: string;
@@ -186,8 +188,9 @@ export function reorganizeTreeIntoCategories(
   const finalTree: TabTreeNode[] = [...exemptNodes];
   let virtualIdCounter = 900000;
 
-  for (const catName of categoryNames) {
-    const bucket = categorizedBuckets.get(catName) || [];
+  for (const key of categoryNames) {
+    const catName = options?.categoryLabels?.get(key) ?? key;
+    const bucket = categorizedBuckets.get(key) || [];
     if (bucket.length === 0) continue;
 
     if (options?.targetPanelId) {
@@ -288,7 +291,7 @@ export function reorganizeTreeIntoCategories(
       }
 
       for (const [panelId, subBucket] of panelSubBuckets.entries()) {
-        const headerId = isGroup ? `group_cat_${++virtualIdCounter}_${Date.now()}` : String(++virtualIdCounter);
+        const headerId = options?.allocateHeaderId?.() ?? (isGroup ? `group_cat_${++virtualIdCounter}_${Date.now()}` : String(++virtualIdCounter));
         const headerUrl = isGroup
           ? `${extensionBaseUrl}/sidebery/group.html#${encodeURIComponent(catName)}`
           : `about:blank#category=${encodeURIComponent(catName)}`;

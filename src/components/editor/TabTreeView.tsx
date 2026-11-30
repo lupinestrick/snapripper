@@ -14,11 +14,13 @@ import {
 import { TabTreeNode } from "@/types/sidebery";
 import { toast } from "@/store/useFeedbackStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
+import { useConfigStore } from "@/store/useConfigStore";
 import { filterTree } from "@/services/treeOperations";
 import { extractDomain, getFaviconUrl } from "@/utils/urlHelper";
 import { Button } from "@/components/ui/button";
 
 export function TabTreeView() {
+  const density = useConfigStore(state => state.uiSettings.workbenchDensity || "compact");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const {
     rootNodes,
@@ -146,7 +148,7 @@ export function TabTreeView() {
   }
 
   return (
-    <div style={{ padding: "0.5rem 0.75rem 5rem 0.75rem", overflowY: "auto", flex: 1 }}>
+    <div aria-label="标签树" style={{ "--tree-row-height": density === "comfortable" ? "40px" : "32px", padding: "0.5rem 0.75rem 5rem 0.75rem", overflowY: "auto", flex: 1 } as React.CSSProperties}>
       {filteredTree.map((node) => (
         <TreeNodeRow
           key={node.id}
@@ -203,7 +205,7 @@ function TreeNodeRow({
 
   const handleCopyUrl = (e: React.MouseEvent) => {
     e.stopPropagation();
-    navigator.clipboard.writeText(node.tab.url);
+    navigator.clipboard.writeText(node.tab.url).then(() => toast.success("已复制网址")).catch(() => toast.error("复制失败，请检查剪贴板权限"));
   };
 
   const handleOpenUrl = (e: React.MouseEvent) => {
@@ -214,7 +216,7 @@ function TreeNodeRow({
   return (
     <div>
       <div
-        className={isRecentlyChanged ? "sr-row-flash" : undefined}
+        className={`sr-tree-row${isRecentlyChanged ? " sr-row-flash" : ""}`}
         onClick={(e) => {
           selectTab(node.id, e.ctrlKey || e.metaKey || e.shiftKey);
         }}
@@ -243,6 +245,8 @@ function TreeNodeRow({
           {hasChildren ? (
             <button
               type="button"
+              aria-label={`${isExpanded ? "折叠" : "展开"}${node.tab.title}`}
+              aria-expanded={isExpanded}
               onClick={(e) => {
                 e.stopPropagation();
                 toggleExpand(node.id);
@@ -272,6 +276,7 @@ function TreeNodeRow({
 
         <input
           type="checkbox"
+          aria-label={`选择 ${node.tab.title || "无标题"}`}
           checked={isSelected}
           onChange={() => {}}
           onClick={(e) => {
@@ -309,7 +314,7 @@ function TreeNodeRow({
         >
           {node.tab.title || "无标题"}
           {isGroupNode && hasChildren && (
-            <span style={{ marginLeft: "0.4rem", fontSize: "0.7rem", fontWeight: 400, color: "var(--text-muted)" }}>
+            <span style={{ marginLeft: "0.4rem", fontSize: "var(--font-caption)", fontWeight: 400, color: "var(--text-muted)" }}>
               ({node.children.length})
             </span>
           )}
@@ -319,10 +324,10 @@ function TreeNodeRow({
           {isDuplicate && (
             <span
               style={{
-                fontSize: "0.65rem",
+                fontSize: "var(--font-caption)",
                 padding: "0.08rem 0.35rem",
                 borderRadius: "9999px",
-                backgroundColor: "rgba(239, 68, 68, 0.16)",
+                backgroundColor: "var(--danger-subtle)",
                 color: "var(--danger)",
                 fontWeight: 600,
               }}
@@ -336,10 +341,10 @@ function TreeNodeRow({
               style={{
                 display: "inline-flex",
                 alignItems: "center",
-                fontSize: "0.65rem",
+                fontSize: "var(--font-caption)",
                 padding: "0.12rem 0.3rem",
                 borderRadius: "9999px",
-                backgroundColor: "rgba(245, 158, 11, 0.18)",
+                backgroundColor: "var(--warning-subtle)",
                 color: "var(--warning)",
               }}
               title="置顶"
@@ -351,7 +356,7 @@ function TreeNodeRow({
           {container && (
             <span
               style={{
-                fontSize: "0.66rem",
+                fontSize: "var(--font-caption)",
                 padding: "0.08rem 0.38rem",
                 borderRadius: "4px",
                 backgroundColor: "var(--bg-subtle)",
@@ -365,8 +370,10 @@ function TreeNodeRow({
 
           {domain && !isGroupNode && (
             <span
+              className="sr-row-domain"
+              title={domain}
               style={{
-                fontSize: "0.68rem",
+                fontSize: "var(--font-caption)",
                 padding: "0.08rem 0.4rem",
                 borderRadius: "4px",
                 backgroundColor: "var(--bg-subtle)",
@@ -383,12 +390,11 @@ function TreeNodeRow({
 
           {/* Hover-only Row Actions */}
           <div
+            className="sr-row-actions"
             style={{
               display: "flex",
               alignItems: "center",
               gap: "0.1rem",
-              opacity: isHovered ? 1 : 0,
-              pointerEvents: isHovered ? "auto" : "none",
               transition: "opacity 0.1s ease",
             }}
           >
@@ -396,6 +402,7 @@ function TreeNodeRow({
               type="button"
               onClick={handleCopyUrl}
               title="复制 URL"
+              aria-label={`复制网址：${node.tab.title}`}
               style={{
                 background: "transparent",
                 border: "none",
@@ -412,6 +419,7 @@ function TreeNodeRow({
                 type="button"
                 onClick={handleOpenUrl}
                 title="新窗口打开"
+                aria-label={`打开：${node.tab.title}`}
                 style={{
                   background: "transparent",
                   border: "none",

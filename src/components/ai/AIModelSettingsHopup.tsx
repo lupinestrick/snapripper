@@ -10,7 +10,7 @@ import {
   AI_CALL_PRESET_CONFIGS,
   AIChatHistoryLayout,
 } from "@/store/useConfigStore";
-import { BUILTIN_PROVIDER_KEYS, AIProtocolType, AICallPreset } from "@/types/ai";
+import { BUILTIN_PROVIDER_KEYS, AIProtocolType, AICallPreset, ClusterGranularity } from "@/types/ai";
 import {
   getAPIKeySlot,
   fetchAvailableModels,
@@ -47,9 +47,17 @@ interface AIModelSettingsHopupProps {
   isOpen: boolean;
   onClose: () => void;
   initialTab?: AIModelSettingsTab;
+  granularity: ClusterGranularity;
+  onGranularityChange: (granularity: ClusterGranularity) => void;
 }
 
-export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown" }: AIModelSettingsHopupProps) {
+const GRANULARITY_OPTIONS = [
+  { value: "coarse", label: "粗略" },
+  { value: "balanced", label: "均衡" },
+  { value: "fine", label: "细致" },
+] as const;
+
+export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown", granularity, onGranularityChange }: AIModelSettingsHopupProps) {
   const {
     aiConfig,
     setAIConfig,
@@ -62,6 +70,8 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown" 
     resetTodayAIUsage,
     uiSettings,
     setUISettings,
+    createGroupTabs,
+    setCreateGroupTabs,
     togglePinnedModel,
     switchAIProvider,
     updateCustomProvider,
@@ -685,8 +695,24 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown" 
                   </div>
                 </>
               ) : activeTab === "architect" ? (
-                /* Tab 3: Architect & Chat History Layout */
+                /* Tab 3: Architect options and chat history layout */
                 <>
+                  <fieldset style={{ display: "grid", gap: 8, border: 0 }}>
+                    <legend style={{ fontSize: "0.78rem", fontWeight: 600, marginBottom: 8 }}>聚类粒度</legend>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                      {GRANULARITY_OPTIONS.map(({ value, label }) => (
+                        <Button key={value} type="button" variant={granularity === value ? "subtle" : "outline"}
+                          aria-pressed={granularity === value} onClick={() => onGranularityChange(value)}>
+                          {label}
+                        </Button>
+                      ))}
+                    </div>
+                  </fieldset>
+                  <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, fontSize: "0.78rem" }}>
+                    <span>生成 Sidebery 原生折叠组</span>
+                    <input type="checkbox" checked={createGroupTabs} onChange={e => setCreateGroupTabs(e.target.checked)}
+                      style={{ accentColor: "var(--accent-solid)" }} />
+                  </label>
                   <div>
                     <div style={{ fontSize: "0.78rem", fontWeight: 600, marginBottom: "0.5rem" }}>
                       对话历史布局

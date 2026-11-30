@@ -59,12 +59,6 @@ import {
   Compass,
 } from "lucide-react";
 
-const GRANULARITY_LABELS: Record<ClusterGranularity, string> = {
-  coarse: "粗略",
-  balanced: "均衡",
-  fine: "细致",
-};
-
 function SchemeTabsGroup({
   schemes,
   clusterReport,
@@ -238,7 +232,6 @@ export function AIPage() {
     switchAIProvider,
     crossPanelMerge,
     createGroupTabs,
-    setCreateGroupTabs,
   } = useConfigStore();
 
   const {
@@ -1148,10 +1141,11 @@ export function AIPage() {
       <div
         style={{
           flex: 1,
+          minHeight: 0,
           overflowY: "auto",
           display: "flex",
           flexDirection: "column",
-          padding: "1.25rem 1rem 132px 1rem",
+          padding: "1.25rem 1rem 5.5rem",
         }}
       >
         <div
@@ -1200,7 +1194,7 @@ export function AIPage() {
                   color: "var(--text-main)",
                 }}
               >
-                Sidebery 智能架构师
+                SnapRipper
               </h2>
 
               {rawSnapshot && clusterReport ? (
@@ -1610,79 +1604,32 @@ export function AIPage() {
         </div>
       </div>
 
-      {/* Pinned Bottom Capsule Input Bar */}
+      {/* Floating composer over the scrollable message stream with transparent surround. */}
       <div
         style={{
           position: "absolute",
           bottom: 0,
           left: 0,
           right: 0,
-          padding: "0.75rem 1rem 1rem 1rem",
-          background: "linear-gradient(to top, var(--bg-canvas) 82%, rgba(0,0,0,0) 100%)",
+          zIndex: 10,
+          pointerEvents: "none",
+          padding: "0.75rem 1rem 0.625rem",
+          backgroundColor: "transparent",
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
-          zIndex: 20,
         }}
       >
-        <div style={{ maxWidth: "820px", width: "100%", display: "flex", flexDirection: "column", gap: "0.4rem" }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              flexWrap: "wrap",
-              gap: "0.4rem",
-              padding: "0 0.4rem",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
-              <button
-                type="button"
-                onClick={() => setCreateGroupTabs(!createGroupTabs)}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "0.25rem",
-                  padding: "2px 8px",
-                  borderRadius: "9999px",
-                  fontSize: "0.7rem",
-                  border: "1px solid",
-                  borderColor: createGroupTabs ? "var(--accent-border)" : "var(--border-subtle)",
-                  backgroundColor: createGroupTabs ? "var(--accent-subtle)" : "var(--bg-surface)",
-                  color: createGroupTabs ? "var(--accent-text)" : "var(--text-muted)",
-                  cursor: "pointer",
-                }}
-                title="整理时是否生成 Sidebery 原生可折叠 Group 组"
-              >
-                <Check size={11} style={{ opacity: createGroupTabs ? 1 : 0.3 }} />
-                <span>原生折叠组</span>
-              </button>
-            </div>
-
-            <div style={{ display: "flex", alignItems: "center", gap: "0.2rem" }}>
-              {(["coarse", "balanced", "fine"] as ClusterGranularity[]).map((g) => (
-                <button
-                  key={g}
-                  type="button"
-                  onClick={() => setGranularity(g)}
-                  style={{
-                    padding: "2px 7px",
-                    borderRadius: "9999px",
-                    fontSize: "0.68rem",
-                    border: "1px solid",
-                    borderColor: granularity === g ? "var(--accent-border)" : "var(--border-subtle)",
-                    backgroundColor: granularity === g ? "var(--accent-subtle)" : "var(--bg-surface)",
-                    color: granularity === g ? "var(--accent-text)" : "var(--text-muted)",
-                    cursor: "pointer",
-                  }}
-                >
-                  {GRANULARITY_LABELS[g]}
-                </button>
-              ))}
-            </div>
-          </div>
-
+        <div
+          style={{
+            maxWidth: "820px",
+            width: "100%",
+            display: "flex",
+            flexDirection: "column",
+            gap: "0.4rem",
+            pointerEvents: "auto",
+          }}
+        >
           <div
             style={{
               display: "flex",
@@ -1696,6 +1643,7 @@ export function AIPage() {
             }}
           >
             <textarea
+              className="sr-ai-composer-input"
               ref={textareaRef}
               rows={1}
               value={inputPrompt}
@@ -1714,6 +1662,7 @@ export function AIPage() {
                 border: "none",
                 outline: "none",
                 resize: "none",
+                overflowY: "auto",
                 fontSize: "0.875rem",
                 color: "var(--text-main)",
                 lineHeight: 1.45,
@@ -1884,6 +1833,8 @@ export function AIPage() {
         isOpen={modelSettingsHopupOpen}
         onClose={() => setModelSettingsHopupOpen(false)}
         initialTab={settingsHopupTab}
+        granularity={granularity}
+        onGranularityChange={setGranularity}
       />
 
       {/* Optional Drag-and-Drop Blueprint Canvas Modal */}

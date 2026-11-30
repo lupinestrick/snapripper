@@ -19,6 +19,14 @@ export type AIChatHistoryLayout = "dropdown" | "sidebar";
 export type RulesLayoutMode = "list" | "grid";
 
 export interface UISettings {
+  ruleAssistantActions: import("@/types/sidebery").RuleActionType[];
+  ruleAssistantLimit: 0 | 3 | 5;
+  ruleAssistantCurrentPanel: boolean;
+  ruleAssistantSaveDisabled: boolean;
+  ruleAssistantOnlyNewHits: boolean;
+  refineGoal: "names" | "names-and-merges";
+  refineIncludeTitles: boolean;
+  workbenchDensity?: "compact" | "comfortable";
   hideSidebarOverviewCard: boolean;
   hideEmptyPanels: boolean;
   workbenchPanelLayout?: WorkbenchPanelLayout;
@@ -32,6 +40,14 @@ export interface UISettings {
 }
 
 export const DEFAULT_UI_SETTINGS: UISettings = {
+  ruleAssistantActions: ["group", "moveToPanel", "groupAndMove", "exempt"],
+  ruleAssistantLimit: 0,
+  ruleAssistantCurrentPanel: false,
+  ruleAssistantSaveDisabled: false,
+  ruleAssistantOnlyNewHits: false,
+  refineGoal: "names-and-merges",
+  refineIncludeTitles: true,
+  workbenchDensity: "compact",
   hideSidebarOverviewCard: false,
   hideEmptyPanels: false,
   workbenchPanelLayout: "sidebar",

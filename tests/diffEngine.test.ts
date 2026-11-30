@@ -1,4 +1,5 @@
 import { computeSnapshotDiff, ProcessingOptions } from "../src/services/diffEngine";
+import { summarizeDiff } from "../src/services/diffSummary";
 import { CategorizationRule, RulesSettings, SideberySnapshot, SideberyTab } from "../src/types/sidebery";
 
 export function runDiffEngineTests(): boolean {
@@ -34,6 +35,10 @@ export function runDiffEngineTests(): boolean {
 
   const loose = snapshot([tab("one", "a", "https://example.com/1"), tab("two", "b", "https://example.com/2"), tab("three", "b", "https://example.com/3")]);
   const moved = computeSnapshotDiff(loose, base, settings);
+  const counts = summarizeDiff(moved.panelDiffs);
+  assert(counts.moved === 1 && counts.added === 1 && counts.removed === 0 && counts.reparented === 2 && counts.total === 4, "Diff summary counts each moved entity once and distinguishes hierarchy changes");
+  const noChange = computeSnapshotDiff(loose, { ...base, enableDomainMerge: false }, settings);
+  assert(summarizeDiff(noChange.panelDiffs).total === 0 && summarizeDiff([]).total === 0, "Unchanged and empty previews have no applicable changes");
   assert(moved.panelDiffs.find(p => p.panelId === "a")?.beforeTabs.some(t => t.id === "one") === true && moved.panelDiffs.find(p => p.panelId === "a")?.afterTabs.length === 0, "Diff retains the original source panel even when migration empties it");
   assert(!moved.panelDiffs.find(p => p.panelId === "b")?.beforeTabs.some(t => t.id === "one") && moved.panelDiffs.find(p => p.panelId === "b")?.afterTabs.some(t => t.id === "one"), "Diff exposes cross-panel incoming tabs against the original baseline");
 

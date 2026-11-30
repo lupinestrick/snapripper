@@ -1,11 +1,12 @@
 "use client";
 
-import React from "react";
+import React, { useMemo } from "react";
+import { createListCollection, Select as ArkSelect } from "@ark-ui/react/select";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useConfigStore, WorkbenchPanelLayout } from "@/store/useConfigStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
-import { X, SlidersHorizontal, PanelLeft, PanelTop, ChevronDownSquare, LayoutList, RotateCcw } from "lucide-react";
+import { X, SlidersHorizontal, PanelLeft, PanelTop, ChevronDownSquare, ChevronDown, Check, LayoutList, RotateCcw } from "lucide-react";
 
 interface WorkbenchSettingsModalProps {
   isOpen: boolean;
@@ -46,10 +47,19 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
     panelFilter,
   } = useSnapshotStore();
 
+  const containerOptions = useMemo(() => createListCollection({
+    items: [
+      { label: "全部容器", value: "all" },
+      ...Object.values(rawSnapshot?.containers || {}).map(container => ({
+        label: container.name || container.id,
+        value: `container:${container.id}`,
+      })),
+    ],
+  }), [rawSnapshot?.containers]);
+
   if (!isOpen) return null;
 
   const currentLayout: WorkbenchPanelLayout = uiSettings?.workbenchPanelLayout || "sidebar";
-  const containers = rawSnapshot?.containers ? (Object.values(rawSnapshot.containers) as any[]) : [];
   const hasActiveFilters = Boolean(searchQuery || panelFilter || containerFilter || onlyDuplicates || onlyPinned);
 
   const handleResetFilters = () => {
@@ -74,7 +84,7 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
             color: "var(--text-main)",
             display: "flex",
             flexDirection: "column",
-            overflow: "hidden",
+            overflow: "visible",
             boxShadow: "0 20px 40px rgba(0,0,0,0.45)",
           }}
         >
@@ -87,6 +97,7 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
               alignItems: "center",
               justifyContent: "space-between",
               backgroundColor: "var(--bg-surface)",
+              borderRadius: "calc(1rem - 1px) calc(1rem - 1px) 0 0",
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
@@ -176,32 +187,37 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
 
               <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
                 {/* Container Filter */}
-                {containers.length > 0 && (
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem" }}>
-                    <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>容器筛选</span>
-                    <select
-                      value={containerFilter || ""}
-                      onChange={(e) => setContainerFilter(e.target.value ? e.target.value : null)}
-                      style={{
-                        padding: "0.3rem 0.7rem",
-                        borderRadius: "9999px",
-                        backgroundColor: "var(--bg-subtle)",
-                        border: "1px solid var(--border-subtle)",
-                        color: "var(--text-main)",
-                        fontSize: "0.75rem",
-                        cursor: "pointer",
-                        outline: "none",
-                        maxWidth: "200px",
-                      }}
-                    >
-                      <option value="">全部容器</option>
-                      {containers.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                {containerOptions.items.length > 1 && (
+                  <ArkSelect.Root
+                    className="sr-container-select"
+                    collection={containerOptions}
+                    value={[containerFilter ? `container:${containerFilter}` : "all"]}
+                    onValueChange={({ value: [selection] }) => setContainerFilter(
+                      selection?.startsWith("container:") ? selection.slice("container:".length) : null
+                    )}
+                    positioning={{ placement: "bottom-end", sameWidth: true, gutter: 6, strategy: "fixed" }}
+                    lazyMount
+                    unmountOnExit
+                  >
+                    <ArkSelect.Label>容器筛选</ArkSelect.Label>
+                    <ArkSelect.Control>
+                      <ArkSelect.Trigger type="button">
+                        <ArkSelect.ValueText placeholder="全部容器" />
+                        <ArkSelect.Indicator><ChevronDown size={14} aria-hidden="true" /></ArkSelect.Indicator>
+                      </ArkSelect.Trigger>
+                    </ArkSelect.Control>
+                    {/* Keep the list inside the dialog's focus and dismissal boundary. */}
+                    <ArkSelect.Positioner>
+                      <ArkSelect.Content>
+                        {containerOptions.items.map(item => (
+                          <ArkSelect.Item key={item.value} item={item}>
+                            <ArkSelect.ItemText>{item.label}</ArkSelect.ItemText>
+                            <ArkSelect.ItemIndicator><Check size={14} aria-hidden="true" /></ArkSelect.ItemIndicator>
+                          </ArkSelect.Item>
+                        ))}
+                      </ArkSelect.Content>
+                    </ArkSelect.Positioner>
+                  </ArkSelect.Root>
                 )}
 
                 {/* Only Duplicates */}
@@ -273,6 +289,7 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
               padding: "0.75rem 1.15rem",
               borderTop: "1px solid var(--border-subtle)",
               backgroundColor: "var(--bg-surface)",
+              borderRadius: "0 0 calc(1rem - 1px) calc(1rem - 1px)",
               display: "flex",
               justifyContent: "flex-end",
             }}

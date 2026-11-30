@@ -10,6 +10,7 @@ import { extractDomain, isExemptUrl } from "@/utils/urlHelper";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { PanelLoadBar } from "@/components/ui/PanelLoadBar";
 import {
   X,
   BarChart3,
@@ -78,12 +79,16 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
       containerCounts.set(cId, (containerCounts.get(cId) || 0) + 1);
     }
 
-    const panelRows = panelEntriesList.map((p) => {
+    // Include panels referenced by tabs even when their metadata is missing.
+    const panelIds = Array.from(new Set([...panelEntriesList.map(p => p.id), ...panelCounts.keys()]));
+    const panelRows = panelIds.map((id) => {
+      const p = panels[id] || { id, name: id === "main" ? "主面板" : id };
       const count = panelCounts.get(p.id) || 0;
       const pct = allTabs.length > 0 ? Math.round((count / allTabs.length) * 100) : 0;
       return {
         id: p.id,
         name: p.name || p.id,
+        color: panels[id]?.color || rawSnapshot.sidebar?.panels?.[id]?.color,
         count,
         pct,
       };
@@ -126,6 +131,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
         return {
           id: r.id,
           name: r.name,
+          color: r.color,
           enabled: r.enabled,
           hits,
           shadowed,
@@ -134,7 +140,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
       .filter((r) => r.hits > 0 || r.shadowed > 0)
       .sort((a, b) => b.hits - a.hits);
 
-    const ruleEligibleCount = clusterReport.nonExemptCount;
+    const ruleEligibleCount = allTabs.filter(t => !isExemptUrl(t.url, t.pinned) && !isGroupTab(t)).length;
     const ruleCoveragePct =
       ruleEligibleCount > 0 ? Math.min(100, Math.round((ruleMatchedTotal / ruleEligibleCount) * 100)) : 0;
 
@@ -436,53 +442,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                     <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>面板负载分布</span>
                     <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>点击面板跳转工作台</span>
                   </div>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
-                    {analytics.panelRows.map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => jumpToWorkbench({ panelId: p.id })}
-                        style={{
-                          width: "100%",
-                          padding: "0.45rem 0.65rem",
-                          borderRadius: "0.55rem",
-                          border: "1px solid var(--border-subtle)",
-                          backgroundColor: "var(--bg-surface)",
-                          color: "var(--text-main)",
-                          cursor: "pointer",
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: "0.3rem",
-                          textAlign: "left",
-                        }}
-                      >
-                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.76rem", width: "100%" }}>
-                          <span style={{ fontWeight: 500 }}>{p.name}</span>
-                          <span style={{ color: "var(--text-muted)", fontSize: "0.72rem" }}>
-                            {p.count} ({p.pct}%)
-                          </span>
-                        </div>
-                        <div
-                          style={{
-                            width: "100%",
-                            height: "5px",
-                            borderRadius: "9999px",
-                            backgroundColor: "var(--bg-card)",
-                            overflow: "hidden",
-                          }}
-                        >
-                          <div
-                            style={{
-                              width: `${Math.max(p.count > 0 ? 2 : 0, p.pct)}%`,
-                              height: "100%",
-                              backgroundColor: "var(--accent-solid)",
-                              borderRadius: "9999px",
-                            }}
-                          />
-                        </div>
-                      </button>
-                    ))}
-                  </div>
+                  <PanelLoadBar panels={analytics.panelRows} onSelect={panelId => jumpToWorkbench({ panelId })} />
                 </div>
               </>
             )}
@@ -631,47 +591,21 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                     </Button>
                   </div>
 
-                  <div
-                    style={{
-                      width: "100%",
-                      height: "6px",
-                      borderRadius: "9999px",
-                      backgroundColor: "var(--bg-card)",
-                      overflow: "hidden",
-                    }}
-                  >
-                    <div
-                      style={{
-                        width: `${analytics.ruleCoveragePct}%`,
-                        height: "100%",
-                        backgroundColor: analytics.ruleCoveragePct >= 60 ? "var(--success, #10b981)" : "var(--accent-solid)",
-                      }}
-                    />
-                  </div>
-
-                  {analytics.ruleHits.length > 0 && (
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem", marginTop: "0.15rem" }}>
-                      {analytics.ruleHits.slice(0, 8).map((rh) => (
-                        <span
-                          key={rh.id}
-                          style={{
-                            fontSize: "0.7rem",
-                            padding: "2px 8px",
-                            borderRadius: "9999px",
-                            backgroundColor: "var(--bg-card)",
-                            border: "1px solid var(--border-subtle)",
-                          }}
-                        >
-                          {rh.name}: <strong>{rh.hits}</strong>
-                          {rh.shadowed > 0 && (
-                            <span style={{ color: "#f59e0b", marginLeft: "4px" }}>
-                              (冲突 {rh.shadowed})
-                            </span>
-                          )}
-                        </span>
-                      ))}
-                    </div>
-                  )}
+                  <PanelLoadBar
+                    label="规则引擎实时覆盖率"
+                    selectHint="点击前往管理规则"
+                    panels={[
+                      ...analytics.ruleHits.map(rule => ({
+                        id: rule.id,
+                        name: rule.name,
+                        count: rule.hits,
+                        color: rule.color,
+                        detail: rule.shadowed > 0 ? `被前置规则遮蔽 ${rule.shadowed} 项（不重复计入占比）` : undefined,
+                      })),
+                      { id: "__unmatched__", name: "未命中", count: Math.max(0, analytics.ruleEligibleCount - analytics.ruleMatchedTotal), color: "var(--border-card)" },
+                    ]}
+                    onSelect={() => { setActivePage("rules"); onClose(); }}
+                  />
                 </div>
 
                 {/* Micro-Cluster Preview */}

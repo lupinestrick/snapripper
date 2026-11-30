@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { extractDomain } from "@/utils/urlHelper";
 import { DiffSettingsModal } from "./DiffSettingsModal";
+import { summarizeDiff } from "@/services/diffSummary";
 
 interface DiffHopupModalProps {
   isOpen: boolean;
@@ -44,6 +45,7 @@ interface ComputedPanelSummary {
   afterCount: number;
   removedTabs: SideberyTab[];
   movedInTabs: SideberyTab[];
+  hierarchyTabs: SideberyTab[];
   newGroups: TabTreeNode[];
   removedIds: Set<string | number>;
   movedInIds: Set<string | number>;
@@ -69,6 +71,8 @@ export function DiffHopupModal({
   const [searchQuery, setSearchQuery] = useState("");
   const [expandAllTree, setExpandAllTree] = useState(true);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const summary = useMemo(() => summarizeDiff(panelDiffs), [panelDiffs]);
+  useEffect(() => { if (!isOpen) setIsSettingsOpen(false); }, [isOpen]);
 
   const panelSummaries = useMemo(() => {
     const map = new Map<string, ComputedPanelSummary>();
@@ -85,7 +89,12 @@ export function DiffHopupModal({
         ...collectNewGroups(n.children),
       ]);
       const newGroups = collectNewGroups(p.afterTree);
-      const changeCount = removedTabs.length + movedInTabs.length + newGroups.length;
+      const beforeById = new Map(p.beforeTabs.map(t => [String(t.id), t]));
+      const hierarchyTabs = p.afterTabs.filter(t => {
+        const old = beforeById.get(String(t.id));
+        return old && (String(old.parentId) !== String(t.parentId) || (old.lvl ?? 0) !== (t.lvl ?? 0));
+      });
+      const changeCount = removedTabs.length + movedInTabs.length + newGroups.length + hierarchyTabs.length;
       map.set(p.panelId, {
         panelId: p.panelId,
         panelName: p.panelName,
@@ -93,6 +102,7 @@ export function DiffHopupModal({
         afterCount: p.afterTabs.length,
         removedTabs,
         movedInTabs,
+        hierarchyTabs,
         newGroups,
         removedIds: new Set(removedTabs.map((t) => t.id)),
         movedInIds: new Set(movedInTabs.map((t) => t.id)),
@@ -135,6 +145,11 @@ export function DiffHopupModal({
   }, []);
 
   if (!isOpen || panelDiffs.length === 0) return null;
+
+  // Replace the preview while settings are open: never stack two modal traps.
+  if (isSettingsOpen) return <DiffSettingsModal isOpen onClose={() => setIsSettingsOpen(false)}
+    panels={panelDiffs.map(p => ({ id: p.panelId, name: p.panelName }))}
+    activePanelId={activePanelId} onSave={() => onRecomputeDiff?.()} />;
 
   const currentDiff =
     displayedPanelDiffs.find((p) => p.panelId === activePanelId) ||
@@ -181,7 +196,7 @@ export function DiffHopupModal({
                 <Badge
                   variant="subtle"
                   size="sm"
-                  style={{ backgroundColor: "rgba(239, 68, 68, 0.14)", color: "#ef4444", fontSize: "0.7rem" }}
+                  style={{ backgroundColor: "var(--danger-subtle)", color: "var(--danger)", fontSize: "var(--font-caption)" }}
                 >
                   去重 -{totalDeduped}
                 </Badge>
@@ -190,7 +205,7 @@ export function DiffHopupModal({
                 <Badge
                   variant="subtle"
                   size="sm"
-                  style={{ backgroundColor: "rgba(16, 185, 129, 0.14)", color: "#10b981", fontSize: "0.7rem" }}
+                  style={{ backgroundColor: "var(--success-subtle)", color: "var(--success)", fontSize: "var(--font-caption)" }}
                 >
                   新建分组 +{totalGroupsCreated}
                 </Badge>
@@ -228,6 +243,13 @@ export function DiffHopupModal({
           </div>
 
           {/* Toolbar: Panel Selector + Search + View Mode */}
+          <div className="sr-result-strip" role="status">
+            <span style={{ color: "var(--success)" }}>新增 {summary.added}</span>
+            <span style={{ color: "var(--accent-text)" }}>跨面板移动 {summary.moved}</span>
+            <span style={{ color: "var(--danger)" }}>移除 {summary.removed}</span>
+            <span>层级调整 {summary.reparented}</span>
+            <span style={{ marginLeft: "auto" }}>先预览，再写入 · 支持撤销</span>
+          </div>
           <div
             style={{
               padding: "0.6rem 1.25rem",
@@ -287,7 +309,7 @@ export function DiffHopupModal({
                           {chg > 0 ? (
                             <span
                               style={{
-                                fontSize: "0.66rem",
+                                fontSize: "var(--font-caption)",
                                 padding: "0 5px",
                                 borderRadius: "9999px",
                                 backgroundColor: "var(--accent-solid)",
@@ -297,7 +319,7 @@ export function DiffHopupModal({
                               {chg}
                             </span>
                           ) : (
-                            <span style={{ fontSize: "0.68rem", opacity: 0.6 }}>{p.afterTabs.length}</span>
+                            <span style={{ fontSize: "var(--font-caption)", opacity: 0.6 }}>{p.afterTabs.length}</span>
                           )}
                         </button>
                       );
@@ -379,7 +401,7 @@ export function DiffHopupModal({
                       style={{
                         padding: "2px 8px",
                         borderRadius: "9999px",
-                        fontSize: "0.7rem",
+                        fontSize: "var(--font-caption)",
                         border: "1px solid",
                         borderColor:
                           clusterGranularity === g.id ? "var(--accent-border)" : "var(--border-subtle)",
@@ -521,23 +543,15 @@ export function DiffHopupModal({
               <Button variant="ghost" size="xs" pill onClick={onClose}>
                 取消
               </Button>
-              <Button variant="solid" size="xs" pill onClick={onConfirm}>
+              <Button variant="solid" size="xs" pill onClick={onConfirm} disabled={summary.total === 0}>
                 <Check size={14} />
-                <span>确认应用修改</span>
+                <span>{summary.total > 0 ? `应用 ${summary.total} 项变更` : "没有可应用的变更"}</span>
               </Button>
             </div>
           </div>
         </Dialog.Content>
       </Dialog.Positioner>
 
-      {/* Nested Settings Hop-up Modal */}
-      <DiffSettingsModal
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        activePanelId={currentDiff.panelId}
-        panels={panelDiffs.map((p) => ({ id: p.panelId, name: p.panelName }))}
-        onSave={() => onRecomputeDiff?.()}
-      />
     </Dialog.Root>
   );
 }
@@ -577,6 +591,7 @@ function ChangesSummaryView({
   });
   const filteredMovedIn = summary.movedInTabs.filter((t) => matchesSearch(t, q));
   const filteredRemoved = summary.removedTabs.filter((t) => matchesSearch(t, q));
+  const filteredHierarchy = summary.hierarchyTabs.filter(t => matchesSearch(t, q));
 
   if (summary.changeCount === 0) {
     return (
@@ -599,6 +614,7 @@ function ChangesSummaryView({
     q &&
     filteredGroups.length === 0 &&
     filteredMovedIn.length === 0 &&
+    filteredHierarchy.length === 0 &&
     filteredRemoved.length === 0
   ) {
     return (
@@ -619,10 +635,20 @@ function ChangesSummaryView({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+      {filteredHierarchy.length > 0 && (
+        <details style={{ padding: 12, border: "1px solid var(--border-subtle)", borderRadius: 8 }}>
+          <summary style={{ cursor: "pointer", fontSize: 13, color: "var(--text-main)" }}>层级调整 · {filteredHierarchy.length} 项</summary>
+          <div style={{ maxHeight: 240, overflowY: "auto", paddingTop: 8 }}>
+            {filteredHierarchy.map(tab => <div key={tab.id} style={{ padding: "5px 0", fontSize: 12, color: "var(--text-muted)" }}>
+              {tab.title || tab.url} <span style={{ marginLeft: 8 }}>→ 第 {(tab.lvl || 0) + 1} 层</span>
+            </div>)}
+          </div>
+        </details>
+      )}
       {/* 1. Newly Created Groups */}
       {filteredGroups.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
-          <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "#10b981" }}>
+          <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--success)" }}>
             新建分组 / 归类 ({filteredGroups.length})
           </div>
 
@@ -636,7 +662,7 @@ function ChangesSummaryView({
                 <div
                   style={{
                     borderRadius: "0.65rem",
-                    border: "1px solid rgba(16, 185, 129, 0.35)",
+                    border: "1px solid var(--success-border)",
                     backgroundColor: "var(--bg-card)",
                     overflow: "hidden",
                   }}
@@ -647,7 +673,7 @@ function ChangesSummaryView({
                     style={{
                       width: "100%",
                       padding: "0.55rem 0.75rem",
-                      backgroundColor: "rgba(16, 185, 129, 0.08)",
+                      backgroundColor: "var(--success-subtle)",
                       border: "none",
                       color: "var(--text-main)",
                       display: "flex",
@@ -662,12 +688,12 @@ function ChangesSummaryView({
                   >
                     <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", minWidth: 0 }}>
                       {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                      <Folder size={13} style={{ color: "#10b981", flexShrink: 0 }} />
+                      <Folder size={13} style={{ color: "var(--success)", flexShrink: 0 }} />
                       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {group.tab.title || "未命名分组"}
                       </span>
                     </span>
-                    <Badge variant="subtle" size="sm" style={{ fontSize: "0.66rem", color: "#10b981", flexShrink: 0 }}>
+                    <Badge variant="subtle" size="sm" style={{ fontSize: "var(--font-caption)", color: "var(--success)", flexShrink: 0 }}>
                       {group.children.length}
                     </Badge>
                   </button>
@@ -703,7 +729,7 @@ function ChangesSummaryView({
                                 · {child.tab.title || child.tab.url}
                               </span>
                               {domain && (
-                                <span style={{ fontSize: "0.66rem", color: "var(--text-muted)", flexShrink: 0 }}>
+                                <span style={{ fontSize: "var(--font-caption)", color: "var(--text-muted)", flexShrink: 0 }}>
                                   {domain}
                                 </span>
                               )}
@@ -745,7 +771,7 @@ function ChangesSummaryView({
                   <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {tab.title || tab.url}
                   </span>
-                  {domain && <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", flexShrink: 0 }}>{domain}</span>}
+                  {domain && <span style={{ fontSize: "var(--font-caption)", color: "var(--text-muted)", flexShrink: 0 }}>{domain}</span>}
                 </div>
               );
             })}
@@ -756,10 +782,10 @@ function ChangesSummaryView({
       {/* 3. Removed / Deduped Tabs */}
       {filteredRemoved.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-          <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "#ef4444" }}>
+          <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--danger)" }}>
             去重 / 移出标签 ({filteredRemoved.length})
           </div>
-          <div style={{ borderRadius: "0.65rem", border: "1px solid rgba(239, 68, 68, 0.35)", overflow: "hidden" }}>
+          <div style={{ borderRadius: "0.65rem", border: "1px solid var(--danger-border)", overflow: "hidden" }}>
             {filteredRemoved.map((tab, idx) => {
               const domain = extractDomain(tab.url);
               return (
@@ -775,7 +801,7 @@ function ChangesSummaryView({
                     fontSize: "0.76rem",
                   }}
                 >
-                  <span style={{ fontWeight: 700, color: "#ef4444", flexShrink: 0 }}>−</span>
+                  <span style={{ fontWeight: 700, color: "var(--danger)", flexShrink: 0 }}>−</span>
                   <span
                     style={{
                       flex: 1,
@@ -788,7 +814,7 @@ function ChangesSummaryView({
                   >
                     {tab.title || tab.url}
                   </span>
-                  {domain && <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", flexShrink: 0 }}>{domain}</span>}
+                  {domain && <span style={{ fontSize: "var(--font-caption)", color: "var(--text-muted)", flexShrink: 0 }}>{domain}</span>}
                 </div>
               );
             })}
@@ -877,7 +903,7 @@ function DiffNodeItem({
   const bgColor = isRemoved
     ? "rgba(239, 68, 68, 0.12)"
     : isNewlyAddedGroup
-      ? "rgba(16, 185, 129, 0.12)"
+      ? "var(--success-subtle)"
       : isMovedIn
         ? "var(--accent-subtle)"
         : "var(--bg-subtle)";
@@ -891,9 +917,9 @@ function DiffNodeItem({
         : "var(--border-subtle)";
 
   const textColor = isRemoved
-    ? "#ef4444"
+    ? "var(--danger)"
     : isNewlyAddedGroup
-      ? "#10b981"
+      ? "var(--success)"
       : isMovedIn
         ? "var(--accent-text)"
         : "var(--text-main)";
@@ -943,7 +969,7 @@ function DiffNodeItem({
           {node.tab.title || node.tab.url}
         </span>
         {node.children.length > 0 && (
-          <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", flexShrink: 0 }}>
+          <span style={{ fontSize: "var(--font-caption)", color: "var(--text-muted)", flexShrink: 0 }}>
             ({node.children.length})
           </span>
         )}

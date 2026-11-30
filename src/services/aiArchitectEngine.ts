@@ -214,6 +214,33 @@ export function extractDiagnosisChipsFromResponse(rawResponse: string): {
 }
 
 /**
+ * Option A + B 混合：基于本地聚类报告生成极简快照画像与动态策略提示（0 Token 预处理）
+ */
+export function buildContextAwarePromptHints(report: ClusterCompressionReport): string {
+  const hints: string[] = [];
+  const panelCount = report.activePanels.length;
+  const totalTabs = report.nonExemptCount;
+  const tailTabs = report.clusters
+    .filter((c) => c.cohesionReason === "tail_misc")
+    .reduce((sum, c) => sum + c.tabCount, 0);
+  const tailRatio = totalTabs > 0 ? tailTabs / totalTabs : 0;
+
+  if (panelCount <= 2 && totalTabs >= 80) {
+    hints.push("快照画像: 少数面板高负载 → 优先按主题拆分面板或面板内建组折叠。");
+  } else if (panelCount >= 5) {
+    hints.push("快照画像: 多面板分散 → 优先评估跨面板主题归并或精简小面板。");
+  } else {
+    hints.push("快照画像: 结构均衡 → 优先保持现有面板骨架，仅对高密度微簇建组。");
+  }
+
+  if (tailRatio >= 0.25) {
+    hints.push("长尾提示: tail_misc 占比较高 → 优先打捞其中高频域名成组。");
+  }
+
+  return hints.join("\n");
+}
+
+/**
  * 轻量诊断与反问引导：先生成诊断简报与方向选项，不直接输出完整方案
  */
 export async function sendArchitectDiagnosisRequest(
@@ -222,12 +249,13 @@ export async function sendArchitectDiagnosisRequest(
   options?: AICallOptions & { customSystemPrompt?: string }
 ): Promise<{ text: string; chips: ArchitectDirectionChip[] }> {
   const clusterDigest = formatClusterReportForPrompt(contextData);
+  const contextHints = buildContextAwarePromptHints(contextData);
   const basePrompt = options?.customSystemPrompt?.trim() || DEFAULT_ARCHITECT_DIAGNOSIS_PROMPT;
-  const fullSystemPrompt = `${basePrompt}\n\n【当前 Sidebery 快照微簇聚类摘要 (JSON)】:\n${clusterDigest}`;
+  const fullSystemPrompt = `${basePrompt}\n\n【动态策略提示】:\n${contextHints}\n\n【当前 Sidebery 快照微簇聚类摘要 (JSON)】:\n${clusterDigest}`;
   const rawResponse = await sendAIConversationRequest(
     config,
     fullSystemPrompt,
-    [{ role: "user", content: "请极简犀利地诊断当前快照主要结构痛点，并给出可选整理方向。" }],
+    [{ role: "user", content: "请根据本次快照摘要判断是否值得调整，并给出可选整理方向。" }],
     options
   );
   const { chips, cleanedText } = extractDiagnosisChipsFromResponse(rawResponse);

@@ -282,7 +282,7 @@ export function SettingsPage() {
       }}
     >
       {/* Unified Top Navbar for Settings */}
-      <div
+      <div className="sr-page-toolbar"
         style={{
           display: "flex",
           alignItems: "center",

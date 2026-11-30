@@ -8,7 +8,7 @@ import { flattenTabTree } from "@/services/snapshotParser";
 import {
   buildUnmatchedSnapshotContext,
   formatRuleConditionsCompact,
-  matchTabWithRule,
+  previewRulesOnTabs,
   parseAIRulesFromResponse,
 } from "@/services/ruleEngine";
 import {
@@ -27,13 +27,11 @@ import {
   Sparkles,
   Send,
   Loader2,
-  Check,
-  Plus,
   Bot,
   User,
   Edit3,
   RotateCcw,
-  Layers,
+  Settings,
 } from "lucide-react";
 
 interface AIRulesChatModalProps {
@@ -73,14 +71,18 @@ const CURATED_PROMPTS = [
 export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
   const {
     aiConfig,
+    setAIConfig,
     aiCallSettings,
     aiUsageStats,
     recordAIUsage,
     aiPrompts,
     rulesSettings,
-    addRule,
+    uiSettings, setUISettings,
+    setRulesSettings,
   } = useConfigStore();
-  const { rawSnapshot, rootNodes } = useSnapshotStore();
+  const { rawSnapshot, rootNodes, activePanelId } = useSnapshotStore();
+  const { ruleAssistantActions: actions, ruleAssistantLimit: limit, ruleAssistantCurrentPanel: currentOnly,
+    ruleAssistantSaveDisabled: saveDisabled, ruleAssistantOnlyNewHits: onlyNewHits } = uiSettings;
 
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -93,6 +95,8 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
   const [isGenerating, setIsGenerating] = useState(false);
   const [includeSnapshotContext, setIncludeSnapshotContext] = useState(true);
   const [addedRuleKeys, setAddedRuleKeys] = useState<Set<string>>(new Set());
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [excluded, setExcluded] = useState<Set<string>>(new Set());
   const [editingDraft, setEditingDraft] = useState<{
     key: string;
     rule: Omit<CategorizationRule, "id">;
@@ -107,36 +111,34 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
 
   const snapshotContext = useMemo(() => {
     if (!rawSnapshot || allTabs.length === 0) return null;
+    const tabs = currentOnly ? allTabs.filter(t => (t.panelId || "main") === activePanelId) : allTabs;
+    if (!tabs.length) return null;
+    const containerIds = new Set(tabs.map(t => t.containerId));
     return buildUnmatchedSnapshotContext(
-      allTabs,
+      tabs,
       rulesSettings.rules,
-      rawSnapshot.panels || {},
-      rawSnapshot.containers || {}
+      currentOnly ? Object.fromEntries(Object.entries(rawSnapshot.panels || {}).filter(([id]) => id === activePanelId)) : rawSnapshot.panels,
+      currentOnly ? Object.fromEntries(Object.entries(rawSnapshot.containers || {}).filter(([id]) => containerIds.has(id))) : rawSnapshot.containers
     );
-  }, [rawSnapshot, allTabs, rulesSettings.rules]);
+  }, [rawSnapshot, allTabs, rulesSettings.rules, activePanelId, currentOnly]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isGenerating]);
 
+  const batch = useMemo(() => [...messages].reverse().find(m => m.suggestedRules !== undefined), [messages]);
+  const drafts = useMemo(() => (batch?.suggestedRules || []).map((rule, i) => ({ ...rule, id: `${batch!.id}_${i}` })), [batch]);
+  const selected = useMemo(() => drafts.filter(rule => !excluded.has(rule.id) && !addedRuleKeys.has(rule.id)), [drafts, excluded, addedRuleKeys]);
+  const stats = useMemo(() => isOpen && rawSnapshot && selected.length
+    ? previewRulesOnTabs(allTabs, [...rulesSettings.rules, ...selected.map(rule => saveDisabled ? { ...rule, enabled: true } : rule)]) : null,
+    [isOpen, rawSnapshot, selected, allTabs, rulesSettings.rules, saveDisabled]);
+  const visibleDrafts = onlyNewHits && rawSnapshot ? drafts.filter(rule => (stats?.get(rule.id)?.effectiveHits || 0) > 0) : drafts;
+  const hiddenSelected = selected.length - visibleDrafts.filter(rule => !excluded.has(rule.id) && !addedRuleKeys.has(rule.id)).length;
+
   if (!isOpen) return null;
 
   const providerMeta = getProviderMeta(aiConfig, aiConfig.provider);
   const activeModel = aiConfig.model || providerMeta.model;
-
-  const computePreviewHits = (rule: Omit<CategorizationRule, "id">): number => {
-    if (allTabs.length === 0) return 0;
-    const previewRule: CategorizationRule = {
-      ...rule,
-      id: "__preview__",
-      enabled: true,
-    };
-    let count = 0;
-    for (const tab of allTabs) {
-      if (matchTabWithRule(tab, previewRule)) count++;
-    }
-    return count;
-  };
 
   const handleResetChat = () => {
     setMessages([
@@ -147,6 +149,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
       },
     ]);
     setAddedRuleKeys(new Set());
+    setExcluded(new Set());
     setInputPrompt("");
   };
 
@@ -175,7 +178,9 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
 
     let usageRecorded = false;
     try {
-      const baseSystemPrompt = aiPrompts?.rulesGeneratorPrompt || DEFAULT_RULES_GENERATOR_PROMPT;
+      const baseSystemPrompt = [aiPrompts?.rulesGeneratorPrompt || DEFAULT_RULES_GENERATOR_PROMPT,
+        `只可生成以下动作：${actions.join("、")}。`, limit ? `最多生成 ${limit} 条，不要凑数。` : "",
+        currentOnly && includeSnapshotContext ? "参考范围不等于规则生效范围，不要仅因参考当前面板就限制规则作用域。" : ""].filter(Boolean).join("\n");
       const systemPrompt =
         includeSnapshotContext && snapshotContext
           ? `${baseSystemPrompt}\n\n【当前快照上下文（未命中高频域名与可用面板/容器）】:\n${snapshotContext.contextText}`
@@ -203,7 +208,9 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
         recordAIUsage({ promptTokens: 0, completionTokens: 0 });
       }
 
-      const { rules: suggestedRules, cleanedText } = parseAIRulesFromResponse(rawResponse);
+      const { rules, cleanedText } = parseAIRulesFromResponse(rawResponse);
+      const allowed = rules?.filter(rule => actions.includes(rule.action?.type ?? "group"));
+      const suggestedRules = limit ? allowed?.slice(0, limit) : allowed;
 
       setMessages((prev) => [
         ...prev,
@@ -211,7 +218,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
           id: `ai_${Date.now()}`,
           sender: "assistant",
           text:
-            cleanedText ||
+            rules?.length && !suggestedRules?.length ? "本次没有符合允许动作的草案。可调整请求设置后重新生成。" : cleanedText ||
             (suggestedRules?.length
               ? `已为你生成 **${suggestedRules.length}** 条 Rule DSL 规则，可直接试算并添加：`
               : "未能解析出规则 JSON，请尝试更具体地描述域名、路径或关键词条件。"),
@@ -232,21 +239,11 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
     }
   };
 
-  const handleAddRule = (rule: Omit<CategorizationRule, "id">, key: string) => {
-    addRule(rule);
-    setAddedRuleKeys((prev) => new Set([...prev, key]));
-  };
-
-  const handleAddAllInMessage = (msgId: string, list: Omit<CategorizationRule, "id">[]) => {
-    const nextKeys = new Set(addedRuleKeys);
-    list.forEach((rule, idx) => {
-      const key = `${msgId}_${idx}`;
-      if (!nextKeys.has(key)) {
-        addRule(rule);
-        nextKeys.add(key);
-      }
-    });
-    setAddedRuleKeys(nextKeys);
+  const addSelected = () => {
+    if (!selected.length) return;
+    const existing = useConfigStore.getState().rulesSettings.rules;
+    setRulesSettings({ rules: [...existing, ...selected.map(rule => ({ ...rule, enabled: saveDisabled ? false : rule.enabled, id: `rule_${rule.id}` }))] });
+    setAddedRuleKeys(prev => new Set([...prev, ...selected.map(rule => rule.id)]));
   };
 
   return (
@@ -287,38 +284,20 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                 <Dialog.Title style={{ fontSize: "0.94rem", fontWeight: 700 }}>
                   AI 规则生成助手
                 </Dialog.Title>
-                <Badge variant="subtle" size="sm" style={{ fontSize: "0.68rem" }}>
-                  {providerMeta.name} · {activeModel}
-                </Badge>
               </div>
 
               <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
-                {snapshotContext && (
-                  <button
-                    type="button"
-                    onClick={() => setIncludeSnapshotContext((prev) => !prev)}
-                    title="开启后将自动注入当前快照未命中域名、可用面板与容器列表"
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "0.3rem",
-                      padding: "0.24rem 0.65rem",
-                      borderRadius: "9999px",
-                      border: "1px solid",
-                      borderColor: includeSnapshotContext ? "var(--accent-border)" : "var(--border-subtle)",
-                      backgroundColor: includeSnapshotContext ? "var(--accent-subtle)" : "var(--bg-card)",
-                      color: includeSnapshotContext ? "var(--accent-text)" : "var(--text-muted)",
-                      fontSize: "0.7rem",
-                      fontWeight: 500,
-                      cursor: "pointer",
-                    }}
-                  >
-                    <Layers size={11} />
-                    <span>结合快照 (未命中 {snapshotContext.unmatchedCount})</span>
-                  </button>
-                )}
-
-                <Button variant="ghost" size="xs" pill onClick={handleResetChat} title="新对话">
+                <Button
+                  title="规则助手设置"
+                  aria-haspopup="dialog"
+                  variant="ghost"
+                  size="xs"
+                  pill
+                  onClick={() => setSettingsOpen(true)}
+                >
+                  <Settings size={14} />
+                </Button>
+                <Button variant="ghost" size="xs" pill disabled={isGenerating} onClick={handleResetChat} title="新对话">
                   <RotateCcw size={13} />
                 </Button>
 
@@ -383,139 +362,6 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                     >
                       <MarkdownView content={msg.text} />
 
-                      {/* Suggested Rule DSL Cards */}
-                      {msg.suggestedRules && msg.suggestedRules.length > 0 && (
-                        <div style={{ marginTop: "0.7rem", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-                          <div
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "space-between",
-                              gap: "0.5rem",
-                            }}
-                          >
-                            <span style={{ fontSize: "0.74rem", fontWeight: 600, color: "var(--text-muted)" }}>
-                              已生成 {msg.suggestedRules.length} 条规则
-                            </span>
-                            {msg.suggestedRules.length > 1 && (
-                              <Button
-                                variant="outline"
-                                size="xs"
-                                pill
-                                onClick={() => handleAddAllInMessage(msg.id, msg.suggestedRules!)}
-                              >
-                                <Plus size={12} />
-                                <span>一键全部添加</span>
-                              </Button>
-                            )}
-                          </div>
-
-                          {msg.suggestedRules.map((rule, rIdx) => {
-                            const key = `${msg.id}_${rIdx}`;
-                            const isAdded = addedRuleKeys.has(key);
-                            const hitCount = computePreviewHits(rule);
-                            const chips = formatRuleConditionsCompact({ ...rule, id: key });
-                            const actionType: RuleActionType = rule.action?.type || "group";
-
-                            return (
-                              <div
-                                key={key}
-                                style={{
-                                  padding: "0.75rem 0.9rem",
-                                  borderRadius: "0.75rem",
-                                  border: "1px solid var(--border-card)",
-                                  backgroundColor: "var(--bg-surface)",
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "space-between",
-                                  gap: "0.75rem",
-                                  flexWrap: "wrap",
-                                }}
-                              >
-                                <div style={{ minWidth: 0, flex: 1 }}>
-                                  <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.35rem" }}>
-                                    <span
-                                      style={{
-                                        width: 8,
-                                        height: 8,
-                                        borderRadius: "50%",
-                                        backgroundColor: rule.color || "var(--accent)",
-                                        flexShrink: 0,
-                                      }}
-                                    />
-                                    <span style={{ fontWeight: 600, fontSize: "0.84rem" }}>{rule.name}</span>
-                                    <Badge variant="subtle" size="sm" style={{ fontSize: "0.64rem" }}>
-                                      {ACTION_LABELS[actionType]}
-                                    </Badge>
-                                    <Badge variant="outline" size="sm" style={{ fontSize: "0.63rem" }}>
-                                      {rule.matchMode === "all" ? "AND" : "OR"}
-                                    </Badge>
-                                    {allTabs.length > 0 && (
-                                      <Badge
-                                        variant="subtle"
-                                        size="sm"
-                                        style={{
-                                          fontSize: "0.64rem",
-                                          backgroundColor:
-                                            hitCount > 0 ? "var(--accent-subtle)" : "var(--bg-card)",
-                                          color: hitCount > 0 ? "var(--accent-text)" : "var(--text-muted)",
-                                        }}
-                                      >
-                                        预计命中 {hitCount}
-                                      </Badge>
-                                    )}
-                                  </div>
-
-                                  {chips.length > 0 && (
-                                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.25rem", marginTop: "0.35rem" }}>
-                                      {chips.slice(0, 4).map((chip, cIdx) => (
-                                        <span
-                                          key={cIdx}
-                                          style={{
-                                            fontSize: "0.66rem",
-                                            padding: "1px 6px",
-                                            borderRadius: "4px",
-                                            backgroundColor: "var(--bg-card)",
-                                            color: "var(--text-muted)",
-                                            border: "1px solid var(--border-subtle)",
-                                          }}
-                                        >
-                                          {chip}
-                                        </span>
-                                      ))}
-                                    </div>
-                                  )}
-                                </div>
-
-                                <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexShrink: 0 }}>
-                                  {!isAdded && (
-                                    <Button
-                                      variant="ghost"
-                                      size="xs"
-                                      pill
-                                      onClick={() => setEditingDraft({ key, rule })}
-                                      title="编辑后添加"
-                                    >
-                                      <Edit3 size={12} />
-                                      <span>编辑</span>
-                                    </Button>
-                                  )}
-                                  <Button
-                                    variant={isAdded ? "subtle" : "solid"}
-                                    size="xs"
-                                    pill
-                                    disabled={isAdded}
-                                    onClick={() => handleAddRule(rule, key)}
-                                  >
-                                    {isAdded ? <Check size={12} /> : <Plus size={12} />}
-                                    <span>{isAdded ? "已添加" : "添加"}</span>
-                                  </Button>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
                     </div>
                   </div>
                 );
@@ -524,12 +370,12 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
               {/* Quick Prompts on Empty Conversation */}
               {messages.length <= 1 && !isGenerating && (
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem", paddingLeft: "2.35rem" }}>
-                  {snapshotContext && snapshotContext.unmatchedCount > 0 && (
+                  {includeSnapshotContext && snapshotContext && snapshotContext.unmatchedCount > 0 && (
                     <button
                       type="button"
                       onClick={() =>
                         handleSendMessage(
-                          `请根据当前快照中尚未被命中的高频域名（共 ${snapshotContext.unmatchedCount} 个未命中标签），为我提炼 3~5 条最实用的自动化归类规则。`
+                          `请根据摘要中的未命中高频域名（共 ${snapshotContext.unmatchedCount} 个未命中标签），提炼最实用的自动化归类规则。`
                         )
                       }
                       style={{
@@ -575,10 +421,39 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                 </div>
               )}
 
+              {drafts.length > 0 && <section aria-label="最新规则草案" style={{ display: "grid", gap: 8 }}>
+                <h3>最新规则草案 · {drafts.length} 条</h3>
+                <p style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>已有规则优先，勾选的草案按下列顺序试算。新增覆盖不等于实际移动页数。</p>
+                {visibleDrafts.length === 0 && <p>当前筛选下没有可显示的草案。可在齿轮设置中关闭筛选。</p>}
+                {visibleDrafts.map(rule => {
+                  const saved = addedRuleKeys.has(rule.id);
+                  const included = !saved && !excluded.has(rule.id);
+                  const hits = stats?.get(rule.id);
+                  const chips = formatRuleConditionsCompact(rule);
+                  return <article key={rule.id} style={{ padding: "0.75rem 0.9rem", borderRadius: "0.75rem", border: "1px solid var(--border-card)", background: "var(--bg-surface)" }}>
+                    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                      <label style={{ flex: 1 }}><input type="checkbox" checked={included} disabled={saved || isGenerating} onChange={() => setExcluded(prev => {
+                        const next = new Set(prev); if (next.has(rule.id)) next.delete(rule.id); else next.add(rule.id); return next;
+                      })} /> {rule.name}</label>
+                      <Badge variant="subtle" size="sm">{saved ? "已加入" : !included ? "未选中" : !hits ? "未试算" : `匹配 ${hits.potentialHits + hits.shadowedHits} 页 · ${saveDisabled ? "启用后预计新增覆盖" : "新增覆盖"} ${hits.effectiveHits} 页`}</Badge>
+                      {!saved && <Button variant="ghost" disabled={isGenerating} onClick={() => setEditingDraft({ key: rule.id, rule })}><Edit3 size={12} />编辑</Button>}
+                    </div>
+                    <details><summary>{chips[0]}{chips.length > 1 ? ` 等 ${chips.length} 项条件` : ""} → {ACTION_LABELS[rule.action?.type || "group"]}</summary>
+                      <p>{chips.join(rule.matchMode === "all" ? " 且 " : " 或 ")}</p>
+                      {!!hits?.shadowedHits && <p>{hits.shadowedHits} 页已被更靠前的规则匹配。</p>}
+                    </details>
+                  </article>;
+                })}
+              </section>}
               <div ref={messagesEndRef} />
             </div>
 
             {/* Bottom Input Bar */}
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "0.5rem 1.15rem", fontSize: "0.78rem", color: "var(--text-muted)" }}>
+              <span>{includeSnapshotContext && snapshotContext ? "将附带快照摘要" : "仅发送对话"}</span>
+              {hiddenSelected > 0 && <span>已选 {selected.length} 条，其中 {hiddenSelected} 条被筛选隐藏</span>}
+              {drafts.length > 0 && <Button variant="solid" disabled={!selected.length || isGenerating} onClick={addSelected}>将选中的 {selected.length} 条加入规则库</Button>}
+            </div>
             <div
               style={{
                 padding: "0.75rem 1.15rem",
@@ -594,7 +469,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                 value={inputPrompt}
                 onChange={(e) => setInputPrompt(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     handleSendMessage();
                   }
@@ -640,11 +515,348 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
         onClose={() => setEditingDraft(null)}
         onSave={(saved) => {
           if (editingDraft) {
-            handleAddRule(saved as Omit<CategorizationRule, "id">, editingDraft.key);
+            setMessages(prev => prev.map(msg => msg.id === batch?.id ? { ...msg,
+              suggestedRules: msg.suggestedRules?.map((rule, i) => `${msg.id}_${i}` === editingDraft.key ? saved : rule),
+            } : msg));
             setEditingDraft(null);
           }
         }}
       />
+
+      {/* Rule Assistant Settings Hop-up */}
+      <Dialog.Root open={settingsOpen} onOpenChange={(open) => setSettingsOpen(open)}>
+        <Dialog.Backdrop style={{ zIndex: 130 }} />
+        <Dialog.Positioner style={{ zIndex: 140 }}>
+          <Dialog.Content
+            style={{
+              width: "min(480px, 92vw)",
+              maxHeight: "85vh",
+              borderRadius: "1rem",
+              display: "flex",
+              flexDirection: "column",
+              overflow: "hidden",
+              border: "1px solid var(--border-card)",
+              backgroundColor: "var(--bg-card)",
+              boxShadow: "0 18px 48px rgba(0, 0, 0, 0.16)",
+            }}
+          >
+            <header
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "0.65rem",
+                padding: "0.9rem 1.25rem",
+                background: "var(--bg-surface)",
+                borderBottom: "1px solid var(--border-subtle)",
+              }}
+            >
+              <div
+                style={{
+                  width: 30,
+                  height: 30,
+                  borderRadius: "0.6rem",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: "color-mix(in srgb, var(--accent) 12%, transparent)",
+                  color: "var(--accent)",
+                  flexShrink: 0,
+                }}
+              >
+                <Settings size={15} />
+              </div>
+              <Dialog.Title style={{ flex: 1, fontSize: "0.95rem", fontWeight: 700, color: "var(--text-main)", margin: 0 }}>
+                规则助手设置
+              </Dialog.Title>
+              <Dialog.CloseTrigger asChild>
+                <Button variant="ghost" size="xs" title="关闭设置" style={{ width: 28, height: 28, padding: 0 }}>
+                  <X size={16} />
+                </Button>
+              </Dialog.CloseTrigger>
+            </header>
+
+            <div style={{ padding: "1.25rem", overflowY: "auto", display: "flex", flexDirection: "column", gap: "1.15rem" }}>
+              {/* Section: Next Generation */}
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem" }}>
+                  <span style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--text-main)", flexShrink: 0 }}>下次生成</span>
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", minWidth: 0 }}>
+                    <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", flexShrink: 0 }}>{providerMeta.name}</span>
+                    <select
+                      aria-label="选择模型"
+                      value={activeModel}
+                      onChange={(e) => {
+                        const nextModel = e.target.value;
+                        const slot = aiConfig.provider || "openai";
+                        setAIConfig({
+                          model: nextModel,
+                          models: { ...(aiConfig.models || {}), [slot]: nextModel },
+                        });
+                      }}
+                      style={{
+                        maxWidth: "220px",
+                        padding: "0.25rem 0.45rem",
+                        borderRadius: "0.45rem",
+                        border: "1px solid var(--border-subtle)",
+                        backgroundColor: "var(--bg-surface)",
+                        color: "var(--text-main)",
+                        fontSize: "0.74rem",
+                      }}
+                    >
+                      {Array.from(
+                        new Set([activeModel, ...(providerMeta.models || [])].filter(Boolean))
+                      ).map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <fieldset style={{ border: "none", padding: 0, margin: 0 }}>
+                  <legend style={{ fontSize: "0.76rem", fontWeight: 600, color: "var(--text-muted)", marginBottom: "0.45rem" }}>
+                    允许生成的动作（至少一项）
+                  </legend>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
+                    {(Object.keys(ACTION_LABELS) as RuleActionType[]).map((action) => (
+                      <Button
+                        key={action}
+                        size="xs"
+                        pill
+                        aria-pressed={actions.includes(action)}
+                        variant={actions.includes(action) ? "solid" : "outline"}
+                        disabled={actions.length === 1 && actions.includes(action)}
+                        onClick={() =>
+                          setUISettings({
+                            ruleAssistantActions: actions.includes(action)
+                              ? actions.filter((a) => a !== action)
+                              : [...actions, action],
+                          })
+                        }
+                      >
+                        {ACTION_LABELS[action]}
+                      </Button>
+                    ))}
+                  </div>
+                </fieldset>
+
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.65rem" }}>
+                  <label style={{ display: "flex", flexDirection: "column", gap: "0.3rem", fontSize: "0.76rem", fontWeight: 600, color: "var(--text-muted)" }}>
+                    每次最多生成
+                    <select
+                      value={limit}
+                      onChange={(e) => setUISettings({ ruleAssistantLimit: Number(e.target.value) as 0 | 3 | 5 })}
+                      style={{
+                        padding: "0.45rem 0.6rem",
+                        borderRadius: "0.55rem",
+                        border: "1px solid var(--border-subtle)",
+                        backgroundColor: "var(--bg-surface)",
+                        color: "var(--text-main)",
+                        fontSize: "0.8rem",
+                      }}
+                    >
+                      <option value={0}>不限</option>
+                      <option value={3}>3 条</option>
+                      <option value={5}>5 条</option>
+                    </select>
+                  </label>
+
+                  <label style={{ display: "flex", flexDirection: "column", gap: "0.3rem", fontSize: "0.76rem", fontWeight: 600, color: "var(--text-muted)" }}>
+                    摘要参考范围
+                    <select
+                      disabled={!includeSnapshotContext}
+                      value={currentOnly ? "current" : "all"}
+                      onChange={(e) => setUISettings({ ruleAssistantCurrentPanel: e.target.value === "current" })}
+                      style={{
+                        padding: "0.45rem 0.6rem",
+                        borderRadius: "0.55rem",
+                        border: "1px solid var(--border-subtle)",
+                        backgroundColor: "var(--bg-surface)",
+                        color: "var(--text-main)",
+                        fontSize: "0.8rem",
+                        opacity: includeSnapshotContext ? 1 : 0.55,
+                      }}
+                    >
+                      <option value="all">全部面板未命中</option>
+                      <option value="current">当前面板未命中</option>
+                    </select>
+                  </label>
+                </div>
+
+                <label
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "1rem",
+                    padding: "0.75rem 0.9rem",
+                    borderRadius: "0.75rem",
+                    border: "1px solid var(--border-subtle)",
+                    backgroundColor: "var(--bg-surface)",
+                    cursor: "pointer",
+                  }}
+                >
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.15rem" }}>
+                    <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--text-main)" }}>附带当前快照摘要</span>
+                    <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                      仅限制本次附带的摘要，不改变规则生效范围。
+                    </span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={includeSnapshotContext}
+                    onChange={(e) => setIncludeSnapshotContext(e.target.checked)}
+                    style={{ position: "absolute", opacity: 0, width: 0, height: 0 }}
+                  />
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: 36,
+                      height: 20,
+                      borderRadius: 999,
+                      padding: 2,
+                      flexShrink: 0,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      backgroundColor: includeSnapshotContext ? "var(--accent)" : "var(--border-card)",
+                      transition: "background-color 0.15s ease",
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 16,
+                        height: 16,
+                        borderRadius: "50%",
+                        backgroundColor: "#fff",
+                        boxShadow: "0 1px 3px rgba(0, 0, 0, 0.2)",
+                        transform: includeSnapshotContext ? "translateX(16px)" : "translateX(0)",
+                        transition: "transform 0.15s ease",
+                      }}
+                    />
+                  </span>
+                </label>
+
+                {includeSnapshotContext && snapshotContext && (
+                  <details style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>
+                    <summary style={{ cursor: "pointer", fontWeight: 600 }}>查看本次附带的摘要</summary>
+                    <pre
+                      style={{
+                        marginTop: "0.45rem",
+                        padding: "0.65rem",
+                        borderRadius: "0.55rem",
+                        backgroundColor: "var(--bg-surface)",
+                        border: "1px solid var(--border-subtle)",
+                        whiteSpace: "pre-wrap",
+                        overflowWrap: "anywhere",
+                        maxHeight: "140px",
+                        overflowY: "auto",
+                      }}
+                    >
+                      {snapshotContext.contextText}
+                    </pre>
+                  </details>
+                )}
+              </div>
+
+              {/* Section: Review & Save */}
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem", paddingTop: "0.85rem", borderTop: "1px solid var(--border-subtle)" }}>
+                <span style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--text-main)" }}>审核与入库</span>
+
+                {[
+                  {
+                    label: "入库时统一停用",
+                    desc: "关闭时保留草案原有的启用状态",
+                    checked: saveDisabled,
+                    disabled: false,
+                    onChange: (checked: boolean) => setUISettings({ ruleAssistantSaveDisabled: checked }),
+                  },
+                  {
+                    label: "只看有新增覆盖的草案",
+                    desc: rawSnapshot ? "过滤掉未命中任何新页面的草案" : "需要先导入快照才能启用",
+                    checked: !!rawSnapshot && onlyNewHits,
+                    disabled: !rawSnapshot,
+                    onChange: (checked: boolean) => setUISettings({ ruleAssistantOnlyNewHits: checked }),
+                  },
+                ].map((item) => (
+                  <label
+                    key={item.label}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "1rem",
+                      padding: "0.75rem 0.9rem",
+                      borderRadius: "0.75rem",
+                      border: "1px solid var(--border-subtle)",
+                      backgroundColor: "var(--bg-surface)",
+                      cursor: item.disabled ? "not-allowed" : "pointer",
+                      opacity: item.disabled ? 0.6 : 1,
+                    }}
+                  >
+                    <div style={{ display: "flex", flexDirection: "column", gap: "0.15rem" }}>
+                      <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--text-main)" }}>{item.label}</span>
+                      <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{item.desc}</span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      disabled={item.disabled}
+                      checked={item.checked}
+                      onChange={(e) => item.onChange(e.target.checked)}
+                      style={{ position: "absolute", opacity: 0, width: 0, height: 0 }}
+                    />
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        width: 36,
+                        height: 20,
+                        borderRadius: 999,
+                        padding: 2,
+                        flexShrink: 0,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        backgroundColor: item.checked ? "var(--accent)" : "var(--border-card)",
+                        transition: "background-color 0.15s ease",
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: 16,
+                          height: 16,
+                          borderRadius: "50%",
+                          backgroundColor: "#fff",
+                          boxShadow: "0 1px 3px rgba(0, 0, 0, 0.2)",
+                          transform: item.checked ? "translateX(16px)" : "translateX(0)",
+                          transition: "transform 0.15s ease",
+                        }}
+                      />
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <footer
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                padding: "0.85rem 1.25rem",
+                background: "var(--bg-surface)",
+                borderTop: "1px solid var(--border-subtle)",
+              }}
+            >
+              <Dialog.Description style={{ margin: 0, fontSize: "0.74rem", color: "var(--text-muted)" }}>
+                设置自动保存在本机。
+              </Dialog.Description>
+              <Button variant="solid" size="sm" onClick={() => setSettingsOpen(false)}>
+                完成
+              </Button>
+            </footer>
+          </Dialog.Content>
+        </Dialog.Positioner>
+      </Dialog.Root>
     </>
   );
 }

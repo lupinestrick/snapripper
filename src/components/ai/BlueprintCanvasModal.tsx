@@ -53,12 +53,82 @@ export function BlueprintCanvasModal({
   const [draft, setDraft] = useState<ReorganizationScheme | null>(null);
   const [draggingClusterId, setDraggingClusterId] = useState<string | null>(null);
   const [dragOverTarget, setDragOverTarget] = useState<string | null>(null); // "unassigned" | `cat_${idx}`
+  const [cardPositions, setCardPositions] = useState<Record<string, { x: number; y: number }>>({});
+  const [activeCardDrag, setActiveCardDrag] = useState<{
+    key: string;
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+  } | null>(null);
+
+  const GRID_SIZE = 20;
+  const CARD_WIDTH = 220;
+  const snapToGrid = (val: number) => Math.max(0, Math.round(val / GRID_SIZE) * GRID_SIZE);
 
   useEffect(() => {
     if (isOpen && scheme) {
-      setDraft(JSON.parse(JSON.stringify(scheme)));
+      const cloned: ReorganizationScheme = JSON.parse(JSON.stringify(scheme));
+      setDraft(cloned);
+
+      // Compute initial top-to-bottom column-packed positions snapped to 20px grid
+      const maxColHeight = typeof window !== "undefined" ? Math.max(460, window.innerHeight * 0.72) : 600;
+      const positions: Record<string, { x: number; y: number }> = {};
+      let curX = 20;
+      let curY = 20;
+
+      const placeCard = (key: string, itemCount: number) => {
+        const estHeight = Math.max(120, 60 + itemCount * 52);
+        if (curY > 20 && curY + estHeight > maxColHeight) {
+          curX += CARD_WIDTH + 20;
+          curY = 20;
+        }
+        positions[key] = { x: snapToGrid(curX), y: snapToGrid(curY) };
+        curY += snapToGrid(estHeight + 20);
+      };
+
+      placeCard("unassigned", cloned.excludedClusterIds?.length || 0);
+      cloned.categories.forEach((cat, idx) => {
+        placeCard(`cat_${idx}`, cat.clusterIds?.length || 0);
+      });
+      setCardPositions(positions);
     }
   }, [isOpen, scheme]);
+
+  useEffect(() => {
+    if (!activeCardDrag) return;
+    const handlePointerMove = (e: PointerEvent) => {
+      const dx = e.clientX - activeCardDrag.startX;
+      const dy = e.clientY - activeCardDrag.startY;
+      setCardPositions((prev) => ({
+        ...prev,
+        [activeCardDrag.key]: {
+          x: Math.max(0, activeCardDrag.origX + dx),
+          y: Math.max(0, activeCardDrag.origY + dy),
+        },
+      }));
+    };
+    const handlePointerUp = () => {
+      setCardPositions((prev) => {
+        const cur = prev[activeCardDrag.key];
+        if (!cur) return prev;
+        return {
+          ...prev,
+          [activeCardDrag.key]: {
+            x: snapToGrid(cur.x),
+            y: snapToGrid(cur.y),
+          },
+        };
+      });
+      setActiveCardDrag(null);
+    };
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", handlePointerUp);
+    return () => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", handlePointerUp);
+    };
+  }, [activeCardDrag]);
 
   const clusterById = useMemo(() => {
     const map = new Map<string, TabMicroCluster>();
@@ -152,9 +222,9 @@ export function BlueprintCanvasModal({
       <Dialog.Positioner style={{ zIndex: 120 }}>
         <Dialog.Content
           style={{
-            maxWidth: "1180px",
-            width: "95vw",
-            height: "86vh",
+            maxWidth: "none",
+            width: "96vw",
+            height: "92vh",
             backgroundColor: "var(--bg-card)",
             border: "1px solid var(--border-card)",
             borderRadius: "1rem",
@@ -162,13 +232,13 @@ export function BlueprintCanvasModal({
             display: "flex",
             flexDirection: "column",
             overflow: "hidden",
-            boxShadow: "0 24px 48px rgba(0, 0, 0, 0.45)",
+            boxShadow: "0 18px 48px rgba(0, 0, 0, 0.16)",
           }}
         >
           {/* Header */}
           <div
             style={{
-              padding: "0.85rem 1.25rem",
+              padding: "0.9rem 1.25rem",
               borderBottom: "1px solid var(--border-subtle)",
               backgroundColor: "var(--bg-surface)",
               display: "flex",
@@ -178,9 +248,23 @@ export function BlueprintCanvasModal({
               flexWrap: "wrap",
             }}
           >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
-              <LayoutGrid size={16} style={{ color: "var(--accent)" }} />
-              <Dialog.Title style={{ fontSize: "0.95rem", fontWeight: 700 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.65rem", flexWrap: "wrap" }}>
+              <div
+                style={{
+                  width: 30,
+                  height: 30,
+                  borderRadius: "0.6rem",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: "color-mix(in srgb, var(--accent) 12%, transparent)",
+                  color: "var(--accent)",
+                  flexShrink: 0,
+                }}
+              >
+                <LayoutGrid size={15} />
+              </div>
+              <Dialog.Title style={{ fontSize: "0.95rem", fontWeight: 700, margin: 0 }}>
                 蓝图画布 · {draft.name}
               </Dialog.Title>
               {clusterReport && coverage.totalNonExemptTabs > 0 && (
@@ -215,22 +299,29 @@ export function BlueprintCanvasModal({
             </div>
           </div>
 
-          {/* Horizontal Scrollable Kanban Board */}
+          {/* Freeform 2D Grid-Snapping Canvas */}
           <div
             style={{
               flex: 1,
               minHeight: 0,
-              overflowX: "auto",
-              overflowY: "hidden",
-              padding: "1rem 1.15rem",
-              display: "flex",
-              gap: "0.85rem",
-              alignItems: "stretch",
+              overflow: "auto",
+              backgroundColor: "var(--bg-app)",
+              backgroundImage: "radial-gradient(var(--border-subtle) 1px, transparent 1px)",
+              backgroundSize: `${GRID_SIZE}px ${GRID_SIZE}px`,
+              position: "relative",
             }}
           >
-            {/* Unassigned / Excluded Pool Column */}
+            <div
+              style={{
+                position: "relative",
+                minWidth: `${Math.max(900, ...Object.values(cardPositions).map((p) => p.x + CARD_WIDTH + 60))}px`,
+                minHeight: `${Math.max(600, ...Object.values(cardPositions).map((p) => p.y + 420))}px`,
+              }}
+            >
+            {/* Unassigned / Excluded Pool Card */}
             <div
               onDragOver={(e) => {
+                if (!draggingClusterId) return;
                 e.preventDefault();
                 setDragOverTarget("unassigned");
               }}
@@ -244,8 +335,11 @@ export function BlueprintCanvasModal({
                 }
               }}
               style={{
-                width: "240px",
-                minWidth: "240px",
+                position: "absolute",
+                left: cardPositions["unassigned"]?.x ?? 20,
+                top: cardPositions["unassigned"]?.y ?? 20,
+                width: `${CARD_WIDTH}px`,
+                zIndex: activeCardDrag?.key === "unassigned" ? 20 : 1,
                 display: "flex",
                 flexDirection: "column",
                 borderRadius: "0.75rem",
@@ -255,9 +349,20 @@ export function BlueprintCanvasModal({
                 backgroundColor:
                   dragOverTarget === "unassigned" ? "var(--accent-subtle)" : "var(--bg-surface)",
                 overflow: "hidden",
+                boxShadow: activeCardDrag?.key === "unassigned" ? "0 12px 28px rgba(0,0,0,0.14)" : undefined,
               }}
             >
               <div
+                onPointerDown={(e) => {
+                  const pos = cardPositions["unassigned"] ?? { x: 20, y: 20 };
+                  setActiveCardDrag({
+                    key: "unassigned",
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    origX: pos.x,
+                    origY: pos.y,
+                  });
+                }}
                 style={{
                   padding: "0.65rem 0.75rem",
                   borderBottom: "1px solid var(--border-subtle)",
@@ -267,6 +372,8 @@ export function BlueprintCanvasModal({
                   fontSize: "0.78rem",
                   fontWeight: 600,
                   color: "var(--text-muted)",
+                  cursor: "grab",
+                  userSelect: "none",
                 }}
               >
                 <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
@@ -361,12 +468,16 @@ export function BlueprintCanvasModal({
               const totalCatTabs = catClusters.reduce((acc, c) => acc + c.tabCount, 0);
               const isOver = dragOverTarget === `cat_${idx}`;
 
+              const catKey = `cat_${idx}`;
+              const pos = cardPositions[catKey] ?? { x: 20 + (idx + 1) * (CARD_WIDTH + 20), y: 20 };
+
               return (
                 <div
                   key={`${idx}_${cat.color || ""}`}
                   onDragOver={(e) => {
+                    if (!draggingClusterId) return;
                     e.preventDefault();
-                    setDragOverTarget(`cat_${idx}`);
+                    setDragOverTarget(catKey);
                   }}
                   onDragLeave={() => setDragOverTarget(null)}
                   onDrop={(e) => {
@@ -378,28 +489,46 @@ export function BlueprintCanvasModal({
                     }
                   }}
                   style={{
-                    width: "260px",
-                    minWidth: "260px",
+                    position: "absolute",
+                    left: pos.x,
+                    top: pos.y,
+                    width: `${CARD_WIDTH}px`,
+                    zIndex: activeCardDrag?.key === catKey ? 20 : 1,
                     display: "flex",
                     flexDirection: "column",
                     borderRadius: "0.75rem",
                     border: "1px solid",
                     borderColor: isOver ? "var(--accent-solid)" : "var(--border-card)",
                     backgroundColor: isOver ? "var(--accent-subtle)" : "var(--bg-surface)",
+                    boxShadow: activeCardDrag?.key === catKey ? "0 12px 28px rgba(0,0,0,0.14)" : undefined,
                     overflow: "hidden",
-                    transition: "border-color 0.12s ease, background-color 0.12s ease",
+                    transition: activeCardDrag?.key === catKey ? "none" : "border-color 0.12s ease, background-color 0.12s ease",
                   }}
                 >
-                  {/* Column Header */}
+                  {/* Column Header (Drag Handle) */}
                   <div
+                    onPointerDown={(e) => {
+                      const target = e.target as HTMLElement;
+                      if (target.closest("input, button")) return;
+                      setActiveCardDrag({
+                        key: catKey,
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        origX: pos.x,
+                        origY: pos.y,
+                      });
+                    }}
                     style={{
                       padding: "0.6rem 0.7rem",
                       borderBottom: "1px solid var(--border-subtle)",
                       display: "flex",
                       alignItems: "center",
                       gap: "0.4rem",
+                      cursor: "grab",
+                      userSelect: "none",
                     }}
                   >
+                    <GripVertical size={13} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
                     <span
                       style={{
                         width: "9px",
@@ -476,20 +605,24 @@ export function BlueprintCanvasModal({
                         <div
                           key={c.id}
                           draggable
-                          onDragStart={() => setDraggingClusterId(c.id)}
+                          onDragStart={(e) => {
+                            e.stopPropagation();
+                            setDraggingClusterId(c.id);
+                          }}
                           onDragEnd={() => {
                             setDraggingClusterId(null);
                             setDragOverTarget(null);
                           }}
                           style={{
-                            padding: "0.5rem 0.6rem",
-                            borderRadius: "0.55rem",
+                            padding: "0.35rem 0.5rem",
+                            borderRadius: "0.45rem",
                             border: "1px solid var(--border-subtle)",
                             backgroundColor: "var(--bg-card)",
                             cursor: "grab",
                             display: "flex",
                             flexDirection: "column",
-                            gap: "0.2rem",
+                            gap: "0.12rem",
+                            fontSize: "0.72rem",
                           }}
                         >
                           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.35rem" }}>
@@ -542,47 +675,51 @@ export function BlueprintCanvasModal({
                 </div>
               );
             })}
+            </div>
           </div>
 
           {/* Footer */}
           <div
             style={{
-              padding: "0.8rem 1.25rem",
+              padding: "0.85rem 1.25rem",
               borderTop: "1px solid var(--border-subtle)",
               backgroundColor: "var(--bg-surface)",
               display: "flex",
               alignItems: "center",
-              justifyContent: "flex-end",
-              gap: "0.55rem",
+              justifyContent: "space-between",
+              gap: "0.75rem",
             }}
           >
-            <Button variant="ghost" size="xs" pill onClick={onClose}>
-              取消
-            </Button>
-            <Button
-              variant="outline"
-              size="xs"
-              pill
-              onClick={() => {
-                onSave(draft);
-                onClose();
-              }}
-            >
-              <Check size={13} />
-              <span>保存草稿</span>
-            </Button>
-            <Button
-              variant="solid"
-              size="xs"
-              pill
-              onClick={() => {
-                onApply(draft);
-                onClose();
-              }}
-            >
-              <span>保存并预览 DIFF</span>
-              <ArrowRight size={13} />
-            </Button>
+            <span style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>
+              共 {draft.categories.length} 个分类 · 调整仅在当前草稿生效
+            </span>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.55rem" }}>
+              <Button variant="ghost" size="sm" onClick={onClose}>
+                取消
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  onSave(draft);
+                  onClose();
+                }}
+              >
+                <Check size={13} />
+                <span>保存草稿</span>
+              </Button>
+              <Button
+                variant="solid"
+                size="sm"
+                onClick={() => {
+                  onApply(draft);
+                  onClose();
+                }}
+              >
+                <span>保存并预览 DIFF</span>
+                <ArrowRight size={13} />
+              </Button>
+            </div>
           </div>
         </Dialog.Content>
       </Dialog.Positioner>

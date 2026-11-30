@@ -171,6 +171,7 @@ export function SchemeCard({
     >
       {/* Header */}
       <div
+        className="sr-scheme-header"
         style={{
           padding: "0.75rem 1rem",
           display: "flex",
@@ -205,7 +206,7 @@ export function SchemeCard({
           </h4>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexShrink: 0, whiteSpace: "nowrap" }}>
+        <div className="sr-scheme-actions" style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexShrink: 0 }}>
           {onOpenBlueprint && clusterReport && (
             <Button
               variant="outline"
@@ -246,10 +247,19 @@ export function SchemeCard({
             }}
           >
             {isApplying ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
-            <span>{isApplying ? "生成差分中..." : "应用并预览 DIFF"}</span>
+            <span>{isApplying ? "生成预览中…" : "预览方案变更"}</span>
             <ArrowRight size={12} />
           </Button>
         </div>
+      </div>
+
+      <div className="sr-result-strip">
+        <strong style={{ color: "var(--text-main)" }}>{scheme.categories.length} 个分类</strong>
+        {clusterReport && <>
+          <span>覆盖 {coverage.coveredTabs} / {coverage.totalNonExemptTabs} 项 · {coverage.coveragePct}%</span>
+          <span>未覆盖 {Math.max(0, coverage.totalNonExemptTabs - coverage.coveredTabs)} 项</span>
+        </>}
+        <span style={{ marginLeft: "auto" }}>预览后确认，不会立即修改快照</span>
       </div>
 
       {/* Body: Strategy + Interactive Categories Grid */}
@@ -269,7 +279,7 @@ export function SchemeCard({
           {clusterReport && onChangeScheme && (
             <span
               style={{
-                fontSize: "0.68rem",
+                fontSize: "var(--font-caption)",
                 color: "var(--text-muted)",
                 whiteSpace: "nowrap",
                 flexShrink: 0,
@@ -397,7 +407,7 @@ export function SchemeCard({
                             display: "inline-flex",
                             alignItems: "center",
                             gap: "0.25rem",
-                            fontSize: "0.65rem",
+                            fontSize: "var(--font-caption)",
                             padding: "2px 6px",
                             borderRadius: "9999px",
                             backgroundColor: isSelected ? "var(--accent-subtle)" : "var(--bg-subtle)",
@@ -480,7 +490,7 @@ export function SchemeCard({
           >
             {unassignedClusters.length > 0 && (
               <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.25rem" }}>
-                <span style={{ fontSize: "0.68rem", color: "var(--warning)", fontWeight: 600 }}>
+                <span style={{ fontSize: "var(--font-caption)", color: "var(--warning)", fontWeight: 600 }}>
                   待分配微簇 ({unassignedClusters.length})：
                 </span>
                 {unassignedClusters.map((clu) => (
@@ -519,7 +529,7 @@ export function SchemeCard({
 
             {excludedClusters.length > 0 && (
               <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.25rem" }}>
-                <span style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
+                <span style={{ fontSize: "var(--font-caption)", color: "var(--text-muted)" }}>
                   已跳过 ({excludedClusters.length})：
                 </span>
                 {excludedClusters.map((clu) => (
@@ -557,7 +567,7 @@ export function SchemeCard({
               display: "flex",
               flexWrap: "wrap",
               gap: "0.4rem 1rem",
-              fontSize: "0.7rem",
+              fontSize: "var(--font-caption)",
               color: "var(--text-muted)",
             }}
           >
@@ -628,7 +638,7 @@ export function SchemeCard({
             </div>
 
             {activeCluster.domains.length > 0 && (
-              <div style={{ fontSize: "0.68rem", color: "var(--accent-text)" }}>
+              <div style={{ fontSize: "var(--font-caption)", color: "var(--accent-text)" }}>
                 域名：{activeCluster.domains.slice(0, 3).join(" · ")}
               </div>
             )}
@@ -636,7 +646,7 @@ export function SchemeCard({
             {activeCluster.sampleTitles.length > 0 && (
               <div
                 style={{
-                  fontSize: "0.7rem",
+                  fontSize: "var(--font-caption)",
                   color: "var(--text-muted)",
                   lineHeight: 1.4,
                   maxHeight: "64px",
@@ -648,7 +658,7 @@ export function SchemeCard({
             )}
 
             <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.3rem", paddingTop: "0.2rem", borderTop: "1px solid var(--border-subtle)" }}>
-              <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", display: "inline-flex", alignItems: "center", gap: "0.2rem" }}>
+              <span style={{ fontSize: "var(--font-caption)", color: "var(--text-muted)", display: "inline-flex", alignItems: "center", gap: "0.2rem" }}>
                 <ArrowRightLeft size={11} />
                 移至：
               </span>

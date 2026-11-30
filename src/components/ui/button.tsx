@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: "outline" | "solid" | "subtle" | "ghost";
@@ -23,7 +23,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     },
     ref
   ) => {
-    const [isHovered, setIsHovered] = useState(false);
+    // Hover/focus states are handled in CSS, including keyboard and touch input.
 
     // Theme-driven button styles:
     let bg = "var(--btn-outline-bg)";
@@ -31,22 +31,22 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     let color = "var(--text-muted)";
 
     if (variant === "solid") {
-      bg = isHovered && !props.disabled ? "var(--accent-hover)" : "var(--accent-solid)";
+      bg = "var(--accent-solid)";
       borderColor = "var(--accent-solid)";
       color = "var(--accent-fg, #ffffff)";
     } else if (variant === "subtle") {
-      bg = isHovered && !props.disabled ? "var(--accent-subtle-hover)" : "var(--accent-subtle)";
+      bg = "var(--accent-subtle)";
       borderColor = "var(--accent-border)";
       color = "var(--accent-text)";
     } else if (variant === "ghost") {
-      bg = isHovered && !props.disabled ? "var(--btn-ghost-hover)" : "transparent";
+      bg = "transparent";
       borderColor = "transparent";
-      color = isHovered && !props.disabled ? "var(--text-main)" : "var(--text-muted)";
+      color = "var(--text-muted)";
     } else {
       // "outline" - standard Park-UI / Workbench button style
-      bg = isHovered && !props.disabled ? "var(--btn-outline-hover-bg)" : "var(--btn-outline-bg)";
-      borderColor = isHovered && !props.disabled ? "var(--btn-outline-hover-border)" : "var(--btn-outline-border)";
-      color = isHovered && !props.disabled ? "var(--text-main)" : "var(--text-muted)";
+      bg = "var(--btn-outline-bg)";
+      borderColor = "var(--btn-outline-border)";
+      color = "var(--text-muted)";
     }
 
     const padding =
@@ -80,6 +80,9 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       <button
         ref={ref}
         className={`sr-btn ${className}`}
+        data-variant={variant}
+        data-size={size}
+        aria-label={props["aria-label"] || (typeof children !== "string" ? props.title : undefined)}
         style={{
           borderRadius: pill ? "9999px" : "var(--radius-btn, 6px)",
           padding,
@@ -100,11 +103,9 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
           ...style,
         }}
         onMouseEnter={(e) => {
-          setIsHovered(true);
           onMouseEnter?.(e);
         }}
         onMouseLeave={(e) => {
-          setIsHovered(false);
           onMouseLeave?.(e);
         }}
         {...props}

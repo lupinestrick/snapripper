@@ -30,6 +30,8 @@ export interface ProcessingOptions {
   enableAICategorize: boolean;
   aiClassificationMap?: Map<string, string>;
   aiCategoryNames?: string[];
+  aiCategoryLabels?: ReadonlyMap<string, string>;
+  aiCrossPanelCategories?: ReadonlySet<string>;
 
   // Scope
   scope?: ProcessScope;
@@ -205,6 +207,13 @@ export function computeSnapshotDiff(
   const panels = snapshot.panels || {};
   const primaryWinId = Object.keys(snapshot.windows)[0] || "1";
   const originalTabs = snapshot.windows[primaryWinId]?.tabs || [];
+  const existingIds = new Set(originalTabs.map(t => String(t.id)));
+  let refineHeaderIndex = 0;
+  const allocateRefineHeader = () => {
+    let id: string;
+    do { id = `group_refine_${++refineHeaderIndex}`; } while (existingIds.has(id));
+    return id;
+  };
   const effectivePanelIds = getEffectivePanelIds(options);
   const crossPanelMerge = options.crossPanelMerge ?? rulesSettings.crossPanelMerge ?? true;
   const extensionBaseUrl = snapshot.extensionBaseUrl || "moz-extension://sidebery-placeholder";
@@ -286,6 +295,7 @@ export function computeSnapshotDiff(
   if (crossPanelMerge) {
     if (options.enableAICategorize && options.aiClassificationMap && options.aiCategoryNames) {
       for (const category of options.aiCategoryNames) {
+        if (options.aiCrossPanelCategories && !options.aiCrossPanelCategories.has(category)) continue;
         const matched = unclaimed.filter(unit => options.aiClassificationMap!.get(unit.id) === category);
         if (matched.length > 0) mergeUnits(matched);
       }
@@ -373,6 +383,8 @@ export function computeSnapshotDiff(
     }
     if (options.enableAICategorize && options.aiClassificationMap && options.aiCategoryNames) {
       const result = reorganizeTreeIntoCategories(aiOwned, options.aiClassificationMap, options.aiCategoryNames, {
+        categoryLabels: options.aiCategoryLabels,
+        allocateHeaderId: options.aiCategoryLabels ? allocateRefineHeader : undefined,
         crossPanelMerge: false,
         createGroupTab: options.createGroupTabs ?? rulesSettings.createGroupTabs ?? true,
         extensionBaseUrl,

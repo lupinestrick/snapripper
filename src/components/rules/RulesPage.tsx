@@ -173,7 +173,7 @@ export function RulesPage() {
       }}
     >
       {/* Unified Top Navbar for Rules Management */}
-      <div
+      <div className="sr-page-toolbar"
         style={{
           display: "flex",
           justifyContent: "space-between",
