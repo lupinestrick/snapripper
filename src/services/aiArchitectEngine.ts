@@ -495,25 +495,30 @@ export function applySchemeToSnapshot(
     }
   }
 
-  // Pass A: Option B 微簇精准映射
+  // Pass A: Option B 微簇精准映射（记录来自 tail_misc 的标签，允许 Pass B 二次打捞）
+  const tailMiscTabKeys = new Set<string>();
   for (const cat of scheme.categories) {
     for (const cid of cat.clusterIds || []) {
       if (excludedClusterIds.has(cid)) continue;
       const cluster = clusterById.get(cid);
       if (!cluster) continue;
+      const isTail = cluster.cohesionReason === "tail_misc";
       for (const tabId of cluster.tabIds) {
         const key = String(tabId);
         if (!classificationMap.has(key)) {
           classificationMap.set(key, cat.name);
+          if (isTail) tailMiscTabKeys.add(key);
         }
       }
     }
   }
 
-  // Pass B: 规则匹配兜底（仅作用于未被微簇映射且未被显式排除的标签）
+  // Pass B: 规则匹配兜底 & 从 tail_misc 长尾簇中按域名/关键词精准打捞
   for (const tab of nonExemptTabs) {
     const tabKey = String(tab.id);
-    if (classificationMap.has(tabKey) || excludedTabIds.has(tabKey)) continue;
+    if (excludedTabIds.has(tabKey)) continue;
+    const isFromTail = tailMiscTabKeys.has(tabKey);
+    if (classificationMap.has(tabKey) && !isFromTail) continue;
 
     const domain = extractDomain(tab.url).toLowerCase();
     const titleLower = (tab.title || "").toLowerCase();

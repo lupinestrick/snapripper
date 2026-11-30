@@ -120,12 +120,21 @@ function extractPathBucket(url: string, domain: string, granularity: ClusterGran
     const segments = parsed.pathname.split("/").filter(Boolean);
     if (segments.length === 0) return domain;
 
-    // 针对高聚合多项目平台提取二级语义前缀
+    // 针对高聚合多项目/内容平台提取二级语义前缀
     if (domain === "github.com" && segments.length >= 1) {
       return `${domain}/${segments[0].toLowerCase()}`;
     }
     if ((domain === "reddit.com" || domain.endsWith(".reddit.com")) && segments[0] === "r" && segments[1]) {
       return `reddit.com/r/${segments[1].toLowerCase()}`;
+    }
+    if (domain === "arxiv.org" && (segments[0] === "abs" || segments[0] === "pdf")) {
+      return "arxiv.org/paper";
+    }
+    if (domain === "youtube.com" && segments[0]?.startsWith("@")) {
+      return `youtube.com/${segments[0].toLowerCase()}`;
+    }
+    if (domain === "bilibili.com" && (segments[0] === "video" || segments[0] === "read")) {
+      return `bilibili.com/${segments[0]}`;
     }
     if (granularity === "fine" && segments[0] && segments[0].length <= 24) {
       return `${domain}/${segments[0].toLowerCase()}`;
@@ -186,7 +195,7 @@ function buildClusterLabel(
 
   if (reason === "tail_misc") {
     const kw = keywords.slice(0, 2).join(" / ");
-    return kw ? `长尾归集 · ${kw}` : `长尾归集 (${domains.slice(0, 2).join(", ")})`;
+    return kw ? `零散页面 · ${kw}` : `零散页面 (${domains.slice(0, 2).join(", ")})`;
   }
 
   const primaryDomain = domains[0] || "mixed";
@@ -195,7 +204,7 @@ function buildClusterLabel(
     .slice(0, 2);
 
   if (reason === "semantic_topic" && topKws.length > 0) {
-    return `专题：${topKws.join(" / ")}`;
+    return topKws.join(" / ");
   }
   if (topKws.length > 0) {
     return `${primaryDomain} · ${topKws.join(" / ")}`;

@@ -1625,6 +1625,61 @@ Based on your tabs, here is the distribution:
     "Repeated apply, undo, and re-apply on 1,200 tabs succeeds cleanly without errors"
   );
 
+  // Option B: Rescue specific domain tabs out of tail_misc cluster via matchDomains
+  const tailSnap = {
+    windows: {
+      "1": {
+        tabs: [
+          { id: "tm_1", panelId: "p1", parentId: -1, lvl: 0, title: "Misc GitHub", url: "https://github.com/u/r" },
+          { id: "tm_2", panelId: "p1", parentId: -1, lvl: 0, title: "Misc News", url: "https://news.ycombinator.com" },
+        ],
+      },
+    },
+    panels: { p1: { id: "p1", name: "Main" } },
+  };
+  const tailReport = {
+    totalTabs: 2,
+    nonExemptCount: 2,
+    exemptProtectedCount: 0,
+    granularity: "balanced" as const,
+    clusters: [
+      {
+        id: "c_tail",
+        labelHint: "零散页面",
+        tabIds: ["tm_1", "tm_2"],
+        tabCount: 2,
+        domains: ["github.com", "news.ycombinator.com"],
+        sampleTitles: ["Misc GitHub"],
+        sourcePanelIds: ["p1"],
+        sourcePanelNames: ["Main"],
+        cohesionReason: "tail_misc" as const,
+        keywords: [],
+      },
+    ],
+    compressionRatio: 50,
+    emptyPanelNames: [],
+    activePanels: [{ id: "p1", name: "Main", count: 2, pct: "100%" }],
+    treeDepthDistribution: { 0: 2 },
+  };
+  const rescueCache = applySchemeToSnapshot(
+    tailSnap as any,
+    {
+      id: "s_rescue",
+      name: "Rescue",
+      strategy: "test",
+      tags: [],
+      categories: [
+        { name: "Dev", clusterIds: [], matchDomains: ["github.com"] },
+        { name: "Tail", clusterIds: ["c_tail"] },
+      ],
+    },
+    { clusterReport: tailReport }
+  );
+  assert(
+    rescueCache.classificationMap["tm_1"] === "Dev" && rescueCache.classificationMap["tm_2"] === "Tail",
+    "applySchemeToSnapshot rescues matching domain tabs from tail_misc into targeted category"
+  );
+
   console.log(`AI Restructure Tests Completed: ${passed} passed, ${failed} failed.`);
   return { passed, failed };
 }

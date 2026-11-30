@@ -2,6 +2,7 @@ import { runSnapshotParserTests } from "./snapshotParser.test";
 import { runTreeOperationsTests } from "./treeOperations.test";
 import { runDomainMergeTests } from "./domainMergeEngine.test";
 import { runAIRestructureTests } from "./aiRestructure.test";
+import { runDiffEngineTests } from "./diffEngine.test";
 
 console.log("==========================================");
 console.log("   SnapRipper Automated Test Suite");
@@ -11,8 +12,9 @@ const p1 = runSnapshotParserTests();
 const p2 = runTreeOperationsTests();
 const p3 = runDomainMergeTests();
 const p4 = runAIRestructureTests();
+const p5 = runDiffEngineTests();
 
-if (p1 && p2 && p3 && p4.failed === 0) {
+if (p1 && p2 && p3 && p4.failed === 0 && p5) {
   console.log("\n🎉 ALL TESTS PASSED SUCCESSFULLY!");
   process.exit(0);
 } else {

@@ -5,6 +5,9 @@ import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
 import { computeSnapshotDiff } from "@/services/diffEngine";
 import { clusterSnapshotTabs } from "@/services/tabClusterEngine";
+import { checkAICallLimits } from "@/services/aiService";
+import { refineMicroClustersWithAI } from "@/services/aiClusterRefineService";
+import { toast } from "@/store/useFeedbackStore";
 import { PanelDiffResult, SideberySnapshot } from "@/types/sidebery";
 import { ClusterGranularity } from "@/types/ai";
 import { DiffHopupModal } from "./DiffHopupModal";
@@ -70,6 +73,7 @@ export function ProcessPage() {
   const [diffModalOpen, setDiffModalOpen] = useState(false);
   const [pageSettingsOpen, setPageSettingsOpen] = useState(false);
   const [pipelineModalOpen, setPipelineModalOpen] = useState(false);
+  const [isRefiningClusters, setIsRefiningClusters] = useState(false);
   const [appliedNotification, setAppliedNotification] = useState<string | null>(null);
   const [clusterGranularity, setClusterGranularity] = useState<ClusterGranularity>("balanced");
   const [activePresetId, setActivePresetId] = useState<PipelinePresetId | null>("cleanup");
@@ -226,6 +230,78 @@ export function ProcessPage() {
 
     setDiffResults(result);
     setDiffModalOpen(true);
+  };
+
+  const handleRunAIClusterRefine = async () => {
+    if (!rawSnapshot || isRefiningClusters) return;
+    const currentConfig = useConfigStore.getState();
+    const limitCheck = checkAICallLimits(currentConfig.aiCallSettings, currentConfig.aiUsageStats);
+    if (!limitCheck.ok) {
+      toast.warning(limitCheck.reason || "已触发 AI 调用限制");
+      return;
+    }
+
+    setIsRefiningClusters(true);
+    try {
+      const report = clusterSnapshotTabs(allTabs, rawSnapshot.panels, clusterGranularity);
+      if (report.clusters.length === 0) {
+        toast.info("当前快照暂无可精炼的微簇");
+        return;
+      }
+
+      let usageRecorded = false;
+      const { classificationMap, categoryNames } = await refineMicroClustersWithAI(
+        { ...currentConfig.aiConfig, callSettings: currentConfig.aiCallSettings },
+        report,
+        {
+          onUsage: (u) => {
+            usageRecorded = true;
+            currentConfig.recordAIUsage(u);
+          },
+        }
+      );
+      if (!usageRecorded) {
+        currentConfig.recordAIUsage({ promptTokens: 0, completionTokens: 0 });
+      }
+
+      const result = computeSnapshotDiff(
+        rawSnapshot,
+        {
+          enableDedup: false,
+          enableRules: false,
+          enableDomainMerge: false,
+          domainMergeConfig: currentConfig.domainMergeConfig,
+          enableLocalCluster: false,
+          clusterGranularity,
+          enableAICategorize: true,
+          aiClassificationMap: classificationMap,
+          aiCategoryNames: categoryNames,
+          scope: currentConfig.processScope,
+          targetPanelIds: currentConfig.selectedProcessPanelIds,
+          currentActivePanelId: activePanelId || undefined,
+          exemptPinned: currentConfig.exemptPinned,
+          exemptInternalPages: currentConfig.exemptInternalPages,
+          preserveSubtrees: currentConfig.preserveSubtrees,
+          crossPanelMerge: currentConfig.crossPanelMerge,
+          createGroupTabs: currentConfig.createGroupTabs,
+        },
+        currentConfig.rulesSettings
+      );
+
+      setLastExecutedOptions({
+        enableDedup: false,
+        enableRules: false,
+        enableDomainMerge: false,
+        enableLocalCluster: false,
+        enableAI: true,
+      });
+      setDiffResults(result);
+      setDiffModalOpen(true);
+    } catch (err: any) {
+      toast.error(`AI 微簇精炼失败: ${err?.message || "请求异常"}`);
+    } finally {
+      setIsRefiningClusters(false);
+    }
   };
 
   const handleConfirmApply = () => {
@@ -470,6 +546,18 @@ export function ProcessPage() {
         <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
           <Button
             variant="subtle"
+            size="xs"
+            pill
+            onClick={handleRunAIClusterRefine}
+            disabled={isRefiningClusters}
+            title="使用 AI 对本地微簇进行语义命名与合并，并直接预览 DIFF"
+          >
+            <Sparkles size={13} />
+            <span>{isRefiningClusters ? "AI 微簇精炼中..." : "AI 微簇精炼"}</span>
+          </Button>
+
+          <Button
+            variant="outline"
             size="xs"
             pill
             onClick={() => setPipelineModalOpen(true)}

@@ -176,50 +176,36 @@ export function SchemeCard({
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
-          flexWrap: "wrap",
-          gap: "0.5rem",
+          gap: "0.65rem",
           borderBottom: "1px solid var(--border-subtle)",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.45rem" }}>
-          <h4 style={{ fontSize: "0.925rem", fontWeight: 700, color: "var(--text-main)" }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "0.45rem",
+            minWidth: 0,
+            flex: 1,
+          }}
+        >
+          <h4
+            title={scheme.name}
+            style={{
+              fontSize: "0.925rem",
+              fontWeight: 700,
+              color: "var(--text-main)",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+              margin: 0,
+            }}
+          >
             {scheme.name}
           </h4>
-
-          {clusterReport && coverage.totalNonExemptTabs > 0 && (
-            <Badge
-              variant="subtle"
-              size="sm"
-              style={{
-                fontSize: "0.68rem",
-                color: coverage.coveragePct >= 85 ? "var(--success)" : "var(--accent-text)",
-                backgroundColor:
-                  coverage.coveragePct >= 85
-                    ? "rgba(48, 164, 108, 0.14)"
-                    : "var(--accent-subtle)",
-              }}
-            >
-              覆盖 {coverage.coveragePct}% ({coverage.coveredTabs}/{coverage.totalNonExemptTabs})
-            </Badge>
-          )}
-
-          {(scheme.tags || []).slice(0, 2).map((tag, idx) => (
-            <Badge
-              key={idx}
-              variant="subtle"
-              size="sm"
-              style={{
-                fontSize: "0.68rem",
-                color: tag.includes("推荐") ? "var(--accent-text)" : "var(--text-muted)",
-                backgroundColor: tag.includes("推荐") ? "var(--accent-subtle)" : undefined,
-              }}
-            >
-              {tag}
-            </Badge>
-          ))}
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexShrink: 0, whiteSpace: "nowrap" }}>
           {onOpenBlueprint && clusterReport && (
             <Button
               variant="outline"

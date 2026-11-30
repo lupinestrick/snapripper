@@ -72,16 +72,19 @@ export function DiffHopupModal({
 
   const panelSummaries = useMemo(() => {
     const map = new Map<string, ComputedPanelSummary>();
+    const originalIds = new Set(panelDiffs.flatMap(p => p.beforeTabs.map(t => String(t.id))));
     for (const p of panelDiffs) {
-      const afterIds = new Set(p.afterTabs.map((t) => t.id));
-      const beforeIds = new Set(p.beforeTabs.map((t) => t.id));
-      const removedTabs = p.beforeTabs.filter((t) => !afterIds.has(t.id));
+      const afterIds = new Set(p.afterTabs.map((t) => String(t.id)));
+      const beforeIds = new Set(p.beforeTabs.map((t) => String(t.id)));
+      const removedTabs = p.beforeTabs.filter((t) => !afterIds.has(String(t.id)));
       const movedInTabs = p.afterTabs.filter(
-        (t) => !beforeIds.has(t.id) && !String(t.id).startsWith("group_")
+        (t) => !beforeIds.has(String(t.id)) && originalIds.has(String(t.id))
       );
-      const newGroups = p.afterTree.filter(
-        (n) => n.isGroup && n.id.startsWith("group_")
-      );
+      const collectNewGroups = (nodes: TabTreeNode[]): TabTreeNode[] => nodes.flatMap(n => [
+        ...(!originalIds.has(n.id) && (n.isGroup || n.isCategoryHeader || n.tab.url.includes("#category=")) ? [n] : []),
+        ...collectNewGroups(n.children),
+      ]);
+      const newGroups = collectNewGroups(p.afterTree);
       const changeCount = removedTabs.length + movedInTabs.length + newGroups.length;
       map.set(p.panelId, {
         panelId: p.panelId,

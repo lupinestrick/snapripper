@@ -282,7 +282,8 @@ export function formatRuleConditionsCompact(rule: CategorizationRule): string[] 
 export function applyRulesToTreeNodes(
   nodes: TabTreeNode[],
   settings: RulesSettings,
-  extensionBaseUrl = "moz-extension://sidebery-placeholder"
+  extensionBaseUrl = "moz-extension://sidebery-placeholder",
+  decisions?: ReadonlyMap<string, CategorizationRule | null>
 ): {
   newNodes: TabTreeNode[];
   matchedCount: number;
@@ -313,8 +314,11 @@ export function applyRulesToTreeNodes(
     }
 
     let matched = false;
-    for (const rule of activeRules) {
-      if (matchTabWithRule(node.tab, rule)) {
+    const rulesToCheck = decisions
+      ? [decisions.get(node.id)].filter((rule): rule is CategorizationRule => Boolean(rule))
+      : activeRules;
+    for (const rule of rulesToCheck) {
+      if (decisions || matchTabWithRule(node.tab, rule)) {
         const actionType = rule.action?.type || "group";
         if (actionType === "exempt") {
           // 跳过保护动作：直接保留在原位且不被后续规则匹配
