@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useMemo } from "react";
+import React, { useState, useRef, useMemo, useDeferredValue, useCallback } from "react";
 import { useConfigStore } from "@/store/useConfigStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { toast } from "@/store/useFeedbackStore";
@@ -10,6 +10,7 @@ import {
   formatRuleConditionsCompact,
   normalizeRuleToDSL,
   previewRulesOnTabs,
+  RulePreviewStats,
 } from "@/services/ruleEngine";
 import { AIRulesChatModal } from "./AIRulesChatModal";
 import { RuleEditorModal } from "./RuleEditorModal";
@@ -42,6 +43,269 @@ const ACTION_LABELS: Record<RuleActionType, string> = {
   groupAndMove: "建组+移面板",
   exempt: "跳过保护",
 };
+
+interface RuleGridCardProps {
+  rawRule: CategorizationRule;
+  originalIndex: number;
+  stats?: RulePreviewStats;
+  hasTabs: boolean;
+  showSampleTitles: boolean;
+  isDragReady: boolean;
+  isDragging: boolean;
+  isDragTarget: boolean;
+  onToggle: (id: string) => void;
+  onPreview: (rule: CategorizationRule) => void;
+  onEdit: (rule: CategorizationRule) => void;
+  onDelete: (id: string) => void;
+  onDragReadyChange: (idx: number | null) => void;
+  onDragStartIdx: (idx: number) => void;
+  onDragOverIdx: (idx: number) => void;
+  onDropIdx: (idx: number) => void;
+  onDragEnd: () => void;
+}
+
+const RuleGridCard = React.memo(function RuleGridCard({
+  rawRule,
+  originalIndex,
+  stats,
+  hasTabs,
+  showSampleTitles,
+  isDragReady,
+  isDragging,
+  isDragTarget,
+  onToggle,
+  onPreview,
+  onEdit,
+  onDelete,
+  onDragReadyChange,
+  onDragStartIdx,
+  onDragOverIdx,
+  onDropIdx,
+  onDragEnd,
+}: RuleGridCardProps) {
+  const rule = useMemo(() => normalizeRuleToDSL(rawRule), [rawRule]);
+  const chips = useMemo(() => formatRuleConditionsCompact(rule), [rule]);
+  const actionType: RuleActionType = rule.action?.type || "group";
+  const displayHits = stats ? (rule.enabled ? stats.effectiveHits : stats.potentialHits) : 0;
+
+  return (
+    <div
+      draggable={isDragReady}
+      onClick={() => onToggle(rule.id)}
+      onDragStart={(e) => {
+        if (!isDragReady) {
+          e.preventDefault();
+          return;
+        }
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", rule.id);
+        onDragStartIdx(originalIndex);
+      }}
+      onDragOver={(e) => {
+        e.preventDefault();
+        onDragOverIdx(originalIndex);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        onDropIdx(originalIndex);
+      }}
+      onDragEnd={onDragEnd}
+      title="点击启用/停用规则 · 按住左下把手拖动调整优先级"
+      style={{
+        padding: "0.95rem 0.9rem 0.75rem",
+        minHeight: "184px",
+        borderRadius: "0.85rem",
+        border: "1.5px solid",
+        borderColor: isDragTarget
+          ? "var(--accent-solid)"
+          : rule.enabled
+            ? "var(--accent-border)"
+            : "var(--border-subtle)",
+        backgroundColor: rule.enabled ? "var(--bg-card)" : "var(--bg-surface)",
+        opacity: isDragging ? 0.45 : rule.enabled ? 1 : 0.62,
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "space-between",
+        gap: "0.7rem",
+        cursor: "pointer",
+        transition: "border-color 0.12s ease, opacity 0.12s ease",
+      }}
+    >
+      <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+        {/* Top row: color dot + full-width title */}
+        <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", minWidth: 0 }}>
+          <span
+            style={{
+              width: 9,
+              height: 9,
+              borderRadius: "50%",
+              backgroundColor: rule.enabled ? (rule.color || "var(--accent)") : "var(--text-muted)",
+              flexShrink: 0,
+            }}
+          />
+          <span
+            style={{
+              fontWeight: 600,
+              fontSize: "0.85rem",
+              color: rule.enabled ? "var(--text-main)" : "var(--text-muted)",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            }}
+            title={rule.name}
+          >
+            {rule.name}
+          </span>
+        </div>
+
+        {/* Badges */}
+        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.3rem" }}>
+          <Badge variant="subtle" size="sm" style={{ fontSize: "0.64rem", opacity: rule.enabled ? 1 : 0.75 }}>
+            {ACTION_LABELS[actionType]}
+          </Badge>
+          <Badge variant="outline" size="sm" style={{ fontSize: "0.63rem", opacity: rule.enabled ? 1 : 0.75 }}>
+            {rule.matchMode === "all" ? "AND" : "OR"}
+          </Badge>
+          {hasTabs && stats && (
+            <Badge
+              variant="subtle"
+              size="sm"
+              style={{
+                fontSize: "0.64rem",
+                backgroundColor:
+                  rule.enabled && displayHits > 0 ? "var(--accent-subtle)" : "var(--bg-subtle)",
+                color:
+                  rule.enabled && displayHits > 0 ? "var(--accent-text)" : "var(--text-muted)",
+                opacity: rule.enabled ? 1 : 0.75,
+              }}
+            >
+              命中 {displayHits}
+              {rule.enabled && stats.shadowedHits > 0 ? ` (冲突 ${stats.shadowedHits})` : ""}
+            </Badge>
+          )}
+        </div>
+
+        {/* Conditions */}
+        {chips.length > 0 && (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.25rem" }}>
+            {chips.slice(0, 3).map((chip, cIdx) => (
+              <span
+                key={cIdx}
+                style={{
+                  fontSize: "0.65rem",
+                  padding: "1px 6px",
+                  borderRadius: "4px",
+                  backgroundColor: "var(--bg-subtle)",
+                  color: "var(--text-muted)",
+                  maxWidth: "100%",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+                title={chip}
+              >
+                {chip}
+              </span>
+            ))}
+            {chips.length > 3 && (
+              <span style={{ fontSize: "0.65rem", color: "var(--text-muted)" }}>
+                +{chips.length - 3}
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Optional Sample Titles */}
+        {showSampleTitles && stats && stats.sampleTitles.length > 0 && (
+          <div
+            style={{
+              fontSize: "0.67rem",
+              color: "var(--text-muted)",
+              display: "flex",
+              flexDirection: "column",
+              gap: "0.15rem",
+            }}
+          >
+            {stats.sampleTitles.slice(0, 2).map((title, tIdx) => (
+              <div key={tIdx} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                · {title}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Card Footer: Drag Handle + Edit/Delete */}
+      <div
+        style={{
+          paddingTop: "0.45rem",
+          borderTop: "1px solid var(--border-subtle)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "0.25rem",
+        }}
+      >
+        <span
+          onMouseDown={(e) => {
+            e.stopPropagation();
+            onDragReadyChange(originalIndex);
+          }}
+          onMouseUp={() => onDragReadyChange(null)}
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "0.25rem",
+            fontSize: "0.66rem",
+            color: "var(--text-muted)",
+            cursor: "grab",
+            padding: "2px 4px",
+          }}
+          title="按住拖动调整优先级"
+        >
+          <GripVertical size={13} />
+          <span>#{originalIndex + 1}</span>
+        </span>
+        <div
+          style={{ display: "flex", alignItems: "center", gap: "0.15rem" }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <Button
+            variant="ghost"
+            size="xs"
+            pill
+            onClick={() => onPreview(rule)}
+            style={{ padding: "0.25rem" }}
+            title="查看命中标签"
+          >
+            <Eye size={13} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="xs"
+            pill
+            onClick={() => onEdit(rule)}
+            style={{ padding: "0.25rem" }}
+            title="编辑"
+          >
+            <Edit3 size={13} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="xs"
+            pill
+            onClick={() => onDelete(rule.id)}
+            style={{ padding: "0.25rem", color: "var(--text-muted)" }}
+            title="删除"
+          >
+            <Trash2 size={13} />
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+});
 
 export function RulesPage() {
   const {
@@ -79,10 +343,37 @@ export function RulesPage() {
     [rawSnapshot, rootNodes]
   );
 
+  const deferredRules = useDeferredValue(rulesSettings.rules);
+
   const previewStats = useMemo(
-    () => previewRulesOnTabs(allTabs, rulesSettings.rules),
-    [allTabs, rulesSettings.rules]
+    () => previewRulesOnTabs(allTabs, deferredRules),
+    [allTabs, deferredRules]
   );
+
+  const handleOpenEdit = useCallback(
+    (rule: CategorizationRule) => {
+      setEditorState({ isOpen: true, isNew: false, rule: normalizeRuleToDSL(rule) });
+    },
+    []
+  );
+
+  const handleDropRuleAt = useCallback(
+    (targetIdx: number) => {
+      if (draggedRuleIdx !== null && draggedRuleIdx !== targetIdx) {
+        reorderRules(draggedRuleIdx, targetIdx);
+      }
+      setDraggedRuleIdx(null);
+      setDragOverRuleIdx(null);
+      setDragReadyIdx(null);
+    },
+    [draggedRuleIdx, reorderRules]
+  );
+
+  const handleDragEnd = useCallback(() => {
+    setDraggedRuleIdx(null);
+    setDragOverRuleIdx(null);
+    setDragReadyIdx(null);
+  }, []);
 
   const totalEffectiveHits = useMemo(() => {
     let sum = 0;
@@ -278,235 +569,30 @@ export function RulesPage() {
             gap: "0.75rem",
           }}
         >
-          {visibleRulesWithIndex.map(({ rawRule, originalIndex }) => {
-            const rule = normalizeRuleToDSL(rawRule);
-            const stats = previewStats.get(rule.id);
-            const chips = formatRuleConditionsCompact(rule);
-            const actionType: RuleActionType = rule.action?.type || "group";
-            const displayHits = stats ? (rule.enabled ? stats.effectiveHits : stats.potentialHits) : 0;
-            const isDragTarget = dragOverRuleIdx === originalIndex && draggedRuleIdx !== originalIndex;
-
-            return (
-              <div
-                key={rule.id}
-                draggable
-                onClick={() => toggleRule(rule.id)}
-                onDragStart={(e) => {
-                  e.dataTransfer.effectAllowed = "move";
-                  e.dataTransfer.setData("text/plain", rule.id);
-                  setDraggedRuleIdx(originalIndex);
-                }}
-                onDragOver={(e) => {
-                  if (draggedRuleIdx === null) return;
-                  e.preventDefault();
-                  setDragOverRuleIdx(originalIndex);
-                }}
-                onDragLeave={() => {
-                  if (dragOverRuleIdx === originalIndex) {
-                    setDragOverRuleIdx(null);
-                  }
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  if (draggedRuleIdx !== null && draggedRuleIdx !== originalIndex) {
-                    reorderRules(draggedRuleIdx, originalIndex);
-                  }
-                  setDraggedRuleIdx(null);
-                  setDragOverRuleIdx(null);
-                }}
-                onDragEnd={() => {
-                  setDraggedRuleIdx(null);
-                  setDragOverRuleIdx(null);
-                }}
-                title="点击启用/停用规则 · 拖拽卡片调整优先级"
-                style={{
-                  padding: "0.95rem 0.9rem 0.75rem",
-                  minHeight: "184px",
-                  borderRadius: "0.85rem",
-                  border: "1.5px solid",
-                  borderColor: isDragTarget
-                    ? "var(--accent-solid)"
-                    : rule.enabled
-                      ? "var(--accent-border)"
-                      : "var(--border-subtle)",
-                  backgroundColor: rule.enabled ? "var(--bg-card)" : "var(--bg-surface)",
-                  opacity: draggedRuleIdx === originalIndex ? 0.45 : rule.enabled ? 1 : 0.62,
-                  display: "flex",
-                  flexDirection: "column",
-                  justifyContent: "space-between",
-                  gap: "0.7rem",
-                  cursor: "pointer",
-                  transition: "border-color 0.12s ease, opacity 0.12s ease",
-                }}
-              >
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-                  {/* Top row: color dot + full-width title */}
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", minWidth: 0 }}>
-                    <span
-                      style={{
-                        width: 9,
-                        height: 9,
-                        borderRadius: "50%",
-                        backgroundColor: rule.enabled ? (rule.color || "var(--accent)") : "var(--text-muted)",
-                        flexShrink: 0,
-                      }}
-                    />
-                    <span
-                      style={{
-                        fontWeight: 600,
-                        fontSize: "0.85rem",
-                        color: rule.enabled ? "var(--text-main)" : "var(--text-muted)",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                      }}
-                      title={rule.name}
-                    >
-                      {rule.name}
-                    </span>
-                  </div>
-
-                  {/* Badges */}
-                  <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.3rem" }}>
-                    <Badge variant="subtle" size="sm" style={{ fontSize: "0.64rem", opacity: rule.enabled ? 1 : 0.75 }}>
-                      {ACTION_LABELS[actionType]}
-                    </Badge>
-                    <Badge variant="outline" size="sm" style={{ fontSize: "0.63rem", opacity: rule.enabled ? 1 : 0.75 }}>
-                      {rule.matchMode === "all" ? "AND" : "OR"}
-                    </Badge>
-                    {allTabs.length > 0 && stats && (
-                      <Badge
-                        variant="subtle"
-                        size="sm"
-                        style={{
-                          fontSize: "0.64rem",
-                          backgroundColor:
-                            rule.enabled && displayHits > 0 ? "var(--accent-subtle)" : "var(--bg-subtle)",
-                          color:
-                            rule.enabled && displayHits > 0 ? "var(--accent-text)" : "var(--text-muted)",
-                          opacity: rule.enabled ? 1 : 0.75,
-                        }}
-                      >
-                        命中 {displayHits}
-                        {rule.enabled && stats.shadowedHits > 0 ? ` (冲突 ${stats.shadowedHits})` : ""}
-                      </Badge>
-                    )}
-                  </div>
-
-                  {/* Conditions */}
-                  {chips.length > 0 && (
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.25rem" }}>
-                      {chips.slice(0, 3).map((chip, cIdx) => (
-                        <span
-                          key={cIdx}
-                          style={{
-                            fontSize: "0.65rem",
-                            padding: "1px 6px",
-                            borderRadius: "4px",
-                            backgroundColor: "var(--bg-subtle)",
-                            color: "var(--text-muted)",
-                            maxWidth: "100%",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                          }}
-                          title={chip}
-                        >
-                          {chip}
-                        </span>
-                      ))}
-                      {chips.length > 3 && (
-                        <span style={{ fontSize: "0.65rem", color: "var(--text-muted)" }}>
-                          +{chips.length - 3}
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Optional Sample Titles */}
-                  {showSampleTitles && stats && stats.sampleTitles.length > 0 && (
-                    <div
-                      style={{
-                        fontSize: "0.67rem",
-                        color: "var(--text-muted)",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "0.15rem",
-                      }}
-                    >
-                      {stats.sampleTitles.slice(0, 2).map((title, tIdx) => (
-                        <div key={tIdx} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                          · {title}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Card Footer: Drag Handle + Edit/Delete */}
-                <div
-                  style={{
-                    paddingTop: "0.45rem",
-                    borderTop: "1px solid var(--border-subtle)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: "0.25rem",
-                  }}
-                >
-                  <span
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "0.25rem",
-                      fontSize: "0.66rem",
-                      color: "var(--text-muted)",
-                      cursor: "grab",
-                    }}
-                    title="按住卡片拖动调整优先级"
-                  >
-                    <GripVertical size={13} />
-                    <span>#{originalIndex + 1}</span>
-                  </span>
-                  <div
-                    style={{ display: "flex", alignItems: "center", gap: "0.15rem" }}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      pill
-                      onClick={() => setPreviewingRule(rule)}
-                      style={{ padding: "0.25rem" }}
-                      title="查看命中标签"
-                    >
-                      <Eye size={13} />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      pill
-                      onClick={() => openEditModal(rule)}
-                      style={{ padding: "0.25rem" }}
-                      title="编辑"
-                    >
-                      <Edit3 size={13} />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      pill
-                      onClick={() => deleteRule(rule.id)}
-                      style={{ padding: "0.25rem", color: "var(--text-muted)" }}
-                      title="删除"
-                    >
-                      <Trash2 size={13} />
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+          {visibleRulesWithIndex.map(({ rawRule, originalIndex }) => (
+            <RuleGridCard
+              key={rawRule.id}
+              rawRule={rawRule}
+              originalIndex={originalIndex}
+              stats={previewStats.get(rawRule.id)}
+              hasTabs={allTabs.length > 0}
+              showSampleTitles={showSampleTitles}
+              isDragReady={dragReadyIdx === originalIndex}
+              isDragging={draggedRuleIdx === originalIndex}
+              isDragTarget={dragOverRuleIdx === originalIndex && draggedRuleIdx !== originalIndex}
+              onToggle={toggleRule}
+              onPreview={setPreviewingRule}
+              onEdit={handleOpenEdit}
+              onDelete={deleteRule}
+              onDragReadyChange={setDragReadyIdx}
+              onDragStartIdx={setDraggedRuleIdx}
+              onDragOverIdx={(idx) => {
+                if (draggedRuleIdx !== null) setDragOverRuleIdx(idx);
+              }}
+              onDropIdx={handleDropRuleAt}
+              onDragEnd={handleDragEnd}
+            />
+          ))}
         </div>
       ) : (
         <div

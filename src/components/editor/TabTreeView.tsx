@@ -16,11 +16,20 @@ import { toast } from "@/store/useFeedbackStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
 import { filterTree } from "@/services/treeOperations";
+import { buildWorkbenchRulePredicate } from "@/services/ruleEngine";
 import { extractDomain, getFaviconUrl } from "@/utils/urlHelper";
 import { Button } from "@/components/ui/button";
 
 export function TabTreeView() {
   const density = useConfigStore(state => state.uiSettings.workbenchDensity || "compact");
+  const urlDisplay = useConfigStore(state => state.uiSettings.workbenchUrlDisplay || "domain");
+  const showIndentGuides = useConfigStore(state => state.uiSettings.workbenchShowIndentGuides ?? true);
+  const dimExempt = useConfigStore(state => state.uiSettings.workbenchDimExempt ?? false);
+  const showAiTags = useConfigStore(state => state.uiSettings.workbenchShowAiTags ?? true);
+  const rowActionsMode = useConfigStore(state => state.uiSettings.workbenchRowActionsMode || "dynamic");
+  const showChangedRowHighlight = useConfigStore(state => state.uiSettings.showChangedRowHighlight ?? true);
+  const rules = useConfigStore(state => state.rulesSettings.rules);
+  const aiTaggingEnabled = useConfigStore(state => state.aiTaggingConfig?.enabled);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const {
     rootNodes,
@@ -38,11 +47,30 @@ export function TabTreeView() {
     setOnlyDuplicates,
     onlyPinned,
     setOnlyPinned,
+    ruleFilter,
+    setRuleFilter,
+    onlyUnmatchedByRules,
+    setOnlyUnmatchedByRules,
+    aiTabTags,
+    aiTagFilter,
+    setAiTagFilter,
     duplicateUrls,
     lastChangedIds,
     rawSnapshot,
     loadSnapshot,
   } = useSnapshotStore();
+
+  const rulePredicate = React.useMemo(
+    () => buildWorkbenchRulePredicate(rules, { ruleId: ruleFilter, onlyUnmatched: onlyUnmatchedByRules }),
+    [rules, ruleFilter, onlyUnmatchedByRules]
+  );
+
+  const combinedPredicate = React.useMemo(() => {
+    if (!rulePredicate && !aiTagFilter) return undefined;
+    return (tab: import("@/types/sidebery").SideberyTab) =>
+      (!rulePredicate || rulePredicate(tab)) &&
+      (!aiTagFilter || (aiTabTags[String(tab.id)] || []).includes(aiTagFilter));
+  }, [rulePredicate, aiTagFilter, aiTabTags]);
 
   const filteredTree = React.useMemo(() => {
     return filterTree(rootNodes, searchQuery, {
@@ -51,8 +79,9 @@ export function TabTreeView() {
       showOnlyDuplicates: onlyDuplicates,
       duplicateUrls,
       showOnlyPinned: onlyPinned,
+      tabPredicate: combinedPredicate,
     });
-  }, [rootNodes, searchQuery, panelFilter, containerFilter, onlyDuplicates, onlyPinned, duplicateUrls]);
+  }, [rootNodes, searchQuery, panelFilter, containerFilter, onlyDuplicates, onlyPinned, duplicateUrls, combinedPredicate]);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -139,6 +168,9 @@ export function TabTreeView() {
             setContainerFilter(null);
             setOnlyDuplicates(false);
             setOnlyPinned(false);
+            setRuleFilter(null);
+            setOnlyUnmatchedByRules(false);
+            setAiTagFilter(null);
           }}
         >
           重置筛选
@@ -148,7 +180,7 @@ export function TabTreeView() {
   }
 
   return (
-    <div aria-label="标签树" style={{ "--tree-row-height": density === "comfortable" ? "40px" : "32px", padding: "0.5rem 0.75rem 5rem 0.75rem", overflowY: "auto", flex: 1 } as React.CSSProperties}>
+    <div aria-label="标签树" data-row-actions={rowActionsMode} style={{ "--tree-row-height": density === "comfortable" ? "40px" : "32px", padding: "0.5rem 0.75rem 5rem 0.75rem", overflowY: "auto", flex: 1 } as React.CSSProperties}>
       {filteredTree.map((node) => (
         <TreeNodeRow
           key={node.id}
@@ -161,6 +193,14 @@ export function TabTreeView() {
           duplicateUrls={duplicateUrls}
           lastChangedIds={lastChangedIds}
           containers={rawSnapshot?.containers || {}}
+          aiTabTags={showAiTags && (aiTaggingEnabled || Object.keys(aiTabTags || {}).length > 0) ? aiTabTags : undefined}
+          activeAiTag={aiTagFilter}
+          onToggleAiTag={(tag) => setAiTagFilter(aiTagFilter === tag ? null : tag)}
+          density={density}
+          urlDisplay={urlDisplay}
+          showIndentGuides={showIndentGuides}
+          dimExempt={dimExempt}
+          showChangedRowHighlight={showChangedRowHighlight}
         />
       ))}
     </div>
@@ -177,6 +217,14 @@ interface TreeNodeRowProps {
   duplicateUrls: Set<string>;
   lastChangedIds: Set<string>;
   containers: Record<string, any>;
+  aiTabTags?: Record<string, string[]>;
+  activeAiTag?: string | null;
+  onToggleAiTag?: (tag: string) => void;
+  density: "compact" | "comfortable";
+  urlDisplay: "domain" | "full" | "hidden";
+  showIndentGuides: boolean;
+  dimExempt: boolean;
+  showChangedRowHighlight: boolean;
 }
 
 function TreeNodeRow({
@@ -189,6 +237,14 @@ function TreeNodeRow({
   duplicateUrls,
   lastChangedIds,
   containers,
+  aiTabTags,
+  activeAiTag,
+  onToggleAiTag,
+  density,
+  urlDisplay,
+  showIndentGuides,
+  dimExempt,
+  showChangedRowHighlight,
 }: TreeNodeRowProps) {
   const [isHovered, setIsHovered] = useState(false);
 
@@ -216,17 +272,19 @@ function TreeNodeRow({
   return (
     <div>
       <div
-        className={`sr-tree-row${isRecentlyChanged ? " sr-row-flash" : ""}`}
+        className={`sr-tree-row${isRecentlyChanged && showChangedRowHighlight ? " sr-row-flash" : ""}`}
         onClick={(e) => {
           selectTab(node.id, e.ctrlKey || e.metaKey || e.shiftKey);
         }}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         style={{
+          position: "relative",
           display: "flex",
           alignItems: "center",
           gap: "0.45rem",
-          padding: "0.3rem 0.5rem",
+          minHeight: "var(--tree-row-height)",
+          padding: density === "comfortable" ? "0.42rem 0.5rem" : "0.26rem 0.5rem",
           paddingLeft: `${depth * 1.2 + 0.45}rem`,
           borderRadius: "0.375rem",
           backgroundColor: isSelected
@@ -236,11 +294,27 @@ function TreeNodeRow({
               : "transparent",
           border: isSelected ? "1px solid var(--accent-border)" : "1px solid transparent",
           cursor: "pointer",
-          transition: "background-color 0.12s ease, border-color 0.12s ease",
+          transition: "background-color 0.12s ease, border-color 0.12s ease, opacity 0.12s ease",
           fontSize: "0.82rem",
           userSelect: "none",
+          opacity: dimExempt && (node.isExempt || node.tab.pinned) && !isGroupNode ? 0.62 : 1,
         }}
       >
+        {showIndentGuides && depth > 0 && Array.from({ length: depth }).map((_, level) => (
+          <span
+            key={level}
+            aria-hidden="true"
+            style={{
+              position: "absolute",
+              left: `${level * 1.2 + 0.92}rem`,
+              top: 0,
+              bottom: 0,
+              width: "1px",
+              backgroundColor: "var(--border-subtle)",
+              pointerEvents: "none",
+            }}
+          />
+        ))}
         <div style={{ width: "1rem", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
           {hasChildren ? (
             <button
@@ -353,6 +427,35 @@ function TreeNodeRow({
             </span>
           )}
 
+          {aiTabTags && !isGroupNode && (aiTabTags[String(node.tab.id)] || []).map((tag) => {
+            const isTagActive = activeAiTag === tag;
+            return (
+              <button
+                key={tag}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleAiTag?.(tag);
+                }}
+                title={isTagActive ? `点击取消筛选 #${tag}` : `点击按 #${tag} 筛选`}
+                style={{
+                  fontSize: "var(--font-caption)",
+                  padding: "0.08rem 0.4rem",
+                  borderRadius: "9999px",
+                  border: "1px solid",
+                  borderColor: isTagActive ? "var(--accent-border)" : "var(--border-subtle)",
+                  backgroundColor: isTagActive ? "var(--accent-subtle)" : "var(--bg-subtle)",
+                  color: isTagActive ? "var(--accent-text)" : "var(--text-muted)",
+                  fontWeight: isTagActive ? 600 : 400,
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                #{tag}
+              </button>
+            );
+          })}
+
           {container && (
             <span
               style={{
@@ -368,34 +471,33 @@ function TreeNodeRow({
             </span>
           )}
 
-          {domain && !isGroupNode && (
+          {urlDisplay !== "hidden" && domain && !isGroupNode && (
             <span
               className="sr-row-domain"
-              title={domain}
+              title={urlDisplay === "full" ? node.tab.url : domain}
               style={{
                 fontSize: "var(--font-caption)",
                 padding: "0.08rem 0.4rem",
                 borderRadius: "4px",
                 backgroundColor: "var(--bg-subtle)",
                 color: "var(--text-muted)",
-                maxWidth: "150px",
+                maxWidth: urlDisplay === "full" ? "240px" : "150px",
                 overflow: "hidden",
                 textOverflow: "ellipsis",
                 whiteSpace: "nowrap",
               }}
             >
-              {domain}
+              {urlDisplay === "full" ? node.tab.url : domain}
             </span>
           )}
 
-          {/* Hover-only Row Actions */}
+          {/* Row Actions */}
           <div
             className="sr-row-actions"
             style={{
               display: "flex",
               alignItems: "center",
               gap: "0.1rem",
-              transition: "opacity 0.1s ease",
             }}
           >
             <button
@@ -449,6 +551,14 @@ function TreeNodeRow({
               duplicateUrls={duplicateUrls}
               lastChangedIds={lastChangedIds}
               containers={containers}
+              aiTabTags={aiTabTags}
+              activeAiTag={activeAiTag}
+              onToggleAiTag={onToggleAiTag}
+              density={density}
+              urlDisplay={urlDisplay}
+              showIndentGuides={showIndentGuides}
+              dimExempt={dimExempt}
+              showChangedRowHighlight={showChangedRowHighlight}
             />
           ))}
         </div>

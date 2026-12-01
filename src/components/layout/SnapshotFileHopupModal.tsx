@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
+import { formatDisplayTime } from "@/utils/timeFormat";
 import { serializeSnapshot } from "@/services/snapshotParser";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
 import {
@@ -263,8 +264,9 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
     setTimeout(() => setCopiedType(null), 1800);
   };
 
+  const timeDisplayFormat = useConfigStore((s) => s.uiSettings?.timeDisplayFormat || "relative");
   const loadedTimeLabel = initialLoadedAt
-    ? new Date(initialLoadedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    ? formatDisplayTime(initialLoadedAt, timeDisplayFormat, { timeOnly: true })
     : null;
 
   const filteredComparePanels = useMemo(() => {

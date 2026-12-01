@@ -2,6 +2,7 @@
 
 import React from "react";
 import { useFeedbackStore, ToastType } from "@/store/useFeedbackStore";
+import { useConfigStore } from "@/store/useConfigStore";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, AlertTriangle, AlertCircle, Info, X } from "lucide-react";
@@ -22,6 +23,14 @@ const TOAST_BORDER: Record<ToastType, string> = {
 
 export function FeedbackHost() {
   const { toasts, dismissToast, pendingConfirm, resolveConfirm } = useFeedbackStore();
+  const toastPosition = useConfigStore((s) => s.uiSettings?.toastPosition || "top-right");
+
+  const positionStyle: React.CSSProperties =
+    toastPosition === "top-center"
+      ? { top: "1rem", left: "50%", transform: "translateX(-50%)" }
+      : toastPosition === "bottom-right"
+        ? { bottom: "1.25rem", right: "1rem" }
+        : { top: "1rem", right: "1rem" };
 
   return (
     <>
@@ -30,8 +39,7 @@ export function FeedbackHost() {
         <div
           style={{
             position: "fixed",
-            top: "1rem",
-            right: "1rem",
+            ...positionStyle,
             zIndex: 300,
             display: "flex",
             flexDirection: "column",

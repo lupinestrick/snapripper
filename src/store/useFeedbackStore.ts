@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { useConfigStore } from "./useConfigStore";
 
 export type ToastType = "info" | "success" | "warning" | "error";
 
@@ -34,6 +35,10 @@ export const useFeedbackStore = create<FeedbackState>((set, get) => ({
   pendingConfirm: null,
 
   pushToast: (type, message, durationMs = 3200) => {
+    const toastMode = useConfigStore.getState().uiSettings?.toastMode || "all";
+    if (toastMode === "important" && (type === "info" || type === "success")) {
+      return;
+    }
     const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     set((state) => ({
       toasts: [...state.toasts.slice(-3), { id, type, message }],

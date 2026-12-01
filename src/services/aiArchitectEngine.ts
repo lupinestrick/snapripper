@@ -238,6 +238,13 @@ export function buildContextAwarePromptHints(report: ClusterCompressionReport): 
     hints.push("长尾提示: tail_misc 占比较高 → 优先打捞其中高频域名成组。");
   }
 
+  const taggedClusterCount = report.clusters.filter((c) => c.aiTags && c.aiTags.length > 0).length;
+  if (taggedClusterCount > 0) {
+    hints.push(
+      `AI标签信号: 已有 ${taggedClusterCount} 个微簇附带词表标签（aiTags），可结合消费状态（如待读/待归档）与主题设计正交方案。`
+    );
+  }
+
   return hints.join("\n");
 }
 

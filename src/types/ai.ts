@@ -193,6 +193,8 @@ export interface TabMicroCluster {
   sourcePanelNames: string[];
   cohesionReason: ClusterCohesionReason;
   keywords: string[];
+  /** 共享自逐页 AI 打标的高频词表标签汇总 */
+  aiTags?: string[];
 }
 
 export interface ClusterCompressionReport {
@@ -291,4 +293,21 @@ export interface AIChatSession {
   title: string;
   updatedAt: number;
   messages: AIChatMessage[];
+}
+
+export interface AITaggingConfig {
+  /** 是否启用 Option A：全量逐页分批打标 */
+  enabled: boolean;
+  /** 每批发送给 AI 的标签页数量 */
+  batchSize: number;
+  /** 每个标签页最多分配的标签数量 */
+  maxTagsPerTab: number;
+  /** 固定/种子标签词表 */
+  vocabulary: string[];
+  /** 是否严格限制 AI 只能从固定词表中选标签 */
+  strictVocabulary: boolean;
+  /** 是否在提示词中包含网址域名与路径 */
+  includeUrls: boolean;
+  /** 是否跳过置顶页与浏览器内部豁免页 */
+  skipPinnedAndExempt: boolean;
 }

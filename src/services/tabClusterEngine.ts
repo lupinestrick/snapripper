@@ -274,7 +274,8 @@ function mergeUnitsToCluster(
 export function clusterSnapshotTabs(
   tabs: SideberyTab[],
   panels?: Record<string, SideberyPanel>,
-  granularity: ClusterGranularity = "balanced"
+  granularity: ClusterGranularity = "balanced",
+  tabTags?: Record<string, string[]>
 ): ClusterCompressionReport {
   const totalTabs = tabs.length;
   const panelMeta: Record<string, { name: string; count: number }> = {};
@@ -472,9 +473,76 @@ export function clusterSnapshotTabs(
     const keepHead = rawClusters.slice(0, maxClusters - 2);
     const tailPool = rawClusters.slice(maxClusters - 2);
 
-    // 将溢出长尾按来源主面板收敛，确保 100% tabIds 不丢失且不乱跨未知上下文
+    // Option B：若共享了逐页 AI 标签数据，先按主标签将长尾池中同标签页面救捞成语义微簇
+    const rescuedTagClusters: Omit<TabMicroCluster, "id">[] = [];
+    const remainingTailPool: Omit<TabMicroCluster, "id">[] = [];
+
+    if (tabTags && Object.keys(tabTags).length > 0) {
+      const tabById = new Map(tabs.map((t) => [String(t.id), t]));
+      const tagBuckets = new Map<string, string[]>();
+      const unrescuedIds: string[] = [];
+
+      for (const item of tailPool) {
+        if (item.cohesionReason === "group_subtree" || item.cohesionReason === "tree_subtree") {
+          remainingTailPool.push(item);
+          continue;
+        }
+        for (const tid of item.tabIds) {
+          const primaryTag = tabTags[tid]?.[0];
+          if (primaryTag) {
+            const list = tagBuckets.get(primaryTag) || [];
+            list.push(tid);
+            tagBuckets.set(primaryTag, list);
+          } else {
+            unrescuedIds.push(tid);
+          }
+        }
+      }
+
+      const singletonUntagged: string[] = [...unrescuedIds];
+      for (const [tag, tids] of tagBuckets.entries()) {
+        const uniqueIds = Array.from(new Set(tids));
+        if (uniqueIds.length >= 2) {
+          const matchedTabs = uniqueIds.map((id) => tabById.get(id)).filter((t): t is SideberyTab => Boolean(t));
+          const domains = Array.from(new Set(matchedTabs.map((t) => extractDomain(t.url)).filter(Boolean)));
+          const panelIds = Array.from(new Set(matchedTabs.map((t) => t.panelId || "main")));
+          rescuedTagClusters.push({
+            labelHint: `🏷️ ${tag} · 零散聚合`,
+            tabIds: uniqueIds,
+            tabCount: uniqueIds.length,
+            domains: domains.slice(0, 5),
+            sampleTitles: matchedTabs.slice(0, 4).map((t) => (t.title || "").trim()).filter(Boolean),
+            sourcePanelIds: panelIds,
+            sourcePanelNames: panelIds.map((pid) => panelMeta[pid]?.name || pid),
+            cohesionReason: "semantic_topic",
+            keywords: [tag],
+          });
+        } else {
+          singletonUntagged.push(...uniqueIds);
+        }
+      }
+
+      if (singletonUntagged.length > 0) {
+        const singleSet = new Set(singletonUntagged);
+        for (const item of tailPool) {
+          if (item.cohesionReason === "group_subtree" || item.cohesionReason === "tree_subtree") continue;
+          const keptIds = item.tabIds.filter((id) => singleSet.has(id));
+          if (keptIds.length > 0) {
+            remainingTailPool.push({
+              ...item,
+              tabIds: keptIds,
+              tabCount: keptIds.length,
+            });
+          }
+        }
+      }
+    } else {
+      remainingTailPool.push(...tailPool);
+    }
+
+    // 将剩余溢出长尾按来源主面板收敛，确保 100% tabIds 不丢失且不乱跨未知上下文
     const tailByPanel = new Map<string, Omit<TabMicroCluster, "id">[]>();
-    for (const c of tailPool) {
+    for (const c of remainingTailPool) {
       const pKey = c.sourcePanelIds[0] || "main";
       if (!tailByPanel.has(pKey)) tailByPanel.set(pKey, []);
       tailByPanel.get(pKey)!.push(c);
@@ -511,15 +579,35 @@ export function clusterSnapshotTabs(
       });
     }
 
-    finalRawClusters = [...keepHead, ...tailClusters].sort((a, b) => b.tabCount - a.tabCount);
+    finalRawClusters = [...keepHead, ...rescuedTagClusters, ...tailClusters].sort(
+      (a, b) => b.tabCount - a.tabCount
+    );
   }
 
-  // 赋予紧凑短 ID (c1, c2, ...) 并填充面板可读名
-  const clusters: TabMicroCluster[] = finalRawClusters.map((c, idx) => ({
-    ...c,
-    id: `c${idx + 1}`,
-    sourcePanelNames: c.sourcePanelIds.map((pid) => panelMeta[pid]?.name || pid),
-  }));
+  // 赋予紧凑短 ID (c1, c2, ...) 并填充面板可读名及共享 AI 标签统计
+  const clusters: TabMicroCluster[] = finalRawClusters.map((c, idx) => {
+    let aiTags: string[] | undefined;
+    if (tabTags && Object.keys(tabTags).length > 0) {
+      const tagFreq = new Map<string, number>();
+      for (const tid of c.tabIds) {
+        for (const tag of tabTags[tid] || []) {
+          tagFreq.set(tag, (tagFreq.get(tag) || 0) + 1);
+        }
+      }
+      if (tagFreq.size > 0) {
+        aiTags = Array.from(tagFreq.entries())
+          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+          .slice(0, 3)
+          .map(([tag, cnt]) => (cnt === c.tabCount ? tag : `${tag}(${cnt})`));
+      }
+    }
+    return {
+      ...c,
+      id: `c${idx + 1}`,
+      sourcePanelNames: c.sourcePanelIds.map((pid) => panelMeta[pid]?.name || pid),
+      ...(aiTags ? { aiTags } : {}),
+    };
+  });
 
   const compressionRatio =
     nonExemptCount > 0
@@ -544,15 +632,32 @@ export function clusterSnapshotTabs(
  * 同时注入 0-Token 预计算的跨面板割裂域名与树深度摘要信号。
  */
 export function formatClusterReportForPrompt(report: ClusterCompressionReport): string {
-  const compactClusters = report.clusters.map((c) => ({
-    id: c.id,
-    label: c.labelHint,
-    count: c.tabCount,
-    reason: c.cohesionReason,
-    domains: c.domains.slice(0, 3),
-    panels: c.sourcePanelNames.slice(0, 2),
-    samples: c.sampleTitles.slice(0, 3),
-  }));
+  const globalTagCounts = new Map<string, number>();
+  const compactClusters = report.clusters.map((c) => {
+    if (c.aiTags && c.aiTags.length > 0) {
+      for (const entry of c.aiTags) {
+        const match = entry.match(/^(.+?)\((\d+)\)$/);
+        const tag = match ? match[1] : entry;
+        const cnt = match ? Number(match[2]) : c.tabCount;
+        globalTagCounts.set(tag, (globalTagCounts.get(tag) || 0) + cnt);
+      }
+    }
+    return {
+      id: c.id,
+      label: c.labelHint,
+      count: c.tabCount,
+      reason: c.cohesionReason,
+      domains: c.domains.slice(0, 3),
+      panels: c.sourcePanelNames.slice(0, 2),
+      samples: c.sampleTitles.slice(0, 3),
+      ...(c.aiTags && c.aiTags.length > 0 ? { aiTags: c.aiTags } : {}),
+    };
+  });
+
+  const aiTagDistribution = Array.from(globalTagCounts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 12)
+    .map(([tag, count]) => `${tag}(${count})`);
 
   // Precompute domains fragmented across 2+ panels so LLM spots split topics immediately
   const domainMap = new Map<
@@ -613,6 +718,7 @@ export function formatClusterReportForPrompt(report: ClusterCompressionReport): 
         emptyPanelNames: report.emptyPanelNames,
       },
       ...(crossPanelDomains.length > 0 ? { crossPanelDomains } : {}),
+      ...(aiTagDistribution.length > 0 ? { aiTagDistribution } : {}),
       microClusters: compactClusters,
     },
     null,

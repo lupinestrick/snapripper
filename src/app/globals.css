@@ -40,10 +40,41 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
 .sr-filter-context { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 20px; border-bottom: 1px solid var(--border-subtle); background: var(--bg-primary); font-size: 12px; flex-shrink: 0; }
 .sr-filter-context .sr-btn { font-size: 12px; }
 .sr-tree-row { min-height: var(--tree-row-height, 32px); }
-.sr-row-actions { display: flex; align-items: center; gap: 2px; width: 56px; flex-shrink: 0; opacity: 0; transition: opacity 120ms ease; }
-.sr-tree-row:hover .sr-row-actions, .sr-tree-row:focus-within .sr-row-actions { opacity: 1; }
+.sr-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 56px;
+  flex-shrink: 0;
+  overflow: hidden;
+  opacity: 1;
+  transform: translateX(0);
+  transition: max-width 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1), margin-left 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+[data-row-actions="hide"] .sr-row-actions {
+  max-width: 0;
+  opacity: 0;
+  transform: translateX(8px);
+  margin-left: -0.3rem;
+  pointer-events: none;
+}
+[data-row-actions="dynamic"] .sr-row-actions {
+  max-width: 0;
+  opacity: 0;
+  transform: translateX(8px);
+  margin-left: -0.3rem;
+  pointer-events: none;
+}
+[data-row-actions="dynamic"] .sr-tree-row:hover .sr-row-actions,
+[data-row-actions="dynamic"] .sr-tree-row:focus-within .sr-row-actions {
+  max-width: 56px;
+  opacity: 1;
+  transform: translateX(0);
+  margin-left: 0;
+  pointer-events: auto;
+}
 .sr-row-actions button { min-width: 26px; min-height: 26px; border-radius: 4px; }
-.sr-row-domain { width: 140px; text-align: right; }
+.sr-row-domain { width: auto; }
 .sr-page-toolbar { min-height: 52px; }
 .sr-container-select {
   display: flex;
@@ -121,7 +152,15 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
 .sr-scheme-header { flex-wrap: wrap; }
 .sr-scheme-actions { flex-wrap: wrap; }
 .sr-result-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 10px 16px; background: var(--bg-primary); border-bottom: 1px solid var(--border-subtle); color: var(--text-muted); font-size: 12px; }
-@media (hover: none) { .sr-row-actions { opacity: 1; } }
+@media (hover: none) {
+  [data-row-actions="dynamic"] .sr-row-actions {
+    max-width: 56px;
+    opacity: 1;
+    transform: translateX(0);
+    margin-left: 0;
+    pointer-events: auto;
+  }
+}
 @media (max-width: 767px) {
   .sr-row-domain { display: none; }
   .sr-filter-context { padding: 8px 12px; }

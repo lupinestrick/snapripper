@@ -195,54 +195,117 @@ export interface RulePreviewStats {
   sampleTitles: string[];
 }
 
+interface CachedRuleMatchResult {
+  matchedIndices: number[];
+  sampleTitles: string[];
+}
+
+const eligibleTabsCache = new WeakMap<SideberyTab[], SideberyTab[]>();
+const ruleMatchCache = new WeakMap<SideberyTab[], Map<string, CachedRuleMatchResult>>();
+
+function getEligibleTabsForPreview(tabs: SideberyTab[]): SideberyTab[] {
+  let cached = eligibleTabsCache.get(tabs);
+  if (!cached) {
+    cached = tabs.filter((tab) => !tab.pinned && !isExemptUrl(tab.url, tab.pinned) && !isGroupTab(tab));
+    eligibleTabsCache.set(tabs, cached);
+  }
+  return cached;
+}
+
+function getRuleMatchSignature(rule: CategorizationRule): string {
+  const normalized = normalizeRuleToDSL(rule);
+  return JSON.stringify([
+    normalized.scope || "all",
+    normalized.targetScopeId || "",
+    normalized.matchMode || "all",
+    normalized.conditions || [],
+  ]);
+}
+
+function getOrComputeRuleMatch(
+  tabsKey: SideberyTab[],
+  eligibleTabs: SideberyTab[],
+  rule: CategorizationRule
+): CachedRuleMatchResult {
+  let perTabCache = ruleMatchCache.get(tabsKey);
+  if (!perTabCache) {
+    perTabCache = new Map();
+    ruleMatchCache.set(tabsKey, perTabCache);
+  }
+
+  const sig = getRuleMatchSignature(rule);
+  const hit = perTabCache.get(sig);
+  if (hit) return hit;
+
+  const evaluable: CategorizationRule = { ...normalizeRuleToDSL(rule), enabled: true };
+  const matchedIndices: number[] = [];
+  const sampleTitles: string[] = [];
+
+  for (let i = 0; i < eligibleTabs.length; i++) {
+    const tab = eligibleTabs[i];
+    if (matchTabWithRule(tab, evaluable)) {
+      matchedIndices.push(i);
+      if (sampleTitles.length < 3 && tab.title) {
+        sampleTitles.push(tab.title.trim().slice(0, 40));
+      }
+    }
+  }
+
+  const computed: CachedRuleMatchResult = { matchedIndices, sampleTitles };
+  perTabCache.set(sig, computed);
+  return computed;
+}
+
 /**
- * 实时计算当前规则列表在快照标签上的命中分布与冲突抢占数
+ * 实时计算当前规则列表在快照标签上的命中分布与冲突抢占数（带单规则签名缓存）
  */
 export function previewRulesOnTabs(
   tabs: SideberyTab[],
   rules: CategorizationRule[]
 ): Map<string, RulePreviewStats> {
   const statsMap = new Map<string, RulePreviewStats>();
+  const eligibleTabs = getEligibleTabsForPreview(tabs);
+  const claimed = new Uint8Array(eligibleTabs.length);
+
   for (const r of rules) {
-    statsMap.set(r.id, {
-      ruleId: r.id,
-      effectiveHits: 0,
-      potentialHits: 0,
-      shadowedHits: 0,
-      sampleTitles: [],
-    });
-  }
+    const { matchedIndices, sampleTitles: cachedSamples } = getOrComputeRuleMatch(tabs, eligibleTabs, r);
 
-  const disabledRules = rules.filter((r) => !r.enabled);
+    if (!r.enabled) {
+      statsMap.set(r.id, {
+        ruleId: r.id,
+        effectiveHits: 0,
+        potentialHits: matchedIndices.length,
+        shadowedHits: 0,
+        sampleTitles: cachedSamples,
+      });
+      continue;
+    }
 
-  for (const tab of tabs) {
-    if (tab.pinned || isExemptUrl(tab.url, tab.pinned) || isGroupTab(tab)) continue;
-    const { matchedRule, allMatchingRules } = explainTabMatch(tab, rules);
-    for (const r of allMatchingRules) {
-      const entry = statsMap.get(r.id);
-      if (!entry) continue;
-      if (matchedRule && matchedRule.id === r.id) {
-        entry.effectiveHits++;
-        entry.potentialHits++;
-        if (entry.sampleTitles.length < 3 && tab.title) {
-          entry.sampleTitles.push(tab.title.trim().slice(0, 40));
+    let effectiveHits = 0;
+    let shadowedHits = 0;
+    const sampleTitles: string[] = [];
+
+    for (let k = 0; k < matchedIndices.length; k++) {
+      const tabIdx = matchedIndices[k];
+      if (!claimed[tabIdx]) {
+        claimed[tabIdx] = 1;
+        effectiveHits++;
+        if (sampleTitles.length < 3) {
+          const title = eligibleTabs[tabIdx]?.title;
+          if (title) sampleTitles.push(title.trim().slice(0, 40));
         }
       } else {
-        entry.shadowedHits++;
+        shadowedHits++;
       }
     }
 
-    for (const dr of disabledRules) {
-      if (matchTabWithRule(tab, { ...dr, enabled: true })) {
-        const entry = statsMap.get(dr.id);
-        if (entry) {
-          entry.potentialHits++;
-          if (entry.sampleTitles.length < 3 && tab.title) {
-            entry.sampleTitles.push(tab.title.trim().slice(0, 40));
-          }
-        }
-      }
-    }
+    statsMap.set(r.id, {
+      ruleId: r.id,
+      effectiveHits,
+      potentialHits: effectiveHits,
+      shadowedHits,
+      sampleTitles,
+    });
   }
 
   return statsMap;
@@ -546,4 +609,32 @@ export function buildUnmatchedSnapshotContext(
     topUnmatchedDomains,
     contextText: lines.join("\n"),
   };
+}
+
+/**
+ * 判断单个标签是否属于“可整理且未被任何已启用规则命中”
+ */
+export function isTabUnmatchedByRules(tab: SideberyTab, rules: CategorizationRule[]): boolean {
+  if (tab.pinned || isExemptUrl(tab.url, tab.pinned) || isGroupTab(tab)) return false;
+  return !explainTabMatch(tab, rules).matchedRule;
+}
+
+/**
+ * 为工作台构造规则筛选谓词（支持按单条规则筛选，或仅显示规则未命中标签）
+ */
+export function buildWorkbenchRulePredicate(
+  rules: CategorizationRule[],
+  options: { ruleId?: string | null; onlyUnmatched?: boolean }
+): ((tab: SideberyTab) => boolean) | undefined {
+  if (options.onlyUnmatched) {
+    return (tab) => isTabUnmatchedByRules(tab, rules);
+  }
+  if (options.ruleId) {
+    const targetRule = rules.find((r) => r.id === options.ruleId);
+    if (!targetRule) return () => false;
+    // Allow inspecting a selected rule in the workbench filter even if currently disabled.
+    const evaluableRule = targetRule.enabled ? targetRule : { ...targetRule, enabled: true };
+    return (tab) => !isGroupTab(tab) && matchTabWithRule(tab, evaluableRule);
+  }
+  return undefined;
 }

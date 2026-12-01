@@ -5,6 +5,7 @@ import { runAIRestructureTests } from "./aiRestructure.test";
 import { runDiffEngineTests } from "./diffEngine.test";
 import { runClusterRefineTests } from "./clusterRefine.test";
 import { runSchemeQualityTests } from "./schemeQuality.test";
+import { runAiTaggingTests } from "./aiTagging.test";
 
 console.log("==========================================");
 console.log("   SnapRipper Automated Test Suite");
@@ -17,8 +18,9 @@ const p4 = runAIRestructureTests();
 const p5 = runDiffEngineTests();
 runClusterRefineTests();
 runSchemeQualityTests();
+const p6 = runAiTaggingTests();
 
-if (p1 && p2 && p3 && p4.failed === 0 && p5) {
+if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6) {
   console.log("\n🎉 ALL TESTS PASSED SUCCESSFULLY!");
   process.exit(0);
 } else {

@@ -40,6 +40,8 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
     setSearchQuery,
     setContainerFilter,
     setOnlyDuplicates,
+    setRuleFilter,
+    setOnlyUnmatchedByRules,
   } = useSnapshotStore();
   const { rulesSettings, setActivePage } = useConfigStore();
   const rules = rulesSettings?.rules || [];
@@ -192,6 +194,8 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
     setSearchQuery(opts.query ?? "");
     setContainerFilter(opts.container ?? null);
     setOnlyDuplicates(Boolean(opts.onlyDup));
+    setRuleFilter(null);
+    setOnlyUnmatchedByRules(false);
     setActivePage("workbench");
     onClose();
   };

@@ -7,6 +7,7 @@ import { computeSnapshotDiff } from "@/services/diffEngine";
 import { clusterSnapshotTabs } from "@/services/tabClusterEngine";
 import { checkAICallLimits } from "@/services/aiService";
 import { inspectTailCluster, refineCandidates, refineMapping, refineMicroClustersWithAI, RefinePlan, selectRefineTabs } from "@/services/aiClusterRefineService";
+import { runBatchTabTagging, buildClassificationFromTabTags } from "@/services/aiTaggingService";
 import { toast } from "@/store/useFeedbackStore";
 import { PanelDiffResult, SideberySnapshot } from "@/types/sidebery";
 import { ClusterGranularity, ClusterCompressionReport } from "@/types/ai";
@@ -34,6 +35,7 @@ import {
   Play,
   Check,
   Undo2,
+  Tag,
 } from "lucide-react";
 
 type PipelinePresetId = "cleanup" | "full" | "quick";
@@ -69,7 +71,7 @@ function currentScopeKey() {
 }
 
 export function ProcessPage() {
-  const { rawSnapshot, rootNodes, activePanelId, applySnapshotUpdate, aiProcessedCache, undoStack, undo } =
+  const { rawSnapshot, rootNodes, activePanelId, applySnapshotUpdate, aiProcessedCache, aiTabTags, setAiTabTags, undoStack, undo } =
     useSnapshotStore();
   const {
     rulesSettings,
@@ -85,7 +87,13 @@ export function ProcessPage() {
     setCreateGroupTabs,
     setActivePage,
     uiSettings, setUISettings,
+    aiTaggingConfig,
+    aiConfig,
+    aiCallSettings,
+    aiUsageStats,
+    recordAIUsage,
   } = useConfigStore();
+  const [isRunningTagGroup, setIsRunningTagGroup] = useState(false);
 
   const [diffModalOpen, setDiffModalOpen] = useState(false);
   const [pageSettingsOpen, setPageSettingsOpen] = useState(false);
@@ -389,6 +397,82 @@ export function ProcessPage() {
       setDiffModalOpen(false);
       setAppliedNotification("已应用处理变更至快照");
     }
+  };
+
+  const handleRunAITagGrouping = async () => {
+    if (!rawSnapshot || isRunningTagGroup) return;
+    const allTabs = flattenTabTree(rootNodes);
+    let tagsMap = aiTabTags || {};
+    if (Object.keys(tagsMap).length === 0) {
+      const limitCheck = checkAICallLimits(aiCallSettings, aiUsageStats);
+      if (!limitCheck.ok) {
+        toast.warning(limitCheck.reason || "当前触发 AI 调用频率限制，请稍后重试");
+        return;
+      }
+      setIsRunningTagGroup(true);
+      try {
+        const res = await runBatchTabTagging(
+          allTabs,
+          { ...aiConfig, callSettings: aiCallSettings },
+          aiTaggingConfig,
+          {
+            onUsage: (u) => recordAIUsage(u),
+          }
+        );
+        tagsMap = res.tabTags;
+        setAiTabTags(tagsMap);
+        if (Object.keys(tagsMap).length === 0) {
+          toast.warning("AI 未返回有效标签结果");
+          return;
+        }
+      } catch (err: any) {
+        toast.error(`AI 打标失败: ${err?.message || "请求异常"}`);
+        return;
+      } finally {
+        setIsRunningTagGroup(false);
+      }
+    }
+
+    const { classificationMap, categoryNames } = buildClassificationFromTabTags(allTabs, tagsMap);
+    if (categoryNames.length === 0) {
+      toast.warning("当前没有可用于建组的标签");
+      return;
+    }
+
+    const currentConfig = useConfigStore.getState();
+    const resolvedPanelId = activePanelId || panelsList[0]?.id;
+    const resolvedScope =
+      currentConfig.processScope === "selected" && currentConfig.selectedProcessPanelIds.length === 0
+        ? "all"
+        : currentConfig.processScope === "current" && !resolvedPanelId
+          ? "all"
+          : currentConfig.processScope;
+
+    setRefineSession(null);
+    const result = computeSnapshotDiff(
+      rawSnapshot,
+      {
+        enableDedup: false,
+        enableRules: false,
+        enableDomainMerge: false,
+        domainMergeConfig: currentConfig.domainMergeConfig,
+        enableLocalCluster: false,
+        enableAICategorize: true,
+        aiClassificationMap: classificationMap,
+        aiCategoryNames: categoryNames,
+        scope: resolvedScope,
+        targetPanelIds: currentConfig.selectedProcessPanelIds,
+        currentActivePanelId: resolvedPanelId,
+        exemptPinned: currentConfig.exemptPinned,
+        exemptInternalPages: currentConfig.exemptInternalPages,
+        preserveSubtrees: currentConfig.preserveSubtrees,
+        crossPanelMerge: currentConfig.crossPanelMerge,
+        createGroupTabs: currentConfig.createGroupTabs,
+      },
+      currentConfig.rulesSettings
+    );
+    setDiffResults(result);
+    setDiffModalOpen(true);
   };
 
   const toggleStep = (key: keyof PipelineStepState) => {
@@ -814,12 +898,38 @@ export function ProcessPage() {
           gap: "0.85rem",
         }}
       >
-        {[...pipelineRows.slice(0, 4), {
-          key: "refine" as const, title: "AI 微簇精炼", icon: <Sparkles size={16} />,
-          description: "为当前范围的微簇命名，可选合并建议，确认后再应用。",
-          badge: <Badge variant="subtle" size="sm">{isRefiningClusters ? "精炼中…" : `${refineCount} 个摘要`}</Badge>,
-          disabled: refineUnavailable,
-        }, ...pipelineRows.slice(4)].map((row) => {
+        {[
+          ...pipelineRows.slice(0, 4),
+          {
+            key: "refine" as const,
+            title: "AI 微簇精炼",
+            icon: <Sparkles size={16} />,
+            description: "为当前范围的微簇命名，可选合并建议，确认后再应用。",
+            badge: <Badge variant="subtle" size="sm">{isRefiningClusters ? "精炼中…" : `${refineCount} 个摘要`}</Badge>,
+            disabled: refineUnavailable,
+          },
+          ...(aiTaggingConfig?.enabled
+            ? [
+                {
+                  key: "tagGroup" as const,
+                  title: "AI 标签建组",
+                  icon: <Tag size={16} />,
+                  description: "按设置中的固定词表逐页打标，再按主标签自动区分并建组预览。",
+                  badge: (
+                    <Badge variant="subtle" size="sm">
+                      {isRunningTagGroup
+                        ? "打标中…"
+                        : Object.keys(aiTabTags || {}).length > 0
+                          ? `已打标 ${Object.keys(aiTabTags || {}).length} 页`
+                          : "点击打标并建组"}
+                    </Badge>
+                  ),
+                  disabled: !rawSnapshot || isRunningTagGroup,
+                },
+              ]
+            : []),
+          ...pipelineRows.slice(4),
+        ].map((row) => {
           const isAICardNoCache = row.key === "enableAI" && !aiProcessedCache;
           const card = (
             <button
@@ -831,6 +941,8 @@ export function ProcessPage() {
                   setActivePage("ai");
                 } else if (row.key === "refine") {
                   void handleRunAIClusterRefine(clusterReport);
+                } else if (row.key === "tagGroup") {
+                  void handleRunAITagGrouping();
                 } else if (!row.disabled) {
                   runDiffComputation({
                     enableDedup: row.key === "enableDedup",

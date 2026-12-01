@@ -10,6 +10,7 @@ export function filterTree(
     showOnlyDuplicates?: boolean;
     duplicateUrls?: Set<string>;
     showOnlyPinned?: boolean;
+    tabPredicate?: (tab: SideberyTab) => boolean;
   }
 ): TabTreeNode[] {
   const q = query.trim().toLowerCase();
@@ -21,6 +22,7 @@ export function filterTree(
     if (options?.showOnlyDuplicates && options.duplicateUrls) {
       if (!options.duplicateUrls.has(node.tab.url)) return false;
     }
+    if (options?.tabPredicate && !options.tabPredicate(node.tab)) return false;
 
     if (!q) return true;
     const titleMatch = node.tab.title?.toLowerCase().includes(q);

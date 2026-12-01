@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { AIConfig, AI_PROVIDERS, AIProviderKey, AIProtocolType, AIDropdownSettings, CustomAIProvider, AICallPreset, AICallSettings, AIUsageStats } from "@/types/ai";
+import { AIConfig, AI_PROVIDERS, AIProviderKey, AIProtocolType, AIDropdownSettings, CustomAIProvider, AICallPreset, AICallSettings, AIUsageStats, AITaggingConfig } from "@/types/ai";
 import { getAPIKeySlot, getProviderMeta } from "@/services/aiService";
 import { CategorizationRule, RulesSettings } from "@/types/sidebery";
 import { DEFAULT_RULES_SETTINGS } from "@/services/ruleEngine";
@@ -27,6 +27,15 @@ export interface UISettings {
   refineGoal: "names" | "names-and-merges";
   refineIncludeTitles: boolean;
   workbenchDensity?: "compact" | "comfortable";
+  workbenchUrlDisplay?: "domain" | "full" | "hidden";
+  workbenchShowIndentGuides?: boolean;
+  workbenchDimExempt?: boolean;
+  workbenchShowAiTags?: boolean;
+  workbenchRowActionsMode?: "show" | "hide" | "dynamic";
+  toastMode?: "all" | "important";
+  toastPosition?: "top-right" | "top-center" | "bottom-right";
+  timeDisplayFormat?: "relative" | "absolute";
+  showChangedRowHighlight?: boolean;
   hideSidebarOverviewCard: boolean;
   hideEmptyPanels: boolean;
   workbenchPanelLayout?: WorkbenchPanelLayout;
@@ -48,6 +57,15 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   refineGoal: "names-and-merges",
   refineIncludeTitles: true,
   workbenchDensity: "compact",
+  workbenchUrlDisplay: "domain",
+  workbenchShowIndentGuides: true,
+  workbenchDimExempt: false,
+  workbenchShowAiTags: true,
+  workbenchRowActionsMode: "dynamic",
+  toastMode: "all",
+  toastPosition: "top-right",
+  timeDisplayFormat: "relative",
+  showChangedRowHighlight: true,
   hideSidebarOverviewCard: false,
   hideEmptyPanels: false,
   workbenchPanelLayout: "sidebar",
@@ -137,6 +155,25 @@ export const DEFAULT_AI_USAGE_STATS: AIUsageStats = {
   completionTokensToday: 0,
 };
 
+export const DEFAULT_AI_TAGGING_CONFIG: AITaggingConfig = {
+  enabled: false,
+  batchSize: 80,
+  maxTagsPerTab: 2,
+  vocabulary: [
+    "开发技术",
+    "AI工具",
+    "文档百科",
+    "影音娱乐",
+    "社区资讯",
+    "购物比价",
+    "待读",
+    "待归档",
+  ],
+  strictVocabulary: true,
+  includeUrls: true,
+  skipPinnedAndExempt: true,
+};
+
 export interface AIThresholds {
   minTabsPerGroup: number;
   maxCategories: number;
@@ -165,6 +202,7 @@ interface ConfigState {
   aiDropdownSettings: AIDropdownSettings;
   aiCallSettings: AICallSettings;
   aiUsageStats: AIUsageStats;
+  aiTaggingConfig: AITaggingConfig;
   sidebarCollapsed: boolean;
   setSidebarCollapsed: (collapsed: boolean) => void;
   isMobileViewport: boolean;
@@ -210,6 +248,8 @@ interface ConfigState {
   setAIPrompt: (key: keyof AIPromptsConfig, prompt: string) => void;
   resetAIPrompt: (key: keyof AIPromptsConfig) => void;
   resetAllAIPrompts: () => void;
+  setAITaggingConfig: (config: Partial<AITaggingConfig>) => void;
+  resetAITaggingConfig: () => void;
 }
 
 export const useConfigStore = create<ConfigState>()(
@@ -248,6 +288,7 @@ export const useConfigStore = create<ConfigState>()(
       aiDropdownSettings: DEFAULT_AI_DROPDOWN_SETTINGS,
       aiCallSettings: DEFAULT_AI_CALL_SETTINGS,
       aiUsageStats: DEFAULT_AI_USAGE_STATS,
+      aiTaggingConfig: DEFAULT_AI_TAGGING_CONFIG,
       sidebarCollapsed: false,
       setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
       isMobileViewport: false,
@@ -629,6 +670,18 @@ export const useConfigStore = create<ConfigState>()(
         set({
           aiPrompts: DEFAULT_AI_PROMPTS,
         }),
+      setAITaggingConfig: (config) =>
+        set((state) => ({
+          aiTaggingConfig: {
+            ...DEFAULT_AI_TAGGING_CONFIG,
+            ...(state.aiTaggingConfig || {}),
+            ...config,
+          },
+        })),
+      resetAITaggingConfig: () =>
+        set({
+          aiTaggingConfig: DEFAULT_AI_TAGGING_CONFIG,
+        }),
     }),
     {
       name: "snapripper_config_storage_v9",
@@ -701,6 +754,13 @@ export const useConfigStore = create<ConfigState>()(
             models: mergedModels,
           },
           aiGenerateRulesFirst: persistedState?.aiGenerateRulesFirst ?? true,
+          aiTaggingConfig: {
+            ...DEFAULT_AI_TAGGING_CONFIG,
+            ...(persistedState?.aiTaggingConfig || {}),
+            vocabulary: Array.isArray(persistedState?.aiTaggingConfig?.vocabulary)
+              ? persistedState.aiTaggingConfig.vocabulary
+              : DEFAULT_AI_TAGGING_CONFIG.vocabulary,
+          },
           uiSettings: {
             ...DEFAULT_UI_SETTINGS,
             ...(persistedState?.uiSettings || {}),

@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
-import { useConfigStore } from "@/store/useConfigStore";
+import { useConfigStore, DEFAULT_AI_TAGGING_CONFIG } from "@/store/useConfigStore";
+import { normalizeTagVocabulary } from "@/services/aiTaggingService";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
 import { THEME_DEFINITIONS } from "@/constants/themes";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
@@ -10,6 +11,7 @@ import { AI_PROVIDERS, AIProviderKey, AIProtocolType, BUILTIN_PROVIDER_KEYS } fr
 import { AddProviderModal } from "@/components/ai/AddProviderModal";
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
 import { Button } from "@/components/ui/button";
+import { UnifiedSelect } from "@/components/ui/select";
 import { Dialog } from "@/components/ui/dialog";
 import {
   Bot,
@@ -38,6 +40,7 @@ import {
   Maximize2,
   Minimize2,
   X,
+  Tag,
 } from "lucide-react";
 import {
   DEFAULT_RULES_GENERATOR_PROMPT,
@@ -106,7 +109,13 @@ export function SettingsPage() {
     setRulesSettings,
     exportRulesJSON,
     importRulesJSON,
+    aiTaggingConfig,
+    setAITaggingConfig,
+    resetAITaggingConfig,
   } = useConfigStore();
+
+  const taggingConfig = aiTaggingConfig || DEFAULT_AI_TAGGING_CONFIG;
+  const [newVocabInput, setNewVocabInput] = useState("");
 
   const { fileName, clearAllCache } = useSnapshotStore();
 
@@ -401,6 +410,11 @@ export function SettingsPage() {
               checked: uiSettings?.hideEmptyPanels || false,
               onChange: (checked: boolean) => setUISettings({ hideEmptyPanels: checked }),
             },
+            {
+              label: "高亮显示最近变更行",
+              checked: uiSettings?.showChangedRowHighlight ?? true,
+              onChange: (checked: boolean) => setUISettings({ showChangedRowHighlight: checked }),
+            },
           ].map((item) => (
             <label
               key={item.label}
@@ -427,6 +441,118 @@ export function SettingsPage() {
               <span>{item.label}</span>
             </label>
           ))}
+        </div>
+
+        {/* Option C: Toast & Time Format Controls */}
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+            gap: "0.75rem",
+            marginTop: "0.85rem",
+            paddingTop: "0.85rem",
+            borderTop: "1px solid var(--border-subtle)",
+          }}
+        >
+          {/* Toast Mode */}
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+            <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 500 }}>Toast 通知级别</span>
+            <div style={{ display: "inline-flex", gap: "0.25rem", backgroundColor: "var(--bg-subtle)", padding: "0.22rem", borderRadius: "var(--radius-btn, 6px)", border: "1px solid var(--border-subtle)" }}>
+              {[
+                { id: "all" as const, label: "全部提示" },
+                { id: "important" as const, label: "仅警告与错误" },
+              ].map((opt) => {
+                const active = (uiSettings?.toastMode || "all") === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setUISettings({ toastMode: opt.id })}
+                    style={{
+                      flex: 1,
+                      padding: "0.32rem 0.6rem",
+                      borderRadius: "4px",
+                      border: "none",
+                      backgroundColor: active ? "var(--accent-subtle)" : "transparent",
+                      color: active ? "var(--accent-text)" : "var(--text-muted)",
+                      fontSize: "0.76rem",
+                      fontWeight: active ? 600 : 500,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Toast Position */}
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+            <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 500 }}>Toast 显示位置</span>
+            <div style={{ display: "inline-flex", gap: "0.25rem", backgroundColor: "var(--bg-subtle)", padding: "0.22rem", borderRadius: "var(--radius-btn, 6px)", border: "1px solid var(--border-subtle)" }}>
+              {[
+                { id: "top-right" as const, label: "右上角" },
+                { id: "top-center" as const, label: "顶部居中" },
+                { id: "bottom-right" as const, label: "右下角" },
+              ].map((opt) => {
+                const active = (uiSettings?.toastPosition || "top-right") === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setUISettings({ toastPosition: opt.id })}
+                    style={{
+                      flex: 1,
+                      padding: "0.32rem 0.5rem",
+                      borderRadius: "4px",
+                      border: "none",
+                      backgroundColor: active ? "var(--accent-subtle)" : "transparent",
+                      color: active ? "var(--accent-text)" : "var(--text-muted)",
+                      fontSize: "0.76rem",
+                      fontWeight: active ? 600 : 500,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Time Format */}
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+            <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 500 }}>时间显示格式</span>
+            <div style={{ display: "inline-flex", gap: "0.25rem", backgroundColor: "var(--bg-subtle)", padding: "0.22rem", borderRadius: "var(--radius-btn, 6px)", border: "1px solid var(--border-subtle)" }}>
+              {[
+                { id: "relative" as const, label: "相对时间" },
+                { id: "absolute" as const, label: "精确时间" },
+              ].map((opt) => {
+                const active = (uiSettings?.timeDisplayFormat || "relative") === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setUISettings({ timeDisplayFormat: opt.id })}
+                    style={{
+                      flex: 1,
+                      padding: "0.32rem 0.6rem",
+                      borderRadius: "4px",
+                      border: "none",
+                      backgroundColor: active ? "var(--accent-subtle)" : "transparent",
+                      color: active ? "var(--accent-text)" : "var(--text-muted)",
+                      fontSize: "0.76rem",
+                      fontWeight: active ? 600 : 500,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1292,6 +1418,310 @@ export function SettingsPage() {
               </div>
             </div>
           ))}
+        </div>
+      </div>
+
+      {/* Section 2.5: AI Batch Tab Tagging (Option A) */}
+      <div
+        style={{
+          padding: "1.15rem 1.25rem",
+          borderRadius: "var(--radius-btn, 8px)",
+          backgroundColor: "var(--bg-card)",
+          border: "1px solid var(--border-card)",
+          marginBottom: "1.25rem",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "0.75rem",
+            marginBottom: "0.85rem",
+            flexWrap: "wrap",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+            <Tag size={18} style={{ color: "var(--accent)" }} />
+            <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>AI 标签页打标</h2>
+            <span
+              style={{
+                fontSize: "0.68rem",
+                padding: "1px 7px",
+                borderRadius: "9999px",
+                backgroundColor: "var(--bg-subtle)",
+                color: "var(--text-muted)",
+                border: "1px solid var(--border-subtle)",
+              }}
+            >
+              逐页分批 · 词表约束
+            </span>
+          </div>
+
+          <label
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "0.5rem",
+              cursor: "pointer",
+              fontSize: "0.8rem",
+              fontWeight: 600,
+              color: taggingConfig.enabled ? "var(--accent-text)" : "var(--text-muted)",
+              userSelect: "none",
+            }}
+          >
+            <span>{taggingConfig.enabled ? "已开启" : "未开启"}</span>
+            <input
+              type="checkbox"
+              role="switch"
+              aria-label="启用 AI 标签页打标"
+              checked={taggingConfig.enabled}
+              onChange={(e) => setAITaggingConfig({ enabled: e.target.checked })}
+              style={{ position: "absolute", opacity: 0, width: 0, height: 0 }}
+            />
+            <span
+              aria-hidden="true"
+              style={{
+                width: 36,
+                height: 20,
+                borderRadius: 999,
+                padding: 2,
+                display: "inline-flex",
+                alignItems: "center",
+                backgroundColor: taggingConfig.enabled ? "var(--accent-solid)" : "var(--border-card)",
+                transition: "background-color 0.15s ease",
+              }}
+            >
+              <span
+                style={{
+                  width: 16,
+                  height: 16,
+                  borderRadius: "50%",
+                  backgroundColor: "#fff",
+                  boxShadow: "0 1px 3px rgba(0, 0, 0, 0.2)",
+                  transform: taggingConfig.enabled ? "translateX(16px)" : "translateX(0)",
+                  transition: "transform 0.15s ease",
+                }}
+              />
+            </span>
+          </label>
+        </div>
+
+        <p style={{ fontSize: "0.76rem", color: "var(--text-muted)", marginBottom: "0.9rem", lineHeight: 1.5 }}>
+          开启后，可在工作台与处理中心按批次让 AI 为每个标签页打上多维标签，并在工作台按标签筛选或按主标签一键建组。
+        </p>
+
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: "0.85rem",
+            opacity: taggingConfig.enabled ? 1 : 0.65,
+            transition: "opacity 0.15s ease",
+          }}
+        >
+          {/* Parameter Selects */}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "0.75rem" }}>
+            <UnifiedSelect
+              label="每批处理页数"
+              stackVertical
+              value={String(taggingConfig.batchSize)}
+              onChange={(val) => setAITaggingConfig({ batchSize: Number(val) })}
+              options={[40, 60, 80, 100, 120, 160, 200].map((n) => ({
+                label: `${n} 页 / 批`,
+                value: String(n),
+              }))}
+            />
+
+            <UnifiedSelect
+              label="每页最多标签数"
+              stackVertical
+              value={String(taggingConfig.maxTagsPerTab)}
+              onChange={(val) => setAITaggingConfig({ maxTagsPerTab: Number(val) })}
+              options={[
+                { label: "1 个（仅主标签）", value: "1" },
+                { label: "2 个（推荐）", value: "2" },
+                { label: "3 个（多维标签）", value: "3" },
+              ]}
+            />
+
+            <UnifiedSelect
+              label="词表约束模式"
+              stackVertical
+              value={taggingConfig.strictVocabulary ? "strict" : "extendable"}
+              onChange={(val) => setAITaggingConfig({ strictVocabulary: val === "strict" })}
+              options={[
+                { label: "严格锁定词表（防漂移）", value: "strict" },
+                { label: "词表优先，允许补充新标签", value: "extendable" },
+              ]}
+            />
+          </div>
+
+          {/* Toggles */}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "0.55rem" }}>
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "0.6rem",
+                cursor: "pointer",
+                padding: "0.5rem 0.75rem",
+                borderRadius: "var(--radius-btn, 6px)",
+                backgroundColor: "var(--bg-subtle)",
+                border: "1px solid var(--border-subtle)",
+                fontSize: "0.8rem",
+                color: "var(--text-main)",
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={taggingConfig.skipPinnedAndExempt}
+                onChange={(e) => setAITaggingConfig({ skipPinnedAndExempt: e.target.checked })}
+                style={{ accentColor: "var(--accent-solid)", width: "14px", height: "14px", cursor: "pointer" }}
+              />
+              <span>跳过置顶与浏览器内部页</span>
+            </label>
+
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "0.6rem",
+                cursor: "pointer",
+                padding: "0.5rem 0.75rem",
+                borderRadius: "var(--radius-btn, 6px)",
+                backgroundColor: "var(--bg-subtle)",
+                border: "1px solid var(--border-subtle)",
+                fontSize: "0.8rem",
+                color: "var(--text-main)",
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={taggingConfig.includeUrls}
+                onChange={(e) => setAITaggingConfig({ includeUrls: e.target.checked })}
+                style={{ accentColor: "var(--accent-solid)", width: "14px", height: "14px", cursor: "pointer" }}
+              />
+              <span>附带域名与路径辅助判断</span>
+            </label>
+          </div>
+
+          {/* Fixed Tag Vocabulary Editor */}
+          <div
+            style={{
+              padding: "0.75rem 0.85rem",
+              borderRadius: "var(--radius-btn, 6px)",
+              backgroundColor: "var(--bg-subtle)",
+              border: "1px solid var(--border-subtle)",
+              display: "flex",
+              flexDirection: "column",
+              gap: "0.6rem",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
+              <span style={{ fontSize: "0.78rem", fontWeight: 600, color: "var(--text-main)" }}>
+                固定标签词表 ({taggingConfig.vocabulary.length})
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                pill
+                onClick={() => {
+                  resetAITaggingConfig();
+                  setAITaggingConfig({ enabled: taggingConfig.enabled });
+                  toast.info("已恢复默认打标参数与词表");
+                }}
+                style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}
+              >
+                <RotateCcw size={11} />
+                <span>恢复默认</span>
+              </Button>
+            </div>
+
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+              {taggingConfig.vocabulary.map((tag) => (
+                <span
+                  key={tag}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "0.3rem",
+                    padding: "0.2rem 0.55rem",
+                    borderRadius: "9999px",
+                    backgroundColor: "var(--bg-card)",
+                    border: "1px solid var(--border-subtle)",
+                    fontSize: "0.74rem",
+                    color: "var(--text-main)",
+                  }}
+                >
+                  <span>#{tag}</span>
+                  <button
+                    type="button"
+                    aria-label={`删除标签 ${tag}`}
+                    onClick={() =>
+                      setAITaggingConfig({
+                        vocabulary: taggingConfig.vocabulary.filter((t) => t !== tag),
+                      })
+                    }
+                    style={{
+                      background: "transparent",
+                      border: "none",
+                      color: "var(--text-muted)",
+                      cursor: "pointer",
+                      padding: 0,
+                      display: "inline-flex",
+                      alignItems: "center",
+                    }}
+                  >
+                    <X size={11} />
+                  </button>
+                </span>
+              ))}
+            </div>
+
+            <div style={{ display: "flex", gap: "0.45rem" }}>
+              <input
+                type="text"
+                value={newVocabInput}
+                onChange={(e) => setNewVocabInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && newVocabInput.trim()) {
+                    e.preventDefault();
+                    const merged = normalizeTagVocabulary([...taggingConfig.vocabulary, newVocabInput]);
+                    setAITaggingConfig({ vocabulary: merged });
+                    setNewVocabInput("");
+                  }
+                }}
+                placeholder="输入新标签（支持逗号分隔批量添加）..."
+                style={{
+                  flex: 1,
+                  padding: "0.38rem 0.65rem",
+                  borderRadius: "var(--radius-btn, 6px)",
+                  backgroundColor: "var(--bg-card)",
+                  border: "1px solid var(--border-subtle)",
+                  color: "var(--text-main)",
+                  fontSize: "0.78rem",
+                  outline: "none",
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                pill
+                disabled={!newVocabInput.trim()}
+                onClick={() => {
+                  const merged = normalizeTagVocabulary([...taggingConfig.vocabulary, newVocabInput]);
+                  setAITaggingConfig({ vocabulary: merged });
+                  setNewVocabInput("");
+                }}
+              >
+                <Plus size={12} />
+                <span>添加</span>
+              </Button>
+            </div>
+          </div>
         </div>
       </div>
 

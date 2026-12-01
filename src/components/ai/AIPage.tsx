@@ -12,6 +12,7 @@ import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { toast } from "@/store/useFeedbackStore";
 import { flattenTabTree } from "@/services/snapshotParser";
 import { clusterSnapshotTabs } from "@/services/tabClusterEngine";
+import { runBatchTabTagging, summarizeTabTags } from "@/services/aiTaggingService";
 import { getAPIKeySlot, getOrderedModelsForSlot, getProviderMeta, checkAICallLimits } from "@/services/aiService";
 import {
   sendArchitectChatRequest,
@@ -58,6 +59,7 @@ import {
   Layers,
   Zap,
   X,
+  Tag,
   Pin,
   SlidersHorizontal,
   Undo2,
@@ -292,6 +294,7 @@ export function AIPage() {
     aiCallSettings,
     aiUsageStats,
     recordAIUsage,
+    aiTaggingConfig,
     uiSettings,
     sidebarCollapsed,
     togglePinnedModel,
@@ -317,7 +320,13 @@ export function AIPage() {
     setAiProcessedCache,
     setIsAIDiffModalOpen,
     setActiveMergeReport,
+    aiTabTags,
+    setAiTabTags,
   } = useSnapshotStore();
+
+  const [isRunningSharedTagging, setIsRunningSharedTagging] = useState(false);
+  const [sharedTaggingProgress, setSharedTaggingProgress] = useState("");
+  const sharedTaggingAbortRef = useRef<AbortController | null>(null);
 
   const [inputPrompt, setInputPrompt] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
@@ -397,8 +406,58 @@ export function AIPage() {
 
   const clusterReport = useMemo<ClusterCompressionReport | undefined>(() => {
     if (!rawSnapshot || allTabs.length === 0) return undefined;
-    return clusterSnapshotTabs(allTabs, rawSnapshot.panels, granularity);
-  }, [rawSnapshot, allTabs, granularity]);
+    return clusterSnapshotTabs(allTabs, rawSnapshot.panels, granularity, aiTabTags);
+  }, [rawSnapshot, allTabs, granularity, aiTabTags]);
+
+  const sharedTagSummaries = useMemo(
+    () => summarizeTabTags(aiTabTags || {}),
+    [aiTabTags]
+  );
+
+  const handleRunSharedTagging = async () => {
+    if (isRunningSharedTagging) {
+      sharedTaggingAbortRef.current?.abort();
+      return;
+    }
+    if (!rawSnapshot || allTabs.length === 0) return;
+    const limitCheck = checkAICallLimits(aiCallSettings, aiUsageStats);
+    if (!limitCheck.ok) {
+      toast.warning(limitCheck.reason || "当前触发 AI 调用频率限制，请稍后重试");
+      return;
+    }
+
+    const controller = new AbortController();
+    sharedTaggingAbortRef.current = controller;
+    setIsRunningSharedTagging(true);
+    setSharedTaggingProgress("准备中…");
+    try {
+      const result = await runBatchTabTagging(
+        allTabs,
+        { ...aiConfig, callSettings: aiCallSettings },
+        aiTaggingConfig,
+        {
+          signal: controller.signal,
+          onUsage: (u) => recordAIUsage(u),
+          onProgress: (p) => {
+            setSharedTaggingProgress(`${p.currentBatch}/${p.totalBatches}`);
+            setAiTabTags(p.tagsMap);
+          },
+        }
+      );
+      setAiTabTags(result.tabTags);
+      toast.success(`已更新 ${result.taggedCount} 个标签页的共享 AI 标签`);
+    } catch (err: any) {
+      if (err?.name === "AbortError") {
+        toast.info("已中止 AI 打标");
+      } else {
+        toast.error(`AI 打标失败: ${err?.message || "请求异常"}`);
+      }
+    } finally {
+      sharedTaggingAbortRef.current = null;
+      setIsRunningSharedTagging(false);
+      setSharedTaggingProgress("");
+    }
+  };
 
   const toggleExcludedPanel = (panelId: string) => {
     setExcludedPanelIds((prev) =>
@@ -1482,6 +1541,80 @@ export function AIPage() {
                           );
                         })}
                       </div>
+                    </div>
+                  )}
+
+                  {/* Shared AI Tagging Status & Trigger (Option B) */}
+                  {(aiTaggingConfig?.enabled || sharedTagSummaries.length > 0) && (
+                    <div
+                      style={{
+                        padding: "0.55rem 0.7rem",
+                        borderRadius: "0.6rem",
+                        backgroundColor: "var(--bg-card)",
+                        border: "1px solid var(--border-subtle)",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        flexWrap: "wrap",
+                        gap: "0.5rem",
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.35rem", flex: 1, minWidth: "180px" }}>
+                        <Tag size={13} style={{ color: "var(--accent)", flexShrink: 0 }} />
+                        <span style={{ fontSize: "0.72rem", fontWeight: 600, color: "var(--text-main)" }}>
+                          共享 AI 标签：
+                        </span>
+                        {sharedTagSummaries.length > 0 ? (
+                          <>
+                            <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
+                              已打标 {Object.keys(aiTabTags || {}).length} 页
+                            </span>
+                            {sharedTagSummaries.slice(0, 5).map((item) => (
+                              <span
+                                key={item.tag}
+                                style={{
+                                  fontSize: "0.68rem",
+                                  padding: "1px 6px",
+                                  borderRadius: "9999px",
+                                  backgroundColor: "var(--accent-subtle)",
+                                  color: "var(--accent-text)",
+                                  border: "1px solid var(--accent-border)",
+                                }}
+                              >
+                                #{item.tag} ({item.count})
+                              </span>
+                            ))}
+                          </>
+                        ) : (
+                          <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
+                            尚未打标（可先逐页打标以救捞长尾并增强方案质量）
+                          </span>
+                        )}
+                      </div>
+
+                      {aiTaggingConfig?.enabled && (
+                        <Button
+                          variant={isRunningSharedTagging ? "subtle" : "outline"}
+                          size="xs"
+                          pill
+                          disabled={isGenerating}
+                          onClick={handleRunSharedTagging}
+                          style={{ fontSize: "0.7rem" }}
+                        >
+                          {isRunningSharedTagging ? (
+                            <Loader2 size={11} className="animate-spin" />
+                          ) : (
+                            <Tag size={11} />
+                          )}
+                          <span>
+                            {isRunningSharedTagging
+                              ? `打标中 ${sharedTaggingProgress}`
+                              : sharedTagSummaries.length > 0
+                                ? "更新打标"
+                                : "先打标再分析"}
+                          </span>
+                        </Button>
+                      )}
                     </div>
                   )}
 

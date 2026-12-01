@@ -1,14 +1,16 @@
 "use client";
 
 import React, { useState } from "react";
-import { Search, X, Copy, ChevronsUpDown, ChevronsDownUp, Settings, Undo2 } from "lucide-react";
+import { Search, X, ChevronsUpDown, ChevronsDownUp, Settings, Undo2, Filter } from "lucide-react";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
 import { flattenTabTree } from "@/services/snapshotParser";
 import { filterTree } from "@/services/treeOperations";
+import { buildWorkbenchRulePredicate } from "@/services/ruleEngine";
 import { Button } from "@/components/ui/button";
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
 import { WorkbenchSettingsModal } from "./WorkbenchSettingsModal";
+import { WorkbenchFilterModal } from "./WorkbenchFilterModal";
 
 export function SearchFilter() {
   const {
@@ -23,6 +25,13 @@ export function SearchFilter() {
     setOnlyDuplicates,
     onlyPinned,
     setOnlyPinned,
+    ruleFilter,
+    setRuleFilter,
+    onlyUnmatchedByRules,
+    setOnlyUnmatchedByRules,
+    aiTabTags,
+    aiTagFilter,
+    setAiTagFilter,
     duplicateUrls,
     rawSnapshot,
     expandAll,
@@ -34,14 +43,24 @@ export function SearchFilter() {
     undo,
   } = useSnapshotStore();
 
-  const { cascadeSelectChildren, setCascadeSelectChildren, uiSettings, setUISettings } = useConfigStore();
+  const {
+    cascadeSelectChildren,
+    setCascadeSelectChildren,
+    uiSettings,
+    rulesSettings,
+  } = useConfigStore();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
 
   const panelLayout = uiSettings?.workbenchPanelLayout || "sidebar";
   const allTabs = React.useMemo(() => flattenTabTree(rootNodes), [rootNodes]);
   const totalTabs = allTabs.length;
   const pinnedCount = React.useMemo(() => allTabs.filter((t) => t.pinned).length, [allTabs]);
   const duplicateCount = duplicateUrls.size;
+  const activeRuleName = React.useMemo(
+    () => (ruleFilter ? rulesSettings.rules.find((r) => r.id === ruleFilter)?.name || ruleFilter : null),
+    [ruleFilter, rulesSettings.rules]
+  );
 
   const panelOptions = React.useMemo(() => {
     if (!rawSnapshot?.panels) return [];
@@ -58,21 +77,53 @@ export function SearchFilter() {
     return uiSettings?.hideEmptyPanels ? list.filter((p) => p.count > 0) : list;
   }, [rawSnapshot?.panels, allTabs, uiSettings?.hideEmptyPanels]);
 
-  const hasFilterBadges = Boolean(containerFilter || onlyDuplicates || onlyPinned);
+  const hasFilterBadges = Boolean(
+    containerFilter || onlyDuplicates || onlyPinned || ruleFilter || onlyUnmatchedByRules || aiTagFilter
+  );
+  const rulePredicate = React.useMemo(
+    () =>
+      buildWorkbenchRulePredicate(rulesSettings.rules, {
+        ruleId: ruleFilter,
+        onlyUnmatched: onlyUnmatchedByRules,
+      }),
+    [rulesSettings.rules, ruleFilter, onlyUnmatchedByRules]
+  );
+  const combinedPredicate = React.useMemo(() => {
+    if (!rulePredicate && !aiTagFilter) return undefined;
+    return (t: import("@/types/sidebery").SideberyTab) =>
+      (!rulePredicate || rulePredicate(t)) &&
+      (!aiTagFilter || (aiTabTags[String(t.id)] || []).includes(aiTagFilter));
+  }, [rulePredicate, aiTagFilter, aiTabTags]);
+
   const matchCount = React.useMemo(() => {
-    const tree = filterTree(rootNodes, searchQuery, { panelId: panelFilter || undefined,
-      containerId: containerFilter || undefined, showOnlyDuplicates: onlyDuplicates,
-      showOnlyPinned: onlyPinned, duplicateUrls });
+    const tree = filterTree(rootNodes, searchQuery, {
+      panelId: panelFilter || undefined,
+      containerId: containerFilter || undefined,
+      showOnlyDuplicates: onlyDuplicates,
+      showOnlyPinned: onlyPinned,
+      duplicateUrls,
+      tabPredicate: combinedPredicate,
+    });
     // Ancestors retained only for context are not counted as matching results.
-    return flattenTabTree(tree).filter(t =>
-      (!panelFilter || t.panelId === panelFilter) && (!containerFilter || t.containerId === containerFilter) &&
-      (!onlyPinned || t.pinned) && (!onlyDuplicates || duplicateUrls.has(t.url)) &&
-      (!searchQuery.trim() || `${t.title} ${t.url}`.toLowerCase().includes(searchQuery.trim().toLowerCase()))
+    return flattenTabTree(tree).filter(
+      (t) =>
+        (!panelFilter || t.panelId === panelFilter) &&
+        (!containerFilter || t.containerId === containerFilter) &&
+        (!onlyPinned || t.pinned) &&
+        (!onlyDuplicates || duplicateUrls.has(t.url)) &&
+        (!combinedPredicate || combinedPredicate(t)) &&
+        (!searchQuery.trim() || `${t.title} ${t.url}`.toLowerCase().includes(searchQuery.trim().toLowerCase()))
     ).length;
-  }, [rootNodes, searchQuery, panelFilter, containerFilter, onlyDuplicates, onlyPinned, duplicateUrls]);
+  }, [rootNodes, searchQuery, panelFilter, containerFilter, onlyDuplicates, onlyPinned, duplicateUrls, combinedPredicate]);
   const clearFilters = () => {
-    setSearchQuery(""); setActivePanelId(null); setContainerFilter(null);
-    setOnlyDuplicates(false); setOnlyPinned(false);
+    setSearchQuery("");
+    setActivePanelId(null);
+    setContainerFilter(null);
+    setOnlyDuplicates(false);
+    setOnlyPinned(false);
+    setRuleFilter(null);
+    setOnlyUnmatchedByRules(false);
+    setAiTagFilter(null);
   };
 
   return (
@@ -181,21 +232,99 @@ export function SearchFilter() {
             </select>
           )}
 
-          {duplicateCount > 0 && (
+          <Button
+            size="xs"
+            pill
+            variant={hasFilterBadges ? "subtle" : "outline"}
+            onClick={() => setFilterOpen(true)}
+            title="工作台筛选（规则 / AI 标签 / 容器 / 状态）"
+            style={{
+              borderColor: hasFilterBadges ? "var(--accent-border)" : undefined,
+              backgroundColor: hasFilterBadges ? "var(--accent-subtle)" : undefined,
+              color: hasFilterBadges ? "var(--accent-text)" : "var(--text-muted)",
+              fontSize: "0.72rem",
+            }}
+          >
+            <Filter size={11} />
+            <span>筛选</span>
+          </Button>
+
+          {onlyUnmatchedByRules && (
             <Button
               size="xs"
               pill
-              variant={onlyDuplicates ? "subtle" : "outline"}
-              onClick={() => setOnlyDuplicates(!onlyDuplicates)}
+              variant="subtle"
+              onClick={() => setOnlyUnmatchedByRules(false)}
+              title="点击清除规则未命中筛选"
               style={{
-                borderColor: onlyDuplicates ? "var(--danger-border)" : undefined,
-                backgroundColor: onlyDuplicates ? "var(--danger-subtle)" : undefined,
-                color: onlyDuplicates ? "var(--danger)" : "var(--text-muted)",
+                borderColor: "var(--accent-border)",
+                backgroundColor: "var(--accent-subtle)",
+                color: "var(--accent-text)",
                 fontSize: "0.72rem",
               }}
             >
-              <Copy size={11} />
+              <span>规则未命中</span>
+              <X size={11} />
+            </Button>
+          )}
+
+          {aiTagFilter && (
+            <Button
+              size="xs"
+              pill
+              variant="subtle"
+              onClick={() => setAiTagFilter(null)}
+              title="点击清除 AI 标签筛选"
+              style={{
+                borderColor: "var(--accent-border)",
+                backgroundColor: "var(--accent-subtle)",
+                color: "var(--accent-text)",
+                fontSize: "0.72rem",
+              }}
+            >
+              <span>#{aiTagFilter}</span>
+              <X size={11} />
+            </Button>
+          )}
+
+          {activeRuleName && (
+            <Button
+              size="xs"
+              pill
+              variant="subtle"
+              onClick={() => setRuleFilter(null)}
+              title="点击清除规则筛选"
+              style={{
+                borderColor: "var(--accent-border)",
+                backgroundColor: "var(--accent-subtle)",
+                color: "var(--accent-text)",
+                fontSize: "0.72rem",
+                maxWidth: "150px",
+              }}
+            >
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                规则: {activeRuleName}
+              </span>
+              <X size={11} />
+            </Button>
+          )}
+
+          {onlyDuplicates && (
+            <Button
+              size="xs"
+              pill
+              variant="subtle"
+              onClick={() => setOnlyDuplicates(false)}
+              title="点击清除重复 URL 筛选"
+              style={{
+                borderColor: "var(--danger-border)",
+                backgroundColor: "var(--danger-subtle)",
+                color: "var(--danger)",
+                fontSize: "0.72rem",
+              }}
+            >
               <span>重复 {duplicateCount}</span>
+              <X size={11} />
             </Button>
           )}
 
@@ -207,7 +336,8 @@ export function SearchFilter() {
               whiteSpace: "nowrap",
             }}
           >
-            {totalTabs} 项{pinnedCount > 0 ? ` · ${pinnedCount} 置顶` : ""}
+            {hasFilterBadges || searchQuery.trim() ? `${matchCount} / ${totalTabs} 项` : `${totalTabs} 项`}
+            {pinnedCount > 0 ? ` · ${pinnedCount} 置顶` : ""}
           </span>
         </div>
 
@@ -287,12 +417,11 @@ export function SearchFilter() {
           <Button
             size="xs"
             pill
-            variant={hasFilterBadges ? "subtle" : "ghost"}
+            variant="ghost"
             onClick={() => setSettingsOpen(true)}
-            title="工作台筛选与面板排列设置"
+            title="工作台设置"
             style={{
-              position: "relative",
-              color: hasFilterBadges ? "var(--accent)" : "var(--text-muted)",
+              color: "var(--text-muted)",
               padding: "0.35rem",
             }}
           >
@@ -300,6 +429,7 @@ export function SearchFilter() {
           </Button>
         </div>
       </div>
+      <WorkbenchFilterModal isOpen={filterOpen} onClose={() => setFilterOpen(false)} />
       <WorkbenchSettingsModal isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </>
   );

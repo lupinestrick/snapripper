@@ -4,6 +4,7 @@ import { get as idbGet, set as idbSet, del as idbDel } from "idb-keyval";
 import { SideberySnapshot, SideberyTab, TabTreeNode, CategorizationRule } from "@/types/sidebery";
 import { ProportionReport, AIProcessedCache, CategoryProportion, AIChatMessage, AIChatSession, AIMergeReport } from "@/types/ai";
 import { parseSnapshot, buildTabTree, flattenTabTree } from "@/services/snapshotParser";
+import { buildWorkbenchRulePredicate } from "@/services/ruleEngine";
 import { useConfigStore } from "./useConfigStore";
 import { syncSnapshotCookie, clearSnapshotCookies } from "@/utils/cookieHelper";
 import {
@@ -111,6 +112,10 @@ interface SnapshotStoreState {
   containerFilter: string | null;
   onlyDuplicates: boolean;
   onlyPinned: boolean;
+  ruleFilter: string | null;
+  onlyUnmatchedByRules: boolean;
+  aiTabTags: Record<string, string[]>;
+  aiTagFilter: string | null;
   duplicateUrls: Set<string>;
   lastChangedIds: Set<string>;
 
@@ -144,6 +149,11 @@ interface SnapshotStoreState {
   setContainerFilter: (containerId: string | null) => void;
   setOnlyDuplicates: (val: boolean) => void;
   setOnlyPinned: (val: boolean) => void;
+  setRuleFilter: (ruleId: string | null) => void;
+  setOnlyUnmatchedByRules: (val: boolean) => void;
+  setAiTabTags: (tags: Record<string, string[]>) => void;
+  clearAiTabTags: () => void;
+  setAiTagFilter: (tag: string | null) => void;
 
   deleteSelected: () => void;
   markSelectedPinned: (pinned: boolean) => void;
@@ -287,6 +297,10 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
   containerFilter: null,
   onlyDuplicates: false,
   onlyPinned: false,
+  ruleFilter: null,
+  onlyUnmatchedByRules: false,
+  aiTabTags: {},
+  aiTagFilter: null,
   duplicateUrls: new Set<string>(),
   lastChangedIds: new Set<string>(),
 
@@ -335,6 +349,10 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
       searchQuery: "",
       onlyDuplicates: false,
       onlyPinned: false,
+      ruleFilter: null,
+      onlyUnmatchedByRules: false,
+      aiTabTags: {},
+      aiTagFilter: null,
       undoStack: [],
       redoStack: [],
       proportionReport: null,
@@ -369,6 +387,10 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
       searchQuery: "",
       onlyDuplicates: false,
       onlyPinned: false,
+      ruleFilter: null,
+      onlyUnmatchedByRules: false,
+      aiTabTags: {},
+      aiTagFilter: null,
       undoStack: [...undoStack, rawSnapshot],
       redoStack: [],
       aiProcessedCache: null,
@@ -405,10 +427,40 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
   },
 
   selectAll: () => {
-    const { rootNodes, searchQuery, panelFilter, containerFilter, onlyDuplicates, onlyPinned, duplicateUrls } = get();
+    const {
+      rootNodes,
+      searchQuery,
+      panelFilter,
+      containerFilter,
+      onlyDuplicates,
+      onlyPinned,
+      ruleFilter,
+      onlyUnmatchedByRules,
+      aiTabTags,
+      aiTagFilter,
+      duplicateUrls,
+    } = get();
     const all = new Set<string>();
+    const rulePredicate = buildWorkbenchRulePredicate(
+      useConfigStore.getState().rulesSettings.rules,
+      { ruleId: ruleFilter, onlyUnmatched: onlyUnmatchedByRules }
+    );
+    const combinedPredicate =
+      rulePredicate || aiTagFilter
+        ? (tab: SideberyTab) =>
+            (!rulePredicate || rulePredicate(tab)) &&
+            (!aiTagFilter || (aiTabTags[String(tab.id)] || []).includes(aiTagFilter))
+        : undefined;
 
-    const hasFilter = searchQuery.trim() !== "" || !!panelFilter || !!containerFilter || onlyDuplicates || onlyPinned;
+    const hasFilter =
+      searchQuery.trim() !== "" ||
+      !!panelFilter ||
+      !!containerFilter ||
+      onlyDuplicates ||
+      onlyPinned ||
+      !!ruleFilter ||
+      onlyUnmatchedByRules ||
+      !!aiTagFilter;
 
     if (hasFilter) {
       const filtered = filterTree(rootNodes, searchQuery, {
@@ -417,13 +469,15 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
         showOnlyDuplicates: onlyDuplicates,
         duplicateUrls,
         showOnlyPinned: onlyPinned,
+        tabPredicate: combinedPredicate,
       });
 
       function collectMatching(nodes: TabTreeNode[]) {
         for (const n of nodes) {
           const matchesDuplicate = !onlyDuplicates || duplicateUrls.has(n.tab.url);
           const matchesPinned = !onlyPinned || !!n.tab.pinned;
-          if (matchesDuplicate && matchesPinned) {
+          const matchesCombined = !combinedPredicate || combinedPredicate(n.tab);
+          if (matchesDuplicate && matchesPinned && matchesCombined) {
             all.add(n.id);
           }
           if (n.children) collectMatching(n.children);
@@ -482,6 +536,13 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
   setContainerFilter: (containerFilter) => set({ containerFilter }),
   setOnlyDuplicates: (onlyDuplicates) => set({ onlyDuplicates }),
   setOnlyPinned: (onlyPinned) => set({ onlyPinned }),
+  setRuleFilter: (ruleFilter) =>
+    set((s) => ({ ruleFilter, onlyUnmatchedByRules: ruleFilter ? false : s.onlyUnmatchedByRules })),
+  setOnlyUnmatchedByRules: (onlyUnmatchedByRules) =>
+    set((s) => ({ onlyUnmatchedByRules, ruleFilter: onlyUnmatchedByRules ? null : s.ruleFilter })),
+  setAiTabTags: (aiTabTags) => set({ aiTabTags }),
+  clearAiTabTags: () => set({ aiTabTags: {}, aiTagFilter: null }),
+  setAiTagFilter: (aiTagFilter) => set({ aiTagFilter }),
 
   applySnapshotUpdate: (newSnapshot, actionLabel) => {
     const { rawSnapshot, undoStack } = get();
@@ -959,6 +1020,10 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
       searchQuery: "",
       onlyDuplicates: false,
       onlyPinned: false,
+      ruleFilter: null,
+      onlyUnmatchedByRules: false,
+      aiTabTags: {},
+      aiTagFilter: null,
       duplicateUrls: new Set<string>(),
       lastChangedIds: new Set<string>(),
       proportionReport: null,
@@ -990,6 +1055,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
         activeWindowId: state.activeWindowId,
         activePanelId: state.activePanelId,
         proportionReport: state.proportionReport,
+        aiTabTags: state.aiTabTags,
         aiChatMessages: state.aiChatMessages.slice(-20),
         aiChatSessions: (state.aiChatSessions || []).slice(0, 25),
         activeChatSessionId: state.activeChatSessionId,
@@ -1021,6 +1087,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
           aiChatMessages: Array.isArray(persistedState.aiChatMessages) ? persistedState.aiChatMessages : [],
           aiChatSessions: Array.isArray(persistedState.aiChatSessions) ? persistedState.aiChatSessions : [],
           activeChatSessionId: persistedState.activeChatSessionId || null,
+          aiTabTags: persistedState.aiTabTags && typeof persistedState.aiTabTags === "object" ? persistedState.aiTabTags : {},
         };
       },
       onRehydrateStorage: () => (state) => {

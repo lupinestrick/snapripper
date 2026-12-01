@@ -1,10 +1,12 @@
-import { buildTabTree } from "../src/services/snapshotParser";
+import { buildTabTree, flattenTabTree } from "../src/services/snapshotParser";
 import {
   filterTree,
   getDuplicateUrlSet,
   batchDeleteNodes,
   reorganizeTreeIntoCategories,
 } from "../src/services/treeOperations";
+import { buildWorkbenchRulePredicate } from "../src/services/ruleEngine";
+import { DEFAULT_RULES } from "../src/constants/rulePresets";
 import { MOCK_SIDEBERY_SNAPSHOT } from "../src/utils/mockSnapshot";
 
 export function runTreeOperationsTests() {
@@ -65,6 +67,25 @@ export function runTreeOperationsTests() {
   assert(
     pinnedFiltered.length > 0 && pinnedFiltered.every((n) => !!n.tab.pinned),
     "filterTree with showOnlyPinned returns only pinned tabs"
+  );
+
+  const devRulePredicate = buildWorkbenchRulePredicate(DEFAULT_RULES, { ruleId: "rule_dev" });
+  const devRuleFiltered = flattenTabTree(filterTree(tree, "", { tabPredicate: devRulePredicate }));
+  assert(
+    devRuleFiltered.length > 0 && devRuleFiltered.some((t) => t.url.includes("github.com")),
+    "filterTree with buildWorkbenchRulePredicate(ruleId) matches target rule tabs"
+  );
+
+  const devOnlyRules = DEFAULT_RULES.filter((r) => r.id === "rule_dev");
+  const unmatchedPredicate = buildWorkbenchRulePredicate(devOnlyRules, { onlyUnmatched: true });
+  const unmatchedTree = filterTree(tree, "", { tabPredicate: unmatchedPredicate });
+  const unmatchedFlattened = flattenTabTree(unmatchedTree);
+  const directUnmatchedHits = unmatchedFlattened.filter((t) => unmatchedPredicate!(t));
+  assert(
+    directUnmatchedHits.length > 0 &&
+      directUnmatchedHits.some((t) => t.url.includes("bilibili.com")) &&
+      directUnmatchedHits.every((t) => !t.pinned && !t.url.includes("github.com") && !t.url.startsWith("about:")),
+    "filterTree with buildWorkbenchRulePredicate(onlyUnmatched) excludes matched, exempt, and pinned tabs"
   );
 
   console.log(`Tree Operations Tests Completed: ${passed} passed, ${failed} failed.\n`);

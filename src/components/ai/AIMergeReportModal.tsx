@@ -46,6 +46,8 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
     setSearchQuery,
     setContainerFilter,
     setOnlyDuplicates,
+    setRuleFilter,
+    setOnlyUnmatchedByRules,
   } = useSnapshotStore();
   const { setActivePage, addRule } = useConfigStore();
 
@@ -156,6 +158,8 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
     setSearchQuery(searchText);
     setContainerFilter(null);
     setOnlyDuplicates(false);
+    setRuleFilter(null);
+    setOnlyUnmatchedByRules(false);
     setActivePage("workbench");
     onClose();
   };
