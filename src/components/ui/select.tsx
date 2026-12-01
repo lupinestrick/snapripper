@@ -38,7 +38,7 @@ export interface UnifiedSelectOption {
 }
 
 interface UnifiedSelectProps {
-  label: string;
+  label?: string;
   value: string;
   options: UnifiedSelectOption[];
   onChange: (value: string) => void;
@@ -81,7 +81,7 @@ export function UnifiedSelect({
           : undefined
       }
     >
-      <ArkSelect.Label>{label}</ArkSelect.Label>
+      {label && <ArkSelect.Label>{label}</ArkSelect.Label>}
       <ArkSelect.Control style={stackVertical ? { width: "100%" } : controlWidth ? { width: controlWidth } : undefined}>
         <ArkSelect.Trigger type="button" disabled={disabled}>
           <ArkSelect.ValueText placeholder={placeholder || label} />

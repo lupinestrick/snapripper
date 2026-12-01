@@ -18,6 +18,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { PanelLoadBar } from "@/components/ui/PanelLoadBar";
 import {
   ArrowLeft,
   Check,
@@ -80,7 +81,8 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
     clearAllCache,
   } = useSnapshotStore();
 
-  const [viewMode, setViewMode] = useState<"hub" | "compare">("hub");
+  const { uiSettings, setUISettings } = useConfigStore();
+  const [viewMode, setViewMode] = useState<"io" | "compare">("io");
   const [isDragOver, setIsDragOver] = useState(false);
   const [pasteMode, setPasteMode] = useState(false);
   const [pasteJsonText, setPasteJsonText] = useState("");
@@ -106,7 +108,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
 
   useEffect(() => {
     if (isOpen) {
-      setViewMode("hub");
+      setViewMode("io");
       setPasteMode(false);
       setIsDragOver(false);
       setExportBaseName(defaultExportBase);
@@ -116,17 +118,31 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
   }, [isOpen, defaultExportBase]);
 
   const health = useMemo(
-    () => computeSnapshotHealth(rawSnapshot, rootNodes, duplicateUrls, activeWindowId),
-    [rawSnapshot, rootNodes, duplicateUrls, activeWindowId]
+    () =>
+      computeSnapshotHealth(
+        isOpen ? rawSnapshot : null,
+        isOpen ? rootNodes : [],
+        duplicateUrls,
+        activeWindowId
+      ),
+    [isOpen, rawSnapshot, rootNodes, duplicateUrls, activeWindowId]
   );
 
   const baselineDiff = useMemo(
-    () => compareSnapshotsBaseline(initialSnapshot, rawSnapshot, activeWindowId),
-    [initialSnapshot, rawSnapshot, activeWindowId]
+    () =>
+      compareSnapshotsBaseline(
+        isOpen ? initialSnapshot : null,
+        isOpen ? rawSnapshot : null,
+        activeWindowId
+      ),
+    [isOpen, initialSnapshot, rawSnapshot, activeWindowId]
   );
 
+  const resetSnapshotIdOnExport = Boolean(uiSettings?.resetSnapshotIdOnExport);
+  const resetSnapshotTimeOnExport = Boolean(uiSettings?.resetSnapshotTimeOnExport);
+
   const exportPreview = useMemo(() => {
-    if (!rawSnapshot) return null;
+    if (!isOpen || !rawSnapshot) return null;
     const panelFilter = scopeMode === "selected" ? selectedPanelIds : null;
     const res = buildFilteredExportSnapshot(rawSnapshot, rootNodes, {
       activeWindowId,
@@ -134,15 +150,26 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
       dedupUrls: dedupOnExport,
     });
     const jsonString = serializeSnapshot(res.snapshot, compactJson, {
-      resetId: useConfigStore.getState().uiSettings?.resetSnapshotIdOnExport,
-      resetTime: useConfigStore.getState().uiSettings?.resetSnapshotTimeOnExport,
+      resetId: resetSnapshotIdOnExport,
+      resetTime: resetSnapshotTimeOnExport,
     });
     return {
       ...res,
       jsonString,
       byteSize: new Blob([jsonString]).size,
     };
-  }, [rawSnapshot, rootNodes, activeWindowId, scopeMode, selectedPanelIds, dedupOnExport, compactJson]);
+  }, [
+    isOpen,
+    rawSnapshot,
+    rootNodes,
+    activeWindowId,
+    scopeMode,
+    selectedPanelIds,
+    dedupOnExport,
+    compactJson,
+    resetSnapshotIdOnExport,
+    resetSnapshotTimeOnExport,
+  ]);
 
   const handleImportJson = async (content: string, sourceName: string) => {
     const trimmed = content.trim();
@@ -206,8 +233,27 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
     if (!ok) return;
     const done = resetToInitialSnapshot();
     if (done) {
-      setViewMode("hub");
+      setViewMode("io");
       toast.success("已还原至最初导入原件");
+    }
+  };
+
+  const handleQuickClipboardImport = async () => {
+    try {
+      if (!navigator.clipboard?.readText) {
+        setPasteMode(true);
+        toast.info("当前浏览器不支持直接读取剪贴板，请手动粘贴");
+        return;
+      }
+      const text = await navigator.clipboard.readText();
+      if (!text.trim()) {
+        toast.warning("剪贴板内容为空");
+        return;
+      }
+      await handleImportJson(text, `clipboard-snapshot-${new Date().toISOString().slice(0, 10)}.json`);
+    } catch {
+      setPasteMode(true);
+      toast.info("未能读取剪贴板权限，请手动粘贴 JSON");
     }
   };
 
@@ -325,41 +371,25 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", minWidth: 0 }}>
-              {viewMode === "compare" ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  pill
-                  onClick={() => setViewMode("hub")}
-                  style={{ padding: "4px 7px" }}
-                  title="返回文件与数据中心"
-                >
-                  <ArrowLeft size={14} />
-                </Button>
-              ) : (
-                <div
-                  style={{
-                    width: "32px",
-                    height: "32px",
-                    borderRadius: "9999px",
-                    backgroundColor: "var(--accent-subtle)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    color: "var(--accent)",
-                    flexShrink: 0,
-                  }}
-                >
-                  <FolderArchive size={16} />
-                </div>
-              )}
+              <div
+                style={{
+                  width: "32px",
+                  height: "32px",
+                  borderRadius: "9999px",
+                  backgroundColor: "var(--accent-subtle)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  color: "var(--accent)",
+                  flexShrink: 0,
+                }}
+              >
+                <FolderArchive size={16} />
+              </div>
 
               <div style={{ minWidth: 0 }}>
                 <Dialog.Title style={{ fontSize: "0.95rem", fontWeight: 600 }}>
-                  {viewMode === "compare"
-                    ? "最初导入原件 vs 当前修改态"
-                    : "快照文件与数据中心"}
+                  快照文件与数据中心
                 </Dialog.Title>
                 <div
                   style={{
@@ -396,6 +426,47 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                 <X size={16} />
               </Button>
             </Dialog.CloseTrigger>
+          </div>
+
+          {/* Segmented Top Tabs */}
+          <div
+            style={{
+              padding: "0.5rem 1.25rem",
+              borderBottom: "1px solid var(--border-subtle)",
+              backgroundColor: "var(--bg-surface)",
+              display: "flex",
+              alignItems: "center",
+              gap: "0.4rem",
+              flexWrap: "wrap",
+              flexShrink: 0,
+            }}
+          >
+            <Button
+              type="button"
+              variant={viewMode === "io" ? "subtle" : "ghost"}
+              size="xs"
+              pill
+              onClick={() => setViewMode("io")}
+            >
+              <Upload size={13} />
+              <span>导入 / 导出</span>
+            </Button>
+            <Button
+              type="button"
+              variant={viewMode === "compare" ? "subtle" : "ghost"}
+              size="xs"
+              pill
+              disabled={!rawSnapshot}
+              onClick={() => setViewMode("compare")}
+            >
+              <GitCompare size={13} />
+              <span>
+                原件差异对比
+                {baselineDiff.hasChanges
+                  ? ` (${baselineDiff.removedCount + baselineDiff.movedInCount + baselineDiff.newGroupsCount})`
+                  : ""}
+              </span>
+            </Button>
           </div>
 
           {/* Body */}
@@ -543,70 +614,90 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                         </div>
                       )}
 
-                      {panel.movedInTabs.length > 0 && (
-                        <div style={{ fontSize: "0.74rem" }}>
-                          <div style={{ color: "var(--accent-text)", fontWeight: 600, marginBottom: "0.2rem" }}>
-                            → 迁入本面板 ({panel.movedInTabs.length})
+                      {panel.movedInTabs.length > 0 && (() => {
+                        const q = compareSearch.trim().toLowerCase();
+                        const visibleMoved = q
+                          ? panel.movedInTabs.filter((t) => (t.title + t.url).toLowerCase().includes(q))
+                          : panel.movedInTabs;
+                        if (visibleMoved.length === 0) return null;
+                        return (
+                          <div style={{ fontSize: "0.74rem" }}>
+                            <div style={{ color: "var(--accent-text)", fontWeight: 600, marginBottom: "0.25rem" }}>
+                              → 迁入本面板 ({visibleMoved.length})
+                            </div>
+                            <div style={{ display: "block", maxHeight: "140px", overflowY: "auto", paddingRight: "0.25rem" }}>
+                              {visibleMoved.slice(0, 30).map((t) => (
+                                <div
+                                  key={t.id}
+                                  title={t.url}
+                                  style={{
+                                    fontSize: "0.72rem",
+                                    lineHeight: 1.55,
+                                    padding: "1px 0",
+                                    color: "var(--text-main)",
+                                    overflow: "hidden",
+                                    textOverflow: "ellipsis",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  • {t.title || t.url}
+                                </div>
+                              ))}
+                              {visibleMoved.length > 30 && (
+                                <div style={{ fontSize: "0.68rem", lineHeight: 1.5, color: "var(--text-muted)", paddingTop: "2px" }}>
+                                  ...等共 {visibleMoved.length} 项
+                                </div>
+                              )}
+                            </div>
                           </div>
-                          <div style={{ display: "flex", flexDirection: "column", gap: "2px", maxHeight: "110px", overflowY: "auto" }}>
-                            {panel.movedInTabs.slice(0, 20).map((t) => (
-                              <div
-                                key={t.id}
-                                style={{
-                                  fontSize: "0.72rem",
-                                  color: "var(--text-main)",
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
-                                  whiteSpace: "nowrap",
-                                }}
-                              >
-                                • {t.title || t.url}
-                              </div>
-                            ))}
-                            {panel.movedInTabs.length > 20 && (
-                              <div style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
-                                ...等共 {panel.movedInTabs.length} 项
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      )}
+                        );
+                      })()}
 
-                      {panel.removedTabs.length > 0 && (
-                        <div style={{ fontSize: "0.74rem" }}>
-                          <div style={{ color: "#ef4444", fontWeight: 600, marginBottom: "0.2rem" }}>
-                            - 移出或删除 ({panel.removedTabs.length})
+                      {panel.removedTabs.length > 0 && (() => {
+                        const q = compareSearch.trim().toLowerCase();
+                        const visibleRemoved = q
+                          ? panel.removedTabs.filter((t) => (t.title + t.url).toLowerCase().includes(q))
+                          : panel.removedTabs;
+                        if (visibleRemoved.length === 0) return null;
+                        return (
+                          <div style={{ fontSize: "0.74rem" }}>
+                            <div style={{ color: "#ef4444", fontWeight: 600, marginBottom: "0.25rem" }}>
+                              - 移出或删除 ({visibleRemoved.length})
+                            </div>
+                            <div style={{ display: "block", maxHeight: "140px", overflowY: "auto", paddingRight: "0.25rem" }}>
+                              {visibleRemoved.slice(0, 30).map((t) => (
+                                <div
+                                  key={t.id}
+                                  title={t.url}
+                                  style={{
+                                    fontSize: "0.72rem",
+                                    lineHeight: 1.55,
+                                    padding: "1px 0",
+                                    color: "var(--text-muted)",
+                                    overflow: "hidden",
+                                    textOverflow: "ellipsis",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  • {t.title || t.url}
+                                </div>
+                              ))}
+                              {visibleRemoved.length > 30 && (
+                                <div style={{ fontSize: "0.68rem", lineHeight: 1.5, color: "var(--text-muted)", paddingTop: "2px" }}>
+                                  ...等共 {visibleRemoved.length} 项
+                                </div>
+                              )}
+                            </div>
                           </div>
-                          <div style={{ display: "flex", flexDirection: "column", gap: "2px", maxHeight: "110px", overflowY: "auto" }}>
-                            {panel.removedTabs.slice(0, 20).map((t) => (
-                              <div
-                                key={t.id}
-                                style={{
-                                  fontSize: "0.72rem",
-                                  color: "var(--text-muted)",
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
-                                  whiteSpace: "nowrap",
-                                }}
-                              >
-                                • {t.title || t.url}
-                              </div>
-                            ))}
-                            {panel.removedTabs.length > 20 && (
-                              <div style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
-                                ...等共 {panel.removedTabs.length} 项
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      )}
+                        );
+                      })()}
                     </div>
                   ))}
                 </div>
               )}
             </div>
           ) : (
-            /* Main 2-Column Data & File Hub */
+            /* Import & Export 2-Column Tab */
             <div
               style={{
                 flex: 1,
@@ -618,220 +709,9 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                 alignItems: "start",
               }}
             >
-              {/* LEFT COLUMN: Health Check, Baseline Restore & Safe Import */}
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.9rem" }}>
-                {/* 1. Snapshot Health Card */}
-                <div
-                  style={{
-                    padding: "0.95rem 1rem",
-                    borderRadius: "0.85rem",
-                    backgroundColor: "var(--bg-subtle)",
-                    border: "1px solid var(--border-subtle)",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.75rem",
-                  }}
-                >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.84rem", fontWeight: 600 }}>
-                      <FileText size={15} style={{ color: "var(--accent)" }} />
-                      <span>快照健康体检</span>
-                    </div>
-                    {rawSnapshot && (
-                      <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
-                        原 {formatBytes(rawFileSize)} · 当前 {formatBytes(health.estimatedJsonBytes)}
-                      </span>
-                    )}
-                  </div>
-
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "0.55rem" }}>
-                    <div
-                      style={{
-                        padding: "0.6rem 0.7rem",
-                        borderRadius: "0.55rem",
-                        backgroundColor: "var(--bg-card)",
-                        border: "1px solid var(--border-card)",
-                      }}
-                    >
-                      <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>有效 / 豁免标签</div>
-                      <div style={{ fontSize: "0.98rem", fontWeight: 700, marginTop: "0.1rem" }}>
-                        {health.effectiveTabs}
-                        <span style={{ fontSize: "0.72rem", fontWeight: 400, color: "var(--text-muted)", marginLeft: "4px" }}>
-                          / {health.exemptPinnedCount + health.exemptInternalCount} 保护
-                        </span>
-                      </div>
-                    </div>
-
-                    <div
-                      style={{
-                        padding: "0.6rem 0.7rem",
-                        borderRadius: "0.55rem",
-                        backgroundColor: "var(--bg-card)",
-                        border: "1px solid var(--border-card)",
-                      }}
-                    >
-                      <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>重复 URL 标签</div>
-                      <div
-                        style={{
-                          fontSize: "0.98rem",
-                          fontWeight: 700,
-                          marginTop: "0.1rem",
-                          color: health.duplicateTabCount > 0 ? "#f59e0b" : "var(--text-main)",
-                        }}
-                      >
-                        {health.duplicateTabCount} 个
-                      </div>
-                    </div>
-
-                    <div
-                      style={{
-                        padding: "0.6rem 0.7rem",
-                        borderRadius: "0.55rem",
-                        backgroundColor: "var(--bg-card)",
-                        border: "1px solid var(--border-card)",
-                      }}
-                    >
-                      <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>折叠分组 / 顶层根</div>
-                      <div style={{ fontSize: "0.98rem", fontWeight: 700, marginTop: "0.1rem" }}>
-                        {health.groupCount} 组 · {health.rootNodeCount} 根
-                      </div>
-                    </div>
-
-                    <div
-                      style={{
-                        padding: "0.6rem 0.7rem",
-                        borderRadius: "0.55rem",
-                        backgroundColor: "var(--bg-card)",
-                        border: "1px solid var(--border-card)",
-                      }}
-                    >
-                      <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>面板 / 容器环境</div>
-                      <div style={{ fontSize: "0.98rem", fontWeight: 700, marginTop: "0.1rem" }}>
-                        {health.panelCount} 面板
-                        {health.emptyPanelCount > 0 && (
-                          <span style={{ fontSize: "0.7rem", fontWeight: 400, color: "var(--text-muted)", marginLeft: "4px" }}>
-                            ({health.emptyPanelCount}空)
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Panel Distribution Bars */}
-                  {health.panelStats.length > 0 && (
-                    <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-                      <div style={{ fontSize: "0.72rem", fontWeight: 600, color: "var(--text-muted)" }}>
-                        面板负载分布
-                      </div>
-                      {health.panelStats.slice(0, 5).map((p) => (
-                        <div key={p.id} style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.72rem" }}>
-                          <span
-                            style={{
-                              width: "84px",
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                              color: "var(--text-main)",
-                              flexShrink: 0,
-                            }}
-                            title={p.name}
-                          >
-                            {p.name}
-                          </span>
-                          <div
-                            style={{
-                              flex: 1,
-                              height: "6px",
-                              borderRadius: "9999px",
-                              backgroundColor: "var(--bg-card)",
-                              overflow: "hidden",
-                            }}
-                          >
-                            <div
-                              style={{
-                                width: `${Math.max(p.count > 0 ? 4 : 0, p.pct)}%`,
-                                height: "100%",
-                                backgroundColor: "var(--accent-solid)",
-                                borderRadius: "9999px",
-                              }}
-                            />
-                          </div>
-                          <span style={{ width: "44px", textAlign: "right", color: "var(--text-muted)", flexShrink: 0 }}>
-                            {p.count} ({p.pct}%)
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* 2. Initial Baseline vs Current State */}
-                {rawSnapshot && (
-                  <div
-                    style={{
-                      padding: "0.85rem 1rem",
-                      borderRadius: "0.85rem",
-                      backgroundColor: "var(--bg-subtle)",
-                      border: "1px solid var(--border-subtle)",
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "0.6rem",
-                    }}
-                  >
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <span style={{ fontSize: "0.82rem", fontWeight: 600 }}>
-                        最初原件 vs 当前修改态
-                      </span>
-                      <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
-                        {baselineDiff.hasChanges
-                          ? `${baselineDiff.totalBeforeTabs} → ${baselineDiff.totalAfterTabs} 标签`
-                          : "无未保存结构变化"}
-                      </span>
-                    </div>
-
-                    {baselineDiff.hasChanges && (
-                      <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-                        <span>移除 -{baselineDiff.removedCount}</span>
-                        <span>·</span>
-                        <span>迁入 {baselineDiff.movedInCount}</span>
-                        <span>·</span>
-                        <span>新建组 +{baselineDiff.newGroupsCount}</span>
-                      </div>
-                    )}
-
-                    <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        pill
-                        disabled={!baselineDiff.hasChanges}
-                        onClick={() => setViewMode("compare")}
-                      >
-                        <GitCompare size={13} />
-                        <span>对比原件差异</span>
-                      </Button>
-
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        pill
-                        disabled={!baselineDiff.hasChanges}
-                        onClick={handleRestoreInitial}
-                        style={{
-                          color: baselineDiff.hasChanges ? "#f59e0b" : undefined,
-                          borderColor: baselineDiff.hasChanges ? "rgba(245, 158, 11, 0.45)" : undefined,
-                        }}
-                      >
-                        <RotateCcw size={13} />
-                        <span>还原最初原件</span>
-                      </Button>
-                    </div>
-                  </div>
-                )}
-
-                {/* 3. Multi-source Safe Import */}
+              {/* LEFT COLUMN: Multi-source Safe Import */}
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+                {/* Multi-source Safe Import */}
                 <div
                   onDragOver={(e) => {
                     e.preventDefault();
@@ -851,32 +731,49 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                     transition: "all 0.15s ease",
                   }}
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-                    <span style={{ fontSize: "0.82rem", fontWeight: 600 }}>
-                      导入新快照（支持拖拽 JSON）
-                    </span>
-                    <div style={{ display: "flex", gap: "0.4rem" }}>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        pill
-                        onClick={() => fileInputRef.current?.click()}
-                      >
-                        <Upload size={12} />
-                        <span>选择文件</span>
-                      </Button>
-                      <Button
-                        type="button"
-                        variant={pasteMode ? "subtle" : "outline"}
-                        size="xs"
-                        pill
-                        onClick={() => setPasteMode((prev) => !prev)}
-                      >
-                        <ClipboardPaste size={12} />
-                        <span>粘贴 JSON</span>
-                      </Button>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.82rem", fontWeight: 600 }}>
+                      <Upload size={14} style={{ color: "var(--accent)" }} />
+                      <span>导入新快照</span>
                     </div>
+                    <span style={{ fontSize: "0.69rem", color: isDragOver ? "var(--accent-text)" : "var(--text-muted)" }}>
+                      {isDragOver ? "松开以载入 JSON" : "支持拖拽 .json 到此"}
+                    </span>
+                  </div>
+
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "0.4rem" }}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      pill
+                      onClick={() => fileInputRef.current?.click()}
+                      style={{ justifyContent: "center", width: "100%" }}
+                    >
+                      <Upload size={12} />
+                      <span>选择文件</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      pill
+                      onClick={handleQuickClipboardImport}
+                      style={{ justifyContent: "center", width: "100%" }}
+                    >
+                      <ClipboardPaste size={12} />
+                      <span>读取剪贴板</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={pasteMode ? "subtle" : "outline"}
+                      size="xs"
+                      pill
+                      onClick={() => setPasteMode((prev) => !prev)}
+                      style={{ justifyContent: "center", width: "100%" }}
+                    >
+                      <span>手动粘贴</span>
+                    </Button>
                   </div>
 
                   {pasteMode && (
@@ -897,6 +794,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                           fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
                           outline: "none",
                           resize: "vertical",
+                          maxHeight: "140px",
                         }}
                       />
                       <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.4rem" }}>
@@ -921,9 +819,184 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                     </div>
                   )}
                 </div>
+
+                {/* Compact Snapshot Health Card */}
+                {rawSnapshot && (
+                  <div
+                    style={{
+                      padding: "0.75rem 0.9rem",
+                      borderRadius: "0.85rem",
+                      backgroundColor: "var(--bg-subtle)",
+                      border: "1px solid var(--border-subtle)",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "0.55rem",
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.4rem" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.79rem", fontWeight: 600 }}>
+                        <FileText size={14} style={{ color: "var(--accent)" }} />
+                        <span>快照健康体检</span>
+                      </div>
+                      <span style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
+                        原 {formatBytes(rawFileSize)} · 当前 {formatBytes(health.estimatedJsonBytes)}
+                      </span>
+                    </div>
+
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "0.4rem" }}>
+                      <div
+                        style={{
+                          padding: "0.45rem 0.6rem",
+                          borderRadius: "0.5rem",
+                          backgroundColor: "var(--bg-card)",
+                          border: "1px solid var(--border-card)",
+                        }}
+                      >
+                        <div style={{ fontSize: "0.67rem", color: "var(--text-muted)" }}>有效 / 保护</div>
+                        <div style={{ fontSize: "0.86rem", fontWeight: 700, marginTop: "0.05rem" }}>
+                          {health.effectiveTabs}
+                          <span style={{ fontSize: "0.68rem", fontWeight: 400, color: "var(--text-muted)", marginLeft: "4px" }}>
+                            / {health.exemptPinnedCount + health.exemptInternalCount}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div
+                        style={{
+                          padding: "0.45rem 0.6rem",
+                          borderRadius: "0.5rem",
+                          backgroundColor: "var(--bg-card)",
+                          border: "1px solid var(--border-card)",
+                        }}
+                      >
+                        <div style={{ fontSize: "0.67rem", color: "var(--text-muted)" }}>重复 URL</div>
+                        <div
+                          style={{
+                            fontSize: "0.86rem",
+                            fontWeight: 700,
+                            marginTop: "0.05rem",
+                            color: health.duplicateTabCount > 0 ? "#f59e0b" : "var(--text-main)",
+                          }}
+                        >
+                          {health.duplicateTabCount} 个
+                        </div>
+                      </div>
+
+                      <div
+                        style={{
+                          padding: "0.45rem 0.6rem",
+                          borderRadius: "0.5rem",
+                          backgroundColor: "var(--bg-card)",
+                          border: "1px solid var(--border-card)",
+                        }}
+                      >
+                        <div style={{ fontSize: "0.67rem", color: "var(--text-muted)" }}>折叠分组 / 顶层根</div>
+                        <div style={{ fontSize: "0.86rem", fontWeight: 700, marginTop: "0.05rem" }}>
+                          {health.groupCount} 组 · {health.rootNodeCount} 根
+                        </div>
+                      </div>
+
+                      <div
+                        style={{
+                          padding: "0.45rem 0.6rem",
+                          borderRadius: "0.5rem",
+                          backgroundColor: "var(--bg-card)",
+                          border: "1px solid var(--border-card)",
+                        }}
+                      >
+                        <div style={{ fontSize: "0.67rem", color: "var(--text-muted)" }}>面板数</div>
+                        <div style={{ fontSize: "0.86rem", fontWeight: 700, marginTop: "0.05rem" }}>
+                          {health.panelCount} 面板
+                          {health.emptyPanelCount > 0 && (
+                            <span style={{ fontSize: "0.68rem", fontWeight: 400, color: "var(--text-muted)", marginLeft: "4px" }}>
+                              ({health.emptyPanelCount}空)
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Compact Panel Load Distribution */}
+                    {health.panelStats.length > 0 && (
+                      <div style={{ paddingTop: "0.25rem", borderTop: "1px solid var(--border-subtle)" }}>
+                        <div style={{ fontSize: "0.7rem", fontWeight: 600, color: "var(--text-muted)", marginBottom: "0.35rem" }}>
+                          面板负载分布
+                        </div>
+                        <PanelLoadBar
+                          compact
+                          panels={health.panelStats.map((p) => ({
+                            id: p.id,
+                            name: p.name,
+                            count: p.count,
+                            color: rawSnapshot.panels?.[p.id]?.color || rawSnapshot.sidebar?.panels?.[p.id]?.color,
+                          }))}
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Compact Local Cache & Baseline Restore Card */}
+                {rawSnapshot && (
+                  <div
+                    style={{
+                      padding: "0.65rem 0.9rem",
+                      borderRadius: "0.85rem",
+                      backgroundColor: "var(--bg-subtle)",
+                      border: "1px solid var(--border-subtle)",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: "0.5rem",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: "0.78rem", fontWeight: 600 }}>本地快照缓存</div>
+                      <div style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
+                        {baselineDiff.hasChanges
+                          ? `已变更 (-${baselineDiff.removedCount} / 迁 ${baselineDiff.movedInCount} / +${baselineDiff.newGroupsCount}组)`
+                          : "与初始原件一致"}
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
+                      {baselineDiff.hasChanges && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          pill
+                          onClick={handleRestoreInitial}
+                          style={{
+                            color: "#f59e0b",
+                            borderColor: "rgba(245, 158, 11, 0.45)",
+                          }}
+                        >
+                          <RotateCcw size={12} />
+                          <span>还原原件</span>
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        pill
+                        onClick={handleClearCache}
+                        style={{
+                          color: "var(--danger)",
+                          borderColor: "color-mix(in srgb, var(--danger) 40%, transparent)",
+                        }}
+                      >
+                        <Trash2 size={12} />
+                        <span>清空缓存</span>
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </div>
 
-              {/* RIGHT COLUMN: Filtered Multi-Format Export Studio & Cache Control */}
+              {/* RIGHT COLUMN: Filtered Multi-Format Export Studio */}
               <div style={{ display: "flex", flexDirection: "column", gap: "0.9rem" }}>
                 {rawSnapshot && exportPreview ? (
                   <div
@@ -979,7 +1052,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                       </div>
 
                       {scopeMode === "selected" && (
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem", maxHeight: "96px", overflowY: "auto" }}>
                           {health.panelStats.map((p) => {
                             const active = selectedPanelIds.includes(p.id);
                             return (
@@ -1054,6 +1127,48 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                         <Check size={11} style={{ opacity: compactJson ? 1 : 0.3 }} />
                         <span>JSON 紧凑压缩</span>
                       </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setUISettings({ resetSnapshotIdOnExport: !resetSnapshotIdOnExport })}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "0.3rem",
+                          padding: "3px 9px",
+                          borderRadius: "9999px",
+                          fontSize: "0.71rem",
+                          border: "1px solid",
+                          borderColor: resetSnapshotIdOnExport ? "var(--accent-border)" : "var(--border-subtle)",
+                          backgroundColor: resetSnapshotIdOnExport ? "var(--accent-subtle)" : "var(--bg-card)",
+                          color: resetSnapshotIdOnExport ? "var(--accent-text)" : "var(--text-muted)",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <Check size={11} style={{ opacity: resetSnapshotIdOnExport ? 1 : 0.3 }} />
+                        <span>重置快照 ID</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setUISettings({ resetSnapshotTimeOnExport: !resetSnapshotTimeOnExport })}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "0.3rem",
+                          padding: "3px 9px",
+                          borderRadius: "9999px",
+                          fontSize: "0.71rem",
+                          border: "1px solid",
+                          borderColor: resetSnapshotTimeOnExport ? "var(--accent-border)" : "var(--border-subtle)",
+                          backgroundColor: resetSnapshotTimeOnExport ? "var(--accent-subtle)" : "var(--bg-card)",
+                          color: resetSnapshotTimeOnExport ? "var(--accent-text)" : "var(--text-muted)",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <Check size={11} style={{ opacity: resetSnapshotTimeOnExport ? 1 : 0.3 }} />
+                        <span>更新时间戳</span>
+                      </button>
                     </div>
 
                     {/* Filename Input */}
@@ -1068,6 +1183,32 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                         placeholder="sidebery-snapshot-organized"
                         style={{ fontSize: "0.78rem" }}
                       />
+                    </div>
+
+                    {/* Real-time Export Preview Strip */}
+                    <div
+                      style={{
+                        padding: "0.5rem 0.7rem",
+                        borderRadius: "0.55rem",
+                        backgroundColor: "var(--bg-card)",
+                        border: "1px solid var(--border-subtle)",
+                        fontSize: "0.72rem",
+                        color: "var(--text-muted)",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "0.4rem",
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <span>
+                        预计导出：<strong style={{ color: "var(--text-main)" }}>{Object.keys(exportPreview.snapshot.panels || {}).length}</strong> 面板 ·{" "}
+                        <strong style={{ color: "var(--text-main)" }}>{exportPreview.effectiveTabCount}</strong> 有效标签
+                        {exportPreview.removedDuplicateCount > 0 ? `（去重跳过 ${exportPreview.removedDuplicateCount} 项）` : ""}
+                      </span>
+                      <span style={{ color: "var(--accent-text)", fontWeight: 600 }}>
+                        {formatBytes(exportPreview.byteSize)}
+                      </span>
                     </div>
 
                     {/* Primary & Secondary Downloads */}
@@ -1123,44 +1264,6 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                   </div>
                 )}
 
-                {/* Local Cache Control Card */}
-                {rawSnapshot && (
-                  <div
-                    style={{
-                      padding: "0.8rem 1rem",
-                      borderRadius: "0.85rem",
-                      backgroundColor: "var(--bg-subtle)",
-                      border: "1px solid var(--border-subtle)",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: "0.5rem",
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontSize: "0.8rem", fontWeight: 600 }}>本地快照缓存</div>
-                      <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
-                        清空当前快照、对比基线与 AI 会话缓存
-                      </div>
-                    </div>
-
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      pill
-                      onClick={handleClearCache}
-                      style={{
-                        color: "var(--danger)",
-                        borderColor: "color-mix(in srgb, var(--danger) 40%, transparent)",
-                      }}
-                    >
-                      <Trash2 size={12} />
-                      <span>清空缓存</span>
-                    </Button>
-                  </div>
-                )}
               </div>
             </div>
           )}
@@ -1180,9 +1283,9 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
           >
             {viewMode === "compare" ? (
               <>
-                <Button type="button" variant="outline" size="xs" pill onClick={() => setViewMode("hub")}>
+                <Button type="button" variant="outline" size="xs" pill onClick={() => setViewMode("io")}>
                   <ArrowLeft size={13} />
-                  <span>返回数据中心</span>
+                  <span>返回导入 / 导出</span>
                 </Button>
                 <Button
                   type="button"

@@ -6,6 +6,8 @@ import { useConfigStore } from "@/store/useConfigStore";
 import { flattenTabTree, isGroupTab } from "@/services/snapshotParser";
 import { previewRulesOnTabs } from "@/services/ruleEngine";
 import { clusterSnapshotTabs } from "@/services/tabClusterEngine";
+import { summarizeTabTags } from "@/services/aiTaggingService";
+import { compareSnapshotsBaseline } from "@/services/snapshotDataService";
 import { extractDomain, isExemptUrl } from "@/utils/urlHelper";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -22,6 +24,8 @@ import {
   ArrowRight,
   FolderTree,
   Shield,
+  Tag,
+  Activity,
 } from "lucide-react";
 
 interface OverviewHopupProps {
@@ -34,21 +38,25 @@ type OverviewTab = "overview" | "domains" | "rules_clusters";
 export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
   const {
     rawSnapshot,
+    initialSnapshot,
+    activeWindowId,
     rootNodes,
     duplicateUrls,
+    aiTabTags,
     setActivePanelId,
     setSearchQuery,
     setContainerFilter,
     setOnlyDuplicates,
     setRuleFilter,
     setOnlyUnmatchedByRules,
+    setAiTagFilter,
   } = useSnapshotStore();
   const { rulesSettings, setActivePage } = useConfigStore();
   const rules = rulesSettings?.rules || [];
   const [activeTab, setActiveTab] = useState<OverviewTab>("overview");
 
   const analytics = useMemo(() => {
-    if (!rawSnapshot) return null;
+    if (!isOpen || !rawSnapshot) return null;
 
     const allTabs = flattenTabTree(rootNodes);
     const panels = rawSnapshot.panels || {};
@@ -162,6 +170,37 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
     const ruleEligibleCount = allTabs.filter(t => !isExemptUrl(t.url, t.pinned) && !isGroupTab(t)).length;
     const ruleCoveragePct =
       ruleEligibleCount > 0 ? Math.min(100, Math.round((ruleMatchedTotal / ruleEligibleCount) * 100)) : 0;
+    const unmatchedRuleCount = Math.max(0, ruleEligibleCount - ruleMatchedTotal);
+
+    // Top 5 largest subtrees
+    const countDescendants = (node: typeof rootNodes[number]): number => {
+      if (!node.children || node.children.length === 0) return 0;
+      return node.children.reduce((acc, child) => acc + 1 + countDescendants(child), 0);
+    };
+    const topSubtrees = rootNodes
+      .map((node) => ({
+        id: node.id,
+        title: node.tab.title || "未命名节点",
+        panelId: node.tab.panelId || "main",
+        panelName: (panels[node.tab.panelId || "main"]?.name as string) || (node.tab.panelId === "main" ? "主面板" : node.tab.panelId || "主面板"),
+        descendantCount: countDescendants(node),
+      }))
+      .filter((item) => item.descendantCount > 0)
+      .sort((a, b) => b.descendantCount - a.descendantCount)
+      .slice(0, 5);
+
+    // AI Tagging summary
+    const taggedTabCount = Object.keys(aiTabTags || {}).length;
+    const aiTagSummary = summarizeTabTags(aiTabTags || {});
+
+    // Baseline diff & health score
+    const baselineDiff = compareSnapshotsBaseline(initialSnapshot, rawSnapshot, activeWindowId);
+    const dupRatio = allTabs.length > 0 ? duplicateTabCount / allTabs.length : 0;
+    const unmatchedRatio = ruleEligibleCount > 0 ? unmatchedRuleCount / ruleEligibleCount : 0;
+    const healthScore = Math.max(
+      25,
+      Math.round(100 - dupRatio * 35 - unmatchedRatio * 25 - Math.min(15, emptyPanels.length * 3))
+    );
 
     return {
       totalTabs: allTabs.length,
@@ -178,9 +217,15 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
       ruleMatchedTotal,
       ruleEligibleCount,
       ruleCoveragePct,
+      unmatchedRuleCount,
       ruleHits,
+      topSubtrees,
+      taggedTabCount,
+      aiTagSummary,
+      baselineDiff,
+      healthScore,
     };
-  }, [rawSnapshot, rootNodes, duplicateUrls, rules]);
+  }, [isOpen, rawSnapshot, initialSnapshot, activeWindowId, rootNodes, duplicateUrls, rules, aiTabTags]);
 
   if (!isOpen) return null;
 
@@ -189,13 +234,17 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
     query?: string;
     container?: string | null;
     onlyDup?: boolean;
+    ruleId?: string | null;
+    onlyUnmatched?: boolean;
+    aiTag?: string | null;
   }) => {
     setActivePanelId(opts.panelId ?? null);
     setSearchQuery(opts.query ?? "");
     setContainerFilter(opts.container ?? null);
     setOnlyDuplicates(Boolean(opts.onlyDup));
-    setRuleFilter(null);
-    setOnlyUnmatchedByRules(false);
+    setRuleFilter(opts.ruleId ?? null);
+    setOnlyUnmatchedByRules(Boolean(opts.onlyUnmatched));
+    setAiTagFilter(opts.aiTag ?? null);
     setActivePage("workbench");
     onClose();
   };
@@ -411,37 +460,60 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                   </div>
                 </div>
 
-                {/* Health Check Strip */}
-                {(analytics.duplicateTabCount > 0 || analytics.emptyPanels.length > 0) && (
-                  <div
-                    style={{
-                      padding: "0.65rem 0.85rem",
-                      borderRadius: "0.65rem",
-                      backgroundColor: "var(--bg-surface)",
-                      border: "1px solid var(--border-subtle)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      flexWrap: "wrap",
-                      gap: "0.5rem",
-                    }}
-                  >
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", fontSize: "0.76rem", flexWrap: "wrap" }}>
-                      {analytics.duplicateTabCount > 0 && (
-                        <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem", color: "#f59e0b" }}>
-                          <CopyCheck size={13} />
-                          <span>{analytics.duplicateTabCount} 个重复标签待清理</span>
-                        </span>
-                      )}
-                      {analytics.emptyPanels.length > 0 && (
-                        <span style={{ color: "var(--text-muted)" }}>
-                          · {analytics.emptyPanels.length} 个空面板
-                        </span>
-                      )}
+                {/* Health Diagnosis & Baseline Progress */}
+                <div
+                  style={{
+                    padding: "0.75rem 0.9rem",
+                    borderRadius: "0.7rem",
+                    backgroundColor: "var(--bg-surface)",
+                    border: "1px solid var(--border-subtle)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "0.55rem",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+                      <Activity size={14} style={{ color: analytics.healthScore >= 80 ? "#10b981" : analytics.healthScore >= 60 ? "#f59e0b" : "#ef4444" }} />
+                      <span style={{ fontSize: "0.79rem", fontWeight: 600 }}>
+                        快照健康度：{analytics.healthScore} 分
+                      </span>
                     </div>
+                    <span style={{ fontSize: "0.71rem", color: "var(--text-muted)" }}>
+                      {analytics.baselineDiff.hasChanges
+                        ? `较初始快照：已移除 ${analytics.baselineDiff.removedCount} · 迁移 ${analytics.baselineDiff.movedInCount} · 新建分组 ${analytics.baselineDiff.newGroupsCount}`
+                        : "当前与初始快照一致"}
+                    </span>
+                  </div>
 
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
                     {analytics.duplicateTabCount > 0 && (
                       <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        pill
+                        onClick={() => jumpToWorkbench({ onlyDup: true })}
+                      >
+                        <CopyCheck size={12} />
+                        <span>筛选重复项 ({analytics.duplicateTabCount})</span>
+                      </Button>
+                    )}
+                    {analytics.unmatchedRuleCount > 0 && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        pill
+                        onClick={() => jumpToWorkbench({ onlyUnmatched: true })}
+                      >
+                        <SlidersHorizontal size={12} />
+                        <span>仅看规则未命中 ({analytics.unmatchedRuleCount})</span>
+                      </Button>
+                    )}
+                    {analytics.emptyPanels.length > 0 && (
+                      <Button
+                        type="button"
                         variant="outline"
                         size="xs"
                         pill
@@ -450,12 +522,25 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                           onClose();
                         }}
                       >
-                        <span>前往处理中心去重</span>
+                        <span>处理 {analytics.emptyPanels.length} 个空面板</span>
                         <ArrowRight size={12} />
                       </Button>
                     )}
+                    <Button
+                      type="button"
+                      variant="subtle"
+                      size="xs"
+                      pill
+                      onClick={() => {
+                        setActivePage("ai");
+                        onClose();
+                      }}
+                    >
+                      <Sparkles size={12} />
+                      <span>前往 AI 架构师</span>
+                    </Button>
                   </div>
-                )}
+                </div>
 
                 {/* Panel Load Distribution (Clickable) */}
                 <div>
@@ -655,6 +740,49 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                       ))}
                   </div>
                 </div>
+
+                {/* Top 5 Largest Subtrees */}
+                {analytics.topSubtrees.length > 0 && (
+                  <div>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.45rem" }}>
+                      <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>最大子树 Top 5</span>
+                      <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>点击定位到所在面板</span>
+                    </div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+                      {analytics.topSubtrees.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => jumpToWorkbench({ panelId: item.panelId, query: item.title })}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: "0.6rem",
+                            padding: "0.45rem 0.7rem",
+                            borderRadius: "0.55rem",
+                            border: "1px solid var(--border-subtle)",
+                            backgroundColor: "var(--bg-surface)",
+                            color: "var(--text-main)",
+                            fontSize: "0.75rem",
+                            cursor: "pointer",
+                            textAlign: "left",
+                          }}
+                        >
+                          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 500 }}>
+                            {item.title}
+                          </span>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", flexShrink: 0 }}>
+                            <span style={{ fontSize: "0.69rem", color: "var(--text-muted)" }}>{item.panelName}</span>
+                            <Badge variant="subtle" size="sm" style={{ fontSize: "0.68rem" }}>
+                              +{item.descendantCount} 子标签
+                            </Badge>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </>
             )}
 
@@ -696,8 +824,6 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                   </div>
 
                   <PanelLoadBar
-                    label="规则引擎实时覆盖率"
-                    selectHint="点击前往管理规则"
                     panels={[
                       ...analytics.ruleHits.map(rule => ({
                         id: rule.id,
@@ -706,10 +832,68 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                         color: rule.color,
                         detail: rule.shadowed > 0 ? `被前置规则遮蔽 ${rule.shadowed} 项（不重复计入占比）` : undefined,
                       })),
-                      { id: "__unmatched__", name: "未命中", count: Math.max(0, analytics.ruleEligibleCount - analytics.ruleMatchedTotal), color: "var(--border-card)" },
+                      { id: "__unmatched__", name: "未命中", count: analytics.unmatchedRuleCount, color: "var(--border-card)" },
                     ]}
-                    onSelect={() => { setActivePage("rules"); onClose(); }}
+                    onSelect={(id) => {
+                      if (id === "__unmatched__") {
+                        jumpToWorkbench({ onlyUnmatched: true });
+                      } else {
+                        jumpToWorkbench({ ruleId: id });
+                      }
+                    }}
                   />
+                </div>
+
+                {/* AI Tab Tagging Distribution */}
+                <div
+                  style={{
+                    padding: "0.85rem 1rem",
+                    borderRadius: "0.7rem",
+                    backgroundColor: "var(--bg-surface)",
+                    border: "1px solid var(--border-subtle)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "0.6rem",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
+                      <Tag size={13} style={{ color: "var(--accent)" }} />
+                      <div>
+                        <div style={{ fontSize: "0.8rem", fontWeight: 600 }}>
+                          AI 标签分布：{analytics.taggedTabCount} 页已打标
+                        </div>
+                        <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "0.1rem" }}>
+                          {analytics.aiTagSummary.length > 0
+                            ? `共提取 ${analytics.aiTagSummary.length} 个语义标签，点击标签可在工作台筛选`
+                            : "尚未运行 AI 批量打标，可在工作台右上角「工作台设置」中一键打标"}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {analytics.aiTagSummary.length > 0 && (
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                      {analytics.aiTagSummary.slice(0, 16).map((item) => (
+                        <button
+                          key={item.tag}
+                          type="button"
+                          onClick={() => jumpToWorkbench({ aiTag: item.tag })}
+                          style={{
+                            fontSize: "0.72rem",
+                            padding: "0.22rem 0.6rem",
+                            borderRadius: "9999px",
+                            backgroundColor: "var(--bg-card)",
+                            border: "1px solid var(--border-subtle)",
+                            color: "var(--text-main)",
+                            cursor: "pointer",
+                          }}
+                        >
+                          #{item.tag} <span style={{ color: "var(--accent-text)", fontWeight: 600 }}>({item.count})</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Micro-Cluster Preview */}

@@ -11,7 +11,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Select } from "@/components/ui/select";
+import { UnifiedSelect } from "@/components/ui/select";
 import {
   X,
   FileCheck2,
@@ -432,19 +432,16 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
       </div>
 
       <div style={{ display: "flex", alignItems: "center", gap: "0.3rem", flexShrink: 0 }}>
-        <Select
+        <UnifiedSelect
           value={`${item.toPanelId}::${item.toCategoryName}`}
-          onChange={(e) => handleReassignItem(item, e.target.value)}
-          style={{ fontSize: "0.68rem", padding: "0.15rem 0.4rem", maxWidth: "155px" }}
-          title="改判该标签归属"
-        >
-          <option value="__reset__">移回原位 ({item.fromPanelName})</option>
-          {destinationOptions.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </Select>
+          onChange={(val) => handleReassignItem(item, val)}
+          controlWidth="155px"
+          placeholder="改判归属"
+          options={[
+            { label: `移回原位 (${item.fromPanelName})`, value: "__reset__" },
+            ...destinationOptions,
+          ]}
+        />
 
         <Button
           variant="ghost"

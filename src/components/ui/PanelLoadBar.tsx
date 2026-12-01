@@ -26,11 +26,12 @@ export function resolvePanelLoadColor(value: string | undefined, index: number):
   return fallback;
 }
 
-export function PanelLoadBar({ panels, onSelect, label = "面板负载分布", selectHint = "点击在工作台查看" }: {
+export function PanelLoadBar({ panels, onSelect, label = "面板负载分布", selectHint = "点击在工作台查看", compact = false }: {
   panels: PanelLoad[];
-  onSelect: (panelId: string) => void;
+  onSelect?: (panelId: string) => void;
   label?: string;
   selectHint?: string;
+  compact?: boolean;
 }) {
   const total = panels.reduce((sum, panel) => sum + panel.count, 0);
   const color = (index: number) => resolvePanelLoadColor(panels[index].color, index);
@@ -46,41 +47,49 @@ export function PanelLoadBar({ panels, onSelect, label = "面板负载分布", s
         {panel.count.toLocaleString()} 项 · 占比 {total > 0 ? (panel.count / total * 100).toFixed(1) : "0.0"}%
       </span>
       {panel.detail && <span style={{ color: "var(--warning)", fontSize: 11 }}>{panel.detail}</span>}
-      <span style={{ color: "var(--text-muted)", fontSize: 11 }}>{selectHint}</span>
+      {onSelect && selectHint && <span style={{ color: "var(--text-muted)", fontSize: 11 }}>{selectHint}</span>}
     </div>
   );
+
+  const visibleLegendPanels = compact ? panels.slice(0, 4) : panels;
+  const hiddenCount = compact ? Math.max(0, panels.length - 4) : 0;
 
   return (
     <div>
       <div role="group" aria-label={`${label}，共 ${total} 项`}
-        style={{ display: "flex", width: "100%", height: 10, gap: 3,
+        style={{ display: "flex", width: "100%", height: compact ? 8 : 10, gap: compact ? 2 : 3,
           backgroundColor: total === 0 ? "var(--bg-subtle)" : "transparent", borderRadius: 4 }}>
         {panels.map((panel, index) => panel.count > 0 && (
           <Tooltip key={panel.id} content={tooltip(panel, index)}>
           <button className="sr-panel-load-segment" type="button" aria-label={description(panel)}
-            onClick={() => onSelect(panel.id)}
+            onClick={() => onSelect?.(panel.id)}
             style={{ flex: `${panel.count} 1 0px`, minWidth: 0, padding: 0, border: 0, borderRadius: 3,
-              backgroundColor: color(index), cursor: "pointer", position: "relative" }} />
+              backgroundColor: color(index), cursor: onSelect ? "pointer" : "default", position: "relative" }} />
           </Tooltip>
         ))}
       </div>
       {total === 0 && <p style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 8 }}>暂无标签数据</p>}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 16px", marginTop: 12 }}>
-        {panels.map((panel, index) => (
+      <div style={{ display: "flex", flexWrap: "wrap", gap: compact ? "4px 10px" : "8px 16px", marginTop: compact ? 8 : 12, alignItems: "center" }}>
+        {visibleLegendPanels.map((panel, index) => (
           <Tooltip key={panel.id} content={tooltip(panel, index)}>
-          <button className="sr-panel-load-legend" type="button" aria-label={description(panel)} onClick={() => onSelect(panel.id)}
-            style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 6px", borderRadius: 6,
-              border: 0, background: "transparent", color: "var(--text-main)", fontSize: 12,
-              minWidth: 0, maxWidth: "100%", cursor: "pointer", textAlign: "left" }}>
-            <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: 3,
+          <button className="sr-panel-load-legend" type="button" aria-label={description(panel)} onClick={() => onSelect?.(panel.id)}
+            style={{ display: "inline-flex", alignItems: "center", gap: compact ? 5 : 6, padding: compact ? "2px 4px" : "4px 6px", borderRadius: 6,
+              border: 0, background: "transparent", color: "var(--text-main)", fontSize: compact ? 11 : 12,
+              minWidth: 0, maxWidth: "100%", cursor: onSelect ? "pointer" : "default", textAlign: "left" }}>
+            <span aria-hidden="true" style={{ width: compact ? 7 : 9, height: compact ? 7 : 9, borderRadius: 3,
               backgroundColor: color(index), flexShrink: 0 }} />
-            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{panel.name}</span>
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: compact ? 84 : undefined }}>{panel.name}</span>
             <span style={{ color: "var(--text-muted)", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
-              {panel.count} · {total > 0 ? (panel.count / total * 100).toFixed(1) : "0.0"}%
+              {compact ? panel.count : `${panel.count} · ${total > 0 ? (panel.count / total * 100).toFixed(1) : "0.0"}%`}
             </span>
           </button>
           </Tooltip>
         ))}
+        {hiddenCount > 0 && (
+          <span style={{ fontSize: 11, color: "var(--text-muted)", padding: "2px 4px" }}>
+            +{hiddenCount} 面板
+          </span>
+        )}
       </div>
     </div>
   );
