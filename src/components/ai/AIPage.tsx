@@ -1,5 +1,7 @@
 "use client";
 
+import type { TabMicroCluster } from "@/types/ai";
+
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import {
   useConfigStore,
@@ -13,12 +15,20 @@ import { clusterSnapshotTabs } from "@/services/tabClusterEngine";
 import { getAPIKeySlot, getOrderedModelsForSlot, getProviderMeta, checkAICallLimits } from "@/services/aiService";
 import {
   sendArchitectChatRequest,
+  splitClusterWithAI,
   sendArchitectDiagnosisRequest,
   DEFAULT_ARCHITECT_DIRECTION_CHIPS,
   applySchemeToSnapshot,
   getFallbackSchemes,
   computeSchemeCoverage,
 } from "@/services/aiArchitectEngine";
+import { repairSchemesIfNeeded } from "@/services/schemeRepairService";
+import {
+  SCHEME_GRADE_LABELS,
+  type SchemeGrade,
+  scoreScheme,
+  validateScheme,
+} from "@/services/schemeQuality";
 import {
   BUILTIN_PROVIDER_KEYS,
   ReorganizationScheme,
@@ -59,6 +69,13 @@ import {
   Compass,
 } from "lucide-react";
 
+function schemeGradeColor(grade: SchemeGrade): string {
+  if (grade === "excellent") return "var(--success)";
+  if (grade === "good") return "var(--accent-text)";
+  if (grade === "fair") return "var(--warning)";
+  return "var(--danger)";
+}
+
 function SchemeTabsGroup({
   schemes,
   clusterReport,
@@ -67,6 +84,9 @@ function SchemeTabsGroup({
   onTweak,
   onChangeScheme,
   onOpenBlueprint,
+  onQuickRefine,
+  onSplitCluster,
+  splittingClusterId,
 }: {
   schemes: ReorganizationScheme[];
   clusterReport?: ClusterCompressionReport;
@@ -75,6 +95,9 @@ function SchemeTabsGroup({
   onTweak: (scheme: ReorganizationScheme) => void;
   onChangeScheme: (updated: ReorganizationScheme) => void;
   onOpenBlueprint: (scheme: ReorganizationScheme) => void;
+  onQuickRefine?: (scheme: ReorganizationScheme, prompt: string, fillOnly?: boolean) => void;
+  onSplitCluster?: (scheme: ReorganizationScheme, cluster: TabMicroCluster) => Promise<void>;
+  splittingClusterId?: string | null;
 }) {
   const [selectedIdx, setSelectedIdx] = useState(0);
   const safeIdx = selectedIdx < schemes.length ? selectedIdx : 0;
@@ -95,7 +118,13 @@ function SchemeTabsGroup({
         >
           {schemes.map((s, idx) => {
             const isActive = idx === safeIdx;
-            const cov = clusterReport ? computeSchemeCoverage(s, clusterReport) : null;
+            const quality = clusterReport ? scoreScheme(s, clusterReport) : null;
+            const cov =
+              clusterReport && quality?.localEvaluable !== false
+                ? computeSchemeCoverage(s, clusterReport)
+                : null;
+            const tabErrorCount =
+              quality?.issues.filter((issue) => issue.severity === "error").length ?? 0;
             const assignedClusterCount = s.categories.reduce(
               (acc, c) => acc + (c.clusterIds?.length || 0),
               0
@@ -138,22 +167,56 @@ function SchemeTabsGroup({
                       overflow: "hidden",
                       textOverflow: "ellipsis",
                       whiteSpace: "nowrap",
+                      minWidth: 0,
+                      flex: 1,
                     }}
                   >
                     {s.name}
                   </span>
-                  {cov && cov.totalNonExemptTabs > 0 && (
-                    <span
-                      style={{
-                        fontSize: "0.68rem",
-                        fontWeight: 600,
-                        color: cov.coveragePct >= 85 ? "var(--success)" : "var(--accent-text)",
-                        flexShrink: 0,
-                      }}
-                    >
-                      {cov.coveragePct}%
-                    </span>
-                  )}
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.3rem",
+                      flexShrink: 0,
+                    }}
+                  >
+                    {quality && (
+                      <span
+                        title={
+                          quality.localEvaluable
+                            ? `结构健康度 ${quality.healthScore}/100 · ${SCHEME_GRADE_LABELS[quality.grade]} · 覆盖率 ${quality.coveragePct}%`
+                            : "该方案通过域名/关键词规则匹配，覆盖率在应用时计算"
+                        }
+                        style={{
+                          fontSize: "0.67rem",
+                          fontWeight: 700,
+                          padding: "1px 6px",
+                          borderRadius: "9999px",
+                          backgroundColor: isActive ? "var(--bg-surface)" : "var(--bg-subtle)",
+                          color: quality.localEvaluable
+                            ? schemeGradeColor(quality.grade)
+                            : "var(--text-muted)",
+                          flexShrink: 0,
+                        }}
+                      >
+                        {quality.localEvaluable ? `结构 ${quality.healthScore}` : "规则型"}
+                      </span>
+                    )}
+                    {tabErrorCount > 0 && (
+                      <span
+                        title={`${tabErrorCount} 项结构错误，需修正后才能预览`}
+                        style={{
+                          fontSize: "0.66rem",
+                          fontWeight: 700,
+                          color: "var(--danger)",
+                          flexShrink: 0,
+                        }}
+                      >
+                        ⚠ {tabErrorCount}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <div
@@ -212,6 +275,9 @@ function SchemeTabsGroup({
         onTweak={onTweak}
         onChangeScheme={onChangeScheme}
         onOpenBlueprint={onOpenBlueprint}
+        onQuickRefine={onQuickRefine}
+        onSplitCluster={onSplitCluster}
+        splittingClusterId={splittingClusterId}
       />
     </div>
   );
@@ -440,7 +506,11 @@ export function AIPage() {
     });
   };
 
-  const handleSendMessage = async (rawPromptOverride?: string, displayLabel?: string) => {
+  const handleSendMessage = async (
+    rawPromptOverride?: string,
+    displayLabel?: string,
+    overrideScheme?: ReorganizationScheme
+  ) => {
     const promptForAI = (rawPromptOverride || inputPrompt).trim();
     if (!promptForAI && !rawPromptOverride) return;
     if (isGenerating) return;
@@ -469,6 +539,7 @@ export function AIPage() {
     };
 
     addAiChatMessage(userMsg);
+    const originSessionId = useSnapshotStore.getState().activeChatSessionId || undefined;
     setInputPrompt("");
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
@@ -524,21 +595,57 @@ export function AIPage() {
         recordAIUsage({ promptTokens: 0, completionTokens: 0 });
       }
 
-      const resolvedSchemes =
+      let resolvedSchemes =
         schemes && schemes.length > 0
           ? schemes.map((s) => ({ ...s, granularity }))
           : getFallbackSchemes(allTabs, scopedReport, granularity);
+
+      let repairNote = "";
+      if (schemes && schemes.length > 0) {
+        // 仅在存在结构性错误时追加一次最小化 AI 修复；受调用上限约束
+        const limitAfterGeneration = checkAICallLimits(
+          aiCallSettings,
+          useConfigStore.getState().aiUsageStats
+        );
+        if (limitAfterGeneration.ok) {
+          setStatusText("正在校验方案结构…");
+          const repair = await repairSchemesIfNeeded(
+            { ...aiConfig, callSettings: aiCallSettings },
+            scopedReport,
+            resolvedSchemes,
+            {
+              onUsage: (usage) => {
+                usageRecorded = true;
+                recordAIUsage(usage);
+              },
+            }
+          );
+
+          if (repair.repaired) {
+            resolvedSchemes = repair.schemes.map((s) => ({ ...s, granularity }));
+            repairNote = `\n\n> 🛠 已自动修复方案中的 ${
+              repair.errorsBefore - repair.errorsAfter
+            } 处结构引用问题，剩余 ${repair.errorsAfter} 处。`;
+          } else if (repair.errorsAfter > 0) {
+            repairNote = `\n\n> ⚠️ 方案仍有 ${repair.errorsAfter} 处结构问题（如引用不存在的微簇），已在方案卡片中标出，修正后才能预览。`;
+          }
+        }
+      }
 
       const aiMsg: AIChatMessage = {
         id: `ai_${Date.now()}`,
         sender: "assistant",
         timestamp: Date.now(),
-        text,
+        text: `${text}${repairNote}`,
         schemes: resolvedSchemes,
         clusterReport: scopedReport,
       };
 
-      addAiChatMessage(aiMsg);
+      if (schemes?.some((s) => s.name.includes("高频微簇主题聚合架构"))) {
+        toast.warning("AI 未输出有效 JSON 方案（可能因思考过程过长被截断），已自动切换为本地兜底方案");
+      }
+
+      addAiChatMessage(aiMsg, originSessionId);
     } catch (err: any) {
       console.warn("AI generation failed, fallback to local cluster schemes:", err);
       const fallbackSchemes = getFallbackSchemes(allTabs, clusterReport, granularity);
@@ -550,10 +657,91 @@ export function AIPage() {
         schemes: fallbackSchemes,
         clusterReport,
       };
-      addAiChatMessage(errorReply);
+      addAiChatMessage(errorReply, originSessionId);
     } finally {
       setIsGenerating(false);
       setStatusText("");
+    }
+  };
+
+  const [splittingClusterId, setSplittingClusterId] = useState<string | null>(null);
+
+  const handleSplitCluster = async (
+    msgId: string,
+    scheme: ReorganizationScheme,
+    cluster: TabMicroCluster,
+    msgReport?: ClusterCompressionReport
+  ) => {
+    const activeReport = msgReport || clusterReport;
+    if (!rawSnapshot || !activeReport) return;
+
+    const tabIdSet = new Set(cluster.tabIds);
+    const targetTabs = flattenTabTree(rootNodes).filter((t) => tabIdSet.has(String(t.id)));
+    if (targetTabs.length < 2) {
+      toast.info("该微簇标签页不足 2 个，无需拆分");
+      return;
+    }
+
+    setSplittingClusterId(cluster.id);
+    try {
+      const splitItems = await splitClusterWithAI(
+        aiConfig,
+        cluster,
+        targetTabs.map((t) => ({ id: String(t.id), title: t.title, url: t.url })),
+        scheme.categories.map((c) => c.name)
+      );
+
+      if (splitItems.length === 0) {
+        toast.warning("AI 未返回有效的子簇拆分结果");
+        return;
+      }
+
+      const newClusters = splitItems.map((item) => item.cluster);
+      const nextReport: ClusterCompressionReport = {
+        ...activeReport,
+        clusters: activeReport.clusters.flatMap((c) => (c.id === cluster.id ? newClusters : [c])),
+      };
+
+      const nextCategories = scheme.categories.map((cat) => ({
+        ...cat,
+        clusterIds: (cat.clusterIds || []).filter((id) => id !== cluster.id),
+      }));
+
+      splitItems.forEach(({ cluster: subCluster, targetCategory }) => {
+        const matchedCat = nextCategories.find((c) => c.name === targetCategory);
+        if (matchedCat) {
+          matchedCat.clusterIds.push(subCluster.id);
+        } else if (nextCategories.length > 0) {
+          nextCategories.push({
+            name: targetCategory,
+            color: "#3b82f6",
+            clusterIds: [subCluster.id],
+          });
+        }
+      });
+
+      const updatedScheme: ReorganizationScheme = {
+        ...scheme,
+        categories: nextCategories.filter((c) => c.clusterIds.length > 0),
+        excludedClusterIds: (scheme.excludedClusterIds || []).filter((id) => id !== cluster.id),
+      };
+
+      useSnapshotStore.setState({
+        aiChatMessages: aiChatMessages.map((m) =>
+          m.id === msgId
+            ? {
+                ...m,
+                clusterReport: nextReport,
+                schemes: m.schemes?.map((s) => (s.id === scheme.id ? updatedScheme : s)),
+              }
+            : m
+        ),
+      });
+      toast.success(`已将「${cluster.labelHint}」拆分为 ${splitItems.length} 个语义子簇`);
+    } catch (err: any) {
+      toast.error(`AI 拆簇失败: ${err?.message || "请求异常"}`);
+    } finally {
+      setSplittingClusterId(null);
     }
   };
 
@@ -562,6 +750,17 @@ export function AIPage() {
     messageClusterReport?: ClusterCompressionReport
   ) => {
     if (!rawSnapshot) return;
+
+    const qualityReport = messageClusterReport || clusterReport;
+    if (qualityReport) {
+      const validation = validateScheme(scheme, qualityReport);
+      if (!validation.ok) {
+        toast.error(
+          `方案存在 ${validation.errors.length} 项结构错误，请先修正后再预览（${validation.errors[0]?.message || "结构无效"}）`
+        );
+        return;
+      }
+    }
 
     setApplyingSchemeId(scheme.id);
     try {
@@ -1539,6 +1738,17 @@ export function AIPage() {
                       onTweak={handleTweakScheme}
                       onChangeScheme={(updated) => updateSchemeInChat(msg.id, updated)}
                       onOpenBlueprint={(s) => setBlueprintTarget({ messageId: msg.id, scheme: s })}
+                      splittingClusterId={splittingClusterId}
+                      onSplitCluster={(s, clu) => handleSplitCluster(msg.id, s, clu, msg.clusterReport)}
+                      onQuickRefine={(s, prompt, fillOnly) => {
+                        handleTweakScheme(s);
+                        if (fillOnly) {
+                          setInputPrompt(prompt);
+                          textareaRef.current?.focus();
+                        } else {
+                          handleSendMessage(prompt, undefined, s);
+                        }
+                      }}
                     />
                   )}
 

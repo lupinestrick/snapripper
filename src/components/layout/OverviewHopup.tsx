@@ -105,16 +105,33 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
         pct: allTabs.length > 0 ? ((count / allTabs.length) * 100).toFixed(1) : "0",
       }));
 
+    const CONTAINER_COLOR_MAP: Record<string, string> = {
+      blue: "#3b82f6",
+      turquoise: "#14b8a6",
+      green: "#22c55e",
+      yellow: "#eab308",
+      orange: "#f97316",
+      red: "#ef4444",
+      pink: "#ec4899",
+      purple: "#a855f7",
+      toolbar: "#64748b",
+    };
+
     const containersMap = (rawSnapshot.containers || {}) as Record<string, any>;
     const containerRows = Array.from(containerCounts.entries())
       .sort((a, b) => b[1] - a[1])
       .map(([id, count]) => {
         const meta = containersMap[id];
+        const rawColor = typeof meta?.color === "string" ? meta.color.trim() : "";
+        const color = rawColor.startsWith("#")
+          ? rawColor
+          : CONTAINER_COLOR_MAP[rawColor] || (id === "firefox-default" ? "#94a3b8" : "var(--accent)");
         return {
           id,
           name: meta?.name || (id === "firefox-default" ? "默认容器" : id),
           count,
           pct: allTabs.length > 0 ? Math.round((count / allTabs.length) * 100) : 0,
+          color,
         };
       });
 
@@ -493,35 +510,118 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
 
                 {/* Container Breakdown */}
                 <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", fontSize: "0.78rem", fontWeight: 600, marginBottom: "0.45rem" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", fontSize: "0.78rem", fontWeight: 600, marginBottom: "0.65rem" }}>
                     <Shield size={13} style={{ color: "var(--accent)" }} />
                     <span>容器分布</span>
                   </div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
-                    {analytics.containerRows.map((c) => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => jumpToWorkbench({ container: c.id })}
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "0.4rem",
-                          padding: "0.35rem 0.7rem",
-                          borderRadius: "9999px",
-                          border: "1px solid var(--border-subtle)",
-                          backgroundColor: "var(--bg-surface)",
-                          color: "var(--text-main)",
-                          fontSize: "0.74rem",
-                          cursor: "pointer",
-                        }}
-                      >
-                        <span>{c.name}</span>
-                        <span style={{ color: "var(--accent-text)", fontWeight: 600 }}>
-                          {c.count} ({c.pct}%)
-                        </span>
-                      </button>
-                    ))}
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "1.25rem",
+                      flexWrap: "wrap",
+                      padding: "0.85rem 1rem",
+                      borderRadius: "0.75rem",
+                      backgroundColor: "var(--bg-surface)",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  >
+                    {/* SVG Donut Chart */}
+                    {(() => {
+                      const radius = 42;
+                      const circumference = 2 * Math.PI * radius;
+                      const total = analytics.containerRows.reduce((sum, item) => sum + item.count, 0) || 1;
+                      let accumulated = 0;
+                      return (
+                        <div style={{ position: "relative", width: 112, height: 112, flexShrink: 0 }}>
+                          <svg width={112} height={112} viewBox="0 0 112 112" style={{ transform: "rotate(-90deg)" }}>
+                            <circle
+                              cx={56}
+                              cy={56}
+                              r={radius}
+                              fill="none"
+                              stroke="var(--border-subtle)"
+                              strokeWidth={14}
+                            />
+                            {analytics.containerRows.map((c) => {
+                              const segLen = (c.count / total) * circumference;
+                              const dashOffset = -accumulated;
+                              accumulated += segLen;
+                              return (
+                                <circle
+                                  key={c.id}
+                                  cx={56}
+                                  cy={56}
+                                  r={radius}
+                                  fill="none"
+                                  stroke={c.color}
+                                  strokeWidth={14}
+                                  strokeDasharray={`${segLen} ${circumference - segLen}`}
+                                  strokeDashoffset={dashOffset}
+                                  style={{ cursor: "pointer", transition: "opacity 0.15s ease" }}
+                                  onClick={() => jumpToWorkbench({ container: c.id })}
+                                >
+                                  <title>{`${c.name}: ${c.count} (${c.pct}%)`}</title>
+                                </circle>
+                              );
+                            })}
+                          </svg>
+                          <div
+                            style={{
+                              position: "absolute",
+                              inset: 0,
+                              display: "flex",
+                              flexDirection: "column",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              pointerEvents: "none",
+                            }}
+                          >
+                            <span style={{ fontSize: "0.95rem", fontWeight: 700, color: "var(--text-main)", lineHeight: 1.1 }}>
+                              {total}
+                            </span>
+                            <span style={{ fontSize: "0.65rem", color: "var(--text-muted)" }}>标签</span>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Legend Pills */}
+                    <div style={{ flex: 1, minWidth: "200px", display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
+                      {analytics.containerRows.map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => jumpToWorkbench({ container: c.id })}
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "0.4rem",
+                            padding: "0.35rem 0.7rem",
+                            borderRadius: "9999px",
+                            border: "1px solid var(--border-subtle)",
+                            backgroundColor: "var(--bg-card)",
+                            color: "var(--text-main)",
+                            fontSize: "0.74rem",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <span
+                            style={{
+                              width: 8,
+                              height: 8,
+                              borderRadius: "50%",
+                              backgroundColor: c.color,
+                              flexShrink: 0,
+                            }}
+                          />
+                          <span>{c.name}</span>
+                          <span style={{ color: "var(--text-muted)", fontWeight: 600 }}>
+                            {c.count} ({c.pct}%)
+                          </span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 

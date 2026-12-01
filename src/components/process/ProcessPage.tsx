@@ -235,6 +235,14 @@ export function ProcessPage() {
         : undefined;
     const aiCats = options.enableAI ? currentAiCache?.categoryNames : undefined;
 
+    const resolvedPanelId = activePanelId || panelsList[0]?.id;
+    const resolvedScope =
+      currentConfig.processScope === "selected" && currentConfig.selectedProcessPanelIds.length === 0
+        ? "all"
+        : currentConfig.processScope === "current" && !resolvedPanelId
+          ? "all"
+          : currentConfig.processScope;
+
     const result = computeSnapshotDiff(
       rawSnapshot,
       {
@@ -247,9 +255,9 @@ export function ProcessPage() {
         enableAICategorize: options.enableAI,
         aiClassificationMap: aiMap,
         aiCategoryNames: aiCats,
-        scope: currentConfig.processScope,
+        scope: resolvedScope,
         targetPanelIds: currentConfig.selectedProcessPanelIds,
-        currentActivePanelId: activePanelId || undefined,
+        currentActivePanelId: resolvedPanelId,
         exemptPinned: currentConfig.exemptPinned,
         exemptInternalPages: currentConfig.exemptInternalPages,
         preserveSubtrees: currentConfig.preserveSubtrees,
@@ -685,7 +693,6 @@ export function ProcessPage() {
       </div>
 
       {/* Scrollable Body */}
-          <div className="sr-result-strip">AI 精炼仅发送当前范围的 {refineCount} 个微簇摘要（含域名和面板名，{uiSettings.refineIncludeTitles ? "含样例标题" : "不含页面标题"}）</div>
       <div style={{ flex: 1, overflowY: "auto", minHeight: 0 }}>
         <div style={{ padding: "1.25rem 2rem 3rem", maxWidth: "920px", margin: "0 auto" }}>
 
@@ -1417,28 +1424,194 @@ export function ProcessPage() {
           </Dialog.Content>
         </Dialog.Positioner>
       </Dialog.Root>
-      {refineSession && reviewOpen && <Dialog.Root open onOpenChange={open => !open && setReviewOpen(false)}>
-        <Dialog.Backdrop style={{ zIndex: 110 }} /><Dialog.Positioner style={{ zIndex: 120 }}>
-          <Dialog.Content style={{ width: "min(480px, 92vw)", maxHeight: "80vh", overflowY: "auto", padding: 16 }}>
-            <Dialog.Title>微簇命名与合并建议</Dialog.Title>
-            <p>默认在原面板内按簇建组，同名不会自动合并。{crossPanelMerge ? "勾选的合并可跨面板移动标签。" : "勾选的合并仅在各自面板内生效。"}</p>
-            <details open><summary>{refineSession.plan.names.size} 个命名建议</summary>
-              {refineSession.report.clusters.filter(c => refineSession.plan.names.has(c.id)).map(c =>
-                <div key={c.id} style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
-                  <label>{c.labelHint} · {c.tabCount} 项 → <input aria-label={`${c.labelHint} 的建议名称`} value={nameEdits.get(c.id) ?? refineSession.plan.names.get(c.id)}
-                    onChange={e => { const value = e.target.value; setNameEdits(prev => new Map(prev).set(c.id, value)); }} /></label>
-                  <Button size="xs" variant="ghost" disabled={!nameEdits.has(c.id)} onClick={() => setNameEdits(prev => { const next = new Map(prev); next.delete(c.id); return next; })}>还原 AI 建议</Button>
-                </div>)}
-            </details>
-            {refineSession.plan.merges.map((m, i) => <label key={i} style={{ display: "block", marginTop: 12 }}>
-              <input type="checkbox" checked={acceptedMerges.includes(i)} onChange={e => setAcceptedMerges(e.target.checked ? [...acceptedMerges, i] : acceptedMerges.filter(n => n !== i))} />
-              {" "}{m.ids.map(id => `${id} ${nameEdits.get(id) ?? refineSession.plan.names.get(id)}`).join(" + ")} → {m.name}<br />{m.reason}
-            </label>)}
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
-              <Button onClick={() => setReviewOpen(false)}>取消</Button><Button variant="solid" disabled={[...nameEdits.values()].some(name => !name.trim())} onClick={previewRefinement}>预览变更</Button>
-            </div>
-          </Dialog.Content>
-        </Dialog.Positioner></Dialog.Root>}
+      {refineSession && reviewOpen && (
+        <Dialog.Root open onOpenChange={(open) => !open && setReviewOpen(false)}>
+          <Dialog.Backdrop style={{ zIndex: 110 }} />
+          <Dialog.Positioner style={{ zIndex: 120 }}>
+            <Dialog.Content
+              style={{
+                width: "min(540px, 92vw)",
+                maxHeight: "84vh",
+                borderRadius: "1rem",
+                display: "flex",
+                flexDirection: "column",
+                overflow: "hidden",
+                border: "1px solid var(--border-card)",
+                backgroundColor: "var(--bg-card)",
+                boxShadow: "0 20px 44px rgba(0, 0, 0, 0.45)",
+              }}
+            >
+              <header
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "0.65rem",
+                  padding: "0.9rem 1.25rem",
+                  background: "var(--bg-surface)",
+                  borderBottom: "1px solid var(--border-subtle)",
+                }}
+              >
+                <div
+                  style={{
+                    width: 30,
+                    height: 30,
+                    borderRadius: "0.6rem",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: "color-mix(in srgb, var(--accent) 12%, transparent)",
+                    color: "var(--accent)",
+                    flexShrink: 0,
+                  }}
+                >
+                  <Sparkles size={15} />
+                </div>
+                <Dialog.Title style={{ flex: 1, fontSize: "0.95rem", fontWeight: 700, color: "var(--text-main)", margin: 0 }}>
+                  微簇命名与合并建议
+                </Dialog.Title>
+                <Dialog.CloseTrigger asChild>
+                  <Button variant="ghost" size="xs" title="关闭" style={{ width: 28, height: 28, padding: 0 }}>
+                    <X size={16} />
+                  </Button>
+                </Dialog.CloseTrigger>
+              </header>
+
+              <div style={{ padding: "1.15rem 1.25rem", overflowY: "auto", display: "flex", flexDirection: "column", gap: "1rem" }}>
+                <p style={{ margin: 0, fontSize: "0.78rem", color: "var(--text-muted)", lineHeight: 1.45 }}>
+                  默认在原面板内按簇建组，同名不会自动合并。
+                  {crossPanelMerge ? "勾选的合并可跨面板移动标签。" : "勾选的合并仅在各自面板内生效。"}
+                </p>
+
+                <details open style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+                  <summary style={{ cursor: "pointer", fontSize: "0.8rem", fontWeight: 600, color: "var(--text-main)" }}>
+                    {refineSession.plan.names.size} 个命名建议
+                  </summary>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", marginTop: "0.55rem" }}>
+                    {refineSession.report.clusters
+                      .filter((c) => refineSession.plan.names.has(c.id))
+                      .map((c) => (
+                        <div
+                          key={c.id}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            flexWrap: "wrap",
+                            gap: "0.5rem",
+                            padding: "0.6rem 0.75rem",
+                            borderRadius: "0.65rem",
+                            backgroundColor: "var(--bg-surface)",
+                            border: "1px solid var(--border-subtle)",
+                          }}
+                        >
+                          <label style={{ flex: 1, minWidth: "220px", display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.78rem", color: "var(--text-muted)" }}>
+                            <span style={{ whiteSpace: "nowrap" }}>
+                              {c.labelHint} · {c.tabCount} 项 →
+                            </span>
+                            <input
+                              aria-label={`${c.labelHint} 的建议名称`}
+                              value={nameEdits.get(c.id) ?? refineSession.plan.names.get(c.id)}
+                              onChange={(e) => {
+                                const value = e.target.value;
+                                setNameEdits((prev) => new Map(prev).set(c.id, value));
+                              }}
+                              style={{
+                                flex: 1,
+                                minWidth: "120px",
+                                padding: "0.3rem 0.55rem",
+                                borderRadius: "0.45rem",
+                                border: "1px solid var(--border-subtle)",
+                                backgroundColor: "var(--bg-card)",
+                                color: "var(--text-main)",
+                                fontSize: "0.8rem",
+                              }}
+                            />
+                          </label>
+                          <Button
+                            size="xs"
+                            variant="ghost"
+                            disabled={!nameEdits.has(c.id)}
+                            onClick={() =>
+                              setNameEdits((prev) => {
+                                const next = new Map(prev);
+                                next.delete(c.id);
+                                return next;
+                              })
+                            }
+                          >
+                            还原 AI 建议
+                          </Button>
+                        </div>
+                      ))}
+                  </div>
+                </details>
+
+                {refineSession.plan.merges.length > 0 && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+                    <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--text-main)" }}>合并建议</span>
+                    {refineSession.plan.merges.map((m, i) => (
+                      <label
+                        key={i}
+                        style={{
+                          display: "flex",
+                          alignItems: "flex-start",
+                          gap: "0.6rem",
+                          padding: "0.65rem 0.85rem",
+                          borderRadius: "0.65rem",
+                          backgroundColor: "var(--bg-surface)",
+                          border: "1px solid var(--border-subtle)",
+                          cursor: "pointer",
+                          fontSize: "0.78rem",
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          style={{ marginTop: 3, accentColor: "var(--accent)" }}
+                          checked={acceptedMerges.includes(i)}
+                          onChange={(e) =>
+                            setAcceptedMerges(
+                              e.target.checked ? [...acceptedMerges, i] : acceptedMerges.filter((n) => n !== i)
+                            )
+                          }
+                        />
+                        <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
+                          <span style={{ fontWeight: 600, color: "var(--text-main)" }}>
+                            {m.ids.map((id) => `${id} ${nameEdits.get(id) ?? refineSession.plan.names.get(id)}`).join(" + ")} → {m.name}
+                          </span>
+                          <span style={{ fontSize: "0.73rem", color: "var(--text-muted)" }}>{m.reason}</span>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <footer
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "flex-end",
+                  gap: "0.55rem",
+                  padding: "0.85rem 1.25rem",
+                  background: "var(--bg-surface)",
+                  borderTop: "1px solid var(--border-subtle)",
+                }}
+              >
+                <Button variant="ghost" size="sm" onClick={() => setReviewOpen(false)}>
+                  取消
+                </Button>
+                <Button
+                  variant="solid"
+                  size="sm"
+                  disabled={[...nameEdits.values()].some((name) => !name.trim())}
+                  onClick={previewRefinement}
+                >
+                  预览变更
+                </Button>
+              </footer>
+            </Dialog.Content>
+          </Dialog.Positioner>
+        </Dialog.Root>
+      )}
       <DiffHopupModal
         isOpen={diffModalOpen}
         onClose={() => { setDiffModalOpen(false); if (refineSession) setReviewOpen(true); }}

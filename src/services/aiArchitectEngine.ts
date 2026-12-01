@@ -1,3 +1,4 @@
+import { extractAndParseJSON } from "./aiService";
 import { SideberySnapshot, SideberyTab, SideberyPanel, TabTreeNode } from "@/types/sidebery";
 import {
   AIConfig,
@@ -241,6 +242,162 @@ export function buildContextAwarePromptHints(report: ClusterCompressionReport): 
 }
 
 /**
+ * Option C 混合：基于方案结构与聚类报告生成 0 Token 预判微调方向芯片（优先使用 AI 附带建议）
+ */
+export function buildSchemeFollowUpChips(
+  scheme: ReorganizationScheme,
+  report?: ClusterCompressionReport
+): { label: string; prompt: string }[] {
+  const aiChips = (scheme as ReorganizationScheme & { followUpChips?: string[] }).followUpChips;
+  if (Array.isArray(aiChips) && aiChips.length > 0) {
+    return aiChips.slice(0, 4).map((text) => ({ label: text, prompt: text }));
+  }
+
+  const chips: { label: string; prompt: string }[] = [];
+  if (report) {
+    const assignedIds = new Set(scheme.categories.flatMap((c) => c.clusterIds || []));
+    const hasUnassigned = report.clusters.some((c) => !assignedIds.has(c.id));
+    if (hasUnassigned) {
+      chips.push({
+        label: "归并剩余未分配微簇",
+        prompt: "请把当前方案中未分配的微簇就近归入最合适的现有分类，尽量提高覆盖率。",
+      });
+    }
+  }
+
+  if (scheme.categories.length >= 6) {
+    chips.push({
+      label: "精简为 4–5 个分类",
+      prompt: "当前分类偏多，请将主题相近的分类合并，精简为 4 到 5 个核心分类。",
+    });
+  }
+
+  const largestCat = [...scheme.categories].sort(
+    (a, b) => (b.clusterIds?.length || 0) - (a.clusterIds?.length || 0)
+  )[0];
+  if (largestCat && (largestCat.clusterIds?.length || 0) >= 5) {
+    chips.push({
+      label: `拆分「${largestCat.name.slice(0, 10)}」`,
+      prompt: `请将「${largestCat.name}」按子主题拆分为 2 个更清晰的独立分类。`,
+    });
+  }
+
+  if (chips.length < 3) {
+    chips.push({
+      label: "改为保守折叠（少跨面板）",
+      prompt: "请在不打乱原面板结构的前提下，仅在各面板内部做建组折叠。",
+    });
+  }
+
+  return chips.slice(0, 4);
+}
+
+export interface SplitClusterResultItem {
+  cluster: TabMicroCluster;
+  targetCategory: string;
+}
+
+/**
+ * Option B：展开单个微簇内的全部标签页，交由 AI 按标题与域名语义重新拆分为多个子簇
+ */
+export async function splitClusterWithAI(
+  config: AIConfig,
+  cluster: TabMicroCluster,
+  tabs: { id: string; title: string; url: string }[],
+  existingCategoryNames: string[],
+  options?: AICallOptions
+): Promise<SplitClusterResultItem[]> {
+  const tabLines = tabs.map((t) => {
+    let domain = "";
+    try {
+      domain = new URL(t.url).hostname.replace(/^www\./, "");
+    } catch {
+      domain = "";
+    }
+    return `- [${t.id}] (${domain}) ${(t.title || "").slice(0, 80)}`;
+  });
+
+  const systemPrompt = `你是浏览器标签页微簇拆分专家。请将用户给出的单个微簇内的标签页按主题语义拆分为 2 到 5 个更清晰的子簇。
+现有分类参考：${existingCategoryNames.join("、") || "无"}
+要求：
+1. 每个标签页 ID 必须原样来自输入，且每个 ID 只能出现一次，尽量覆盖全部标签页。
+2. targetCategory 优先复用「现有分类参考」中最贴切的名称，若都不合适可起新分类名。
+3. 仅输出一个合法的 \`\`\`json [ ... ] \`\`\` 数组，格式如下：
+[
+  { "labelHint": "子簇名称", "targetCategory": "目标分类名", "tabIds": ["id1", "id2"] }
+]`;
+
+  const userPrompt = `待拆分微簇：${cluster.labelHint}（共 ${tabs.length} 个标签页）\n${tabLines.join("\n")}`;
+  const raw = await sendAIConversationRequest(
+    config,
+    systemPrompt,
+    [{ role: "user", content: userPrompt }],
+    options
+  );
+
+  const parsed = extractAndParseJSON(raw);
+  const items: any[] = Array.isArray(parsed) ? parsed : [];
+  const validTabIds = new Set(tabs.map((t) => String(t.id)));
+  const tabMap = new Map(tabs.map((t) => [String(t.id), t]));
+  const assigned = new Set<string>();
+  const results: SplitClusterResultItem[] = [];
+
+  items.forEach((item, idx) => {
+    const rawIds: string[] = Array.isArray(item?.tabIds) ? item.tabIds.map(String) : [];
+    const uniqueIds = rawIds.filter((id) => validTabIds.has(id) && !assigned.has(id));
+    if (uniqueIds.length === 0) return;
+    uniqueIds.forEach((id) => assigned.add(id));
+
+    const subTabs = uniqueIds.map((id) => tabMap.get(id)!).filter(Boolean);
+    const domains = Array.from(
+      new Set(
+        subTabs
+          .map((t) => {
+            try {
+              return new URL(t.url).hostname.replace(/^www\./, "");
+            } catch {
+              return "";
+            }
+          })
+          .filter(Boolean)
+      )
+    );
+
+    results.push({
+      targetCategory: String(item?.targetCategory || existingCategoryNames[0] || "其他").trim(),
+      cluster: {
+        ...cluster,
+        id: `${cluster.id}_s${idx + 1}`,
+        labelHint: String(item?.labelHint || `${cluster.labelHint} (${idx + 1})`).trim(),
+        tabIds: uniqueIds,
+        tabCount: uniqueIds.length,
+        domains,
+        sampleTitles: subTabs.slice(0, 4).map((t) => t.title || t.url),
+      },
+    });
+  });
+
+  // 兜底：确保未分配的标签页 100% 保留
+  const remainingIds = tabs.map((t) => String(t.id)).filter((id) => !assigned.has(id));
+  if (remainingIds.length > 0) {
+    const remTabs = remainingIds.map((id) => tabMap.get(id)!).filter(Boolean);
+    results.push({
+      targetCategory: existingCategoryNames[0] || "其他",
+      cluster: {
+        ...cluster,
+        id: `${cluster.id}_s${results.length + 1}`,
+        labelHint: `${cluster.labelHint} · 其余`,
+        tabIds: remainingIds,
+        tabCount: remainingIds.length,
+        sampleTitles: remTabs.slice(0, 4).map((t) => t.title || t.url),
+      },
+    });
+  }
+
+  return results;
+}
+
+/**
  * 轻量诊断与反问引导：先生成诊断简报与方向选项，不直接输出完整方案
  */
 export async function sendArchitectDiagnosisRequest(
@@ -283,6 +440,7 @@ export function buildSchemeStateDigest(
     });
     const excluded = s.excludedClusterIds || [];
     excluded.forEach((id) => assigned.add(id));
+    const excludedTabIds = (s.excludedTabIds || []).map(String);
     const unassignedClusterIds = Array.from(allClusterIds).filter((id) => !assigned.has(id));
 
     return {
@@ -291,6 +449,7 @@ export function buildSchemeStateDigest(
       targetMode: s.targetMode || "tree",
       categories,
       ...(excluded.length > 0 ? { excludedClusterIds: excluded } : {}),
+      ...(excludedTabIds.length > 0 ? { excludedTabIds } : {}),
       ...(unassignedClusterIds.length > 0 ? { unassignedClusterIds } : {}),
     };
   });
@@ -368,6 +527,13 @@ export function normalizeSchemes(rawList: any[]): ReorganizationScheme[] {
     const excludedClusterIds = Array.isArray(item.excludedClusterIds)
       ? item.excludedClusterIds.map((c: any) => String(c).trim()).filter(Boolean)
       : [];
+    const excludedTabIds: string[] = Array.isArray(item.excludedTabIds)
+      ? Array.from(
+          new Set<string>(
+            item.excludedTabIds.map((id: any) => String(id).trim()).filter(Boolean)
+          )
+        )
+      : [];
 
     const categories: ReorganizationCategory[] = Array.isArray(item.categories)
       ? item.categories.map((c: any, cIdx: number) => ({
@@ -396,6 +562,7 @@ export function normalizeSchemes(rawList: any[]): ReorganizationScheme[] {
       tags,
       categories,
       excludedClusterIds,
+      excludedTabIds,
       granularity: item.granularity,
       pros,
       cons,
@@ -433,6 +600,7 @@ export function computeSchemeCoverage(
   }
 
   const excluded = new Set(scheme.excludedClusterIds || []);
+  const excludedTabs = new Set((scheme.excludedTabIds || []).map(String));
   const seenTabIds = new Set<string>();
   const coveredClusterIds: string[] = [];
   const categoryTabCounts: Record<string, number> = {};
@@ -445,8 +613,10 @@ export function computeSchemeCoverage(
       if (!clu) continue;
       coveredClusterIds.push(cid);
       for (const tid of clu.tabIds) {
-        if (!seenTabIds.has(tid)) {
-          seenTabIds.add(tid);
+        const key = String(tid);
+        if (excludedTabs.has(key)) continue;
+        if (!seenTabIds.has(key)) {
+          seenTabIds.add(key);
           catCount++;
         }
       }
@@ -522,6 +692,10 @@ export function applySchemeToSnapshot(
       clu.tabIds.forEach((tid) => excludedTabIds.add(String(tid)));
     }
   }
+  // 用户单独移出微簇的标签同样保留原位，且不参与 Pass A / Pass B 归类
+  for (const tabId of scheme.excludedTabIds || []) {
+    excludedTabIds.add(String(tabId));
+  }
 
   // Pass A: Option B 微簇精准映射（记录来自 tail_misc 的标签，允许 Pass B 二次打捞）
   const tailMiscTabKeys = new Set<string>();
@@ -533,6 +707,7 @@ export function applySchemeToSnapshot(
       const isTail = cluster.cohesionReason === "tail_misc";
       for (const tabId of cluster.tabIds) {
         const key = String(tabId);
+        if (excludedTabIds.has(key)) continue;
         if (!classificationMap.has(key)) {
           classificationMap.set(key, cat.name);
           if (isTail) tailMiscTabKeys.add(key);

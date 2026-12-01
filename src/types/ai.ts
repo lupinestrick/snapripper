@@ -227,6 +227,8 @@ export interface ReorganizationScheme {
   tags?: string[];
   categories: ReorganizationCategory[];
   excludedClusterIds?: string[];
+  /** 被单独移出整理范围、保留在原位的标签 ID（不影响所属微簇的其他标签） */
+  excludedTabIds?: string[];
   granularity?: ClusterGranularity;
   pros?: string[];
   cons?: string[];

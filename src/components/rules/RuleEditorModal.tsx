@@ -19,7 +19,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { X, Plus, Trash2, Check } from "lucide-react";
+import { X, Plus, Trash2, Check, Eye, Copy } from "lucide-react";
 
 interface RuleEditorModalProps {
   isOpen: boolean;
@@ -64,6 +64,8 @@ export function RuleEditorModal({
   onSave,
 }: RuleEditorModalProps) {
   const [draft, setDraft] = useState<CategorizationRule | null>(null);
+  const [showAllMatchesModal, setShowAllMatchesModal] = useState(false);
+  const [matchSearch, setMatchSearch] = useState("");
 
   useEffect(() => {
     if (!isOpen || !initialRule) return;
@@ -146,6 +148,7 @@ export function RuleEditorModal({
   };
 
   return (
+    <>
     <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <Dialog.Backdrop style={{ zIndex: 110 }} />
       <Dialog.Positioner style={{ zIndex: 120 }}>
@@ -506,12 +509,25 @@ export function RuleEditorModal({
                   color: "var(--text-muted)",
                 }}
               >
-                <div>
-                  当前快照预计命中{" "}
-                  <strong style={{ color: liveMatches.length > 0 ? "var(--accent-text)" : "var(--text-main)" }}>
-                    {liveMatches.length}
-                  </strong>{" "}
-                  个标签
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
+                  <div>
+                    当前快照预计命中{" "}
+                    <strong style={{ color: liveMatches.length > 0 ? "var(--accent-text)" : "var(--text-main)" }}>
+                      {liveMatches.length}
+                    </strong>{" "}
+                    个标签
+                  </div>
+                  {liveMatches.length > 0 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => setShowAllMatchesModal(true)}
+                      style={{ fontSize: "0.72rem", color: "var(--accent-text)", padding: "0 0.4rem", height: "22px" }}
+                    >
+                      查看全部
+                    </Button>
+                  )}
                 </div>
                 {liveMatches.length > 0 && (
                   <div
@@ -551,5 +567,212 @@ export function RuleEditorModal({
         </Dialog.Content>
       </Dialog.Positioner>
     </Dialog.Root>
+
+    {showAllMatchesModal && (
+      <Dialog.Root
+        open
+        onOpenChange={(open) => {
+          if (!open) {
+            setShowAllMatchesModal(false);
+            setMatchSearch("");
+          }
+        }}
+      >
+        <Dialog.Backdrop style={{ zIndex: 130 }} />
+        <Dialog.Positioner style={{ zIndex: 140 }}>
+          <Dialog.Content
+            style={{
+              width: "min(600px, 92vw)",
+              maxHeight: "82vh",
+              borderRadius: "1rem",
+              display: "flex",
+              flexDirection: "column",
+              overflow: "hidden",
+              border: "1px solid var(--border-card)",
+              backgroundColor: "var(--bg-card)",
+              boxShadow: "0 20px 44px rgba(0, 0, 0, 0.45)",
+            }}
+          >
+            <header
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "0.65rem",
+                padding: "0.9rem 1.25rem",
+                background: "var(--bg-surface)",
+                borderBottom: "1px solid var(--border-subtle)",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", minWidth: 0 }}>
+                <div
+                  style={{
+                    width: 28,
+                    height: 28,
+                    borderRadius: "0.55rem",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: "color-mix(in srgb, var(--accent) 12%, transparent)",
+                    color: "var(--accent)",
+                    flexShrink: 0,
+                  }}
+                >
+                  <Eye size={14} />
+                </div>
+                <Dialog.Title style={{ fontSize: "0.95rem", fontWeight: 700, color: "var(--text-main)", margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {draft?.name || "当前规则"} · 预计命中标签
+                </Dialog.Title>
+              </div>
+              <Dialog.CloseTrigger asChild>
+                <Button variant="ghost" size="xs" title="关闭" style={{ width: 28, height: 28, padding: 0 }}>
+                  <X size={16} />
+                </Button>
+              </Dialog.CloseTrigger>
+            </header>
+
+            {(() => {
+              const q = matchSearch.trim().toLowerCase();
+              const filtered = q
+                ? liveMatches.filter(
+                    (t) =>
+                      (t.title || "").toLowerCase().includes(q) ||
+                      (t.url || "").toLowerCase().includes(q)
+                  )
+                : liveMatches;
+              const panelNameMap = new Map<string, string>(
+                Object.values(panels || {}).map((p: any) => [p.id, p.name])
+              );
+
+              return (
+                <>
+                  <div
+                    style={{
+                      padding: "0.75rem 1.25rem",
+                      borderBottom: "1px solid var(--border-subtle)",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.6rem",
+                      backgroundColor: "var(--bg-card)",
+                    }}
+                  >
+                    <input
+                      type="text"
+                      value={matchSearch}
+                      onChange={(e) => setMatchSearch(e.target.value)}
+                      placeholder="按标题或 URL 搜索命中标签..."
+                      style={{
+                        flex: 1,
+                        padding: "0.4rem 0.7rem",
+                        borderRadius: "0.55rem",
+                        border: "1px solid var(--border-subtle)",
+                        backgroundColor: "var(--bg-surface)",
+                        color: "var(--text-main)",
+                        fontSize: "0.78rem",
+                        outline: "none",
+                      }}
+                    />
+                    <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", flexShrink: 0 }}>
+                      {q ? `${filtered.length} / ${liveMatches.length}` : `${liveMatches.length} 页`}
+                    </span>
+                  </div>
+
+                  <div
+                    style={{
+                      padding: "1rem 1.25rem",
+                      overflowY: "auto",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "0.5rem",
+                    }}
+                  >
+                    {filtered.length === 0 ? (
+                      <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", textAlign: "center", padding: "1.5rem 0" }}>
+                        没有符合搜索条件的标签页
+                      </div>
+                    ) : (
+                      filtered.map((tab, idx) => {
+                        const panelLabel = panelNameMap.get(tab.panelId) || tab.panelId || "默认";
+                        return (
+                          <div
+                            key={`${tab.id}_${idx}`}
+                            style={{
+                              padding: "0.65rem 0.85rem",
+                              borderRadius: "0.65rem",
+                              border: "1px solid var(--border-subtle)",
+                              backgroundColor: "var(--bg-surface)",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: "0.75rem",
+                            }}
+                          >
+                            <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "0.2rem" }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", minWidth: 0 }}>
+                                <span
+                                  title={tab.title || "(无标题)"}
+                                  style={{
+                                    fontSize: "0.8rem",
+                                    fontWeight: 600,
+                                    color: "var(--text-main)",
+                                    overflow: "hidden",
+                                    textOverflow: "ellipsis",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  {tab.title || "(无标题)"}
+                                </span>
+                                <span
+                                  style={{
+                                    fontSize: "0.65rem",
+                                    padding: "0.1rem 0.4rem",
+                                    borderRadius: "9999px",
+                                    backgroundColor: "var(--bg-card)",
+                                    border: "1px solid var(--border-subtle)",
+                                    color: "var(--text-muted)",
+                                    flexShrink: 0,
+                                  }}
+                                >
+                                  {panelLabel}
+                                </span>
+                              </div>
+                              <div
+                                title={tab.url}
+                                style={{
+                                  fontSize: "0.72rem",
+                                  color: "var(--text-muted)",
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                {tab.url}
+                              </div>
+                            </div>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="xs"
+                              title="复制 URL"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(tab.url);
+                              }}
+                              style={{ width: 26, height: 26, padding: 0, flexShrink: 0 }}
+                            >
+                              <Copy size={13} />
+                            </Button>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </>
+              );
+            })()}
+          </Dialog.Content>
+        </Dialog.Positioner>
+      </Dialog.Root>
+    )}
+    </>
   );
 }

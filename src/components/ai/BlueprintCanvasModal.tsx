@@ -232,7 +232,7 @@ export function BlueprintCanvasModal({
             display: "flex",
             flexDirection: "column",
             overflow: "hidden",
-            boxShadow: "0 18px 48px rgba(0, 0, 0, 0.16)",
+            boxShadow: "0 24px 48px rgba(0, 0, 0, 0.45)",
           }}
         >
           {/* Header */}

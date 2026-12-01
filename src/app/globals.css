@@ -304,33 +304,33 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   color-scheme: light;
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 
-  /* Backgrounds (Refined Crisp Arctic Daylight) */
-  --bg-canvas: #edf1f6;
-  --bg-primary: #f4f7fa;
-  --bg-surface: #ffffff;
-  --bg-card: #ffffff;
-  --bg-subtle: #e8eef5;
-  --bg-hover: #dde5f0;
+  /* Backgrounds (Official Nord Snow Storm: nord4 / nord5 / nord6) */
+  --bg-canvas: #d8dee9;
+  --bg-primary: #e5e9f0;
+  --bg-surface: #eceff4;
+  --bg-card: #eceff4;
+  --bg-subtle: rgba(46, 52, 64, 0.05);
+  --bg-hover: rgba(46, 52, 64, 0.09);
 
   /* Borders */
-  --border-base: #dce4ee;
-  --border-subtle: #d6e0ec;
-  --border-card: #c5d1e0;
+  --border-base: rgba(46, 52, 64, 0.08);
+  --border-subtle: rgba(46, 52, 64, 0.11);
+  --border-card: rgba(46, 52, 64, 0.17);
   --border-focus: #5e81ac;
 
-  /* Texts */
-  --text-main: #242933;
-  --text-muted: #526075;
+  /* Texts (Official Polar Night: nord0 / nord3) */
+  --text-main: #2e3440;
+  --text-muted: #4c566a;
 
-  /* Accents (Nord Frost Blue) */
+  /* Accents (Official Nord Frost: nord10 / nord9) */
   --accent: #5e81ac;
-  --accent-solid: #4c709d;
-  --accent-hover: #3f608a;
+  --accent-solid: #5e81ac;
+  --accent-hover: #81a1c1;
   --accent-subtle: rgba(94, 129, 172, 0.14);
   --accent-subtle-hover: rgba(94, 129, 172, 0.22);
   --accent-border: rgba(94, 129, 172, 0.36);
-  --accent-text: #44658f;
-  --accent-fg: #ffffff;
+  --accent-text: #5e81ac;
+  --accent-fg: #eceff4;
 
   /* System Feedback (High-contrast accessible on light) */
   --danger: #c94a54;
@@ -356,17 +356,17 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 
   /* Backgrounds (Refined Warm Editorial Parchment) */
-  --bg-canvas: #f6efe6;
-  --bg-primary: #fbf6ef;
-  --bg-surface: #fffcf8;
-  --bg-card: #ffffff;
-  --bg-subtle: #efe6dc;
-  --bg-hover: #e7dcd0;
+  --bg-canvas: #f2e9e0;
+  --bg-primary: #f7f0e9;
+  --bg-surface: #fbf6f1;
+  --bg-card: #fbf6f1;
+  --bg-subtle: rgba(67, 61, 96, 0.045);
+  --bg-hover: rgba(67, 61, 96, 0.08);
 
   /* Borders */
-  --border-base: #e4dad0;
-  --border-subtle: #ded3c8;
-  --border-card: #cfc3b7;
+  --border-base: rgba(67, 61, 96, 0.07);
+  --border-subtle: rgba(67, 61, 96, 0.09);
+  --border-card: rgba(67, 61, 96, 0.15);
   --border-focus: #c25964;
 
   /* Texts */
@@ -380,7 +380,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --accent-subtle: rgba(194, 89, 100, 0.14);
   --accent-subtle-hover: rgba(194, 89, 100, 0.23);
   --accent-border: rgba(194, 89, 100, 0.36);
-  --accent-text: #a5434e;
+  --accent-text: #9f3a45;
   --accent-fg: #ffffff;
 
   /* System Feedback */
@@ -407,17 +407,17 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 
   /* Backgrounds (Botanical Matcha & Sage Minimal Light) */
-  --bg-canvas: #eef2ec;
-  --bg-primary: #f5f7f3;
-  --bg-surface: #fafbf9;
-  --bg-card: #ffffff;
-  --bg-subtle: #e5ebe2;
-  --bg-hover: #dbe3d7;
+  --bg-canvas: #e6ede4;
+  --bg-primary: #eef3ec;
+  --bg-surface: #f4f8f3;
+  --bg-card: #f4f8f3;
+  --bg-subtle: rgba(29, 40, 32, 0.045);
+  --bg-hover: rgba(29, 40, 32, 0.08);
 
   /* Borders */
-  --border-base: #dce3d9;
-  --border-subtle: #d5ded2;
-  --border-card: #c4d0c0;
+  --border-base: rgba(29, 40, 32, 0.07);
+  --border-subtle: rgba(29, 40, 32, 0.09);
+  --border-card: rgba(29, 40, 32, 0.15);
   --border-focus: #2f855a;
 
   /* Texts */
@@ -431,7 +431,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --accent-subtle: rgba(47, 133, 90, 0.13);
   --accent-subtle-hover: rgba(47, 133, 90, 0.21);
   --accent-border: rgba(47, 133, 90, 0.35);
-  --accent-text: #226644;
+  --accent-text: #1f5e3e;
   --accent-fg: #ffffff;
 
   /* System Feedback */
@@ -458,17 +458,17 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 
   /* Backgrounds (Warm Sepia Cream & Amber) */
-  --bg-canvas: #f3efe6;
-  --bg-primary: #f9f6ef;
-  --bg-surface: #fdfcf7;
-  --bg-card: #ffffff;
-  --bg-subtle: #ece6d9;
-  --bg-hover: #e3dbcb;
+  --bg-canvas: #efe9dc;
+  --bg-primary: #f5f0e6;
+  --bg-surface: #faf6ef;
+  --bg-card: #faf6ef;
+  --bg-subtle: rgba(41, 37, 36, 0.045);
+  --bg-hover: rgba(41, 37, 36, 0.08);
 
   /* Borders */
-  --border-base: #e3dccd;
-  --border-subtle: #ddd5c4;
-  --border-card: #cfc5b0;
+  --border-base: rgba(41, 37, 36, 0.07);
+  --border-subtle: rgba(41, 37, 36, 0.09);
+  --border-card: rgba(41, 37, 36, 0.15);
   --border-focus: #d97706;
 
   /* Texts */
@@ -482,7 +482,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --accent-subtle: rgba(217, 119, 6, 0.13);
   --accent-subtle-hover: rgba(217, 119, 6, 0.22);
   --accent-border: rgba(217, 119, 6, 0.36);
-  --accent-text: #b45309;
+  --accent-text: #9a4406;
   --accent-fg: #ffffff;
 
   /* System Feedback */
@@ -508,25 +508,25 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   color-scheme: dark;
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 
-  /* Backgrounds (Refined Layered Nord Polar Night) */
-  --bg-canvas: #20252e;
-  --bg-primary: #262c37;
-  --bg-surface: #2e3440;
-  --bg-card: #343b49;
-  --bg-subtle: #3d4556;
-  --bg-hover: #465064;
+  /* Backgrounds (Official Nord Polar Night: nord0 / nord1 / nord2 / nord3) */
+  --bg-canvas: #2e3440;
+  --bg-primary: #2e3440;
+  --bg-surface: #3b4252;
+  --bg-card: #3b4252;
+  --bg-subtle: #434c5e;
+  --bg-hover: #4c566a;
 
   /* Borders */
-  --border-base: #394151;
-  --border-subtle: #3f4758;
-  --border-card: #4b5569;
+  --border-base: #434c5e;
+  --border-subtle: #4c566a;
+  --border-card: #566177;
   --border-focus: #88c0d0;
 
-  /* Texts */
+  /* Texts (Official Snow Storm: nord6 / nord4) */
   --text-main: #eceff4;
-  --text-muted: #9aa7bd;
+  --text-muted: #d8dee9;
 
-  /* Accents (Nord Frost Cyan) */
+  /* Accents (Official Nord Frost: nord8 / nord7) */
   --accent: #88c0d0;
   --accent-solid: #88c0d0;
   --accent-hover: #8fbcbb;
@@ -534,11 +534,11 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --accent-subtle-hover: rgba(136, 192, 208, 0.26);
   --accent-border: rgba(136, 192, 208, 0.4);
   --accent-text: #88c0d0;
-  --accent-fg: #1d222b;
+  --accent-fg: #2e3440;
 
-  /* System Feedback */
-  --danger: #e06c75;
-  --danger-hover: #bf616a;
+  /* System Feedback (Official Nord Aurora: nord11 / nord14 / nord13) */
+  --danger: #bf616a;
+  --danger-hover: #a54e56;
   --success: #a3be8c;
   --warning: #ebcb8b;
 

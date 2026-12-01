@@ -176,7 +176,7 @@ interface SnapshotStoreState {
 
   setAiProcessedCache: (cache: AIProcessedCache | null) => void;
   setAiChatMessages: (messages: AIChatMessage[]) => void;
-  addAiChatMessage: (message: AIChatMessage) => void;
+  addAiChatMessage: (message: AIChatMessage, targetSessionId?: string) => void;
   updateSchemeInChat: (messageId: string, updatedScheme: import("@/types/ai").ReorganizationScheme) => void;
   clearAiChatMessages: () => void;
   startNewAiChat: () => void;
@@ -781,8 +781,21 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
 
   setAiProcessedCache: (cache) => set({ aiProcessedCache: cache }),
   setAiChatMessages: (messages) => set({ aiChatMessages: messages }),
-  addAiChatMessage: (message) =>
+  addAiChatMessage: (message, targetSessionId) =>
     set((state) => {
+      // If the user switched to a different session while an async AI request was in flight,
+      // append the message to the original targetSessionId without disturbing the active view.
+      if (targetSessionId && targetSessionId !== state.activeChatSessionId) {
+        const nextSessions = (state.aiChatSessions || []).map((s) => {
+          if (s.id !== targetSessionId) return s;
+          return {
+            ...s,
+            updatedAt: Date.now(),
+            messages: [...(s.messages || []), message],
+          };
+        });
+        return { aiChatSessions: nextSessions };
+      }
       const isDiffNotice =
         message.sender === "system" &&
         (Boolean(message.appliedSchemeId) || /^已生成【.*】差分/.test(message.text || ""));
@@ -899,9 +912,12 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
     const classificationMap = new Map<string, string>(Object.entries(aiProcessedCache.classificationMap));
     const categories = aiProcessedCache.categoryNames.map((name, i) => ({ id: `cat_${i}`, name }));
 
-    const { crossPanelMerge, createGroupTabs } = useConfigStore.getState();
+    const { crossPanelMerge, createGroupTabs, setCrossPanelMerge } = useConfigStore.getState();
     const resolvedCrossPanelMerge =
       targetMode === "panel" ? true : (options?.crossPanelMerge ?? crossPanelMerge);
+    if (options?.crossPanelMerge !== undefined && options.crossPanelMerge !== crossPanelMerge) {
+      setCrossPanelMerge(options.crossPanelMerge);
+    }
 
     const { processedSnapshot } = buildProcessedSnapshot(
       aiProcessedCache.originalSnapshot,

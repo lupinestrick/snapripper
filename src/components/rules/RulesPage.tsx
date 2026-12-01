@@ -15,6 +15,8 @@ import { AIRulesChatModal } from "./AIRulesChatModal";
 import { RuleEditorModal } from "./RuleEditorModal";
 import { RulesSettingsHopup } from "./RulesSettingsHopup";
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
+import { Dialog } from "@/components/ui/dialog";
+import { matchTabWithRule } from "@/services/ruleEngine";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -24,6 +26,10 @@ import {
   Upload,
   Sparkles,
   Edit3,
+  Eye,
+  X,
+  Copy,
+  Ban,
   ArrowUp,
   ArrowDown,
   Settings,
@@ -56,6 +62,8 @@ export function RulesPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [isAIChatOpen, setIsAIChatOpen] = useState(false);
+  const [previewingRule, setPreviewingRule] = useState<CategorizationRule | null>(null);
+  const [previewSearch, setPreviewSearch] = useState("");
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [draggedRuleIdx, setDraggedRuleIdx] = useState<number | null>(null);
   const [dragOverRuleIdx, setDragOverRuleIdx] = useState<number | null>(null);
@@ -468,6 +476,16 @@ export function RulesPage() {
                       variant="ghost"
                       size="xs"
                       pill
+                      onClick={() => setPreviewingRule(rule)}
+                      style={{ padding: "0.25rem" }}
+                      title="查看命中标签"
+                    >
+                      <Eye size={13} />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      pill
                       onClick={() => openEditModal(rule)}
                       style={{ padding: "0.25rem" }}
                       title="编辑"
@@ -699,6 +717,16 @@ export function RulesPage() {
                     variant="ghost"
                     size="xs"
                     pill
+                    onClick={() => setPreviewingRule(rule)}
+                    style={{ padding: "0.35rem" }}
+                    title="查看命中标签"
+                  >
+                    <Eye size={14} />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    pill
                     onClick={() => openEditModal(rule)}
                     style={{ padding: "0.35rem" }}
                     title="编辑"
@@ -747,6 +775,241 @@ export function RulesPage() {
       />
         </div>
       </div>
+      {/* Rule Matched Tabs Hop-up Modal */}
+      {previewingRule && (
+        <Dialog.Root
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setPreviewingRule(null);
+              setPreviewSearch("");
+            }
+          }}
+        >
+          <Dialog.Backdrop style={{ zIndex: 130 }} />
+          <Dialog.Positioner style={{ zIndex: 140 }}>
+            <Dialog.Content
+              style={{
+                width: "min(600px, 92vw)",
+                maxHeight: "82vh",
+                borderRadius: "1rem",
+                display: "flex",
+                flexDirection: "column",
+                overflow: "hidden",
+                border: "1px solid var(--border-card)",
+                backgroundColor: "var(--bg-card)",
+                boxShadow: "0 20px 44px rgba(0, 0, 0, 0.45)",
+              }}
+            >
+              <header
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "0.65rem",
+                  padding: "0.9rem 1.25rem",
+                  background: "var(--bg-surface)",
+                  borderBottom: "1px solid var(--border-subtle)",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", minWidth: 0 }}>
+                  <div
+                    style={{
+                      width: 28,
+                      height: 28,
+                      borderRadius: "0.55rem",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: "color-mix(in srgb, var(--accent) 12%, transparent)",
+                      color: "var(--accent)",
+                      flexShrink: 0,
+                    }}
+                  >
+                    <Eye size={14} />
+                  </div>
+                  <Dialog.Title style={{ fontSize: "0.95rem", fontWeight: 700, color: "var(--text-main)", margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {previewingRule.name} · 命中标签
+                  </Dialog.Title>
+                </div>
+                <Dialog.CloseTrigger asChild>
+                  <Button variant="ghost" size="xs" title="关闭" style={{ width: 28, height: 28, padding: 0 }}>
+                    <X size={16} />
+                  </Button>
+                </Dialog.CloseTrigger>
+              </header>
+
+              {(() => {
+                const allMatched = allTabs.filter((tab) => matchTabWithRule(tab, previewingRule));
+                const q = previewSearch.trim().toLowerCase();
+                const filtered = q
+                  ? allMatched.filter(
+                      (t) =>
+                        (t.title || "").toLowerCase().includes(q) ||
+                        (t.url || "").toLowerCase().includes(q)
+                    )
+                  : allMatched;
+                const panelNameMap = new Map<string, string>(
+                  Object.values(rawSnapshot?.panels || {}).map((p: any) => [p.id, p.name])
+                );
+
+                return (
+                  <>
+                    <div
+                      style={{
+                        padding: "0.75rem 1.25rem",
+                        borderBottom: "1px solid var(--border-subtle)",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "0.6rem",
+                        backgroundColor: "var(--bg-card)",
+                      }}
+                    >
+                      <input
+                        type="text"
+                        value={previewSearch}
+                        onChange={(e) => setPreviewSearch(e.target.value)}
+                        placeholder="按标题或 URL 搜索命中标签..."
+                        style={{
+                          flex: 1,
+                          padding: "0.4rem 0.7rem",
+                          borderRadius: "0.55rem",
+                          border: "1px solid var(--border-subtle)",
+                          backgroundColor: "var(--bg-surface)",
+                          color: "var(--text-main)",
+                          fontSize: "0.78rem",
+                          outline: "none",
+                        }}
+                      />
+                      <Badge variant="subtle" size="sm">
+                        {q ? `${filtered.length} / ${allMatched.length}` : `${allMatched.length} 页`}
+                      </Badge>
+                    </div>
+
+                    <div
+                      style={{
+                        padding: "1rem 1.25rem",
+                        overflowY: "auto",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "0.5rem",
+                      }}
+                    >
+                      {filtered.length === 0 ? (
+                        <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", textAlign: "center", padding: "1.5rem 0" }}>
+                          {allMatched.length === 0 ? "当前快照中没有命中该规则的标签页" : "没有符合搜索条件的标签页"}
+                        </div>
+                      ) : (
+                        filtered.map((tab, idx) => {
+                          let domain = "";
+                          try {
+                            domain = new URL(tab.url).hostname.replace(/^www\./, "");
+                          } catch {
+                            domain = "";
+                          }
+                          const panelLabel = panelNameMap.get(tab.panelId) || tab.panelId || "默认";
+
+                          return (
+                            <div
+                              key={`${tab.id}_${idx}`}
+                              style={{
+                                padding: "0.65rem 0.85rem",
+                                borderRadius: "0.65rem",
+                                border: "1px solid var(--border-subtle)",
+                                backgroundColor: "var(--bg-surface)",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                gap: "0.75rem",
+                              }}
+                            >
+                              <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "0.2rem" }}>
+                                <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", minWidth: 0 }}>
+                                  <span
+                                    title={tab.title || "(无标题)"}
+                                    style={{
+                                      fontSize: "0.8rem",
+                                      fontWeight: 600,
+                                      color: "var(--text-main)",
+                                      overflow: "hidden",
+                                      textOverflow: "ellipsis",
+                                      whiteSpace: "nowrap",
+                                    }}
+                                  >
+                                    {tab.title || "(无标题)"}
+                                  </span>
+                                  <Badge variant="subtle" size="sm" style={{ fontSize: "0.65rem", flexShrink: 0 }}>
+                                    {panelLabel}
+                                  </Badge>
+                                </div>
+                                <div
+                                  title={tab.url}
+                                  style={{
+                                    fontSize: "0.72rem",
+                                    color: "var(--text-muted)",
+                                    overflow: "hidden",
+                                    textOverflow: "ellipsis",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  {tab.url}
+                                </div>
+                              </div>
+
+                              <div style={{ display: "flex", alignItems: "center", gap: "0.25rem", flexShrink: 0 }}>
+                                <Button
+                                  variant="ghost"
+                                  size="xs"
+                                  title="复制 URL"
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(tab.url);
+                                    toast.success("已复制 URL");
+                                  }}
+                                  style={{ width: 26, height: 26, padding: 0 }}
+                                >
+                                  <Copy size={13} />
+                                </Button>
+                                {domain && (
+                                  <Button
+                                    variant="ghost"
+                                    size="xs"
+                                    title={`排除域名 ${domain}`}
+                                    onClick={() => {
+                                      const nextConditions = [
+                                        ...(previewingRule.conditions || []),
+                                        {
+                                          id: `cond_${Date.now()}`,
+                                          field: "domain" as const,
+                                          operator: "notContains" as const,
+                                          value: domain,
+                                        },
+                                      ];
+                                      const updated: CategorizationRule = {
+                                        ...previewingRule,
+                                        conditions: nextConditions,
+                                      };
+                                      updateRule(previewingRule.id, updated);
+                                      setPreviewingRule(updated);
+                                      toast.success(`已将 ${domain} 加入排除条件`);
+                                    }}
+                                    style={{ width: 26, height: 26, padding: 0, color: "var(--danger)" }}
+                                  >
+                                    <Ban size={13} />
+                                  </Button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </>
+                );
+              })()}
+            </Dialog.Content>
+          </Dialog.Positioner>
+        </Dialog.Root>
+      )}
     </div>
   );
 }

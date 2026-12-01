@@ -63,7 +63,7 @@ export function DiffHopupModal({
   clusterGranularity,
   onChangeClusterGranularity,
 }: DiffHopupModalProps) {
-  const { uiSettings } = useConfigStore();
+  const { uiSettings, crossPanelMerge, setCrossPanelMerge } = useConfigStore();
   const [activePanelId, setActivePanelId] = useState<string>("");
   const [isNarrowScreen, setIsNarrowScreen] = useState(false);
   const [viewMode, setViewMode] = useState<"changes" | "tree">("changes");
@@ -381,6 +381,24 @@ export function DiffHopupModal({
                     style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
                   />
                   <span>仅看有变更面板</span>
+                </label>
+              )}
+
+              {onRecomputeDiff && (
+                <label
+                  title="开启后将跨面板检测并移除重复 URL；关闭则仅在各自面板内去重"
+                  style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.73rem", cursor: "pointer", color: "var(--text-muted)" }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={crossPanelMerge}
+                    onChange={(e) => {
+                      setCrossPanelMerge(e.target.checked);
+                      setTimeout(() => onRecomputeDiff(), 0);
+                    }}
+                    style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
+                  />
+                  <span>跨面板去重</span>
                 </label>
               )}
 

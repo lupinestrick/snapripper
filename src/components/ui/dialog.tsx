@@ -1,8 +1,32 @@
 "use client";
 
-import React from "react";
+import React, { createContext, useContext, useEffect, useId, useState } from "react";
 import { Dialog as ArkDialog } from "@ark-ui/react/dialog";
 import { dialog } from "@/../styled-system/recipes";
+
+const DialogTopmostContext = createContext<boolean>(true);
+
+const openDialogStack: string[] = [];
+const stackListeners = new Set<() => void>();
+
+function notifyStackListeners() {
+  stackListeners.forEach((fn) => fn());
+}
+
+function registerOpenDialog(id: string) {
+  const idx = openDialogStack.indexOf(id);
+  if (idx !== -1) openDialogStack.splice(idx, 1);
+  openDialogStack.push(id);
+  notifyStackListeners();
+}
+
+function unregisterOpenDialog(id: string) {
+  const idx = openDialogStack.indexOf(id);
+  if (idx !== -1) {
+    openDialogStack.splice(idx, 1);
+    notifyStackListeners();
+  }
+}
 
 export interface DialogProps {
   open: boolean;
@@ -10,21 +34,52 @@ export interface DialogProps {
   children: React.ReactNode;
 }
 
+function DialogRoot({ open, onOpenChange, children }: DialogProps) {
+  const id = useId();
+  const [isTopmost, setIsTopmost] = useState(true);
+
+  useEffect(() => {
+    const syncTopmost = () => {
+      if (openDialogStack.length === 0) {
+        setIsTopmost(true);
+      } else {
+        setIsTopmost(openDialogStack[openDialogStack.length - 1] === id);
+      }
+    };
+    stackListeners.add(syncTopmost);
+    if (open) {
+      registerOpenDialog(id);
+    } else {
+      unregisterOpenDialog(id);
+    }
+    syncTopmost();
+    return () => {
+      stackListeners.delete(syncTopmost);
+      unregisterOpenDialog(id);
+    };
+  }, [open, id]);
+
+  return (
+    <DialogTopmostContext.Provider value={isTopmost}>
+      <ArkDialog.Root
+        open={open}
+        onOpenChange={(details) => onOpenChange?.(details.open)}
+        lazyMount
+        unmountOnExit
+      >
+        {children}
+      </ArkDialog.Root>
+    </DialogTopmostContext.Provider>
+  );
+}
+
 export const Dialog = {
-  Root: ({ open, onOpenChange, children }: DialogProps) => (
-    <ArkDialog.Root
-      open={open}
-      onOpenChange={(details) => onOpenChange?.(details.open)}
-      lazyMount
-      unmountOnExit
-    >
-      {children}
-    </ArkDialog.Root>
-  ),
+  Root: DialogRoot,
   Trigger: ArkDialog.Trigger,
   Backdrop: React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
     ({ className = "", style, ...props }, ref) => {
       const classes = dialog();
+      const isTopmost = useContext(DialogTopmostContext);
       return (
         <ArkDialog.Backdrop
           ref={ref}
@@ -32,8 +87,9 @@ export const Dialog = {
           style={{
             position: "fixed",
             inset: 0,
-            backgroundColor: "rgba(0, 0, 0, 0.75)",
-            backdropFilter: "blur(4px)",
+            backgroundColor: isTopmost ? "rgba(0, 0, 0, 0.55)" : "transparent",
+            backdropFilter: isTopmost ? "blur(4px)" : "none",
+            transition: "background-color 0.15s ease, backdrop-filter 0.15s ease",
             zIndex: 100,
             ...style,
           }}

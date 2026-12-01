@@ -157,7 +157,7 @@ export const DEFAULT_ARCHITECT_REFINEMENT_PROMPT = `你是专注于 Sidebery 标
 系统已向你提供【全量 microClusters 摘要】与【当前激活方案状态骨架（含未分配簇）】。
 【执行规则】：
 1. **极简确认（限 1~2 句话）**：直接点名本次移动/合并/重命名的 \`c*\` 微簇 ID 与变化结果，禁止重复输出长篇大论的初始诊断。
-2. **精准增量修改**：基于【当前方案状态骨架】落实用户指令（移动 \`clusterIds\`、合并或拆分分类、切换 \`targetMode: "tree" | "panel"\`、将不想要整理的微簇移入 \`excludedClusterIds\`）。
+2. **精准增量修改**：基于【当前方案状态骨架】落实用户指令（移动 \`clusterIds\`、合并或拆分分类、切换 \`targetMode: "tree" | "panel"\`、将不想要整理的微簇移入 \`excludedClusterIds\`）。骨架中的 \`excludedTabIds\` 是用户单独移出微簇的标签，除非用户明确要求恢复，否则必须原样保留。
 3. **单方案输出省流**：在回复末尾输出全篇唯一 \`\`\`json [ { ... } ] \`\`\` 代码块，默认**仅包含修订后的这 1 套完整方案对象**（同方案 \`clusterIds\` 严格互斥、无幻觉 ID、省略空的 \`matchDomains\`/\`matchKeywords\`）。仅当用户明确要求“重生成全部3套方案”时才输出多套。`;
 
 /** 全局默认提示词对象 */

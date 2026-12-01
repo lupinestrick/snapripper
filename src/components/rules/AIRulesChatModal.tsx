@@ -314,7 +314,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
               style={{
                 flex: 1,
                 overflowY: "auto",
-                padding: "1rem 1.15rem",
+                padding: "1rem 1.15rem 6.5rem",
                 display: "flex",
                 flexDirection: "column",
                 gap: "0.95rem",
@@ -421,84 +421,235 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                 </div>
               )}
 
-              {drafts.length > 0 && <section aria-label="最新规则草案" style={{ display: "grid", gap: 8 }}>
-                <h3>最新规则草案 · {drafts.length} 条</h3>
-                <p style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>已有规则优先，勾选的草案按下列顺序试算。新增覆盖不等于实际移动页数。</p>
-                {visibleDrafts.length === 0 && <p>当前筛选下没有可显示的草案。可在齿轮设置中关闭筛选。</p>}
-                {visibleDrafts.map(rule => {
-                  const saved = addedRuleKeys.has(rule.id);
-                  const included = !saved && !excluded.has(rule.id);
-                  const hits = stats?.get(rule.id);
-                  const chips = formatRuleConditionsCompact(rule);
-                  return <article key={rule.id} style={{ padding: "0.75rem 0.9rem", borderRadius: "0.75rem", border: "1px solid var(--border-card)", background: "var(--bg-surface)" }}>
-                    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                      <label style={{ flex: 1 }}><input type="checkbox" checked={included} disabled={saved || isGenerating} onChange={() => setExcluded(prev => {
-                        const next = new Set(prev); if (next.has(rule.id)) next.delete(rule.id); else next.add(rule.id); return next;
-                      })} /> {rule.name}</label>
-                      <Badge variant="subtle" size="sm">{saved ? "已加入" : !included ? "未选中" : !hits ? "未试算" : `匹配 ${hits.potentialHits + hits.shadowedHits} 页 · ${saveDisabled ? "启用后预计新增覆盖" : "新增覆盖"} ${hits.effectiveHits} 页`}</Badge>
-                      {!saved && <Button variant="ghost" disabled={isGenerating} onClick={() => setEditingDraft({ key: rule.id, rule })}><Edit3 size={12} />编辑</Button>}
-                    </div>
-                    <details><summary>{chips[0]}{chips.length > 1 ? ` 等 ${chips.length} 项条件` : ""} → {ACTION_LABELS[rule.action?.type || "group"]}</summary>
-                      <p>{chips.join(rule.matchMode === "all" ? " 且 " : " 或 ")}</p>
-                      {!!hits?.shadowedHits && <p>{hits.shadowedHits} 页已被更靠前的规则匹配。</p>}
-                    </details>
-                  </article>;
-                })}
-              </section>}
+              {drafts.length > 0 && (
+                <section aria-label="最新规则草案" style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
+                  <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "0.5rem" }}>
+                    <h3 style={{ margin: 0, fontSize: "0.84rem", fontWeight: 700, color: "var(--text-main)" }}>
+                      最新规则草案 · {drafts.length} 条
+                    </h3>
+                    <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                      已有规则优先，勾选后按顺序试算
+                    </span>
+                  </div>
+
+                  {visibleDrafts.length === 0 && (
+                    <p style={{ margin: 0, fontSize: "0.78rem", color: "var(--text-muted)" }}>
+                      当前筛选下没有可显示的草案。可在齿轮设置中关闭筛选。
+                    </p>
+                  )}
+
+                  {visibleDrafts.map((rule) => {
+                    const saved = addedRuleKeys.has(rule.id);
+                    const included = !saved && !excluded.has(rule.id);
+                    const hits = stats?.get(rule.id);
+                    const chips = formatRuleConditionsCompact(rule);
+                    const actionLabel = ACTION_LABELS[rule.action?.type || "group"];
+
+                    return (
+                      <article
+                        key={rule.id}
+                        style={{
+                          padding: "0.75rem 0.9rem",
+                          borderRadius: "0.75rem",
+                          border: "1px solid",
+                          borderColor: included ? "var(--accent-border)" : "var(--border-card)",
+                          background: "var(--bg-surface)",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "0.5rem",
+                          opacity: saved ? 0.72 : 1,
+                        }}
+                      >
+                        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
+                          <label style={{ flex: 1, minWidth: "160px", display: "inline-flex", alignItems: "center", gap: "0.45rem", cursor: saved ? "default" : "pointer", fontSize: "0.82rem", fontWeight: 600, color: "var(--text-main)" }}>
+                            <input
+                              type="checkbox"
+                              checked={included}
+                              disabled={saved || isGenerating}
+                              style={{ accentColor: "var(--accent)" }}
+                              onChange={() =>
+                                setExcluded((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(rule.id)) next.delete(rule.id);
+                                  else next.add(rule.id);
+                                  return next;
+                                })
+                              }
+                            />
+                            <span
+                              style={{
+                                width: 8,
+                                height: 8,
+                                borderRadius: "50%",
+                                backgroundColor: rule.color || "var(--accent)",
+                                flexShrink: 0,
+                              }}
+                            />
+                            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              {rule.name}
+                            </span>
+                          </label>
+
+                          <Badge variant="subtle" size="sm" style={{ fontSize: "0.68rem" }}>
+                            {actionLabel}
+                          </Badge>
+
+                          <Badge
+                            variant="subtle"
+                            size="sm"
+                            style={{
+                              fontSize: "0.68rem",
+                              color: hits && hits.effectiveHits > 0 ? "var(--accent-text)" : "var(--text-muted)",
+                              backgroundColor: hits && hits.effectiveHits > 0 ? "var(--accent-subtle)" : "var(--bg-card)",
+                            }}
+                          >
+                            {saved
+                              ? "已加入"
+                              : !included
+                                ? "未选中"
+                                : !hits
+                                  ? "未试算"
+                                  : `+${hits.effectiveHits} 页 (总命中 ${hits.potentialHits + hits.shadowedHits})`}
+                          </Badge>
+
+                          {!saved && (
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              disabled={isGenerating}
+                              onClick={() => setEditingDraft({ key: rule.id, rule })}
+                            >
+                              <Edit3 size={12} />
+                              <span>编辑</span>
+                            </Button>
+                          )}
+                        </div>
+
+                        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.35rem" }}>
+                          {chips.map((chipText, idx) => (
+                            <span
+                              key={`${rule.id}_chip_${idx}`}
+                              style={{
+                                fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                                fontSize: "0.7rem",
+                                padding: "0.15rem 0.45rem",
+                                borderRadius: "0.4rem",
+                                border: "1px solid var(--border-subtle)",
+                                backgroundColor: "var(--bg-card)",
+                                color: "var(--text-main)",
+                              }}
+                            >
+                              {chipText}
+                            </span>
+                          ))}
+                          {!!hits?.shadowedHits && (
+                            <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
+                              （{hits.shadowedHits} 页已被更靠前规则匹配）
+                            </span>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </section>
+              )}
               <div ref={messagesEndRef} />
             </div>
 
-            {/* Bottom Input Bar */}
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "0.5rem 1.15rem", fontSize: "0.78rem", color: "var(--text-muted)" }}>
-              <span>{includeSnapshotContext && snapshotContext ? "将附带快照摘要" : "仅发送对话"}</span>
-              {hiddenSelected > 0 && <span>已选 {selected.length} 条，其中 {hiddenSelected} 条被筛选隐藏</span>}
-              {drafts.length > 0 && <Button variant="solid" disabled={!selected.length || isGenerating} onClick={addSelected}>将选中的 {selected.length} 条加入规则库</Button>}
-            </div>
+            {/* Floating Transparent Bottom Composer */}
             <div
               style={{
-                padding: "0.75rem 1.15rem",
-                borderTop: "1px solid var(--border-subtle)",
-                backgroundColor: "var(--bg-surface)",
+                position: "absolute",
+                bottom: 0,
+                left: 0,
+                right: 0,
+                zIndex: 10,
+                pointerEvents: "none",
+                padding: "0.5rem 1.15rem 0.75rem",
+                backgroundColor: "transparent",
                 display: "flex",
-                alignItems: "flex-end",
-                gap: "0.55rem",
+                flexDirection: "column",
+                gap: "0.4rem",
               }}
             >
-              <textarea
-                rows={2}
-                value={inputPrompt}
-                onChange={(e) => setInputPrompt(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                    e.preventDefault();
-                    handleSendMessage();
-                  }
-                }}
-                placeholder="描述你的分类规则需求，支持多轮追问调整（Enter 发送，Shift+Enter 换行）..."
+              {(drafts.length > 0 || hiddenSelected > 0) && (
+                <div
+                  style={{
+                    pointerEvents: "auto",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 8,
+                    padding: "0.35rem 0.75rem",
+                    borderRadius: "9999px",
+                    backgroundColor: "var(--bg-surface)",
+                    border: "1px solid var(--border-subtle)",
+                    fontSize: "0.74rem",
+                    color: "var(--text-muted)",
+                    boxShadow: "0 2px 10px rgba(0, 0, 0, 0.06)",
+                  }}
+                >
+                  <span>{includeSnapshotContext && snapshotContext ? "将附带快照摘要" : "仅发送对话"}</span>
+                  {hiddenSelected > 0 && <span>已选 {selected.length} 条，其中 {hiddenSelected} 条被筛选隐藏</span>}
+                  {drafts.length > 0 && (
+                    <Button variant="solid" size="xs" pill disabled={!selected.length || isGenerating} onClick={addSelected}>
+                      将选中的 {selected.length} 条加入规则库
+                    </Button>
+                  )}
+                </div>
+              )}
+
+              <div
                 style={{
-                  flex: 1,
-                  resize: "none",
-                  padding: "0.55rem 0.8rem",
-                  borderRadius: "0.75rem",
-                  border: "1px solid var(--border-card)",
+                  pointerEvents: "auto",
+                  display: "flex",
+                  alignItems: "flex-end",
+                  gap: "0.5rem",
                   backgroundColor: "var(--bg-card)",
-                  color: "var(--text-main)",
-                  fontSize: "0.82rem",
-                  lineHeight: 1.45,
-                  outline: "none",
+                  border: "1px solid var(--border-card)",
+                  borderRadius: "1.5rem",
+                  padding: "0.45rem 0.55rem 0.45rem 1rem",
+                  boxShadow: "0 4px 16px rgba(0, 0, 0, 0.08)",
                 }}
-              />
-              <Button
-                variant="solid"
-                size="sm"
-                pill
-                disabled={isGenerating || !inputPrompt.trim()}
-                onClick={() => handleSendMessage()}
-                style={{ height: "38px", padding: "0 1rem" }}
               >
-                <Send size={14} />
-                <span>生成</span>
-              </Button>
+                <textarea
+                  rows={1}
+                  value={inputPrompt}
+                  onChange={(e) => setInputPrompt(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      handleSendMessage();
+                    }
+                  }}
+                  placeholder="描述你的分类规则需求，支持多轮追问调整（Enter 发送，Shift+Enter 换行）..."
+                  style={{
+                    flex: 1,
+                    resize: "none",
+                    padding: "4px 0",
+                    border: "none",
+                    backgroundColor: "transparent",
+                    color: "var(--text-main)",
+                    fontSize: "0.84rem",
+                    lineHeight: 1.45,
+                    maxHeight: "120px",
+                    overflowY: "auto",
+                    outline: "none",
+                    fontFamily: "inherit",
+                  }}
+                />
+                <Button
+                  variant="solid"
+                  size="sm"
+                  pill
+                  disabled={isGenerating || !inputPrompt.trim()}
+                  onClick={() => handleSendMessage()}
+                  style={{ height: "34px", padding: "0 0.9rem", flexShrink: 0 }}
+                >
+                  <Send size={13} />
+                  <span>生成</span>
+                </Button>
+              </div>
             </div>
           </Dialog.Content>
         </Dialog.Positioner>

@@ -4,6 +4,7 @@ import { runDomainMergeTests } from "./domainMergeEngine.test";
 import { runAIRestructureTests } from "./aiRestructure.test";
 import { runDiffEngineTests } from "./diffEngine.test";
 import { runClusterRefineTests } from "./clusterRefine.test";
+import { runSchemeQualityTests } from "./schemeQuality.test";
 
 console.log("==========================================");
 console.log("   SnapRipper Automated Test Suite");
@@ -15,6 +16,7 @@ const p3 = runDomainMergeTests();
 const p4 = runAIRestructureTests();
 const p5 = runDiffEngineTests();
 runClusterRefineTests();
+runSchemeQualityTests();
 
 if (p1 && p2 && p3 && p4.failed === 0 && p5) {
   console.log("\n🎉 ALL TESTS PASSED SUCCESSFULLY!");
