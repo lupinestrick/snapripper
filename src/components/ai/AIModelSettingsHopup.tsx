@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   useConfigStore,
   DEFAULT_AI_DROPDOWN_SETTINGS,
@@ -19,10 +19,16 @@ import {
   getProviderMeta,
 } from "@/services/aiService";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
+import { useSnapshotStore } from "@/store/useSnapshotStore";
+import { flattenTabTree } from "@/services/snapshotParser";
+import { clusterSnapshotTabs } from "@/services/tabClusterEngine";
 import { AddProviderForm } from "./AddProviderModal";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SwitchRow } from "@/components/ui/switch";
+import { UnifiedTabs } from "@/components/ui/tabs";
+import { SegmentGroup } from "@/components/ui/segment-group";
 import {
   X,
   SlidersHorizontal,
@@ -35,10 +41,12 @@ import {
   Trash2,
   ChevronDownSquare,
   LayoutList,
+  PanelTop,
   ChevronDown,
   ChevronRight,
   RotateCcw,
   ArrowLeft,
+  AlertTriangle,
 } from "lucide-react";
 
 export type AIModelSettingsTab = "dropdown" | "api" | "architect" | "limits";
@@ -56,6 +64,12 @@ const GRANULARITY_OPTIONS = [
   { value: "balanced", label: "均衡" },
   { value: "fine", label: "细致" },
 ] as const;
+
+const CATEGORY_BUDGET_OPTIONS = [
+  { value: "auto" as const, label: "自动平衡" },
+  { value: "compact" as const, label: "精简大类 (4~6)" },
+  { value: "detailed" as const, label: "细致拆分 (7~12)" },
+];
 
 export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown", granularity, onGranularityChange }: AIModelSettingsHopupProps) {
   const {
@@ -78,8 +92,21 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
     deleteCustomProvider,
   } = useConfigStore();
 
+  const { rawSnapshot, rootNodes, aiTabTags } = useSnapshotStore();
   const [activeTab, setActiveTab] = useState<AIModelSettingsTab>(initialTab);
   const [advancedLimitsOpen, setAdvancedLimitsOpen] = useState(false);
+  const [onlyConfiguredProviders, setOnlyConfiguredProviders] = useState(false);
+
+  const taggedCount = Object.keys(aiTabTags || {}).length;
+  const snapshotLoadStats = useMemo(() => {
+    if (!isOpen || activeTab !== "limits" || !rawSnapshot) return null;
+    const allTabs = flattenTabTree(rootNodes);
+    const report = clusterSnapshotTabs(allTabs, rawSnapshot.panels, granularity);
+    return {
+      tabCount: allTabs.length,
+      clusterCount: report.clusters.length,
+    };
+  }, [isOpen, activeTab, rawSnapshot, rootNodes, granularity]);
 
   useEffect(() => {
     if (isOpen) {
@@ -108,6 +135,15 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
 
   const slot = getAPIKeySlot(aiConfig.provider, aiConfig.type);
   const activeMeta = getProviderMeta(aiConfig, aiConfig.provider);
+  const isProviderConfigured = (pKey: string) => {
+    if (pKey === "ollama") return true;
+    const meta = getProviderMeta(aiConfig, pKey);
+    const pSlot = getAPIKeySlot(pKey, meta.type);
+    return Boolean(
+      aiConfig.apiKeys?.[pSlot]?.trim() ||
+        (aiConfig.provider === pKey && aiConfig.apiKey?.trim())
+    );
+  };
   const activeCustom = (aiConfig.customProviders || []).find((c) => c.id === aiConfig.provider);
   const pinnedList = aiConfig.pinnedModels?.[slot] || [];
   const pinnedSet = new Set(pinnedList);
@@ -248,56 +284,24 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
               />
             ) : (
               <>
-                {/* Segmented Tab Switcher */}
-                <div
-                  style={{
-                    padding: "0.6rem 1.2rem",
-                    borderBottom: "1px solid var(--border-subtle)",
-                    backgroundColor: "var(--bg-surface)",
-                    display: "flex",
-                    gap: "0.4rem",
-                  }}
-                >
-              <Button
-                type="button"
-                variant={activeTab === "dropdown" ? "subtle" : "ghost"}
-                size="xs"
-                pill
-                onClick={() => setActiveTab("dropdown")}
-              >
-                下拉菜单与置顶模型
-              </Button>
-              <Button
-                type="button"
-                variant={activeTab === "api" ? "subtle" : "ghost"}
-                size="xs"
-                pill
-                onClick={() => setActiveTab("api")}
-              >
-                模型 API 设置
-              </Button>
-              <Button
-                type="button"
-                variant={activeTab === "architect" ? "subtle" : "ghost"}
-                size="xs"
-                pill
-                onClick={() => setActiveTab("architect")}
-              >
-                对话历史布局
-              </Button>
-              <Button
-                type="button"
-                variant={activeTab === "limits" ? "subtle" : "ghost"}
-                size="xs"
-                pill
-                onClick={() => setActiveTab("limits")}
-              >
-                调用参数与限制
-              </Button>
-            </div>
+                {/* Underline Tab Switcher */}
+                <UnifiedTabs
+                  value={activeTab}
+                  onChange={setActiveTab}
+                  size="sm"
+                  listStyle={{ padding: "0 1.2rem" }}
+                  items={[
+                    { value: "dropdown", label: "下拉菜单与置顶模型" },
+                    { value: "api", label: "模型 API 设置" },
+                    { value: "architect", label: "架构师策略与布局" },
+                    { value: "limits", label: "调用参数与限制" },
+                  ]}
+                />
 
             {/* Body */}
             <div
+              key={activeTab}
+              className="sr-tab-panel-in"
               style={{
                 flex: 1,
                 overflowY: "auto",
@@ -311,37 +315,62 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                 <>
                   {/* 1. Visible Providers */}
                   <div>
-                    <div style={{ fontSize: "0.78rem", fontWeight: 600, marginBottom: "0.45rem" }}>
-                      下拉菜单显示的供应商
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", marginBottom: "0.45rem" }}>
+                      <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>下拉菜单显示的供应商</span>
+                      <button
+                        type="button"
+                        onClick={() => setOnlyConfiguredProviders((prev) => !prev)}
+                        style={{
+                          fontSize: "0.7rem",
+                          padding: "2px 8px",
+                          borderRadius: "9999px",
+                          border: "1px solid",
+                          borderColor: onlyConfiguredProviders ? "var(--accent-border)" : "var(--border-subtle)",
+                          backgroundColor: onlyConfiguredProviders ? "var(--accent-subtle)" : "var(--bg-surface)",
+                          color: onlyConfiguredProviders ? "var(--accent-text)" : "var(--text-muted)",
+                          cursor: "pointer",
+                        }}
+                      >
+                        仅看已配置
+                      </button>
                     </div>
                     <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
-                      {allProviderIds.map((pKey) => {
-                        const active = visibleProviders.includes(pKey);
-                        const meta = getProviderMeta(aiConfig, pKey);
-                        return (
-                          <button
-                            key={pKey}
-                            type="button"
-                            onClick={() => handleToggleVisibleProvider(pKey)}
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "0.3rem",
-                              padding: "0.3rem 0.7rem",
-                              borderRadius: "9999px",
-                              fontSize: "0.74rem",
-                              border: "1px solid",
-                              borderColor: active ? "var(--accent-border)" : "var(--border-subtle)",
-                              backgroundColor: active ? "var(--accent-subtle)" : "var(--bg-surface)",
-                              color: active ? "var(--accent-text)" : "var(--text-muted)",
-                              cursor: "pointer",
-                            }}
-                          >
-                            <Check size={11} style={{ opacity: active ? 1 : 0.25 }} />
-                            <span>{meta.name}</span>
-                          </button>
-                        );
-                      })}
+                      {allProviderIds
+                        .filter((pKey) => !onlyConfiguredProviders || isProviderConfigured(pKey))
+                        .map((pKey) => {
+                          const active = visibleProviders.includes(pKey);
+                          const configured = isProviderConfigured(pKey);
+                          const meta = getProviderMeta(aiConfig, pKey);
+                          return (
+                            <button
+                              key={pKey}
+                              type="button"
+                              onClick={() => handleToggleVisibleProvider(pKey)}
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "0.3rem",
+                                padding: "0.3rem 0.7rem",
+                                borderRadius: "9999px",
+                                fontSize: "0.74rem",
+                                border: "1px solid",
+                                borderColor: active ? "var(--accent-border)" : "var(--border-subtle)",
+                                backgroundColor: active ? "var(--accent-subtle)" : "var(--bg-surface)",
+                                color: active ? "var(--accent-text)" : "var(--text-muted)",
+                                cursor: "pointer",
+                              }}
+                            >
+                              <Check size={11} style={{ opacity: active ? 1 : 0.25 }} />
+                              <span>{meta.name}</span>
+                              {configured && (
+                                <span
+                                  aria-label="已配置"
+                                  style={{ width: 6, height: 6, borderRadius: "50%", backgroundColor: "var(--success)" }}
+                                />
+                              )}
+                            </button>
+                          );
+                        })}
                     </div>
                   </div>
 
@@ -480,6 +509,7 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.35rem" }}>
                       {allProviderIds.map((pKey) => {
                         const active = aiConfig.provider === pKey;
+                        const configured = isProviderConfigured(pKey);
                         const meta = getProviderMeta(aiConfig, pKey);
                         return (
                           <Button
@@ -495,7 +525,18 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                               setIsSearchingApiModels(false);
                             }}
                           >
-                            {meta.name}
+                            {configured && (
+                              <span
+                                aria-hidden="true"
+                                style={{
+                                  width: 6,
+                                  height: 6,
+                                  borderRadius: "50%",
+                                  backgroundColor: active ? "#ffffff" : "var(--success)",
+                                }}
+                              />
+                            )}
+                            <span>{meta.name}</span>
                           </Button>
                         );
                       })}
@@ -697,29 +738,62 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
               ) : activeTab === "architect" ? (
                 /* Tab 3: Architect options and chat history layout */
                 <>
-                  <fieldset style={{ display: "grid", gap: 8, border: 0 }}>
-                    <legend style={{ fontSize: "0.78rem", fontWeight: 600, marginBottom: 8 }}>聚类粒度</legend>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                      {GRANULARITY_OPTIONS.map(({ value, label }) => (
-                        <Button key={value} type="button" variant={granularity === value ? "subtle" : "outline"}
-                          aria-pressed={granularity === value} onClick={() => onGranularityChange(value)}>
-                          {label}
-                        </Button>
-                      ))}
+                  <fieldset style={{ display: "grid", gap: 8, border: 0, margin: 0, padding: 0 }}>
+                    <legend style={{ fontSize: "0.78rem", fontWeight: 600, marginBottom: 6 }}>聚类粒度</legend>
+                    <div>
+                      <SegmentGroup
+                        size="sm"
+                        ariaLabel="聚类粒度"
+                        value={granularity}
+                        onChange={onGranularityChange}
+                        options={GRANULARITY_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+                      />
                     </div>
                   </fieldset>
-                  <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, fontSize: "0.78rem" }}>
-                    <span>生成 Sidebery 原生折叠组</span>
-                    <input type="checkbox" checked={createGroupTabs} onChange={e => setCreateGroupTabs(e.target.checked)}
-                      style={{ accentColor: "var(--accent-solid)" }} />
-                  </label>
+
+                  <fieldset style={{ display: "grid", gap: 8, border: 0, margin: 0, padding: 0 }}>
+                    <legend style={{ fontSize: "0.78rem", fontWeight: 600, marginBottom: 6 }}>分类数量偏好</legend>
+                    <div>
+                      <SegmentGroup
+                        size="sm"
+                        ariaLabel="分类数量偏好"
+                        value={uiSettings?.aiArchitectCategoryBudget || "auto"}
+                        onChange={(value) => setUISettings({ aiArchitectCategoryBudget: value })}
+                        options={CATEGORY_BUDGET_OPTIONS}
+                      />
+                    </div>
+                  </fieldset>
+
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+                    <SwitchRow
+                      label="生成 Sidebery 原生折叠组"
+                      description="在应用方案时为每个分类自动创建可折叠的原生 Group 标签页"
+                      checked={createGroupTabs}
+                      onChange={setCreateGroupTabs}
+                    />
+                    <SwitchRow
+                      label="联动 AI 标签页打标"
+                      description={
+                        taggedCount > 0
+                          ? `当前已打标 ${taggedCount} 页，生成方案时将结合语义标签信号`
+                          : "当前暂无打标数据；开启后打标结果将自动参与架构聚类"
+                      }
+                      checked={uiSettings?.aiArchitectUseAiTags ?? true}
+                      onChange={(checked) => setUISettings({ aiArchitectUseAiTags: checked })}
+                    />
+                  </div>
                   <div>
                     <div style={{ fontSize: "0.78rem", fontWeight: 600, marginBottom: "0.5rem" }}>
                       对话历史布局
                     </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "0.55rem" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.55rem" }}>
                       {(
                         [
+                          {
+                            id: "horizontal" as AIChatHistoryLayout,
+                            label: "横向排布",
+                            icon: <PanelTop size={15} />,
+                          },
                           {
                             id: "dropdown" as AIChatHistoryLayout,
                             label: "下拉菜单",
@@ -848,45 +922,125 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                           </div>
                         </div>
 
-                        {/* 2. Today's Usage Strip */}
+                        {/* 2. Today's Usage Strip with Progress Bar (Option C) */}
                         <div
                           style={{
                             display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: "0.5rem",
-                            padding: "0.55rem 0.75rem",
+                            flexDirection: "column",
+                            gap: "0.45rem",
+                            padding: "0.65rem 0.8rem",
                             borderRadius: "0.6rem",
                             backgroundColor: "var(--bg-surface)",
                             border: "1px solid var(--border-subtle)",
-                            flexWrap: "wrap",
                           }}
                         >
-                          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", fontSize: "0.74rem", flexWrap: "wrap" }}>
-                            <span>
-                              今日调用:{" "}
-                              <strong style={{ color: "var(--accent-text)" }}>
-                                {usage.callsToday}
-                                {callCfg.dailyCallLimit > 0 ? ` / ${callCfg.dailyCallLimit}` : ""}
-                              </strong>
-                            </span>
-                            <span style={{ color: "var(--text-muted)" }}>
-                              Tokens: {(usage.promptTokensToday || 0) + (usage.completionTokensToday || 0)}
-                            </span>
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", fontSize: "0.74rem", flexWrap: "wrap" }}>
+                              <span>
+                                今日调用:{" "}
+                                <strong style={{ color: "var(--accent-text)" }}>
+                                  {usage.callsToday}
+                                  {callCfg.dailyCallLimit > 0 ? ` / ${callCfg.dailyCallLimit}` : ""}
+                                </strong>
+                              </span>
+                              <span style={{ color: "var(--text-muted)" }}>
+                                Tokens: {((usage.promptTokensToday || 0) + (usage.completionTokensToday || 0)).toLocaleString()}
+                              </span>
+                            </div>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="xs"
+                              pill
+                              onClick={resetTodayAIUsage}
+                              title="重置今日调用计数"
+                              style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}
+                            >
+                              <RotateCcw size={11} />
+                              <span>重置</span>
+                            </Button>
                           </div>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="xs"
-                            pill
-                            onClick={resetTodayAIUsage}
-                            title="重置今日调用计数"
-                            style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}
-                          >
-                            <RotateCcw size={11} />
-                            <span>重置</span>
-                          </Button>
+
+                          {callCfg.dailyCallLimit > 0 && (() => {
+                            const ratio = Math.min(1, usage.callsToday / callCfg.dailyCallLimit);
+                            const barColor = ratio >= 1 ? "var(--danger)" : ratio >= 0.8 ? "var(--warning)" : "var(--accent-solid)";
+                            return (
+                              <div style={{ width: "100%", height: 5, borderRadius: 9999, backgroundColor: "var(--bg-card)", overflow: "hidden" }}>
+                                <div
+                                  style={{
+                                    width: `${Math.round(ratio * 100)}%`,
+                                    height: "100%",
+                                    backgroundColor: barColor,
+                                    transition: "width 180ms ease",
+                                  }}
+                                />
+                              </div>
+                            );
+                          })()}
                         </div>
+
+                        {/* 2.5 Snapshot Estimated Load & Guardrail (Option C) */}
+                        {snapshotLoadStats && (
+                          <div
+                            style={{
+                              padding: "0.65rem 0.8rem",
+                              borderRadius: "0.6rem",
+                              backgroundColor: "var(--bg-surface)",
+                              border: "1px solid var(--border-subtle)",
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "0.45rem",
+                            }}
+                          >
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap", fontSize: "0.74rem" }}>
+                              <span>
+                                当前快照预估负载：
+                                <strong style={{ color: "var(--text-main)" }}>{snapshotLoadStats.tabCount}</strong> 标签 → 约{" "}
+                                <strong style={{ color: "var(--accent-text)" }}>{snapshotLoadStats.clusterCount}</strong> 个微簇
+                              </span>
+                              <span style={{ fontSize: "0.69rem", color: "var(--text-muted)" }}>
+                                {snapshotLoadStats.tabCount > 600
+                                  ? "重度体量 · 推荐深度架构"
+                                  : snapshotLoadStats.tabCount > 200
+                                    ? "中等体量 · 推荐均衡默认"
+                                    : "轻量体量 · 省流/均衡均可"}
+                              </span>
+                            </div>
+
+                            {snapshotLoadStats.tabCount > 600 && callCfg.preset === "eco" && (
+                              <div
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  gap: "0.5rem",
+                                  padding: "0.45rem 0.6rem",
+                                  borderRadius: "0.5rem",
+                                  backgroundColor: "var(--warning-subtle)",
+                                  border: "1px solid var(--warning-border)",
+                                  color: "var(--warning)",
+                                  fontSize: "0.71rem",
+                                  flexWrap: "wrap",
+                                }}
+                              >
+                                <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+                                  <AlertTriangle size={13} style={{ flexShrink: 0 }} />
+                                  <span>当前快照超过 600 个标签，「省流快速」模式可能发生输出截断。</span>
+                                </div>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="xs"
+                                  pill
+                                  onClick={() => applyAICallPreset("balanced")}
+                                  style={{ fontSize: "0.68rem" }}
+                                >
+                                  切换均衡
+                                </Button>
+                              </div>
+                            )}
+                          </div>
+                        )}
 
                         {/* 3. Collapsible Advanced Parameters & Guardrails */}
                         <div

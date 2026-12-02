@@ -12,6 +12,7 @@ import { extractDomain, isExemptUrl } from "@/utils/urlHelper";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { UnifiedTabs } from "@/components/ui/tabs";
 import { PanelLoadBar } from "@/components/ui/PanelLoadBar";
 import {
   X,
@@ -335,39 +336,23 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
             </Dialog.CloseTrigger>
           </div>
 
-          {/* Segmented Tabs */}
-          <div
-            style={{
-              padding: "0.55rem 1.2rem",
-              borderBottom: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-surface)",
-              display: "flex",
-              gap: "0.4rem",
-            }}
-          >
-            {(
-              [
-                { id: "overview", label: "概览与健康", icon: <Layers size={13} /> },
-                { id: "domains", label: "域名与容器", icon: <Globe size={13} /> },
-                { id: "rules_clusters", label: "规则与聚类", icon: <SlidersHorizontal size={13} /> },
-              ] as const
-            ).map((t) => (
-              <Button
-                key={t.id}
-                type="button"
-                variant={activeTab === t.id ? "subtle" : "ghost"}
-                size="xs"
-                pill
-                onClick={() => setActiveTab(t.id)}
-              >
-                {t.icon}
-                <span>{t.label}</span>
-              </Button>
-            ))}
-          </div>
+          {/* Underline Tabs */}
+          <UnifiedTabs
+            value={activeTab}
+            onChange={setActiveTab}
+            size="sm"
+            listStyle={{ padding: "0 1.2rem" }}
+            items={[
+              { value: "overview", label: "概览与健康", icon: <Layers size={13} /> },
+              { value: "domains", label: "域名与容器", icon: <Globe size={13} /> },
+              { value: "rules_clusters", label: "规则与聚类", icon: <SlidersHorizontal size={13} /> },
+            ]}
+          />
 
           {/* Body */}
           <div
+            key={activeTab}
+            className="sr-tab-panel-in"
             style={{
               flex: 1,
               overflowY: "auto",
@@ -408,7 +393,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                       borderRadius: "0.65rem",
                       backgroundColor: "var(--bg-surface)",
                       border: "1px solid",
-                      borderColor: analytics.duplicateTabCount > 0 ? "rgba(245, 158, 11, 0.4)" : "var(--border-subtle)",
+                      borderColor: analytics.duplicateTabCount > 0 ? "var(--warning-border)" : "var(--border-subtle)",
                       textAlign: "left",
                       cursor: analytics.duplicateTabCount > 0 ? "pointer" : "default",
                       color: "var(--text-main)",
@@ -421,7 +406,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                         fontSize: "1.15rem",
                         fontWeight: 700,
                         marginTop: "0.15rem",
-                        color: analytics.duplicateTabCount > 0 ? "#f59e0b" : "var(--text-main)",
+                        color: analytics.duplicateTabCount > 0 ? "var(--warning)" : "var(--text-main)",
                       }}
                     >
                       {analytics.duplicateTabCount}
@@ -474,7 +459,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                 >
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
-                      <Activity size={14} style={{ color: analytics.healthScore >= 80 ? "#10b981" : analytics.healthScore >= 60 ? "#f59e0b" : "#ef4444" }} />
+                      <Activity size={14} style={{ color: analytics.healthScore >= 80 ? "var(--success)" : analytics.healthScore >= 60 ? "var(--warning)" : "var(--danger)" }} />
                       <span style={{ fontSize: "0.79rem", fontWeight: 600 }}>
                         快照健康度：{analytics.healthScore} 分
                       </span>

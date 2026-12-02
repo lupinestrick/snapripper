@@ -1,19 +1,22 @@
 import React from "react";
 import { card } from "@/../styled-system/recipes";
 
+export interface CardRootProps extends React.HTMLAttributes<HTMLDivElement> {
+  surface?: "card" | "surface" | "subtle";
+  padding?: string;
+}
+
 export const Card = {
-  Root: React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-    ({ className = "", style, ...props }, ref) => {
+  Root: React.forwardRef<HTMLDivElement, CardRootProps>(
+    ({ className = "", style, surface = "card", padding = "1.15rem 1.25rem", ...props }, ref) => {
       const classes = card();
       return (
         <div
           ref={ref}
-          className={`${classes.root} ${className}`}
+          data-surface={surface}
+          className={[classes.root, "sr-card", className].filter(Boolean).join(" ")}
           style={{
-            backgroundColor: "var(--bg-card)",
-            border: "1px solid var(--border-card)",
-            borderRadius: "var(--radius-btn, 8px)",
-            padding: "1.25rem",
+            padding,
             ...style,
           }}
           {...props}
@@ -80,3 +83,10 @@ export const Card = {
     }
   ),
 };
+
+Card.Root.displayName = "Card.Root";
+Card.Header.displayName = "Card.Header";
+Card.Title.displayName = "Card.Title";
+Card.Description.displayName = "Card.Description";
+Card.Body.displayName = "Card.Body";
+Card.Footer.displayName = "Card.Footer";

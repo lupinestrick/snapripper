@@ -226,11 +226,11 @@ export function SchemeCard({
       style={{
         marginTop: "0.75rem",
         marginBottom: "0.75rem",
-        borderRadius: "0.875rem",
+        borderRadius: "var(--radius-card, 8px)",
         border: "1px solid var(--border-card)",
         backgroundColor: "var(--bg-surface)",
         overflow: "hidden",
-        boxShadow: "0 2px 8px rgba(0, 0, 0, 0.04)",
+        boxShadow: "var(--shadow-sm)",
         transition: "border-color 0.15s, box-shadow 0.15s",
       }}
     >

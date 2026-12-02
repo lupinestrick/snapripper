@@ -468,6 +468,7 @@ export interface ArchitectChatOptions extends AICallOptions {
   mode?: "architect" | "refine";
   activeSchemes?: ReorganizationScheme[];
   customRefinementPrompt?: string;
+  categoryBudget?: "auto" | "compact" | "detailed";
 }
 
 /**
@@ -500,9 +501,16 @@ export async function sendArchitectChatRequest(
         )}`
       : "";
 
+  const budgetInstruction =
+    options?.categoryBudget === "compact"
+      ? "\n\n【分类数量偏好】: 精简大类，请尽量将所有标签收敛为 4~6 个高概括度分类。"
+      : options?.categoryBudget === "detailed"
+        ? "\n\n【分类数量偏好】: 细致拆分，请拆分为 7~12 个语义更细的分类。"
+        : "";
+
   const fullSystemPrompt = clusterDigest
-    ? `${baseSystemPrompt}${stateSection}\n\n【当前 Sidebery 快照全量微簇聚类摘要 (JSON)】:\n${clusterDigest}`
-    : `${baseSystemPrompt}${stateSection}`;
+    ? `${baseSystemPrompt}${budgetInstruction}${stateSection}\n\n【当前 Sidebery 快照全量微簇聚类摘要 (JSON)】:\n${clusterDigest}`
+    : `${baseSystemPrompt}${budgetInstruction}${stateSection}`;
 
   const turns: AIChatTurn[] = messages
     .filter((m) => m.role === "user" || m.role === "assistant")

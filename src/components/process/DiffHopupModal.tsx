@@ -8,7 +8,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Select } from "@/components/ui/select";
+import { UnifiedSelect } from "@/components/ui/select";
 import { MasonryColumns } from "@/components/ui/MasonryColumns";
 import {
   X,
@@ -264,21 +264,18 @@ export function DiffHopupModal({
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", flexWrap: "wrap" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flex: 1, minWidth: 0, overflowX: "auto" }}>
                 {isNarrowScreen ? (
-                  <Select
+                  <UnifiedSelect
                     value={currentDiff.panelId}
-                    onChange={(e) => setActivePanelId(e.target.value)}
-                    style={{ flex: 1, maxWidth: "280px" }}
-                  >
-                    {displayedPanelDiffs.map((p) => {
+                    onChange={(val) => setActivePanelId(val)}
+                    controlWidth="240px"
+                    options={displayedPanelDiffs.map((p) => {
                       const chg = panelSummaries.get(p.panelId)?.changeCount || 0;
-                      return (
-                        <option key={p.panelId} value={p.panelId}>
-                          {p.panelName} ({p.beforeTabs.length} → {p.afterTabs.length}
-                          {chg > 0 ? ` · ${chg} 变更` : ""})
-                        </option>
-                      );
+                      return {
+                        value: p.panelId,
+                        label: `${p.panelName} (${p.beforeTabs.length} → ${p.afterTabs.length}${chg > 0 ? ` · ${chg} 变更` : ""})`,
+                      };
                     })}
-                  </Select>
+                  />
                 ) : (
                   <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", overflowX: "auto" }}>
                     {displayedPanelDiffs.map((p) => {
@@ -815,7 +812,7 @@ function ChangesSummaryView({
                     gap: "0.5rem",
                     padding: "0.42rem 0.7rem",
                     borderTop: idx === 0 ? "none" : "1px solid var(--border-subtle)",
-                    backgroundColor: "rgba(239, 68, 68, 0.08)",
+                    backgroundColor: "var(--danger-subtle)",
                     fontSize: "0.76rem",
                   }}
                 >
@@ -919,7 +916,7 @@ function DiffNodeItem({
   const isMovedIn = !isBefore && Boolean(movedInIds?.has(node.tab.id));
 
   const bgColor = isRemoved
-    ? "rgba(239, 68, 68, 0.12)"
+    ? "var(--danger-subtle)"
     : isNewlyAddedGroup
       ? "var(--success-subtle)"
       : isMovedIn
@@ -927,9 +924,9 @@ function DiffNodeItem({
         : "var(--bg-subtle)";
 
   const borderColor = isRemoved
-    ? "rgba(239, 68, 68, 0.4)"
+    ? "var(--danger-border)"
     : isNewlyAddedGroup
-      ? "rgba(16, 185, 129, 0.4)"
+      ? "var(--success-border)"
       : isMovedIn
         ? "var(--accent-border)"
         : "var(--border-subtle)";

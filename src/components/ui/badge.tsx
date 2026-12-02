@@ -25,10 +25,10 @@ export const Badge = React.forwardRef<HTMLSpanElement, BadgeProps>(
 
     const padding =
       size === "sm"
-        ? "0.15rem 0.5rem"
+        ? "0.12rem 0.48rem"
         : size === "lg"
-        ? "0.3rem 0.85rem"
-        : "0.2rem 0.65rem";
+        ? "0.28rem 0.8rem"
+        : "0.18rem 0.58rem";
 
     const fontSize =
       size === "sm"
@@ -50,11 +50,12 @@ export const Badge = React.forwardRef<HTMLSpanElement, BadgeProps>(
         ref={ref}
         className={`${classes} ${className}`}
         style={{
-          borderRadius: "9999px",
+          borderRadius: "var(--radius-control, 6px)",
           display: "inline-flex",
           alignItems: "center",
           gap: "0.25rem",
           fontWeight: 600,
+          fontVariantNumeric: "tabular-nums",
           backgroundColor: bg,
           ...borderStyleProps,
           color,

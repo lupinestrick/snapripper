@@ -3,6 +3,8 @@
 import React, { useState } from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { SwitchRow } from "@/components/ui/switch";
 import { useConfigStore, ProcessScope } from "@/store/useConfigStore";
 import { DomainMatchMode } from "@/services/domainMergeEngine";
 import { X, SlidersHorizontal, Check, Globe } from "lucide-react";
@@ -161,76 +163,69 @@ export function DiffSettingsModal({
                 应用范围
               </label>
               <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", marginBottom: "0.6rem" }}>
-                <Button
-                  type="button"
-                  variant={localScope === "current" ? "solid" : "outline"}
-                  size="xs"
-                  pill
-                  onClick={() => setLocalScope("current")}
-                >
-                  当前面板
-                </Button>
-
-                <Button
-                  type="button"
-                  variant={localScope === "all" ? "solid" : "outline"}
-                  size="xs"
-                  pill
-                  onClick={() => setLocalScope("all")}
-                >
-                  所有面板
-                </Button>
-
-                <Button
-                  type="button"
-                  variant={localScope === "selected" ? "solid" : "outline"}
-                  size="xs"
-                  pill
-                  onClick={() => setLocalScope("selected")}
-                >
-                  多项面板
-                </Button>
+                {(
+                  [
+                    { id: "current", label: "当前面板" },
+                    { id: "all", label: "所有面板" },
+                    { id: "selected", label: "多项面板" },
+                  ] as const
+                ).map((opt) => (
+                  <Button
+                    key={opt.id}
+                    type="button"
+                    variant={localScope === opt.id ? "subtle" : "outline"}
+                    size="xs"
+                    pill
+                    onClick={() => setLocalScope(opt.id)}
+                  >
+                    {opt.label}
+                  </Button>
+                ))}
               </div>
 
               {localScope === "selected" && panels.length > 0 && (
                 <div
                   style={{
                     padding: "0.65rem 0.85rem",
-                    borderRadius: "0.5rem",
+                    borderRadius: "0.65rem",
                     backgroundColor: "var(--bg-subtle)",
                     border: "1px solid var(--border-subtle)",
                     display: "flex",
                     flexDirection: "column",
-                    gap: "0.4rem",
+                    gap: "0.45rem",
                     maxHeight: "130px",
                     overflowY: "auto",
                   }}
                 >
-                  <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginBottom: "0.2rem" }}>勾选要参与处理的面板:</div>
-                  {panels.map((p) => {
-                    const isChecked = localSelectedPanels.includes(p.id);
-                    return (
-                      <label
-                        key={p.id}
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "0.45rem",
-                          fontSize: "0.78rem",
-                          color: isChecked ? "var(--text-main)" : "var(--text-muted)",
-                          cursor: "pointer",
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={() => handleTogglePanelSelect(p.id)}
-                          style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
-                        />
-                        <span>{p.name || p.id}</span>
-                      </label>
-                    );
-                  })}
+                  <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>选择要参与处理的面板:</div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                    {panels.map((p) => {
+                      const isChecked = localSelectedPanels.includes(p.id);
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => handleTogglePanelSelect(p.id)}
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "0.3rem",
+                            padding: "0.26rem 0.65rem",
+                            borderRadius: "9999px",
+                            fontSize: "0.74rem",
+                            border: "1px solid",
+                            borderColor: isChecked ? "var(--accent-border)" : "var(--border-subtle)",
+                            backgroundColor: isChecked ? "var(--accent-subtle)" : "var(--bg-card)",
+                            color: isChecked ? "var(--accent-text)" : "var(--text-muted)",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <Check size={11} style={{ opacity: isChecked ? 1 : 0.25 }} />
+                          <span>{p.name || p.id}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>
@@ -240,142 +235,56 @@ export function DiffSettingsModal({
               <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: "var(--text-main)", marginBottom: "0.6rem" }}>
                 标签整理常规设置
               </label>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem" }}>
-                <label
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.45rem",
-                    fontSize: "0.78rem",
-                    color: "var(--text-muted)",
-                    cursor: "pointer",
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={localExemptPinned}
-                    onChange={(e) => setLocalExemptPinned(e.target.checked)}
-                    style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
-                  />
-                  <span>豁免固定标签</span>
-                </label>
-
-                <label
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.45rem",
-                    fontSize: "0.78rem",
-                    color: "var(--text-muted)",
-                    cursor: "pointer",
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={localExemptInternal}
-                    onChange={(e) => setLocalExemptInternal(e.target.checked)}
-                    style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
-                  />
-                  <span>豁免关于与内建页</span>
-                </label>
-
-                <label
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.45rem",
-                    fontSize: "0.78rem",
-                    color: "var(--text-muted)",
-                    cursor: "pointer",
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={localPreserveSubtrees}
-                    onChange={(e) => setLocalPreserveSubtrees(e.target.checked)}
-                    style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
-                  />
-                  <span>保持子树完整性</span>
-                </label>
-
-                <label
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.45rem",
-                    fontSize: "0.78rem",
-                    color: "var(--text-muted)",
-                    cursor: "pointer",
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={localTreatGroupAsUnit}
-                    onChange={(e) => setLocalTreatGroupAsUnit(e.target.checked)}
-                    style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
-                  />
-                  <span>原有 Group 视为整体</span>
-                </label>
-
-                <label
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.45rem",
-                    fontSize: "0.78rem",
-                    color: "var(--text-muted)",
-                    cursor: "pointer",
-                    gridColumn: "span 2",
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={localCascade}
-                    onChange={(e) => setLocalCascade(e.target.checked)}
-                    style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
-                  />
-                  <span>勾选标签时默认级联包含子标签</span>
-                </label>
-
-                <label
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.45rem",
-                    fontSize: "0.78rem",
-                    color: "var(--text-muted)",
-                    cursor: "pointer",
-                    gridColumn: "span 2",
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={localCrossPanelMerge}
-                    onChange={(e) => setLocalCrossPanelMerge(e.target.checked)}
-                    style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
-                  />
-                  <span>跨面板合并分类（默认合并到此类标签最多的面板）</span>
-                </label>
-
-                <label
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.45rem",
-                    fontSize: "0.78rem",
-                    color: "var(--text-muted)",
-                    cursor: "pointer",
-                    gridColumn: "span 2",
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={localCreateGroupTabs}
-                    onChange={(e) => setLocalCreateGroupTabs(e.target.checked)}
-                    style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
-                  />
-                  <span>生成 Sidebery 原生 Group 组标签（放入可折叠分组）</span>
-                </label>
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
+                <SwitchRow
+                  variant="inline"
+                  fontSize="0.78rem"
+                  label="豁免固定标签"
+                  checked={localExemptPinned}
+                  onChange={setLocalExemptPinned}
+                />
+                <SwitchRow
+                  variant="inline"
+                  fontSize="0.78rem"
+                  label="豁免关于与内建页"
+                  checked={localExemptInternal}
+                  onChange={setLocalExemptInternal}
+                />
+                <SwitchRow
+                  variant="inline"
+                  fontSize="0.78rem"
+                  label="保持子树完整性"
+                  checked={localPreserveSubtrees}
+                  onChange={setLocalPreserveSubtrees}
+                />
+                <SwitchRow
+                  variant="inline"
+                  fontSize="0.78rem"
+                  label="原有 Group 视为整体"
+                  checked={localTreatGroupAsUnit}
+                  onChange={setLocalTreatGroupAsUnit}
+                />
+                <SwitchRow
+                  variant="inline"
+                  fontSize="0.78rem"
+                  label="勾选标签时默认级联包含子标签"
+                  checked={localCascade}
+                  onChange={setLocalCascade}
+                />
+                <SwitchRow
+                  variant="inline"
+                  fontSize="0.78rem"
+                  label="跨面板合并分类（默认合并到此类标签最多的面板）"
+                  checked={localCrossPanelMerge}
+                  onChange={setLocalCrossPanelMerge}
+                />
+                <SwitchRow
+                  variant="inline"
+                  fontSize="0.78rem"
+                  label="生成 Sidebery 原生 Group 组标签（放入可折叠分组）"
+                  checked={localCreateGroupTabs}
+                  onChange={setLocalCreateGroupTabs}
+                />
               </div>
             </div>
 
@@ -389,86 +298,54 @@ export function DiffSettingsModal({
               </div>
 
               <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", marginBottom: "0.6rem" }}>
-                <Button
-                  type="button"
-                  variant={localMatchMode === "full" ? "solid" : "outline"}
-                  size="xs"
-                  pill
-                  onClick={() => setLocalMatchMode("full")}
-                >
-                  匹配完整域名
-                </Button>
-
-                <Button
-                  type="button"
-                  variant={localMatchMode === "suffix" ? "solid" : "outline"}
-                  size="xs"
-                  pill
-                  onClick={() => setLocalMatchMode("suffix")}
-                >
-                  匹配域名后缀
-                </Button>
-
-                <Button
-                  type="button"
-                  variant={localMatchMode === "keyword" ? "solid" : "outline"}
-                  size="xs"
-                  pill
-                  onClick={() => setLocalMatchMode("keyword")}
-                >
-                  域名关键字匹配
-                </Button>
-
-                <Button
-                  type="button"
-                  variant={localMatchMode === "custom" ? "solid" : "outline"}
-                  size="xs"
-                  pill
-                  onClick={() => setLocalMatchMode("custom")}
-                >
-                  自定义选项
-                </Button>
+                {(
+                  [
+                    { id: "full", label: "匹配完整域名" },
+                    { id: "suffix", label: "匹配域名后缀" },
+                    { id: "keyword", label: "域名关键字匹配" },
+                    { id: "custom", label: "自定义选项" },
+                  ] as const
+                ).map((mode) => (
+                  <Button
+                    key={mode.id}
+                    type="button"
+                    variant={localMatchMode === mode.id ? "subtle" : "outline"}
+                    size="xs"
+                    pill
+                    onClick={() => setLocalMatchMode(mode.id)}
+                  >
+                    {mode.label}
+                  </Button>
+                ))}
               </div>
 
               {localMatchMode === "custom" && (
                 <div style={{ marginBottom: "0.6rem" }}>
-                  <input
+                  <Input
                     type="text"
+                    size="sm"
                     placeholder="自定义正则提取规则，如 (?:https?:\/\/)?([^\/]+)"
                     value={localCustomPattern}
                     onChange={(e) => setLocalCustomPattern(e.target.value)}
-                    style={{
-                      width: "100%",
-                      padding: "0.35rem 0.65rem",
-                      borderRadius: "0.4rem",
-                      backgroundColor: "var(--bg-subtle)",
-                      border: "1px solid var(--border-subtle)",
-                      color: "var(--text-main)",
-                      fontSize: "0.78rem",
-                      outline: "none",
-                    }}
+                    style={{ fontSize: "0.78rem" }}
                   />
                 </div>
               )}
 
               <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
                 <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>同域名成组阈值:</span>
-                <input
+                <Input
                   type="number"
+                  size="sm"
                   min={1}
                   max={50}
                   value={localMinThreshold}
                   onChange={(e) => setLocalMinThreshold(Math.max(1, parseInt(e.target.value) || 2))}
                   style={{
-                    width: "55px",
-                    padding: "0.25rem 0.5rem",
-                    borderRadius: "0.4rem",
-                    backgroundColor: "var(--bg-subtle)",
-                    border: "1px solid var(--border-subtle)",
-                    color: "var(--text-main)",
+                    width: "60px",
+                    padding: "0.25rem 0.4rem",
                     fontSize: "0.75rem",
                     textAlign: "center",
-                    outline: "none",
                   }}
                 />
                 <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>个标签</span>

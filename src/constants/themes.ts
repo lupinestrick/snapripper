@@ -5,6 +5,7 @@ export type AppTheme =
   | "nord-snow-storm"
   | "rose-pine-dawn"
   | "matcha-latte"
+  | "everforest-light"
   | "amber-paper"
   | "nord-dark"
   | "catppuccin-mocha"
@@ -61,6 +62,13 @@ export const THEME_DEFINITIONS: ThemeDefinition[] = [
     isLight: true,
     previewDot: "#2f855a",
     colors: ["#f3f5f1", "#e9ede6", "#2f855a", "#1f2922"],
+  },
+  {
+    id: "everforest-light",
+    name: "Everforest Light",
+    isLight: true,
+    previewDot: "#7b8f12",
+    colors: ["#fdf9ec", "#f6f0dc", "#7b8f12", "#4c585f"],
   },
   {
     id: "amber-paper",

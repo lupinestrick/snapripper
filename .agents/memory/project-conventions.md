@@ -1,7 +1,7 @@
 ---
 type: project
 created: 2026-05-25
-updated: 2026-07-12
+updated: 2026-12-02
 ---
 
 # Project Conventions
@@ -14,3 +14,7 @@ updated: 2026-07-12
 - AG Kit **only supports Gemini CLI and Google Antigravity**.
 - Do not claim compatibility with Claude Code, Cursor, Copilot, Windsurf, or other assistants unless the user explicitly expands scope.
 - Copy on the website, docs, FAQ, README, and marketing should describe AG Kit as a toolkit for Gemini CLI / Antigravity-style agent setups.
+
+## UI & Copy Conventions
+- Prefer Park UI components (Ark UI + `styled-system/recipes` bridged to theme CSS variables) for UI controls and surfaces.
+- Keep feature content and UI copy concise and restrained: avoid bloat, redundant explanations, and excessive descriptive text.

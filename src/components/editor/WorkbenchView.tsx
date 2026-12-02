@@ -7,6 +7,7 @@ import { flattenTabTree } from "@/services/snapshotParser";
 import { SearchFilter } from "./SearchFilter";
 import { TabTreeView } from "./TabTreeView";
 import { BatchBar } from "./BatchBar";
+import { HorizontalStrip } from "@/components/ui/horizontal-strip";
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
 import { LayoutList } from "lucide-react";
 
@@ -105,35 +106,61 @@ export function WorkbenchView() {
           overflow: "hidden",
         }}
       >
-        {/* Panel Rail: Vertical Left Sidebar OR Horizontal Bar Below Topbar */}
-        {showPanelBar && (
-          <aside
-            style={
-              renderHorizontal
-                ? {
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.35rem",
-                    padding: "0.45rem 0.85rem",
-                    borderBottom: "1px solid var(--border-subtle)",
-                    backgroundColor: "var(--bg-surface)",
-                    overflowX: "auto",
-                    flexShrink: 0,
-                  }
-                : {
-                    width: "184px",
-                    flexShrink: 0,
-                    borderRight: "1px solid var(--border-subtle)",
-                    backgroundColor: "var(--bg-surface)",
-                    display: "flex",
-                    flexDirection: "column",
-                    overflowY: "auto",
-                    padding: "0.55rem 0.45rem",
-                    gap: "0.15rem",
-                  }
-            }
-          >
-            {!renderHorizontal && (
+        {/* Panel Rail: Horizontal Park UI Strip OR Vertical Left Sidebar */}
+        {showPanelBar &&
+          (renderHorizontal ? (
+            <HorizontalStrip
+              ariaLabel="面板横向导航栏"
+              activeKey={panelFilter || "__all__"}
+              itemCount={panelEntries.length}
+              leading={
+                <button
+                  type="button"
+                  className="sr-hstrip-item"
+                  data-active={!panelFilter ? "true" : "false"}
+                  onClick={() => setActivePanelId(null)}
+                >
+                  <span>全部</span>
+                  <span className="sr-hstrip-count">{allTabs.length}</span>
+                </button>
+              }
+            >
+              {panelEntries.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="sr-hstrip-item"
+                  data-active={panelFilter === p.id ? "true" : "false"}
+                  onClick={() => setActivePanelId(p.id)}
+                  title={p.name}
+                >
+                  <span
+                    style={{
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      maxWidth: "160px",
+                    }}
+                  >
+                    {p.name}
+                  </span>
+                  <span className="sr-hstrip-count">{p.count}</span>
+                </button>
+              ))}
+            </HorizontalStrip>
+          ) : (
+            <aside
+              style={{
+                width: "184px",
+                flexShrink: 0,
+                borderRight: "1px solid var(--border-subtle)",
+                backgroundColor: "var(--bg-surface)",
+                display: "flex",
+                flexDirection: "column",
+                overflowY: "auto",
+                padding: "0.55rem 0.45rem",
+                gap: "0.15rem",
+              }}
+            >
               <div
                 style={{
                   display: "flex",
@@ -149,28 +176,27 @@ export function WorkbenchView() {
                 <LayoutList size={12} />
                 <span>面板</span>
               </div>
-            )}
 
-            <PanelRailItem
-              label="全部"
-              count={allTabs.length}
-              active={!panelFilter}
-              compact={renderHorizontal}
-              onClick={() => setActivePanelId(null)}
-            />
-
-            {panelEntries.map((p) => (
               <PanelRailItem
-                key={p.id}
-                label={p.name}
-                count={p.count}
-                active={panelFilter === p.id}
-                compact={renderHorizontal}
-                onClick={() => setActivePanelId(p.id)}
+                label="全部"
+                count={allTabs.length}
+                active={!panelFilter}
+                compact={false}
+                onClick={() => setActivePanelId(null)}
               />
-            ))}
-          </aside>
-        )}
+
+              {panelEntries.map((p) => (
+                <PanelRailItem
+                  key={p.id}
+                  label={p.name}
+                  count={p.count}
+                  active={panelFilter === p.id}
+                  compact={false}
+                  onClick={() => setActivePanelId(p.id)}
+                />
+              ))}
+            </aside>
+          ))}
 
         {/* Main Canvas: Scrollable Tree + Floating BatchBar */}
         <div

@@ -4,6 +4,9 @@ import React, { useMemo, useRef, useState } from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { UnifiedSelect } from "@/components/ui/select";
+import { SegmentGroup } from "@/components/ui/segment-group";
+import { SwitchRow } from "@/components/ui/switch";
+import { ProgressBar } from "@/components/ui/progress";
 import { useConfigStore, WorkbenchPanelLayout, DEFAULT_AI_TAGGING_CONFIG } from "@/store/useConfigStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { flattenTabTree } from "@/services/snapshotParser";
@@ -45,6 +48,7 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
   const { rawSnapshot, rootNodes, aiTabTags, setAiTabTags, clearAiTabTags } = useSnapshotStore();
   const [isTagging, setIsTagging] = useState(false);
   const [taggingProgressText, setTaggingProgressText] = useState("");
+  const [taggingProgressPct, setTaggingProgressPct] = useState<number | null>(null);
   const taggingAbortRef = useRef<AbortController | null>(null);
 
   const taggingConfig = aiTaggingConfig || DEFAULT_AI_TAGGING_CONFIG;
@@ -76,6 +80,7 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
     taggingAbortRef.current = controller;
     setIsTagging(true);
     setTaggingProgressText("准备中…");
+    setTaggingProgressPct(null);
     try {
       const result = await runBatchTabTagging(
         allTabs,
@@ -86,6 +91,9 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
           onUsage: (u) => recordAIUsage(u),
           onProgress: (p) => {
             setTaggingProgressText(`${p.currentBatch}/${p.totalBatches}`);
+            setTaggingProgressPct(
+              p.totalBatches > 0 ? Math.round((p.currentBatch / p.totalBatches) * 100) : null
+            );
             setAiTabTags(p.tagsMap);
           },
         }
@@ -106,6 +114,7 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
       taggingAbortRef.current = null;
       setIsTagging(false);
       setTaggingProgressText("");
+      setTaggingProgressPct(null);
     }
   };
 
@@ -207,139 +216,76 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                 {/* Density */}
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
                   <span style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>列表密度</span>
-                  <div style={{ display: "inline-flex", gap: "0.3rem", backgroundColor: "var(--bg-surface)", padding: "0.2rem", borderRadius: "0.55rem", border: "1px solid var(--border-subtle)" }}>
-                    {[
-                      { id: "compact" as const, label: "紧凑" },
-                      { id: "comfortable" as const, label: "舒适" },
-                    ].map((opt) => {
-                      const active = currentDensity === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => setUISettings({ workbenchDensity: opt.id })}
-                          style={{
-                            padding: "0.22rem 0.6rem",
-                            borderRadius: "0.4rem",
-                            border: "none",
-                            backgroundColor: active ? "var(--accent-subtle)" : "transparent",
-                            color: active ? "var(--accent-text)" : "var(--text-muted)",
-                            fontSize: "0.73rem",
-                            fontWeight: active ? 600 : 500,
-                            cursor: "pointer",
-                          }}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <SegmentGroup
+                    size="sm"
+                    ariaLabel="列表密度"
+                    value={currentDensity}
+                    onChange={(val) => setUISettings({ workbenchDensity: val })}
+                    options={[
+                      { value: "compact", label: "紧凑" },
+                      { value: "comfortable", label: "舒适" },
+                    ]}
+                  />
                 </div>
 
                 {/* URL Display */}
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
                   <span style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>网址显示</span>
-                  <div style={{ display: "inline-flex", gap: "0.25rem", backgroundColor: "var(--bg-surface)", padding: "0.2rem", borderRadius: "0.55rem", border: "1px solid var(--border-subtle)" }}>
-                    {[
-                      { id: "domain" as const, label: "仅域名" },
-                      { id: "full" as const, label: "完整 URL" },
-                      { id: "hidden" as const, label: "隐藏" },
-                    ].map((opt) => {
-                      const active = currentUrlDisplay === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => setUISettings({ workbenchUrlDisplay: opt.id })}
-                          style={{
-                            padding: "0.22rem 0.55rem",
-                            borderRadius: "0.4rem",
-                            border: "none",
-                            backgroundColor: active ? "var(--accent-subtle)" : "transparent",
-                            color: active ? "var(--accent-text)" : "var(--text-muted)",
-                            fontSize: "0.73rem",
-                            fontWeight: active ? 600 : 500,
-                            cursor: "pointer",
-                          }}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <SegmentGroup
+                    size="sm"
+                    ariaLabel="网址显示"
+                    value={currentUrlDisplay}
+                    onChange={(val) => setUISettings({ workbenchUrlDisplay: val })}
+                    options={[
+                      { value: "domain", label: "仅域名" },
+                      { value: "full", label: "完整 URL" },
+                      { value: "hidden", label: "隐藏" },
+                    ]}
+                  />
                 </div>
 
                 {/* Row Actions Display */}
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
                   <span style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>行尾操作按钮</span>
-                  <div style={{ display: "inline-flex", gap: "0.25rem", backgroundColor: "var(--bg-surface)", padding: "0.2rem", borderRadius: "0.55rem", border: "1px solid var(--border-subtle)" }}>
-                    {[
-                      { id: "show" as const, label: "显示" },
-                      { id: "hide" as const, label: "隐藏" },
-                      { id: "dynamic" as const, label: "动态" },
-                    ].map((opt) => {
-                      const active = rowActionsMode === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => setUISettings({ workbenchRowActionsMode: opt.id })}
-                          style={{
-                            padding: "0.22rem 0.55rem",
-                            borderRadius: "0.4rem",
-                            border: "none",
-                            backgroundColor: active ? "var(--accent-subtle)" : "transparent",
-                            color: active ? "var(--accent-text)" : "var(--text-muted)",
-                            fontSize: "0.73rem",
-                            fontWeight: active ? 600 : 500,
-                            cursor: "pointer",
-                          }}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <SegmentGroup
+                    size="sm"
+                    ariaLabel="行尾操作按钮"
+                    value={rowActionsMode}
+                    onChange={(val) => setUISettings({ workbenchRowActionsMode: val })}
+                    options={[
+                      { value: "show", label: "显示" },
+                      { value: "hide", label: "隐藏" },
+                      { value: "dynamic", label: "动态" },
+                    ]}
+                  />
                 </div>
 
                 {/* Display Toggles */}
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.48rem" }}>
-                  <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "0.76rem", color: "var(--text-muted)", cursor: "pointer" }}>
-                    <span>显示树形缩进引导线</span>
-                    <input
-                      type="checkbox"
-                      checked={showIndentGuides}
-                      onChange={(e) => setUISettings({ workbenchShowIndentGuides: e.target.checked })}
-                      style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
-                    />
-                  </label>
-                  <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "0.76rem", color: "var(--text-muted)", cursor: "pointer" }}>
-                    <span>弱化豁免与置顶标签页</span>
-                    <input
-                      type="checkbox"
-                      checked={dimExempt}
-                      onChange={(e) => setUISettings({ workbenchDimExempt: e.target.checked })}
-                      style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
-                    />
-                  </label>
-                  <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "0.76rem", color: "var(--text-muted)", cursor: "pointer" }}>
-                    <span>行内显示 AI 标签胶囊</span>
-                    <input
-                      type="checkbox"
-                      checked={showAiTags}
-                      onChange={(e) => setUISettings({ workbenchShowAiTags: e.target.checked })}
-                      style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
-                    />
-                  </label>
-                  <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "0.76rem", color: "var(--text-muted)", cursor: "pointer" }}>
-                    <span>隐藏空面板（0 个标签页）</span>
-                    <input
-                      type="checkbox"
-                      checked={hideEmptyPanels}
-                      onChange={(e) => setUISettings({ hideEmptyPanels: e.target.checked })}
-                      style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
-                    />
-                  </label>
+                <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
+                  <SwitchRow
+                    variant="inline"
+                    label="显示树形缩进引导线"
+                    checked={showIndentGuides}
+                    onChange={(v) => setUISettings({ workbenchShowIndentGuides: v })}
+                  />
+                  <SwitchRow
+                    variant="inline"
+                    label="弱化豁免与置顶标签页"
+                    checked={dimExempt}
+                    onChange={(v) => setUISettings({ workbenchDimExempt: v })}
+                  />
+                  <SwitchRow
+                    variant="inline"
+                    label="行内显示 AI 标签胶囊"
+                    checked={showAiTags}
+                    onChange={(v) => setUISettings({ workbenchShowAiTags: v })}
+                  />
+                  <SwitchRow
+                    variant="inline"
+                    label="隐藏空面板（0 个标签页）"
+                    checked={hideEmptyPanels}
+                    onChange={(v) => setUISettings({ hideEmptyPanels: v })}
+                  />
                 </div>
               </div>
 
@@ -348,42 +294,29 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                 <div style={{ fontSize: "0.78rem", fontWeight: 600, color: "var(--text-main)", marginBottom: "0.6rem" }}>
                   交互选项
                 </div>
-                <label
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    fontSize: "0.78rem",
-                    color: "var(--text-muted)",
-                    cursor: "pointer",
-                  }}
-                >
-                  <span>勾选父项时联动子项</span>
-                  <input
-                    type="checkbox"
-                    checked={cascadeSelectChildren}
-                    onChange={(e) => setCascadeSelectChildren(e.target.checked)}
-                    style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
-                  />
-                </label>
+                <SwitchRow
+                  variant="inline"
+                  fontSize="0.78rem"
+                  label="勾选父项时联动子项"
+                  checked={cascadeSelectChildren}
+                  onChange={setCascadeSelectChildren}
+                />
               </div>
 
-              {/* 3. AI Tab Tagging Action & Options */}
+              {/* 4. AI Tab Tagging Action & Options */}
               <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "0.9rem", display: "flex", flexDirection: "column", gap: "0.65rem" }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", fontSize: "0.78rem", fontWeight: 600, color: "var(--text-main)" }}>
                     <Tag size={13} style={{ color: "var(--accent)" }} />
                     <span>AI 标签页打标</span>
                   </div>
-                  <label style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", fontSize: "0.74rem", color: taggingConfig.enabled ? "var(--accent-text)" : "var(--text-muted)", cursor: "pointer" }}>
-                    <span>{taggingConfig.enabled ? "已启用" : "未启用"}</span>
-                    <input
-                      type="checkbox"
-                      checked={taggingConfig.enabled}
-                      onChange={(e) => setAITaggingConfig({ enabled: e.target.checked })}
-                      style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
-                    />
-                  </label>
+                  <SwitchRow
+                    variant="inline"
+                    fontSize="0.74rem"
+                    label={taggingConfig.enabled ? "已启用" : "未启用"}
+                    checked={taggingConfig.enabled}
+                    onChange={(v) => setAITaggingConfig({ enabled: v })}
+                  />
                 </div>
 
                 <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
@@ -423,6 +356,15 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                   )}
                 </div>
 
+                {isTagging && (
+                  <ProgressBar
+                    size="sm"
+                    value={taggingProgressPct}
+                    label="批处理打标中"
+                    valueText={taggingProgressText}
+                  />
+                )}
+
                 <div
                   style={{
                     display: "flex",
@@ -453,34 +395,28 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                   />
                 </div>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem", opacity: taggingConfig.enabled ? 1 : 0.6 }}>
-                  <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "0.75rem", color: "var(--text-muted)", cursor: "pointer" }}>
-                    <span>严格锁定固定词表</span>
-                    <input
-                      type="checkbox"
-                      checked={taggingConfig.strictVocabulary}
-                      onChange={(e) => setAITaggingConfig({ strictVocabulary: e.target.checked })}
-                      style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
-                    />
-                  </label>
-                  <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "0.75rem", color: "var(--text-muted)", cursor: "pointer" }}>
-                    <span>跳过置顶与浏览器内部页</span>
-                    <input
-                      type="checkbox"
-                      checked={taggingConfig.skipPinnedAndExempt}
-                      onChange={(e) => setAITaggingConfig({ skipPinnedAndExempt: e.target.checked })}
-                      style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
-                    />
-                  </label>
-                  <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "0.75rem", color: "var(--text-muted)", cursor: "pointer" }}>
-                    <span>附带域名与路径辅助判断</span>
-                    <input
-                      type="checkbox"
-                      checked={taggingConfig.includeUrls}
-                      onChange={(e) => setAITaggingConfig({ includeUrls: e.target.checked })}
-                      style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
-                    />
-                  </label>
+                <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem", opacity: taggingConfig.enabled ? 1 : 0.6 }}>
+                  <SwitchRow
+                    variant="inline"
+                    fontSize="0.75rem"
+                    label="严格锁定固定词表"
+                    checked={taggingConfig.strictVocabulary}
+                    onChange={(v) => setAITaggingConfig({ strictVocabulary: v })}
+                  />
+                  <SwitchRow
+                    variant="inline"
+                    fontSize="0.75rem"
+                    label="跳过置顶与浏览器内部页"
+                    checked={taggingConfig.skipPinnedAndExempt}
+                    onChange={(v) => setAITaggingConfig({ skipPinnedAndExempt: v })}
+                  />
+                  <SwitchRow
+                    variant="inline"
+                    fontSize="0.75rem"
+                    label="附带域名与路径辅助判断"
+                    checked={taggingConfig.includeUrls}
+                    onChange={(v) => setAITaggingConfig({ includeUrls: v })}
+                  />
                 </div>
               </div>
             </div>

@@ -510,7 +510,7 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
                     pill
                     onClick={handleUndoApply}
                     title="撤销本次重构应用"
-                    style={{ color: "#ef4444", borderColor: "rgba(239, 68, 68, 0.35)" }}
+                    style={{ color: "var(--danger)", borderColor: "var(--danger-border)" }}
                   >
                     <Undo2 size={12} />
                     <span>撤销应用</span>

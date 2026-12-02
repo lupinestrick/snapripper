@@ -8,16 +8,16 @@ import { Button } from "@/components/ui/button";
 import { CheckCircle2, AlertTriangle, AlertCircle, Info, X } from "lucide-react";
 
 const TOAST_ICON: Record<ToastType, React.ReactNode> = {
-  success: <CheckCircle2 size={15} style={{ color: "var(--success, #10b981)", flexShrink: 0 }} />,
-  warning: <AlertTriangle size={15} style={{ color: "#f59e0b", flexShrink: 0 }} />,
-  error: <AlertCircle size={15} style={{ color: "#ef4444", flexShrink: 0 }} />,
+  success: <CheckCircle2 size={15} style={{ color: "var(--success)", flexShrink: 0 }} />,
+  warning: <AlertTriangle size={15} style={{ color: "var(--warning)", flexShrink: 0 }} />,
+  error: <AlertCircle size={15} style={{ color: "var(--danger)", flexShrink: 0 }} />,
   info: <Info size={15} style={{ color: "var(--accent)", flexShrink: 0 }} />,
 };
 
 const TOAST_BORDER: Record<ToastType, string> = {
-  success: "rgba(16, 185, 129, 0.35)",
-  warning: "rgba(245, 158, 11, 0.4)",
-  error: "rgba(239, 68, 68, 0.4)",
+  success: "var(--success-border)",
+  warning: "var(--warning-border)",
+  error: "var(--danger-border)",
   info: "var(--border-card)",
 };
 
@@ -163,7 +163,7 @@ export function FeedbackHost() {
                   onClick={() => resolveConfirm(true)}
                   style={
                     pendingConfirm.destructive
-                      ? { backgroundColor: "#ef4444", color: "#fff" }
+                      ? { backgroundColor: "var(--danger)", color: "#fff" }
                       : undefined
                   }
                 >

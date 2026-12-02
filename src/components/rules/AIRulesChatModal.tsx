@@ -22,6 +22,8 @@ import { RuleEditorModal } from "./RuleEditorModal";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { UnifiedSelect } from "@/components/ui/select";
+import { SwitchRow } from "@/components/ui/switch";
 import {
   X,
   Sparkles,
@@ -731,37 +733,22 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
               <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem" }}>
                   <span style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--text-main)", flexShrink: 0 }}>下次生成</span>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", minWidth: 0 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", minWidth: 0 }}>
                     <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", flexShrink: 0 }}>{providerMeta.name}</span>
-                    <select
-                      aria-label="选择模型"
+                    <UnifiedSelect
                       value={activeModel}
-                      onChange={(e) => {
-                        const nextModel = e.target.value;
+                      onChange={(nextModel) => {
                         const slot = aiConfig.provider || "openai";
                         setAIConfig({
                           model: nextModel,
                           models: { ...(aiConfig.models || {}), [slot]: nextModel },
                         });
                       }}
-                      style={{
-                        maxWidth: "220px",
-                        padding: "0.25rem 0.45rem",
-                        borderRadius: "0.45rem",
-                        border: "1px solid var(--border-subtle)",
-                        backgroundColor: "var(--bg-surface)",
-                        color: "var(--text-main)",
-                        fontSize: "0.74rem",
-                      }}
-                    >
-                      {Array.from(
+                      controlWidth="200px"
+                      options={Array.from(
                         new Set([activeModel, ...(providerMeta.models || [])].filter(Boolean))
-                      ).map((m) => (
-                        <option key={m} value={m}>
-                          {m}
-                        </option>
-                      ))}
-                    </select>
+                      ).map((m) => ({ value: m, label: m }))}
+                    />
                   </div>
                 </div>
 
@@ -793,100 +780,38 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                 </fieldset>
 
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.65rem" }}>
-                  <label style={{ display: "flex", flexDirection: "column", gap: "0.3rem", fontSize: "0.76rem", fontWeight: 600, color: "var(--text-muted)" }}>
-                    每次最多生成
-                    <select
-                      value={limit}
-                      onChange={(e) => setUISettings({ ruleAssistantLimit: Number(e.target.value) as 0 | 3 | 5 })}
-                      style={{
-                        padding: "0.45rem 0.6rem",
-                        borderRadius: "0.55rem",
-                        border: "1px solid var(--border-subtle)",
-                        backgroundColor: "var(--bg-surface)",
-                        color: "var(--text-main)",
-                        fontSize: "0.8rem",
-                      }}
-                    >
-                      <option value={0}>不限</option>
-                      <option value={3}>3 条</option>
-                      <option value={5}>5 条</option>
-                    </select>
-                  </label>
+                  <UnifiedSelect
+                    label="每次最多生成"
+                    stackVertical
+                    value={String(limit)}
+                    onChange={(val) => setUISettings({ ruleAssistantLimit: Number(val) as 0 | 3 | 5 })}
+                    options={[
+                      { value: "0", label: "不限" },
+                      { value: "3", label: "3 条" },
+                      { value: "5", label: "5 条" },
+                    ]}
+                  />
 
-                  <label style={{ display: "flex", flexDirection: "column", gap: "0.3rem", fontSize: "0.76rem", fontWeight: 600, color: "var(--text-muted)" }}>
-                    摘要参考范围
-                    <select
-                      disabled={!includeSnapshotContext}
-                      value={currentOnly ? "current" : "all"}
-                      onChange={(e) => setUISettings({ ruleAssistantCurrentPanel: e.target.value === "current" })}
-                      style={{
-                        padding: "0.45rem 0.6rem",
-                        borderRadius: "0.55rem",
-                        border: "1px solid var(--border-subtle)",
-                        backgroundColor: "var(--bg-surface)",
-                        color: "var(--text-main)",
-                        fontSize: "0.8rem",
-                        opacity: includeSnapshotContext ? 1 : 0.55,
-                      }}
-                    >
-                      <option value="all">全部面板未命中</option>
-                      <option value="current">当前面板未命中</option>
-                    </select>
-                  </label>
+                  <UnifiedSelect
+                    label="摘要参考范围"
+                    stackVertical
+                    disabled={!includeSnapshotContext}
+                    value={currentOnly ? "current" : "all"}
+                    onChange={(val) => setUISettings({ ruleAssistantCurrentPanel: val === "current" })}
+                    options={[
+                      { value: "all", label: "全部面板未命中" },
+                      { value: "current", label: "当前面板未命中" },
+                    ]}
+                  />
                 </div>
 
-                <label
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: "1rem",
-                    padding: "0.75rem 0.9rem",
-                    borderRadius: "0.75rem",
-                    border: "1px solid var(--border-subtle)",
-                    backgroundColor: "var(--bg-surface)",
-                    cursor: "pointer",
-                  }}
-                >
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.15rem" }}>
-                    <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--text-main)" }}>附带当前快照摘要</span>
-                    <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
-                      仅限制本次附带的摘要，不改变规则生效范围。
-                    </span>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={includeSnapshotContext}
-                    onChange={(e) => setIncludeSnapshotContext(e.target.checked)}
-                    style={{ position: "absolute", opacity: 0, width: 0, height: 0 }}
-                  />
-                  <span
-                    aria-hidden="true"
-                    style={{
-                      width: 36,
-                      height: 20,
-                      borderRadius: 999,
-                      padding: 2,
-                      flexShrink: 0,
-                      display: "inline-flex",
-                      alignItems: "center",
-                      backgroundColor: includeSnapshotContext ? "var(--accent)" : "var(--border-card)",
-                      transition: "background-color 0.15s ease",
-                    }}
-                  >
-                    <span
-                      style={{
-                        width: 16,
-                        height: 16,
-                        borderRadius: "50%",
-                        backgroundColor: "#fff",
-                        boxShadow: "0 1px 3px rgba(0, 0, 0, 0.2)",
-                        transform: includeSnapshotContext ? "translateX(16px)" : "translateX(0)",
-                        transition: "transform 0.15s ease",
-                      }}
-                    />
-                  </span>
-                </label>
+                <SwitchRow
+                  label="附带当前快照摘要"
+                  description="仅限制本次附带的摘要，不改变规则生效范围。"
+                  checked={includeSnapshotContext}
+                  onChange={setIncludeSnapshotContext}
+                  fontSize="0.8rem"
+                />
 
                 {includeSnapshotContext && snapshotContext && (
                   <details style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>

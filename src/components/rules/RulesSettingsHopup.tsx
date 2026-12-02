@@ -4,6 +4,7 @@ import React from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SwitchRow } from "@/components/ui/switch";
 import { useConfigStore, RulesLayoutMode } from "@/store/useConfigStore";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
 import { DEFAULT_RULES_SETTINGS, RulePreviewStats } from "@/services/ruleEngine";
@@ -186,28 +187,14 @@ export function RulesSettingsHopup({
                     onChange: (v: boolean) => setUISettings({ rulesShowSampleTitles: v }),
                   },
                 ].map((item) => (
-                  <label
+                  <SwitchRow
                     key={item.label}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "0.55rem",
-                      padding: "0.42rem 0.65rem",
-                      borderRadius: "0.5rem",
-                      backgroundColor: "var(--bg-surface)",
-                      border: "1px solid var(--border-subtle)",
-                      fontSize: "0.76rem",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={item.checked}
-                      onChange={(e) => item.onChange(e.target.checked)}
-                      style={{ accentColor: "var(--accent-solid)", width: "14px", height: "14px", cursor: "pointer" }}
-                    />
-                    <span>{item.label}</span>
-                  </label>
+                    variant="inline"
+                    fontSize="0.76rem"
+                    label={item.label}
+                    checked={item.checked}
+                    onChange={item.onChange}
+                  />
                 ))}
               </div>
             </div>
@@ -262,28 +249,14 @@ export function RulesSettingsHopup({
                     onChange: (v: boolean) => setExemptInternalPages(v),
                   },
                 ].map((item) => (
-                  <label
+                  <SwitchRow
                     key={item.label}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "0.55rem",
-                      padding: "0.42rem 0.65rem",
-                      borderRadius: "0.5rem",
-                      backgroundColor: "var(--bg-surface)",
-                      border: "1px solid var(--border-subtle)",
-                      fontSize: "0.76rem",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={item.checked}
-                      onChange={(e) => item.onChange(e.target.checked)}
-                      style={{ accentColor: "var(--accent-solid)", width: "14px", height: "14px", cursor: "pointer" }}
-                    />
-                    <span>{item.label}</span>
-                  </label>
+                    variant="inline"
+                    fontSize="0.76rem"
+                    label={item.label}
+                    checked={item.checked}
+                    onChange={item.onChange}
+                  />
                 ))}
               </div>
             </div>

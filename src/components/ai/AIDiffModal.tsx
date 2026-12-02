@@ -9,7 +9,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Select } from "@/components/ui/select";
+import { UnifiedSelect } from "@/components/ui/select";
 import { MasonryColumns } from "@/components/ui/MasonryColumns";
 import { buildTabTree } from "@/services/snapshotParser";
 import { TabTreeNode, SideberyTab } from "@/types/sidebery";
@@ -296,7 +296,7 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
               <Badge
                 variant="subtle"
                 size="sm"
-                style={{ backgroundColor: "rgba(16, 185, 129, 0.14)", color: "#10b981", fontSize: "0.7rem" }}
+                style={{ backgroundColor: "var(--success-subtle)", color: "var(--success)", fontSize: "0.7rem" }}
               >
                 已归类 {summary.categorizedCount} ({categorizedPercent}%)
               </Badge>
@@ -371,18 +371,18 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
                 </div>
 
                 {strategy === "merge" && (
-                  <Select
-                    value={mergeTargetPanelId}
-                    onChange={(e) => handleMergeTargetChange(e.target.value)}
-                    style={{ fontSize: "0.72rem", padding: "0.2rem 0.55rem" }}
-                  >
-                    <option value="">智能归并至最多标签面板</option>
-                    {existingPanelsForTarget.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        全部集中至: {p.name}
-                      </option>
-                    ))}
-                  </Select>
+                  <UnifiedSelect
+                    value={mergeTargetPanelId || "__auto__"}
+                    onChange={(val) => handleMergeTargetChange(val === "__auto__" ? "" : val)}
+                    controlWidth="210px"
+                    options={[
+                      { value: "__auto__", label: "智能归并至最多标签面板" },
+                      ...existingPanelsForTarget.map((p) => ({
+                        value: p.id,
+                        label: `全部集中至: ${p.name}`,
+                      })),
+                    ]}
+                  />
                 )}
               </div>
 
@@ -414,22 +414,19 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
             {(strategy !== "panel" || viewMode === "tree") && (
               <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", minWidth: 0 }}>
                 {isNarrowScreen ? (
-                  <Select
+                  <UnifiedSelect
                     value={effectivePanelId}
-                    onChange={(e) => setActivePanelId(e.target.value)}
-                    style={{ flex: 1, maxWidth: "280px" }}
-                  >
-                    {displayedPanelList.map((p) => {
+                    onChange={(val) => setActivePanelId(val)}
+                    controlWidth="240px"
+                    options={displayedPanelList.map((p) => {
                       const s = panelSummaries.get(p.id);
                       const chg = s?.changeCount || 0;
-                      return (
-                        <option key={p.id} value={p.id}>
-                          {p.name} ({s?.beforeTabs.length || 0} → {s?.afterTabs.length || 0}
-                          {chg > 0 ? ` · ${chg} 变更` : ""})
-                        </option>
-                      );
+                      return {
+                        value: p.id,
+                        label: `${p.name} (${s?.beforeTabs.length || 0} → ${s?.afterTabs.length || 0}${chg > 0 ? ` · ${chg} 变更` : ""})`,
+                      };
                     })}
-                  </Select>
+                  />
                 ) : (
                   <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", overflowX: "auto", paddingBottom: "2px", width: "100%" }}>
                     {displayedPanelList.map((p) => {
@@ -955,7 +952,7 @@ function ChangesSummaryView({
     <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
       {filteredGroups.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
-          <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "#10b981" }}>
+          <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--success)" }}>
             新建分类 / 分组 ({filteredGroups.length})
           </div>
 
@@ -969,7 +966,7 @@ function ChangesSummaryView({
                 <div
                   style={{
                     borderRadius: "0.65rem",
-                    border: "1px solid rgba(16, 185, 129, 0.35)",
+                    border: "1px solid var(--success-border)",
                     backgroundColor: "var(--bg-card)",
                     overflow: "hidden",
                   }}
@@ -980,7 +977,7 @@ function ChangesSummaryView({
                     style={{
                       width: "100%",
                       padding: "0.55rem 0.75rem",
-                      backgroundColor: "rgba(16, 185, 129, 0.08)",
+                      backgroundColor: "var(--success-subtle)",
                       border: "none",
                       color: "var(--text-main)",
                       display: "flex",
@@ -995,12 +992,12 @@ function ChangesSummaryView({
                   >
                     <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", minWidth: 0 }}>
                       {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                      <Folder size={13} style={{ color: "#10b981", flexShrink: 0 }} />
+                      <Folder size={13} style={{ color: "var(--success)", flexShrink: 0 }} />
                       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {group.tab.title || "未命名分类"}
                       </span>
                     </span>
-                    <Badge variant="subtle" size="sm" style={{ fontSize: "0.66rem", color: "#10b981", flexShrink: 0 }}>
+                    <Badge variant="subtle" size="sm" style={{ fontSize: "0.66rem", color: "var(--success)", flexShrink: 0 }}>
                       {group.children.length}
                     </Badge>
                   </button>
@@ -1087,10 +1084,10 @@ function ChangesSummaryView({
 
       {filteredRemoved.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-          <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "#ef4444" }}>
+          <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--danger)" }}>
             移出此面板 ({filteredRemoved.length})
           </div>
-          <div style={{ borderRadius: "0.65rem", border: "1px solid rgba(239, 68, 68, 0.35)", overflow: "hidden" }}>
+          <div style={{ borderRadius: "0.65rem", border: "1px solid var(--danger-border)", overflow: "hidden" }}>
             {filteredRemoved.map((tab, idx) => {
               const domain = extractDomain(tab.url);
               return (
@@ -1102,11 +1099,11 @@ function ChangesSummaryView({
                     gap: "0.5rem",
                     padding: "0.42rem 0.7rem",
                     borderTop: idx === 0 ? "none" : "1px solid var(--border-subtle)",
-                    backgroundColor: "rgba(239, 68, 68, 0.08)",
+                    backgroundColor: "var(--danger-subtle)",
                     fontSize: "0.76rem",
                   }}
                 >
-                  <span style={{ fontWeight: 700, color: "#ef4444", flexShrink: 0 }}>−</span>
+                  <span style={{ fontWeight: 700, color: "var(--danger)", flexShrink: 0 }}>−</span>
                   <span
                     style={{
                       flex: 1,
@@ -1207,25 +1204,25 @@ function DiffNodeItem({
   const isMovedIn = !isBefore && Boolean(movedInIds?.has(node.tab.id));
 
   const bgColor = isRemoved
-    ? "rgba(239, 68, 68, 0.12)"
+    ? "var(--danger-subtle)"
     : isNewlyAddedGroup
-      ? "rgba(16, 185, 129, 0.12)"
+      ? "var(--success-subtle)"
       : isMovedIn
         ? "var(--accent-subtle)"
         : "var(--bg-subtle)";
 
   const borderColor = isRemoved
-    ? "rgba(239, 68, 68, 0.4)"
+    ? "var(--danger-border)"
     : isNewlyAddedGroup
-      ? "rgba(16, 185, 129, 0.4)"
+      ? "var(--success-border)"
       : isMovedIn
         ? "var(--accent-border)"
         : "var(--border-subtle)";
 
   const textColor = isRemoved
-    ? "#ef4444"
+    ? "var(--danger)"
     : isNewlyAddedGroup
-      ? "#10b981"
+      ? "var(--success)"
       : isMovedIn
         ? "var(--accent-text)"
         : "var(--text-main)";

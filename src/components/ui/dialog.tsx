@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useId, useState } from "react";
+import React, { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Dialog as ArkDialog } from "@ark-ui/react/dialog";
 import { dialog } from "@/../styled-system/recipes";
 
@@ -101,10 +101,12 @@ export const Dialog = {
   Positioner: React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
     ({ className = "", style, ...props }, ref) => {
       const classes = dialog();
+      const isTopmost = useContext(DialogTopmostContext);
       return (
         <ArkDialog.Positioner
           ref={ref}
-          className={`${classes.positioner} ${className}`}
+          data-topmost={isTopmost ? "true" : "false"}
+          className={`${classes.positioner} sr-dialog-positioner ${className}`}
           style={{
             position: "fixed",
             inset: 0,
@@ -122,24 +124,80 @@ export const Dialog = {
     }
   ),
   Content: React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-    ({ className = "", style, ...props }, ref) => {
+    ({ className = "", style, children, ...props }, ref) => {
       const classes = dialog();
+      const internalRef = useRef<HTMLDivElement | null>(null);
+      const lastHeightRef = useRef<number | null>(null);
+      const isAnimatingRef = useRef(false);
+      const timerRef = useRef<number | null>(null);
+
+      const setRefs = (node: HTMLDivElement | null) => {
+        internalRef.current = node;
+        if (typeof ref === "function") ref(node);
+        else if (ref) (ref as React.MutableRefObject<HTMLDivElement | null>).current = node;
+      };
+
+      // Smoothly animate Dialog height changes (e.g. tab switches or expandable sections)
+      useLayoutEffect(() => {
+        const el = internalRef.current;
+        if (!el) return;
+        if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+          return;
+        }
+        if (isAnimatingRef.current) return;
+
+        const prevHeight = lastHeightRef.current;
+        const nextHeight = el.getBoundingClientRect().height;
+
+        if (prevHeight !== null && prevHeight > 0 && Math.abs(nextHeight - prevHeight) > 2) {
+          isAnimatingRef.current = true;
+          if (timerRef.current) window.clearTimeout(timerRef.current);
+
+          el.style.transition = "none";
+          el.style.height = `${prevHeight}px`;
+          void el.offsetHeight;
+
+          el.style.transition = "height 230ms cubic-bezier(0.22, 1, 0.36, 1)";
+          el.style.height = `${nextHeight}px`;
+
+          const cleanup = () => {
+            if (!internalRef.current) return;
+            internalRef.current.style.height = "";
+            internalRef.current.style.transition = "";
+            isAnimatingRef.current = false;
+            lastHeightRef.current = internalRef.current.getBoundingClientRect().height;
+          };
+
+          timerRef.current = window.setTimeout(cleanup, 250);
+        } else {
+          lastHeightRef.current = nextHeight;
+        }
+      });
+
+      useEffect(() => {
+        return () => {
+          if (timerRef.current) window.clearTimeout(timerRef.current);
+        };
+      }, []);
+
       return (
         <ArkDialog.Content
-          ref={ref}
+          ref={setRefs}
           className={`${classes.content} sr-dialog-content ${className}`}
           style={{
             backgroundColor: "var(--bg-card)",
             border: "1px solid var(--border-card)",
-            borderRadius: "var(--radius-btn, 8px)",
-            boxShadow: "0 20px 40px -10px rgba(0, 0, 0, 0.3)",
+            borderRadius: "var(--radius-dialog, 12px)",
+            boxShadow: "var(--shadow-dialog)",
             overflow: "hidden",
             color: "var(--text-main)",
             pointerEvents: "auto",
             ...style,
           }}
           {...props}
-        />
+        >
+          {children}
+        </ArkDialog.Content>
       );
     }
   ),

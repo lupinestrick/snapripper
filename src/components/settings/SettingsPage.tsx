@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
-import { useConfigStore, DEFAULT_AI_TAGGING_CONFIG } from "@/store/useConfigStore";
+import { useConfigStore, DEFAULT_AI_TAGGING_CONFIG, DEFAULT_UI_SETTINGS } from "@/store/useConfigStore";
 import { normalizeTagVocabulary } from "@/services/aiTaggingService";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
 import { THEME_DEFINITIONS } from "@/constants/themes";
@@ -11,8 +11,13 @@ import { AI_PROVIDERS, AIProviderKey, AIProtocolType, BUILTIN_PROVIDER_KEYS } fr
 import { AddProviderModal } from "@/components/ai/AddProviderModal";
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
 import { Button } from "@/components/ui/button";
+import { Input, Textarea } from "@/components/ui/input";
 import { UnifiedSelect } from "@/components/ui/select";
+import { SwitchRow } from "@/components/ui/switch";
+import { SegmentGroup } from "@/components/ui/segment-group";
+import { CollapsibleSection } from "@/components/ui/collapsible";
 import { Dialog } from "@/components/ui/dialog";
+import { Card } from "@/components/ui/card";
 import {
   Bot,
   Sliders,
@@ -33,6 +38,8 @@ import {
   Save,
   LayoutGrid,
   ChevronDown,
+  ChevronUp,
+  Bell,
   RefreshCw,
   Trash2,
   Pin,
@@ -116,6 +123,8 @@ export function SettingsPage() {
 
   const taggingConfig = aiTaggingConfig || DEFAULT_AI_TAGGING_CONFIG;
   const [newVocabInput, setNewVocabInput] = useState("");
+  const [isModelSectionExpanded, setIsModelSectionExpanded] = useState(() => !aiConfig.apiKey);
+  const [isPromptsExpanded, setIsPromptsExpanded] = useState(false);
 
   const { fileName, clearAllCache } = useSnapshotStore();
 
@@ -384,62 +393,40 @@ export function SettingsPage() {
       </div>
 
       {/* Section: UI Settings */}
-      <div
-        style={{
-          padding: "1.15rem 1.25rem",
-          borderRadius: "var(--radius-btn, 8px)",
-          backgroundColor: "var(--bg-card)",
-          border: "1px solid var(--border-card)",
-          marginBottom: "1.25rem",
-        }}
-      >
+      <Card.Root style={{ marginBottom: "1.25rem" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.9rem" }}>
           <LayoutGrid size={18} style={{ color: "var(--accent)" }} />
           <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>界面显示</h2>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "0.55rem" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "0.55rem" }}>
           {[
             {
               label: "隐藏左下角数据总览卡片",
+              description: "在侧栏底部隐藏快照统计卡片，腾出更多导航空间",
               checked: uiSettings?.hideSidebarOverviewCard || false,
               onChange: (checked: boolean) => setUISettings({ hideSidebarOverviewCard: checked }),
             },
             {
               label: "隐藏 0 标签页空面板",
+              description: "工作台与面板筛选中自动隐藏没有标签页的空面板",
               checked: uiSettings?.hideEmptyPanels || false,
               onChange: (checked: boolean) => setUISettings({ hideEmptyPanels: checked }),
             },
             {
               label: "高亮显示最近变更行",
+              description: "整理或移动标签后，在工作台短暂闪烁提示变更行",
               checked: uiSettings?.showChangedRowHighlight ?? true,
               onChange: (checked: boolean) => setUISettings({ showChangedRowHighlight: checked }),
             },
           ].map((item) => (
-            <label
+            <SwitchRow
               key={item.label}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "0.6rem",
-                cursor: "pointer",
-                padding: "0.55rem 0.75rem",
-                borderRadius: "var(--radius-btn, 6px)",
-                backgroundColor: "var(--bg-subtle)",
-                border: "1px solid var(--border-subtle)",
-                fontSize: "0.82rem",
-                fontWeight: 500,
-                color: "var(--text-main)",
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={item.checked}
-                onChange={(e) => item.onChange(e.target.checked)}
-                style={{ accentColor: "var(--accent-solid)", width: "15px", height: "15px", cursor: "pointer" }}
-              />
-              <span>{item.label}</span>
-            </label>
+              label={item.label}
+              description={item.description}
+              checked={item.checked}
+              onChange={item.onChange}
+            />
           ))}
         </div>
 
@@ -457,107 +444,80 @@ export function SettingsPage() {
           {/* Toast Mode */}
           <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
             <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 500 }}>Toast 通知级别</span>
-            <div style={{ display: "inline-flex", gap: "0.25rem", backgroundColor: "var(--bg-subtle)", padding: "0.22rem", borderRadius: "var(--radius-btn, 6px)", border: "1px solid var(--border-subtle)" }}>
-              {[
-                { id: "all" as const, label: "全部提示" },
-                { id: "important" as const, label: "仅警告与错误" },
-              ].map((opt) => {
-                const active = (uiSettings?.toastMode || "all") === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setUISettings({ toastMode: opt.id })}
-                    style={{
-                      flex: 1,
-                      padding: "0.32rem 0.6rem",
-                      borderRadius: "4px",
-                      border: "none",
-                      backgroundColor: active ? "var(--accent-subtle)" : "transparent",
-                      color: active ? "var(--accent-text)" : "var(--text-muted)",
-                      fontSize: "0.76rem",
-                      fontWeight: active ? 600 : 500,
-                      cursor: "pointer",
-                    }}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
+            <SegmentGroup
+              fullWidth
+              size="sm"
+              ariaLabel="Toast 通知级别"
+              value={uiSettings?.toastMode || "all"}
+              onChange={(val) => setUISettings({ toastMode: val })}
+              options={[
+                { value: "all", label: "全部提示" },
+                { value: "important", label: "仅警告与错误" },
+              ]}
+            />
           </div>
 
           {/* Toast Position */}
           <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-            <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 500 }}>Toast 显示位置</span>
-            <div style={{ display: "inline-flex", gap: "0.25rem", backgroundColor: "var(--bg-subtle)", padding: "0.22rem", borderRadius: "var(--radius-btn, 6px)", border: "1px solid var(--border-subtle)" }}>
-              {[
-                { id: "top-right" as const, label: "右上角" },
-                { id: "top-center" as const, label: "顶部居中" },
-                { id: "bottom-right" as const, label: "右下角" },
-              ].map((opt) => {
-                const active = (uiSettings?.toastPosition || "top-right") === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setUISettings({ toastPosition: opt.id })}
-                    style={{
-                      flex: 1,
-                      padding: "0.32rem 0.5rem",
-                      borderRadius: "4px",
-                      border: "none",
-                      backgroundColor: active ? "var(--accent-subtle)" : "transparent",
-                      color: active ? "var(--accent-text)" : "var(--text-muted)",
-                      fontSize: "0.76rem",
-                      fontWeight: active ? 600 : 500,
-                      cursor: "pointer",
-                    }}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.4rem" }}>
+              <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 500 }}>Toast 显示位置</span>
+              <button
+                type="button"
+                onClick={() => toast.warning("测试通知：当前位置与通知级别已生效")}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "0.25rem",
+                  border: "none",
+                  background: "transparent",
+                  color: "var(--accent-text)",
+                  fontSize: "0.72rem",
+                  fontWeight: 500,
+                  cursor: "pointer",
+                  padding: 0,
+                }}
+              >
+                <Bell size={11} />
+                <span>发送测试通知</span>
+              </button>
             </div>
+            <SegmentGroup
+              fullWidth
+              size="sm"
+              ariaLabel="Toast 显示位置"
+              value={uiSettings?.toastPosition || "top-right"}
+              onChange={(val) => setUISettings({ toastPosition: val })}
+              options={[
+                { value: "top-right", label: "右上角" },
+                { value: "top-center", label: "顶部居中" },
+                { value: "bottom-right", label: "右下角" },
+              ]}
+            />
           </div>
 
           {/* Time Format */}
           <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
             <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 500 }}>时间显示格式</span>
-            <div style={{ display: "inline-flex", gap: "0.25rem", backgroundColor: "var(--bg-subtle)", padding: "0.22rem", borderRadius: "var(--radius-btn, 6px)", border: "1px solid var(--border-subtle)" }}>
-              {[
-                { id: "relative" as const, label: "相对时间" },
-                { id: "absolute" as const, label: "精确时间" },
-              ].map((opt) => {
-                const active = (uiSettings?.timeDisplayFormat || "relative") === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setUISettings({ timeDisplayFormat: opt.id })}
-                    style={{
-                      flex: 1,
-                      padding: "0.32rem 0.6rem",
-                      borderRadius: "4px",
-                      border: "none",
-                      backgroundColor: active ? "var(--accent-subtle)" : "transparent",
-                      color: active ? "var(--accent-text)" : "var(--text-muted)",
-                      fontSize: "0.76rem",
-                      fontWeight: active ? 600 : 500,
-                      cursor: "pointer",
-                    }}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
+            <SegmentGroup
+              fullWidth
+              size="sm"
+              ariaLabel="时间显示格式"
+              value={uiSettings?.timeDisplayFormat || "relative"}
+              onChange={(val) => setUISettings({ timeDisplayFormat: val })}
+              options={[
+                { value: "relative", label: "相对时间" },
+                { value: "absolute", label: "精确时间" },
+              ]}
+            />
           </div>
         </div>
-      </div>
+      </Card.Root>
 
       {/* Section 1: AI Model Services */}
-      <div
+      <CollapsibleSection
+        open={isModelSectionExpanded}
+        onOpenChange={setIsModelSectionExpanded}
+        showChevron={false}
         style={{
           padding: "1.15rem 1.25rem",
           borderRadius: "var(--radius-btn, 8px)",
@@ -565,11 +525,43 @@ export function SettingsPage() {
           border: "1px solid var(--border-card)",
           marginBottom: "1.25rem",
         }}
+        headerStyle={{
+          flexWrap: "wrap",
+          marginBottom: isModelSectionExpanded ? "1rem" : 0,
+        }}
+        trigger={
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", flexWrap: "wrap", width: "100%" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+              <Bot size={18} style={{ color: "var(--accent)" }} />
+              <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>模型服务配置</h2>
+              {!isModelSectionExpanded && (
+                <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                  · {currentPreset.name}
+                  {aiConfig.model ? ` / ${aiConfig.model}` : ""}
+                  {aiConfig.apiKey ? " · 已配置密钥" : " · 未配置密钥"}
+                </span>
+              )}
+            </div>
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "0.28rem",
+                padding: "0.22rem 0.65rem",
+                borderRadius: "9999px",
+                border: "1px solid var(--border-card)",
+                backgroundColor: "var(--bg-surface)",
+                color: "var(--text-main)",
+                fontSize: "0.74rem",
+                fontWeight: 500,
+              }}
+            >
+              {isModelSectionExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+              <span>{isModelSectionExpanded ? "收起配置" : "展开配置"}</span>
+            </span>
+          </div>
+        }
       >
-        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "1rem" }}>
-          <Bot size={18} style={{ color: "var(--accent)" }} />
-          <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>模型服务配置</h2>
-        </div>
 
         {/* Provider Pills */}
         <div style={{ marginBottom: "1.25rem" }}>
@@ -782,7 +774,7 @@ export function SettingsPage() {
                 </div>
               )}
             </div>
-            <input
+            <Input
               type="text"
               placeholder={
                 aiConfig.provider === "custom"
@@ -802,16 +794,6 @@ export function SettingsPage() {
                     [slot]: val,
                   },
                 });
-              }}
-              style={{
-                width: "100%",
-                padding: "0.5rem 0.75rem",
-                borderRadius: "var(--radius-btn, 6px)",
-                backgroundColor: "var(--bg-subtle)",
-                border: "1px solid var(--border-subtle)",
-                color: "var(--text-main)",
-                fontSize: "0.85rem",
-                outline: "none",
               }}
             />
           </div>
@@ -1189,7 +1171,7 @@ export function SettingsPage() {
             <label style={{ display: "block", fontSize: "0.8rem", color: "var(--text-muted)", marginBottom: "0.35rem" }}>
               API Key {aiConfig.provider === "custom" ? "(根据自定义服务选填)" : ""}
             </label>
-            <input
+            <Input
               type="password"
               placeholder={
                 aiConfig.provider === "claude" || (aiConfig.provider === "custom" && aiConfig.type === "anthropic")
@@ -1207,16 +1189,6 @@ export function SettingsPage() {
                     [slot]: val,
                   },
                 });
-              }}
-              style={{
-                width: "100%",
-                padding: "0.5rem 0.75rem",
-                borderRadius: "var(--radius-btn, 6px)",
-                backgroundColor: "var(--bg-subtle)",
-                border: "1px solid var(--border-subtle)",
-                color: "var(--text-main)",
-                fontSize: "0.85rem",
-                outline: "none",
               }}
             />
           </div>
@@ -1321,10 +1293,13 @@ export function SettingsPage() {
             );
           })()}
         </div>
-      </div>
+      </CollapsibleSection>
 
       {/* Section 2: AI Prompt Templates Configuration */}
-      <div
+      <CollapsibleSection
+        open={isPromptsExpanded}
+        onOpenChange={setIsPromptsExpanded}
+        showChevron={false}
         style={{
           padding: "1.15rem 1.25rem",
           borderRadius: "var(--radius-btn, 8px)",
@@ -1332,12 +1307,41 @@ export function SettingsPage() {
           border: "1px solid var(--border-card)",
           marginBottom: "1.25rem",
         }}
+        headerStyle={{
+          flexWrap: "wrap",
+          marginBottom: isPromptsExpanded ? "0.9rem" : 0,
+        }}
+        trigger={
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", flexWrap: "wrap", width: "100%" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+              <MessageSquareCode size={18} style={{ color: "var(--accent)" }} />
+              <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>AI 提示词模板</h2>
+              {!isPromptsExpanded && (
+                <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                  · 共 {PROMPT_TEMPLATE_ITEMS.length} 项系统模板
+                </span>
+              )}
+            </div>
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "0.28rem",
+                padding: "0.22rem 0.65rem",
+                borderRadius: "9999px",
+                border: "1px solid var(--border-card)",
+                backgroundColor: "var(--bg-surface)",
+                color: "var(--text-main)",
+                fontSize: "0.74rem",
+                fontWeight: 500,
+              }}
+            >
+              {isPromptsExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+              <span>{isPromptsExpanded ? "收起模板" : "展开编辑"}</span>
+            </span>
+          </div>
+        }
       >
-        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.9rem" }}>
-          <MessageSquareCode size={18} style={{ color: "var(--accent)" }} />
-          <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>AI 提示词模板</h2>
-        </div>
-
         <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
           {PROMPT_TEMPLATE_ITEMS.map((item) => (
             <div
@@ -1371,23 +1375,17 @@ export function SettingsPage() {
               </div>
 
               <div style={{ position: "relative", width: "100%" }}>
-                <textarea
+                <Textarea
                   rows={item.rows}
                   value={aiPrompts?.[item.key] ?? item.defaultVal}
                   onChange={(e) => setAIPrompt(item.key, e.target.value)}
                   placeholder={item.placeholder}
                   style={{
                     display: "block",
-                    width: "100%",
                     padding: "0.55rem 0.75rem 2rem 0.75rem",
-                    borderRadius: "var(--radius-btn, 6px)",
                     backgroundColor: "var(--bg-card)",
-                    border: "1px solid var(--border-subtle)",
-                    color: "var(--text-main)",
                     fontSize: "0.78rem",
-                    lineHeight: "1.45",
                     fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-                    outline: "none",
                     resize: "none",
                   }}
                 />
@@ -1419,18 +1417,10 @@ export function SettingsPage() {
             </div>
           ))}
         </div>
-      </div>
+      </CollapsibleSection>
 
       {/* Section 2.5: AI Batch Tab Tagging (Option A) */}
-      <div
-        style={{
-          padding: "1.15rem 1.25rem",
-          borderRadius: "var(--radius-btn, 8px)",
-          backgroundColor: "var(--bg-card)",
-          border: "1px solid var(--border-card)",
-          marginBottom: "1.25rem",
-        }}
-      >
+      <Card.Root style={{ marginBottom: "1.25rem" }}>
         <div
           style={{
             display: "flex",
@@ -1458,53 +1448,13 @@ export function SettingsPage() {
             </span>
           </div>
 
-          <label
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "0.5rem",
-              cursor: "pointer",
-              fontSize: "0.8rem",
-              fontWeight: 600,
-              color: taggingConfig.enabled ? "var(--accent-text)" : "var(--text-muted)",
-              userSelect: "none",
-            }}
-          >
-            <span>{taggingConfig.enabled ? "已开启" : "未开启"}</span>
-            <input
-              type="checkbox"
-              role="switch"
-              aria-label="启用 AI 标签页打标"
-              checked={taggingConfig.enabled}
-              onChange={(e) => setAITaggingConfig({ enabled: e.target.checked })}
-              style={{ position: "absolute", opacity: 0, width: 0, height: 0 }}
-            />
-            <span
-              aria-hidden="true"
-              style={{
-                width: 36,
-                height: 20,
-                borderRadius: 999,
-                padding: 2,
-                display: "inline-flex",
-                alignItems: "center",
-                backgroundColor: taggingConfig.enabled ? "var(--accent-solid)" : "var(--border-card)",
-                transition: "background-color 0.15s ease",
-              }}
-            >
-              <span
-                style={{
-                  width: 16,
-                  height: 16,
-                  borderRadius: "50%",
-                  backgroundColor: "#fff",
-                  boxShadow: "0 1px 3px rgba(0, 0, 0, 0.2)",
-                  transform: taggingConfig.enabled ? "translateX(16px)" : "translateX(0)",
-                  transition: "transform 0.15s ease",
-                }}
-              />
-            </span>
-          </label>
+          <SwitchRow
+            variant="inline"
+            fontSize="0.8rem"
+            label={taggingConfig.enabled ? "已开启" : "未开启"}
+            checked={taggingConfig.enabled}
+            onChange={(checked) => setAITaggingConfig({ enabled: checked })}
+          />
         </div>
 
         <p style={{ fontSize: "0.76rem", color: "var(--text-muted)", marginBottom: "0.9rem", lineHeight: 1.5 }}>
@@ -1559,51 +1509,19 @@ export function SettingsPage() {
 
           {/* Toggles */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "0.55rem" }}>
-            <label
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "0.6rem",
-                cursor: "pointer",
-                padding: "0.5rem 0.75rem",
-                borderRadius: "var(--radius-btn, 6px)",
-                backgroundColor: "var(--bg-subtle)",
-                border: "1px solid var(--border-subtle)",
-                fontSize: "0.8rem",
-                color: "var(--text-main)",
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={taggingConfig.skipPinnedAndExempt}
-                onChange={(e) => setAITaggingConfig({ skipPinnedAndExempt: e.target.checked })}
-                style={{ accentColor: "var(--accent-solid)", width: "14px", height: "14px", cursor: "pointer" }}
-              />
-              <span>跳过置顶与浏览器内部页</span>
-            </label>
+            <SwitchRow
+              label="跳过置顶与浏览器内部页"
+              checked={taggingConfig.skipPinnedAndExempt}
+              onChange={(checked) => setAITaggingConfig({ skipPinnedAndExempt: checked })}
+              fontSize="0.8rem"
+            />
 
-            <label
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "0.6rem",
-                cursor: "pointer",
-                padding: "0.5rem 0.75rem",
-                borderRadius: "var(--radius-btn, 6px)",
-                backgroundColor: "var(--bg-subtle)",
-                border: "1px solid var(--border-subtle)",
-                fontSize: "0.8rem",
-                color: "var(--text-main)",
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={taggingConfig.includeUrls}
-                onChange={(e) => setAITaggingConfig({ includeUrls: e.target.checked })}
-                style={{ accentColor: "var(--accent-solid)", width: "14px", height: "14px", cursor: "pointer" }}
-              />
-              <span>附带域名与路径辅助判断</span>
-            </label>
+            <SwitchRow
+              label="附带域名与路径辅助判断"
+              checked={taggingConfig.includeUrls}
+              onChange={(checked) => setAITaggingConfig({ includeUrls: checked })}
+              fontSize="0.8rem"
+            />
           </div>
 
           {/* Fixed Tag Vocabulary Editor */}
@@ -1681,8 +1599,9 @@ export function SettingsPage() {
             </div>
 
             <div style={{ display: "flex", gap: "0.45rem" }}>
-              <input
+              <Input
                 type="text"
+                size="sm"
                 value={newVocabInput}
                 onChange={(e) => setNewVocabInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -1696,13 +1615,8 @@ export function SettingsPage() {
                 placeholder="输入新标签（支持逗号分隔批量添加）..."
                 style={{
                   flex: 1,
-                  padding: "0.38rem 0.65rem",
-                  borderRadius: "var(--radius-btn, 6px)",
                   backgroundColor: "var(--bg-card)",
-                  border: "1px solid var(--border-subtle)",
-                  color: "var(--text-main)",
                   fontSize: "0.78rem",
-                  outline: "none",
                 }}
               />
               <Button
@@ -1723,99 +1637,73 @@ export function SettingsPage() {
             </div>
           </div>
         </div>
-      </div>
+      </Card.Root>
 
       {/* Section 3: General & Interaction Preferences */}
-      <div
-        style={{
-          padding: "1.15rem 1.25rem",
-          borderRadius: "var(--radius-btn, 8px)",
-          backgroundColor: "var(--bg-card)",
-          border: "1px solid var(--border-card)",
-          marginBottom: "1.25rem",
-        }}
-      >
+      <Card.Root style={{ marginBottom: "1.25rem" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.9rem" }}>
           <Sliders size={18} style={{ color: "var(--accent)" }} />
           <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>整理偏好</h2>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "0.55rem" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "0.55rem" }}>
           {[
             {
               label: "级联勾选子标签",
+              description: "选中父节点时自动勾选其下所有子标签",
               checked: cascadeSelectChildren,
               onChange: (checked: boolean) => setCascadeSelectChildren(checked),
             },
             {
               label: "保持子树完整性",
+              description: "规则或 AI 整理时尽量保持父子结构不被拆散",
               checked: preserveSubtrees,
               onChange: (checked: boolean) => setPreserveSubtrees(checked),
             },
             {
               label: "既有组视为整体",
+              description: "将浏览器原生的标签组作为整体参与迁移",
               checked: rulesSettings.treatExistingGroupsAsUnit,
               onChange: (checked: boolean) => setRulesSettings({ treatExistingGroupsAsUnit: checked }),
             },
             {
               label: "豁免固定标签",
+              description: "自动跳过已固定的标签页，不参与移动或分组",
               checked: exemptPinned,
               onChange: (checked: boolean) => setExemptPinned(checked),
             },
             {
               label: "豁免浏览器内部页",
+              description: "自动跳过 about:、moz-extension: 等内部页面",
               checked: exemptInternalPages,
               onChange: (checked: boolean) => setExemptInternalPages(checked),
             },
             {
               label: "导出时重置快照 ID",
+              description: "导出的 JSON 生成全新快照标识符",
               checked: uiSettings?.resetSnapshotIdOnExport || false,
               onChange: (checked: boolean) => setUISettings({ resetSnapshotIdOnExport: checked }),
             },
             {
               label: "导出时更新快照时间",
+              description: "导出的 JSON 写入当前导出时间戳",
               checked: uiSettings?.resetSnapshotTimeOnExport || false,
               onChange: (checked: boolean) => setUISettings({ resetSnapshotTimeOnExport: checked }),
             },
           ].map((item) => (
-            <label
+            <SwitchRow
               key={item.label}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "0.6rem",
-                cursor: "pointer",
-                padding: "0.55rem 0.75rem",
-                borderRadius: "var(--radius-btn, 6px)",
-                backgroundColor: "var(--bg-subtle)",
-                border: "1px solid var(--border-subtle)",
-                fontSize: "0.82rem",
-                fontWeight: 500,
-                color: "var(--text-main)",
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={item.checked}
-                onChange={(e) => item.onChange(e.target.checked)}
-                style={{ accentColor: "var(--accent-solid)", width: "15px", height: "15px", cursor: "pointer" }}
-              />
-              <span>{item.label}</span>
-            </label>
+              label={item.label}
+              description={item.description}
+              checked={item.checked}
+              onChange={item.onChange}
+            />
           ))}
         </div>
-      </div>
+      </Card.Root>
 
       {/* Section 4: Local Storage & Cache Persistence */}
-      <div
-        style={{
-          marginBottom: "1rem",
-          padding: "1rem 1.25rem",
-          borderRadius: "var(--radius-btn, 8px)",
-          backgroundColor: "var(--bg-card)",
-          border: "1px solid var(--border-card)",
-        }}
-      >
+      <Card.Root padding="1rem 1.25rem" style={{ marginBottom: "1rem" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
             <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>本地缓存</h2>
@@ -1841,8 +1729,8 @@ export function SettingsPage() {
             variant="outline"
             size="xs"
             style={{
-              color: "#ef4444",
-              borderColor: "rgba(239, 68, 68, 0.35)",
+              color: "var(--danger)",
+              borderColor: "var(--danger-border)",
             }}
             title="清除快照与本地缓存"
           >
@@ -1850,17 +1738,10 @@ export function SettingsPage() {
             <span>清除缓存</span>
           </Button>
         </div>
-      </div>
+      </Card.Root>
 
       {/* Section 5: Backup & Restore */}
-      <div
-        style={{
-          padding: "1rem 1.25rem",
-          borderRadius: "var(--radius-btn, 8px)",
-          backgroundColor: "var(--bg-card)",
-          border: "1px solid var(--border-card)",
-        }}
-      >
+      <Card.Root padding="1rem 1.25rem">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
           <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>配置备份</h2>
 
@@ -1906,7 +1787,7 @@ export function SettingsPage() {
             </Button>
           </div>
         </div>
-      </div>
+      </Card.Root>
 
       <AddProviderModal isOpen={addProviderOpen} onClose={() => setAddProviderOpen(false)} />
 
@@ -2017,7 +1898,7 @@ export function SettingsPage() {
                     backgroundColor: "var(--bg-subtle)",
                   }}
                 >
-                  <textarea
+                  <Textarea
                     autoFocus
                     value={activeFullscreenValue}
                     onChange={(e) => setAIPrompt(activeFullscreenPrompt.key, e.target.value)}
@@ -2034,7 +1915,6 @@ export function SettingsPage() {
                       fontSize: "0.84rem",
                       lineHeight: "1.6",
                       fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-                      outline: "none",
                       resize: "none",
                     }}
                   />

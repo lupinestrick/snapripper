@@ -8,6 +8,9 @@ import { flattenTabTree } from "@/services/snapshotParser";
 import { filterTree } from "@/services/treeOperations";
 import { buildWorkbenchRulePredicate } from "@/services/ruleEngine";
 import { Button } from "@/components/ui/button";
+import { UnifiedSelect } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Tooltip } from "@/components/ui/tooltip";
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
 import { WorkbenchSettingsModal } from "./WorkbenchSettingsModal";
 import { WorkbenchFilterModal } from "./WorkbenchFilterModal";
@@ -208,28 +211,18 @@ export function SearchFilter() {
 
           {/* Panel Dropdown Mode (placed next to search bar) */}
           {panelLayout === "dropdown" && panelOptions.length > 0 && (
-            <select
-              value={panelFilter || ""}
-              onChange={(e) => setActivePanelId(e.target.value ? e.target.value : null)}
-              style={{
-                padding: "0.26rem 0.7rem",
-                borderRadius: "9999px",
-                backgroundColor: "var(--bg-subtle)",
-                border: "1px solid var(--border-subtle)",
-                color: "var(--text-main)",
-                fontSize: "0.72rem",
-                cursor: "pointer",
-                outline: "none",
-                maxWidth: "180px",
-              }}
-            >
-              <option value="">全部面板 ({totalTabs})</option>
-              {panelOptions.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} ({p.count})
-                </option>
-              ))}
-            </select>
+            <UnifiedSelect
+              value={panelFilter || "__all__"}
+              onChange={(val) => setActivePanelId(val === "__all__" ? null : val)}
+              controlWidth="170px"
+              options={[
+                { value: "__all__", label: `全部面板 (${totalTabs})` },
+                ...panelOptions.map((p) => ({
+                  value: p.id,
+                  label: `${p.name} (${p.count})`,
+                })),
+              ]}
+            />
           )}
 
           <Button
@@ -343,41 +336,43 @@ export function SearchFilter() {
 
         {/* Right: Controls + Settings Hop-up Trigger at Far Right */}
         <div style={{ display: "flex", alignItems: "center", gap: "0.3rem" }}>
-          <label
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "0.3rem",
-              padding: "0.24rem 0.6rem",
-              borderRadius: "9999px",
-              border: "1px solid",
-              borderColor: cascadeSelectChildren ? "var(--accent-border)" : "var(--border-subtle)",
-              backgroundColor: cascadeSelectChildren ? "var(--accent-subtle)" : "transparent",
-              color: cascadeSelectChildren ? "var(--accent-text)" : "var(--text-muted)",
-              fontSize: "0.72rem",
-              cursor: "pointer",
-              userSelect: "none",
-            }}
-            title="勾选父项时联动子项"
-          >
-            <input
-              type="checkbox"
-              checked={cascadeSelectChildren}
-              onChange={(e) => setCascadeSelectChildren(e.target.checked)}
-              style={{ accentColor: "var(--accent-solid)", cursor: "pointer", width: 12, height: 12 }}
-            />
-            <span>含子项</span>
-          </label>
+          <Tooltip content="勾选父项时联动子项">
+            <div
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                padding: "0.24rem 0.6rem",
+                borderRadius: "9999px",
+                border: "1px solid",
+                borderColor: cascadeSelectChildren ? "var(--accent-border)" : "var(--border-subtle)",
+                backgroundColor: cascadeSelectChildren ? "var(--accent-subtle)" : "transparent",
+                color: cascadeSelectChildren ? "var(--accent-text)" : "var(--text-muted)",
+                fontSize: "0.72rem",
+              }}
+            >
+              <Checkbox
+                size="sm"
+                checked={cascadeSelectChildren}
+                onChange={setCascadeSelectChildren}
+                label="含子项"
+                style={{ gap: "0.3rem", fontSize: "0.72rem" }}
+              />
+            </div>
+          </Tooltip>
 
-          <Button size="xs" pill variant="ghost" onClick={expandAll} title="全部展开" style={{ padding: "0.25rem 0.5rem" }}>
-            <ChevronsUpDown size={13} />
-            <span style={{ fontSize: "0.72rem" }}>展开</span>
-          </Button>
+          <Tooltip content="全部展开">
+            <Button size="xs" pill variant="ghost" onClick={expandAll} style={{ padding: "0.25rem 0.5rem" }}>
+              <ChevronsUpDown size={13} />
+              <span style={{ fontSize: "0.72rem" }}>展开</span>
+            </Button>
+          </Tooltip>
 
-          <Button size="xs" pill variant="ghost" onClick={collapseAll} title="全部折叠" style={{ padding: "0.25rem 0.5rem" }}>
-            <ChevronsDownUp size={13} />
-            <span style={{ fontSize: "0.72rem" }}>折叠</span>
-          </Button>
+          <Tooltip content="全部折叠">
+            <Button size="xs" pill variant="ghost" onClick={collapseAll} style={{ padding: "0.25rem 0.5rem" }}>
+              <ChevronsDownUp size={13} />
+              <span style={{ fontSize: "0.72rem" }}>折叠</span>
+            </Button>
+          </Tooltip>
 
           {selectedIds.size > 0 ? (
             <Button
@@ -401,32 +396,34 @@ export function SearchFilter() {
           )}
 
           {undoStack.length > 0 && (
+            <Tooltip content={`撤销上一步修改 (${undoStack.length})`}>
+              <Button
+                size="xs"
+                pill
+                variant="outline"
+                onClick={undo}
+                style={{ fontSize: "0.72rem" }}
+              >
+                <Undo2 size={12} />
+                <span>撤销</span>
+              </Button>
+            </Tooltip>
+          )}
+
+          <Tooltip content="工作台设置">
             <Button
               size="xs"
               pill
-              variant="outline"
-              onClick={undo}
-              title={`撤销上一步修改 (${undoStack.length})`}
-              style={{ fontSize: "0.72rem" }}
+              variant="ghost"
+              onClick={() => setSettingsOpen(true)}
+              style={{
+                color: "var(--text-muted)",
+                padding: "0.35rem",
+              }}
             >
-              <Undo2 size={12} />
-              <span>撤销</span>
+              <Settings size={15} />
             </Button>
-          )}
-
-          <Button
-            size="xs"
-            pill
-            variant="ghost"
-            onClick={() => setSettingsOpen(true)}
-            title="工作台设置"
-            style={{
-              color: "var(--text-muted)",
-              padding: "0.35rem",
-            }}
-          >
-            <Settings size={15} />
-          </Button>
+          </Tooltip>
         </div>
       </div>
       <WorkbenchFilterModal isOpen={filterOpen} onClose={() => setFilterOpen(false)} />

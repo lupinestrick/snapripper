@@ -20,6 +20,8 @@ import { Dialog } from "@/components/ui/dialog";
 import { matchTabWithRule } from "@/services/ruleEngine";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   Plus,
   Trash2,
@@ -114,8 +116,9 @@ const RuleGridCard = React.memo(function RuleGridCard({
       style={{
         padding: "0.95rem 0.9rem 0.75rem",
         minHeight: "184px",
-        borderRadius: "0.85rem",
-        border: "1.5px solid",
+        borderRadius: "var(--radius-card, 8px)",
+        border: "1px solid",
+        boxShadow: "var(--shadow-sm)",
         borderColor: isDragTarget
           ? "var(--accent-solid)"
           : rule.enabled
@@ -549,18 +552,7 @@ export function RulesPage() {
 
       {/* Rules List or Grid */}
       {visibleRulesWithIndex.length === 0 ? (
-        <div
-          style={{
-            padding: "2rem 1rem",
-            textAlign: "center",
-            borderRadius: "0.9rem",
-            border: "1px dashed var(--border-subtle)",
-            color: "var(--text-muted)",
-            fontSize: "0.82rem",
-          }}
-        >
-          当前筛选条件下暂无规则
-        </div>
+        <EmptyState bordered title="当前筛选条件下暂无规则" />
       ) : layoutMode === "grid" ? (
         <div
           style={{
@@ -951,21 +943,13 @@ export function RulesPage() {
                         backgroundColor: "var(--bg-card)",
                       }}
                     >
-                      <input
+                      <Input
                         type="text"
+                        size="sm"
                         value={previewSearch}
                         onChange={(e) => setPreviewSearch(e.target.value)}
                         placeholder="按标题或 URL 搜索命中标签..."
-                        style={{
-                          flex: 1,
-                          padding: "0.4rem 0.7rem",
-                          borderRadius: "0.55rem",
-                          border: "1px solid var(--border-subtle)",
-                          backgroundColor: "var(--bg-surface)",
-                          color: "var(--text-main)",
-                          fontSize: "0.78rem",
-                          outline: "none",
-                        }}
+                        style={{ flex: 1, fontSize: "0.78rem" }}
                       />
                       <Badge variant="subtle" size="sm">
                         {q ? `${filtered.length} / ${allMatched.length}` : `${allMatched.length} 页`}

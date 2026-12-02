@@ -4,6 +4,7 @@ import React, { useMemo } from "react";
 import { createListCollection, Select as ArkSelect } from "@ark-ui/react/select";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { SwitchRow } from "@/components/ui/switch";
 import { useConfigStore } from "@/store/useConfigStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { flattenTabTree } from "@/services/snapshotParser";
@@ -318,66 +319,29 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
                   gap: "0.65rem",
                 }}
               >
-                {/* Only Unmatched by Rules */}
-                <label
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    fontSize: "0.78rem",
-                    color: onlyUnmatchedByRules ? "var(--accent-text)" : "var(--text-muted)",
-                    fontWeight: onlyUnmatchedByRules ? 600 : 400,
-                    cursor: "pointer",
-                  }}
-                >
-                  <span>仅显示规则未命中 ({unmatchedCount})</span>
-                  <input
-                    type="checkbox"
-                    checked={onlyUnmatchedByRules}
-                    onChange={(e) => setOnlyUnmatchedByRules(e.target.checked)}
-                    style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
-                  />
-                </label>
+                <SwitchRow
+                  variant="inline"
+                  fontSize="0.78rem"
+                  label={`仅显示规则未命中 (${unmatchedCount})`}
+                  checked={onlyUnmatchedByRules}
+                  onChange={setOnlyUnmatchedByRules}
+                />
 
-                {/* Only Pinned */}
-                <label
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    fontSize: "0.78rem",
-                    color: "var(--text-muted)",
-                    cursor: "pointer",
-                  }}
-                >
-                  <span>仅显示置顶标签</span>
-                  <input
-                    type="checkbox"
-                    checked={onlyPinned}
-                    onChange={(e) => setOnlyPinned(e.target.checked)}
-                    style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
-                  />
-                </label>
+                <SwitchRow
+                  variant="inline"
+                  fontSize="0.78rem"
+                  label="仅显示置顶标签"
+                  checked={onlyPinned}
+                  onChange={setOnlyPinned}
+                />
 
-                {/* Only Duplicates (retained in modal for OverviewHopup jumps) */}
-                <label
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    fontSize: "0.78rem",
-                    color: "var(--text-muted)",
-                    cursor: "pointer",
-                  }}
-                >
-                  <span>仅显示重复 URL ({duplicateUrls.size})</span>
-                  <input
-                    type="checkbox"
-                    checked={onlyDuplicates}
-                    onChange={(e) => setOnlyDuplicates(e.target.checked)}
-                    style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
-                  />
-                </label>
+                <SwitchRow
+                  variant="inline"
+                  fontSize="0.78rem"
+                  label={`仅显示重复 URL (${duplicateUrls.size})`}
+                  checked={onlyDuplicates}
+                  onChange={setOnlyDuplicates}
+                />
               </div>
             </div>
 

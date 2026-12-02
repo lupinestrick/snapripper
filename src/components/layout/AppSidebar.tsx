@@ -630,8 +630,8 @@ export function AppSidebar() {
                       {[
                         { key: "grouped", count: composition.groupedCount, color: "var(--accent-solid)" },
                         { key: "loose", count: composition.looseCount, color: "var(--border-card)" },
-                        { key: "duplicate", count: composition.duplicateTabCount, color: "#f59e0b" },
-                        { key: "exempt", count: composition.exemptCount, color: "#10b981" },
+                        { key: "duplicate", count: composition.duplicateTabCount, color: "var(--warning)" },
+                        { key: "exempt", count: composition.exemptCount, color: "var(--success)" },
                       ]
                         .filter((seg) => seg.count > 0)
                         .map((seg) => (

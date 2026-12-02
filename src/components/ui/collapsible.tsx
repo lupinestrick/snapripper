@@ -1,0 +1,106 @@
+"use client";
+
+import React from "react";
+import { Collapsible as ArkCollapsible } from "@ark-ui/react/collapsible";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { collapsible as collapsibleRecipe } from "@/../styled-system/recipes";
+
+export interface CollapsibleSectionProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  trigger: React.ReactNode;
+  headerActions?: React.ReactNode;
+  children: React.ReactNode;
+  className?: string;
+  style?: React.CSSProperties;
+  headerStyle?: React.CSSProperties;
+  triggerStyle?: React.CSSProperties;
+  contentStyle?: React.CSSProperties;
+  showChevron?: boolean;
+  chevronPosition?: "left" | "right";
+}
+
+/**
+ * 统一可折叠区块（基于 Ark UI Collapsible + Park UI collapsible recipe）
+ */
+export function CollapsibleSection({
+  open,
+  onOpenChange,
+  trigger,
+  headerActions,
+  children,
+  className,
+  style,
+  headerStyle,
+  triggerStyle,
+  contentStyle,
+  showChevron = true,
+  chevronPosition = "right",
+}: CollapsibleSectionProps) {
+  const classes = collapsibleRecipe();
+  const chevron = showChevron ? (
+    open ? (
+      <ChevronDown size={16} color="var(--text-muted)" />
+    ) : (
+      <ChevronRight size={16} color="var(--text-muted)" />
+    )
+  ) : null;
+
+  return (
+    <ArkCollapsible.Root
+      open={open}
+      onOpenChange={(details) => onOpenChange(details.open)}
+      className={[classes.root, "sr-collapsible", className]
+        .filter(Boolean)
+        .join(" ")}
+      style={style}
+    >
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "0.5rem",
+          ...headerStyle,
+        }}
+      >
+        <ArkCollapsible.Trigger
+          className={classes.trigger}
+          style={{
+            flex: 1,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "0.5rem",
+            width: "100%",
+            background: "transparent",
+            border: "none",
+            padding: 0,
+            color: "inherit",
+            textAlign: "left",
+            cursor: "pointer",
+            ...triggerStyle,
+          }}
+        >
+          <span
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "0.55rem",
+              flex: 1,
+              minWidth: 0,
+            }}
+          >
+            {chevronPosition === "left" && chevron}
+            {trigger}
+          </span>
+          {chevronPosition === "right" && chevron}
+        </ArkCollapsible.Trigger>
+        {headerActions}
+      </div>
+      <ArkCollapsible.Content className={classes.content} style={contentStyle}>
+        {children}
+      </ArkCollapsible.Content>
+    </ArkCollapsible.Root>
+  );
+}

@@ -45,6 +45,12 @@ import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { HorizontalStrip } from "@/components/ui/horizontal-strip";
+import { Popover } from "@/components/ui/popover";
+import { Tooltip } from "@/components/ui/tooltip";
+import { Card } from "@/components/ui/card";
+import { ProgressBar } from "@/components/ui/progress";
+import { EmptyState } from "@/components/ui/empty-state";
 import { INITIAL_ARCHITECT_ANALYSIS_PROMPT } from "@/constants/aiPrompts";
 import {
   Bot,
@@ -326,6 +332,7 @@ export function AIPage() {
 
   const [isRunningSharedTagging, setIsRunningSharedTagging] = useState(false);
   const [sharedTaggingProgress, setSharedTaggingProgress] = useState("");
+  const [sharedTaggingPct, setSharedTaggingPct] = useState<number | null>(null);
   const sharedTaggingAbortRef = useRef<AbortController | null>(null);
 
   const [inputPrompt, setInputPrompt] = useState("");
@@ -348,8 +355,6 @@ export function AIPage() {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const modelMenuRef = useRef<HTMLDivElement>(null);
-  const historyMenuRef = useRef<HTMLDivElement>(null);
 
   const currentProviderDef = getProviderMeta(aiConfig, aiConfig.provider);
   const dropdownCfg = aiDropdownSettings || DEFAULT_AI_DROPDOWN_SETTINGS;
@@ -372,22 +377,6 @@ export function AIPage() {
   );
 
   useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
-      if (modelMenuRef.current && !modelMenuRef.current.contains(e.target as Node)) {
-        setModelMenuOpen(false);
-      }
-      if (historyMenuRef.current && !historyMenuRef.current.contains(e.target as Node)) {
-        setHistoryMenuOpen(false);
-        setEditingSessionId(null);
-      }
-    };
-    if (modelMenuOpen || historyMenuOpen) {
-      document.addEventListener("mousedown", handleOutside);
-    }
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, [modelMenuOpen, historyMenuOpen]);
-
-  useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [aiChatMessages, isGenerating]);
 
@@ -404,10 +393,18 @@ export function AIPage() {
   );
   const panelCount = rawSnapshot?.panels ? Object.keys(rawSnapshot.panels).length : 0;
 
+  const architectUseAiTags = uiSettings?.aiArchitectUseAiTags ?? true;
+  const architectCategoryBudget = uiSettings?.aiArchitectCategoryBudget || "auto";
+
   const clusterReport = useMemo<ClusterCompressionReport | undefined>(() => {
     if (!rawSnapshot || allTabs.length === 0) return undefined;
-    return clusterSnapshotTabs(allTabs, rawSnapshot.panels, granularity, aiTabTags);
-  }, [rawSnapshot, allTabs, granularity, aiTabTags]);
+    return clusterSnapshotTabs(
+      allTabs,
+      rawSnapshot.panels,
+      granularity,
+      architectUseAiTags ? aiTabTags : undefined
+    );
+  }, [rawSnapshot, allTabs, granularity, architectUseAiTags, aiTabTags]);
 
   const sharedTagSummaries = useMemo(
     () => summarizeTabTags(aiTabTags || {}),
@@ -430,6 +427,7 @@ export function AIPage() {
     sharedTaggingAbortRef.current = controller;
     setIsRunningSharedTagging(true);
     setSharedTaggingProgress("准备中…");
+    setSharedTaggingPct(null);
     try {
       const result = await runBatchTabTagging(
         allTabs,
@@ -440,6 +438,9 @@ export function AIPage() {
           onUsage: (u) => recordAIUsage(u),
           onProgress: (p) => {
             setSharedTaggingProgress(`${p.currentBatch}/${p.totalBatches}`);
+            setSharedTaggingPct(
+              p.totalBatches > 0 ? Math.round((p.currentBatch / p.totalBatches) * 100) : null
+            );
             setAiTabTags(p.tagsMap);
           },
         }
@@ -456,6 +457,7 @@ export function AIPage() {
       sharedTaggingAbortRef.current = null;
       setIsRunningSharedTagging(false);
       setSharedTaggingProgress("");
+      setSharedTaggingPct(null);
     }
   };
 
@@ -644,6 +646,7 @@ export function AIPage() {
           mode: isFreshGeneration ? "architect" : "refine",
           activeSchemes: latestSchemesMsg?.schemes,
           customRefinementPrompt: aiPrompts?.architectRefinementPrompt,
+          categoryBudget: architectCategoryBudget,
           onUsage: (u) => {
             usageRecorded = true;
             recordAIUsage(u);
@@ -867,12 +870,13 @@ export function AIPage() {
     >
       {/* Minimal Top Bar */}
       <header
+        className="sr-page-toolbar"
         style={{
-          height: "50px",
+          minHeight: "52px",
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          padding: "0 1rem",
+          padding: "0.55rem 1.25rem",
           borderBottom: "1px solid var(--border-subtle)",
           backgroundColor: "var(--bg-surface)",
           flexShrink: 0,
@@ -884,54 +888,52 @@ export function AIPage() {
           <SidebarDrawerTrigger />
 
           {/* Provider & Model Dropdown Trigger */}
-          <div ref={modelMenuRef} style={{ position: "relative" }}>
-            <button
-              type="button"
-              onClick={() => setModelMenuOpen((prev) => !prev)}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "0.3rem",
-                padding: "0.25rem 0.55rem",
-                borderRadius: "8px",
-                backgroundColor: modelMenuOpen ? "var(--bg-subtle)" : "transparent",
-                border: "none",
-                color: "var(--text-main)",
-                fontSize: "0.84rem",
-                fontWeight: 600,
-                cursor: "pointer",
-                whiteSpace: "nowrap",
-              }}
-              title="切换供应商与模型"
-            >
-              <span>{currentProviderDef.name}</span>
-              <span style={{ fontSize: "0.74rem", color: "var(--text-muted)", fontWeight: 400 }}>
-                ({aiConfig.model || currentProviderDef.model})
-              </span>
-              <ChevronDown
-                size={13}
+          <Popover.Root
+            open={modelMenuOpen}
+            onOpenChange={(d) => setModelMenuOpen(d.open)}
+            positioning={{ placement: "bottom-start", gutter: 6 }}
+            lazyMount
+            unmountOnExit
+          >
+            <Popover.Trigger asChild>
+              <button
+                type="button"
                 style={{
-                  color: "var(--text-muted)",
-                  transform: modelMenuOpen ? "rotate(180deg)" : "rotate(0deg)",
-                  transition: "transform 0.15s ease",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "0.3rem",
+                  padding: "0.25rem 0.55rem",
+                  borderRadius: "8px",
+                  backgroundColor: modelMenuOpen ? "var(--bg-subtle)" : "transparent",
+                  border: "none",
+                  color: "var(--text-main)",
+                  fontSize: "0.84rem",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
                 }}
-              />
-            </button>
+                title="切换供应商与模型"
+              >
+                <span>{currentProviderDef.name}</span>
+                <span style={{ fontSize: "0.74rem", color: "var(--text-muted)", fontWeight: 400 }}>
+                  ({aiConfig.model || currentProviderDef.model})
+                </span>
+                <ChevronDown
+                  size={13}
+                  style={{
+                    color: "var(--text-muted)",
+                    transform: modelMenuOpen ? "rotate(180deg)" : "rotate(0deg)",
+                    transition: "transform 0.15s ease",
+                  }}
+                />
+              </button>
+            </Popover.Trigger>
 
-            {modelMenuOpen && (
-              <div
-                className="sr-popover-in"
+            <Popover.Positioner>
+              <Popover.Content
                 style={{
-                  position: "absolute",
-                  top: "calc(100% + 6px)",
-                  left: 0,
                   width: "300px",
                   maxWidth: "88vw",
-                  backgroundColor: "var(--bg-surface)",
-                  border: "1px solid var(--border-card)",
-                  borderRadius: "0.85rem",
-                  boxShadow: "0 12px 28px -5px rgba(0, 0, 0, 0.35)",
-                  zIndex: 50,
                   overflow: "hidden",
                   display: "flex",
                   flexDirection: "column",
@@ -1105,9 +1107,9 @@ export function AIPage() {
                     <span>设置</span>
                   </button>
                 </div>
-              </div>
-            )}
-          </div>
+              </Popover.Content>
+            </Popover.Positioner>
+          </Popover.Root>
 
           {clusterReport && (
             <button
@@ -1139,22 +1141,23 @@ export function AIPage() {
 
         <div style={{ display: "flex", alignItems: "center", gap: "0.25rem", flexShrink: 0 }}>
           {rawSnapshot && (
-            <Button
-              variant="outline"
-              size="xs"
-              pill
-              onClick={undo}
-              disabled={undoStack.length === 0}
-              title="撤销 (Undo)"
-              style={{
-                width: "30px",
-                height: "30px",
-                padding: 0,
-                color: undoStack.length > 0 ? "var(--text-main)" : "var(--text-muted)",
-              }}
-            >
-              <Undo2 size={14} />
-            </Button>
+            <Tooltip content="撤销 (Undo)">
+              <Button
+                variant="outline"
+                size="xs"
+                pill
+                onClick={undo}
+                disabled={undoStack.length === 0}
+                style={{
+                  width: "30px",
+                  height: "30px",
+                  padding: 0,
+                  color: undoStack.length > 0 ? "var(--text-main)" : "var(--text-muted)",
+                }}
+              >
+                <Undo2 size={14} />
+              </Button>
+            </Tooltip>
           )}
 
           <Button
@@ -1172,41 +1175,42 @@ export function AIPage() {
           {/* Chat History Dropdown (when layout === "dropdown", or sidebar is collapsed in "sidebar" mode) */}
           {resolveEffectiveAIChatHistoryLayout(uiSettings?.aiChatHistoryLayout, sidebarCollapsed) ===
             "dropdown" && (
-            <div ref={historyMenuRef} style={{ position: "relative" }}>
-            <Button
-              variant="ghost"
-              size="xs"
-              pill
-              onClick={() => setHistoryMenuOpen((prev) => !prev)}
-              title="对话历史"
-              style={{
-                color: historyMenuOpen ? "var(--accent)" : "var(--text-muted)",
-                padding: "0.3rem 0.4rem",
+            <Popover.Root
+              open={historyMenuOpen}
+              onOpenChange={(d) => {
+                setHistoryMenuOpen(d.open);
+                if (!d.open) setEditingSessionId(null);
               }}
+              positioning={{ placement: "bottom-end", gutter: 6 }}
+              lazyMount
+              unmountOnExit
             >
-              <History size={14} />
-              <ChevronDown size={11} />
-            </Button>
+              <Popover.Trigger asChild>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  pill
+                  title="对话历史"
+                  style={{
+                    color: historyMenuOpen ? "var(--accent)" : "var(--text-muted)",
+                    padding: "0.3rem 0.4rem",
+                  }}
+                >
+                  <History size={14} />
+                  <ChevronDown size={11} />
+                </Button>
+              </Popover.Trigger>
 
-            {historyMenuOpen && (
-              <div
-                className="sr-popover-in"
-                style={{
-                  position: "absolute",
-                  top: "calc(100% + 6px)",
-                  right: 0,
-                  width: "290px",
-                  maxWidth: "88vw",
-                  backgroundColor: "var(--bg-surface)",
-                  border: "1px solid var(--border-card)",
-                  borderRadius: "0.85rem",
-                  boxShadow: "0 12px 28px -5px rgba(0, 0, 0, 0.35)",
-                  zIndex: 55,
-                  overflow: "hidden",
-                  display: "flex",
-                  flexDirection: "column",
-                }}
-              >
+              <Popover.Positioner>
+                <Popover.Content
+                  style={{
+                    width: "290px",
+                    maxWidth: "88vw",
+                    overflow: "hidden",
+                    display: "flex",
+                    flexDirection: "column",
+                  }}
+                >
                 <div
                   style={{
                     padding: "0.55rem 0.75rem",
@@ -1374,26 +1378,95 @@ export function AIPage() {
                     })
                   )}
                 </div>
-              </div>
-            )}
-            </div>
+              </Popover.Content>
+            </Popover.Positioner>
+          </Popover.Root>
           )}
 
-          <Button
-            variant="ghost"
-            size="xs"
-            pill
-            onClick={() => {
-              setSettingsHopupTab("architect");
-              setModelSettingsHopupOpen(true);
-            }}
-            title="AI 架构师设置"
-            style={{ color: "var(--text-muted)", padding: "0.35rem" }}
-          >
-            <Settings size={15} />
-          </Button>
+          <Tooltip content="AI 架构师设置">
+            <Button
+              variant="ghost"
+              size="xs"
+              pill
+              onClick={() => {
+                setSettingsHopupTab("architect");
+                setModelSettingsHopupOpen(true);
+              }}
+              style={{ color: "var(--text-muted)", padding: "0.35rem" }}
+            >
+              <Settings size={15} />
+            </Button>
+          </Tooltip>
         </div>
       </header>
+
+      {/* Horizontal Chat History Strip (when layout === "horizontal") */}
+      {resolveEffectiveAIChatHistoryLayout(uiSettings?.aiChatHistoryLayout, sidebarCollapsed) ===
+        "horizontal" && (
+        <HorizontalStrip
+          ariaLabel="对话历史横向栏"
+          activeKey={activeChatSessionId || null}
+          itemCount={(aiChatSessions || []).length}
+          style={{ paddingInline: "1.25rem" }}
+          leading={
+            <button
+              type="button"
+              className="sr-hstrip-item"
+              onClick={startNewAiChat}
+              title="新建对话"
+            >
+              <Plus size={13} />
+              <span>新对话</span>
+            </button>
+          }
+        >
+          {(!aiChatSessions || aiChatSessions.length === 0) ? (
+            <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", paddingInline: "0.25rem" }}>
+              暂无历史对话
+            </span>
+          ) : (
+            aiChatSessions.map((session) => {
+              const isActive = session.id === activeChatSessionId;
+              return (
+                <div
+                  key={session.id}
+                  className="sr-hstrip-item"
+                  data-active={isActive ? "true" : "false"}
+                >
+                  <button
+                    type="button"
+                    onClick={() => selectAiChatSession(session.id)}
+                    title={session.title}
+                    style={{
+                      background: "transparent",
+                      border: "none",
+                      color: "inherit",
+                      font: "inherit",
+                      cursor: "pointer",
+                      padding: 0,
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                      maxWidth: "160px",
+                    }}
+                  >
+                    {session.title}
+                  </button>
+                  <button
+                    type="button"
+                    className="sr-hstrip-close"
+                    onClick={() => deleteAiChatSession(session.id)}
+                    title="删除对话"
+                    aria-label={`删除对话 ${session.title}`}
+                  >
+                    <X size={11} />
+                  </button>
+                </div>
+              );
+            })
+          )}
+        </HorizontalStrip>
+      )}
 
       {/* Scrollable Chat Stream */}
       <div
@@ -1456,14 +1529,12 @@ export function AIPage() {
               </h2>
 
               {rawSnapshot && clusterReport ? (
-                <div
+                <Card.Root
+                  surface="surface"
+                  padding="1rem 1.15rem"
                   style={{
                     width: "100%",
                     marginTop: "0.75rem",
-                    padding: "1rem 1.15rem",
-                    borderRadius: "0.9rem",
-                    backgroundColor: "var(--bg-surface)",
-                    border: "1px solid var(--border-card)",
                     display: "flex",
                     flexDirection: "column",
                     gap: "0.85rem",
@@ -1610,10 +1681,18 @@ export function AIPage() {
                             {isRunningSharedTagging
                               ? `打标中 ${sharedTaggingProgress}`
                               : sharedTagSummaries.length > 0
-                                ? "更新打标"
+                                ? "更新"
                                 : "先打标再分析"}
                           </span>
                         </Button>
+                      )}
+                      {isRunningSharedTagging && (
+                        <ProgressBar
+                          size="sm"
+                          value={sharedTaggingPct}
+                          valueText={sharedTaggingProgress}
+                          style={{ flexBasis: "100%" }}
+                        />
                       )}
                     </div>
                   )}
@@ -1739,11 +1818,12 @@ export function AIPage() {
                       <span>直接生成重构方案</span>
                     </Button>
                   </div>
-                </div>
+                </Card.Root>
               ) : (
-                <p style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginTop: "0.4rem" }}>
-                  请先在工作台导入 Sidebery 快照
-                </p>
+                <EmptyState
+                  title="请先在工作台导入 Sidebery 快照"
+                  style={{ paddingBlock: "1rem" }}
+                />
               )}
             </div>
           )}

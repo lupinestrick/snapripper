@@ -18,7 +18,7 @@ import { isGroupTab } from "@/services/snapshotParser";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
+import { UnifiedSelect } from "@/components/ui/select";
 import { X, Plus, Trash2, Check, Eye, Copy } from "lucide-react";
 
 interface RuleEditorModalProps {
@@ -252,54 +252,52 @@ export function RuleEditorModal({
                 ))}
               </div>
 
-              <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
-                <Select
+              <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+                <UnifiedSelect
                   value={draft.scope}
-                  onChange={(e) =>
+                  onChange={(val) =>
                     setDraft({
                       ...draft,
-                      scope: e.target.value as RuleScope,
+                      scope: val as RuleScope,
                       targetScopeId: "",
                     })
                   }
-                  pill={false}
-                  style={{ fontSize: "0.75rem" }}
-                >
-                  <option value="all">全局范围</option>
-                  <option value="panel">限定面板</option>
-                  <option value="container">限定容器</option>
-                </Select>
+                  controlWidth="120px"
+                  options={[
+                    { value: "all", label: "全局范围" },
+                    { value: "panel", label: "限定面板" },
+                    { value: "container", label: "限定容器" },
+                  ]}
+                />
 
                 {draft.scope === "panel" && (
-                  <Select
-                    value={draft.targetScopeId || ""}
-                    onChange={(e) => setDraft({ ...draft, targetScopeId: e.target.value })}
-                    pill={false}
-                    style={{ fontSize: "0.75rem" }}
-                  >
-                    <option value="">选择面板...</option>
-                    {Object.entries(panels).map(([id, p]: [string, any]) => (
-                      <option key={id} value={id}>
-                        {p.name || id}
-                      </option>
-                    ))}
-                  </Select>
+                  <UnifiedSelect
+                    value={draft.targetScopeId || "__none__"}
+                    onChange={(val) => setDraft({ ...draft, targetScopeId: val === "__none__" ? "" : val })}
+                    controlWidth="160px"
+                    options={[
+                      { value: "__none__", label: "选择面板..." },
+                      ...Object.entries(panels).map(([id, p]: [string, any]) => ({
+                        value: id,
+                        label: p.name || id,
+                      })),
+                    ]}
+                  />
                 )}
 
                 {draft.scope === "container" && (
-                  <Select
-                    value={draft.targetScopeId || ""}
-                    onChange={(e) => setDraft({ ...draft, targetScopeId: e.target.value })}
-                    pill={false}
-                    style={{ fontSize: "0.75rem" }}
-                  >
-                    <option value="">选择容器...</option>
-                    {Object.entries(containers).map(([id, c]: [string, any]) => (
-                      <option key={id} value={id}>
-                        {c.name || id}
-                      </option>
-                    ))}
-                  </Select>
+                  <UnifiedSelect
+                    value={draft.targetScopeId || "__none__"}
+                    onChange={(val) => setDraft({ ...draft, targetScopeId: val === "__none__" ? "" : val })}
+                    controlWidth="160px"
+                    options={[
+                      { value: "__none__", label: "选择容器..." },
+                      ...Object.entries(containers).map(([id, c]: [string, any]) => ({
+                        value: id,
+                        label: c.name || id,
+                      })),
+                    ]}
+                  />
                 )}
               </div>
             </div>
@@ -355,44 +353,44 @@ export function RuleEditorModal({
                   key={cond.id}
                   style={{
                     display: "grid",
-                    gridTemplateColumns: "92px 86px 1fr 28px",
+                    gridTemplateColumns: "102px 94px 1fr 28px",
                     gap: "0.4rem",
                     alignItems: "center",
                   }}
                 >
-                  <Select
+                  <UnifiedSelect
                     value={cond.field}
-                    onChange={(e) =>
-                      handleUpdateCondition(idx, { field: e.target.value as RuleConditionField })
+                    onChange={(val) =>
+                      handleUpdateCondition(idx, { field: val as RuleConditionField })
                     }
-                    pill={false}
-                    style={{ fontSize: "0.74rem", padding: "0.3rem 0.4rem" }}
-                  >
-                    <option value="domain">域名</option>
-                    <option value="urlPath">路径</option>
-                    <option value="title">标题</option>
-                    <option value="url">完整 URL</option>
-                    <option value="panel">来源面板</option>
-                    <option value="container">所属容器</option>
-                  </Select>
+                    controlWidth="100%"
+                    options={[
+                      { value: "domain", label: "域名" },
+                      { value: "urlPath", label: "路径" },
+                      { value: "title", label: "标题" },
+                      { value: "url", label: "完整 URL" },
+                      { value: "panel", label: "来源面板" },
+                      { value: "container", label: "所属容器" },
+                    ]}
+                  />
 
-                  <Select
+                  <UnifiedSelect
                     value={cond.operator}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       handleUpdateCondition(idx, {
-                        operator: e.target.value as RuleConditionOperator,
+                        operator: val as RuleConditionOperator,
                       })
                     }
-                    pill={false}
-                    style={{ fontSize: "0.74rem", padding: "0.3rem 0.4rem" }}
-                  >
-                    <option value="contains">包含</option>
-                    <option value="equals">等于</option>
-                    <option value="startsWith">开头为</option>
-                    <option value="regex">正则</option>
-                    <option value="notContains">不包含</option>
-                    <option value="notEquals">不等于</option>
-                  </Select>
+                    controlWidth="100%"
+                    options={[
+                      { value: "contains", label: "包含" },
+                      { value: "equals", label: "等于" },
+                      { value: "startsWith", label: "开头为" },
+                      { value: "regex", label: "正则" },
+                      { value: "notContains", label: "不包含" },
+                      { value: "notEquals", label: "不等于" },
+                    ]}
+                  />
 
                   <Input
                     type="text"
@@ -448,31 +446,31 @@ export function RuleEditorModal({
             >
               <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>执行动作 (Then)</span>
               <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-                <Select
+                <UnifiedSelect
                   value={actionType}
-                  onChange={(e) =>
+                  onChange={(val) =>
                     setDraft({
                       ...draft,
                       action: {
                         ...draft.action,
-                        type: e.target.value as RuleActionType,
+                        type: val as RuleActionType,
                       },
                     })
                   }
-                  pill={false}
-                  style={{ fontSize: "0.76rem" }}
-                >
-                  <option value="group">自动建折叠组</option>
-                  <option value="groupAndMove">建组并移至指定面板</option>
-                  <option value="moveToPanel">仅移至指定面板</option>
-                  <option value="exempt">跳过保护（不归类）</option>
-                </Select>
+                  controlWidth="185px"
+                  options={[
+                    { value: "group", label: "自动建折叠组" },
+                    { value: "groupAndMove", label: "建组并移至指定面板" },
+                    { value: "moveToPanel", label: "仅移至指定面板" },
+                    { value: "exempt", label: "跳过保护（不归类）" },
+                  ]}
+                />
 
                 {(actionType === "moveToPanel" || actionType === "groupAndMove") && (
-                  <Select
-                    value={draft.action?.targetPanelId || ""}
-                    onChange={(e) => {
-                      const pid = e.target.value;
+                  <UnifiedSelect
+                    value={draft.action?.targetPanelId || "__none__"}
+                    onChange={(val) => {
+                      const pid = val === "__none__" ? "" : val;
                       setDraft({
                         ...draft,
                         action: {
@@ -483,16 +481,15 @@ export function RuleEditorModal({
                         },
                       });
                     }}
-                    pill={false}
-                    style={{ fontSize: "0.76rem" }}
-                  >
-                    <option value="">选择目标面板...</option>
-                    {Object.entries(panels).map(([id, p]: [string, any]) => (
-                      <option key={id} value={id}>
-                        {p.name || id}
-                      </option>
-                    ))}
-                  </Select>
+                    controlWidth="180px"
+                    options={[
+                      { value: "__none__", label: "选择目标面板..." },
+                      ...Object.entries(panels).map(([id, p]: [string, any]) => ({
+                        value: id,
+                        label: p.name || id,
+                      })),
+                    ]}
+                  />
                 )}
               </div>
             </div>
@@ -656,21 +653,13 @@ export function RuleEditorModal({
                       backgroundColor: "var(--bg-card)",
                     }}
                   >
-                    <input
+                    <Input
                       type="text"
+                      size="sm"
                       value={matchSearch}
                       onChange={(e) => setMatchSearch(e.target.value)}
                       placeholder="按标题或 URL 搜索命中标签..."
-                      style={{
-                        flex: 1,
-                        padding: "0.4rem 0.7rem",
-                        borderRadius: "0.55rem",
-                        border: "1px solid var(--border-subtle)",
-                        backgroundColor: "var(--bg-surface)",
-                        color: "var(--text-main)",
-                        fontSize: "0.78rem",
-                        outline: "none",
-                      }}
+                      style={{ flex: 1, fontSize: "0.78rem" }}
                     />
                     <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", flexShrink: 0 }}>
                       {q ? `${filtered.length} / ${liveMatches.length}` : `${liveMatches.length} 页`}

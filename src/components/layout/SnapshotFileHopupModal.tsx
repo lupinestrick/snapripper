@@ -17,7 +17,8 @@ import {
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
+import { UnifiedTabs } from "@/components/ui/tabs";
+import { Input, Textarea } from "@/components/ui/input";
 import { PanelLoadBar } from "@/components/ui/PanelLoadBar";
 import {
   ArrowLeft,
@@ -428,50 +429,35 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
             </Dialog.CloseTrigger>
           </div>
 
-          {/* Segmented Top Tabs */}
-          <div
-            style={{
-              padding: "0.5rem 1.25rem",
-              borderBottom: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-surface)",
-              display: "flex",
-              alignItems: "center",
-              gap: "0.4rem",
-              flexWrap: "wrap",
-              flexShrink: 0,
-            }}
-          >
-            <Button
-              type="button"
-              variant={viewMode === "io" ? "subtle" : "ghost"}
-              size="xs"
-              pill
-              onClick={() => setViewMode("io")}
-            >
-              <Upload size={13} />
-              <span>导入 / 导出</span>
-            </Button>
-            <Button
-              type="button"
-              variant={viewMode === "compare" ? "subtle" : "ghost"}
-              size="xs"
-              pill
-              disabled={!rawSnapshot}
-              onClick={() => setViewMode("compare")}
-            >
-              <GitCompare size={13} />
-              <span>
-                原件差异对比
-                {baselineDiff.hasChanges
-                  ? ` (${baselineDiff.removedCount + baselineDiff.movedInCount + baselineDiff.newGroupsCount})`
-                  : ""}
-              </span>
-            </Button>
-          </div>
+          {/* Underline Tabs */}
+          <UnifiedTabs
+            value={viewMode}
+            onChange={setViewMode}
+            size="sm"
+            listStyle={{ padding: "0 1.25rem", flexShrink: 0 }}
+            items={[
+              { value: "io", label: "导入 / 导出", icon: <Upload size={13} /> },
+              {
+                value: "compare",
+                disabled: !rawSnapshot,
+                icon: <GitCompare size={13} />,
+                label: (
+                  <>
+                    原件差异对比
+                    {baselineDiff.hasChanges
+                      ? ` (${baselineDiff.removedCount + baselineDiff.movedInCount + baselineDiff.newGroupsCount})`
+                      : ""}
+                  </>
+                ),
+              },
+            ]}
+          />
 
           {/* Body */}
           {viewMode === "compare" ? (
             <div
+              key="compare"
+              className="sr-tab-panel-in"
               style={{
                 flex: 1,
                 overflowY: "auto",
@@ -499,13 +485,13 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                   <span>
                     总标签：<b>{baselineDiff.totalBeforeTabs}</b> → <b>{baselineDiff.totalAfterTabs}</b>
                   </span>
-                  <Badge variant="outline" style={{ fontSize: "0.68rem", color: "#ef4444" }}>
+                  <Badge variant="outline" style={{ fontSize: "0.68rem", color: "var(--danger)" }}>
                     移除/删重 -{baselineDiff.removedCount}
                   </Badge>
                   <Badge variant="outline" style={{ fontSize: "0.68rem", color: "var(--accent-text)" }}>
                     迁入/重排 {baselineDiff.movedInCount}
                   </Badge>
-                  <Badge variant="outline" style={{ fontSize: "0.68rem", color: "#10b981" }}>
+                  <Badge variant="outline" style={{ fontSize: "0.68rem", color: "var(--success)" }}>
                     新建分组 +{baselineDiff.newGroupsCount}
                   </Badge>
                 </div>
@@ -601,7 +587,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
 
                       {panel.newGroups.length > 0 && (
                         <div style={{ fontSize: "0.74rem" }}>
-                          <div style={{ color: "#10b981", fontWeight: 600, marginBottom: "0.25rem" }}>
+                          <div style={{ color: "var(--success)", fontWeight: 600, marginBottom: "0.25rem" }}>
                             + 新建分组 ({panel.newGroups.length})
                           </div>
                           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}>
@@ -661,7 +647,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                         if (visibleRemoved.length === 0) return null;
                         return (
                           <div style={{ fontSize: "0.74rem" }}>
-                            <div style={{ color: "#ef4444", fontWeight: 600, marginBottom: "0.25rem" }}>
+                            <div style={{ color: "var(--danger)", fontWeight: 600, marginBottom: "0.25rem" }}>
                               - 移出或删除 ({visibleRemoved.length})
                             </div>
                             <div style={{ display: "block", maxHeight: "140px", overflowY: "auto", paddingRight: "0.25rem" }}>
@@ -778,21 +764,16 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
 
                   {pasteMode && (
                     <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
-                      <textarea
+                      <Textarea
                         rows={4}
                         value={pasteJsonText}
                         onChange={(e) => setPasteJsonText(e.target.value)}
                         placeholder="在此粘贴 Sidebery 导出的快照 JSON 内容..."
                         style={{
-                          width: "100%",
                           padding: "0.5rem 0.65rem",
-                          borderRadius: "0.5rem",
                           backgroundColor: "var(--bg-card)",
-                          border: "1px solid var(--border-subtle)",
-                          color: "var(--text-main)",
                           fontSize: "0.75rem",
                           fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-                          outline: "none",
                           resize: "vertical",
                           maxHeight: "140px",
                         }}
@@ -875,7 +856,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                             fontSize: "0.86rem",
                             fontWeight: 700,
                             marginTop: "0.05rem",
-                            color: health.duplicateTabCount > 0 ? "#f59e0b" : "var(--text-main)",
+                            color: health.duplicateTabCount > 0 ? "var(--warning)" : "var(--text-main)",
                           }}
                         >
                           {health.duplicateTabCount} 个
@@ -969,8 +950,8 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                           pill
                           onClick={handleRestoreInitial}
                           style={{
-                            color: "#f59e0b",
-                            borderColor: "rgba(245, 158, 11, 0.45)",
+                            color: "var(--warning)",
+                            borderColor: "var(--warning-border)",
                           }}
                         >
                           <RotateCcw size={12} />

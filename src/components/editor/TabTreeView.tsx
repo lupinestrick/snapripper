@@ -19,6 +19,8 @@ import { filterTree } from "@/services/treeOperations";
 import { buildWorkbenchRulePredicate } from "@/services/ruleEngine";
 import { extractDomain, getFaviconUrl } from "@/utils/urlHelper";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { EmptyState } from "@/components/ui/empty-state";
 
 export function TabTreeView() {
   const density = useConfigStore(state => state.uiSettings.workbenchDensity || "compact");
@@ -100,18 +102,7 @@ export function TabTreeView() {
 
   if (rootNodes.length === 0) {
     return (
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          flex: 1,
-          minHeight: "50vh",
-          color: "var(--text-muted)",
-          gap: "0.75rem",
-        }}
-      >
+      <div style={{ display: "flex", flex: 1, minHeight: "50vh", alignItems: "center", justifyContent: "center" }}>
         <input
           ref={fileInputRef}
           type="file"
@@ -119,63 +110,58 @@ export function TabTreeView() {
           onChange={handleFileUpload}
           style={{ display: "none" }}
         />
-        <Layers size={40} strokeWidth={1.4} color="var(--border-card)" />
-        <span style={{ fontSize: "0.9rem", color: "var(--text-main)", fontWeight: 500 }}>
-          暂无快照
-        </span>
-        <Button
-          variant="solid"
-          size="sm"
-          pill
-          onClick={() => fileInputRef.current?.click()}
-          style={{
-            backgroundColor: "var(--accent-solid)",
-            color: "#fff",
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "0.4rem",
-          }}
-        >
-          <Upload size={14} />
-          <span>导入 JSON</span>
-        </Button>
+        <EmptyState
+          icon={<Layers size={40} strokeWidth={1.4} color="var(--border-card)" />}
+          title="暂无快照"
+          action={
+            <Button
+              variant="solid"
+              size="sm"
+              pill
+              onClick={() => fileInputRef.current?.click()}
+              style={{
+                backgroundColor: "var(--accent-solid)",
+                color: "#fff",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "0.4rem",
+              }}
+            >
+              <Upload size={14} />
+              <span>导入 JSON</span>
+            </Button>
+          }
+        />
       </div>
     );
   }
 
   if (filteredTree.length === 0) {
     return (
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          flex: 1,
-          minHeight: "40vh",
-          color: "var(--text-muted)",
-          gap: "0.65rem",
-        }}
-      >
-        <span style={{ fontSize: "0.88rem" }}>无匹配标签</span>
-        <Button
-          variant="outline"
-          size="xs"
-          pill
-          onClick={() => {
-            setSearchQuery("");
-            setPanelFilter(null);
-            setContainerFilter(null);
-            setOnlyDuplicates(false);
-            setOnlyPinned(false);
-            setRuleFilter(null);
-            setOnlyUnmatchedByRules(false);
-            setAiTagFilter(null);
-          }}
-        >
-          重置筛选
-        </Button>
-      </div>
+      <EmptyState
+        title="无匹配标签"
+        minHeight="40vh"
+        style={{ flex: 1 }}
+        action={
+          <Button
+            variant="outline"
+            size="xs"
+            pill
+            onClick={() => {
+              setSearchQuery("");
+              setPanelFilter(null);
+              setContainerFilter(null);
+              setOnlyDuplicates(false);
+              setOnlyPinned(false);
+              setRuleFilter(null);
+              setOnlyUnmatchedByRules(false);
+              setAiTagFilter(null);
+            }}
+          >
+            重置筛选
+          </Button>
+        }
+      />
     );
   }
 
@@ -348,16 +334,16 @@ function TreeNodeRow({
           )}
         </div>
 
-        <input
-          type="checkbox"
-          aria-label={`选择 ${node.tab.title || "无标题"}`}
+        <Checkbox
+          size="sm"
+          ariaLabel={`选择 ${node.tab.title || "无标题"}`}
           checked={isSelected}
           onChange={() => {}}
           onClick={(e) => {
             e.stopPropagation();
             selectTab(node.id, true);
           }}
-          style={{ cursor: "pointer", accentColor: "var(--accent)", flexShrink: 0 }}
+          style={{ flexShrink: 0 }}
         />
 
         <div style={{ display: "flex", alignItems: "center", width: "1rem", flexShrink: 0 }}>

@@ -15,7 +15,7 @@ export type AppPage = "workbench" | "process" | "rules" | "ai" | "settings";
 export type ProcessScope = "current" | "all" | "selected";
 
 export type WorkbenchPanelLayout = "vertical" | "horizontal" | "dropdown" | "sidebar";
-export type AIChatHistoryLayout = "dropdown" | "sidebar";
+export type AIChatHistoryLayout = "horizontal" | "dropdown" | "sidebar";
 export type RulesLayoutMode = "list" | "grid";
 
 export interface UISettings {
@@ -40,6 +40,8 @@ export interface UISettings {
   hideEmptyPanels: boolean;
   workbenchPanelLayout?: WorkbenchPanelLayout;
   aiChatHistoryLayout?: AIChatHistoryLayout;
+  aiArchitectCategoryBudget?: "auto" | "compact" | "detailed";
+  aiArchitectUseAiTags?: boolean;
   rulesLayoutMode?: RulesLayoutMode;
   rulesHideDisabled?: boolean;
   rulesOnlyWithHits?: boolean;
@@ -70,6 +72,8 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   hideEmptyPanels: false,
   workbenchPanelLayout: "sidebar",
   aiChatHistoryLayout: "sidebar",
+  aiArchitectCategoryBudget: "auto",
+  aiArchitectUseAiTags: true,
   rulesLayoutMode: "list",
   rulesHideDisabled: false,
   rulesOnlyWithHits: false,

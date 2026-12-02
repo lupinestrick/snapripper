@@ -13,7 +13,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     {
       variant = "outline",
       size = "xs",
-      pill = true,
+      pill = false,
       className = "",
       style,
       onMouseEnter,
@@ -84,14 +84,19 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         data-size={size}
         aria-label={props["aria-label"] || (typeof children !== "string" ? props.title : undefined)}
         style={{
-          borderRadius: pill ? "9999px" : "var(--radius-btn, 6px)",
+          borderRadius: pill ? "9999px" : "var(--radius-control, 6px)",
           padding,
           fontSize,
           fontWeight: 500,
           backgroundColor: bg,
           ...borderStyleProps,
           color,
-          boxShadow: "none",
+          boxShadow:
+            variant === "outline"
+              ? "var(--shadow-sm)"
+              : variant === "solid"
+                ? "0 1px 2px color-mix(in srgb, var(--accent-solid) 24%, transparent)"
+                : "none",
           outline: "none",
           cursor: props.disabled ? "not-allowed" : "pointer",
           opacity: props.disabled ? 0.5 : 1,
@@ -99,7 +104,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
           alignItems: "center",
           justifyContent: "center",
           gap: "0.35rem",
-          transition: "background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, opacity 0.12s ease, transform 0.1s ease",
+          transition: "background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.1s ease",
           ...style,
         }}
         onMouseEnter={(e) => {

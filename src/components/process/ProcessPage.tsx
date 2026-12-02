@@ -19,6 +19,10 @@ import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { SwitchRow } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   Trash2,
   FolderPlus,
@@ -188,23 +192,16 @@ export function ProcessPage() {
           </div>
         </div>
 
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            flex: 1,
-            color: "var(--text-muted)",
-            gap: "1rem",
-          }}
-        >
-          <AlertCircle size={36} color="var(--text-muted)" />
-          <p style={{ fontSize: "0.9rem" }}>暂无快照数据</p>
-          <Button variant="solid" size="sm" pill onClick={() => setActivePage("workbench")}>
-            前往工作台导入
-          </Button>
-        </div>
+        <EmptyState
+          icon={<AlertCircle size={36} color="var(--text-muted)" />}
+          title="暂无快照数据"
+          style={{ flex: 1 }}
+          action={
+            <Button variant="solid" size="sm" pill onClick={() => setActivePage("workbench")}>
+              前往工作台导入
+            </Button>
+          }
+        />
       </div>
     );
   }
@@ -1202,60 +1199,18 @@ export function ProcessPage() {
                         onClick={(e) => e.stopPropagation()}
                       >
                         {row.key === "enableLocalCluster" && (
-                          <label
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "0.45rem",
-                              cursor: "pointer",
-                              fontSize: "0.78rem",
-                              fontWeight: 500,
-                              color: clusterMode === "ai" ? "var(--accent)" : "var(--text-muted)",
-                              userSelect: "none",
-                              whiteSpace: "nowrap",
+                          <SwitchRow
+                            variant="inline"
+                            fontSize="0.78rem"
+                            label="启用AI"
+                            checked={clusterMode === "ai"}
+                            onChange={(checked) => {
+                              const nextMode = checked ? "ai" : "local";
+                              setClusterMode(nextMode);
+                              setActivePresetId(null);
+                              setPipeline((prev) => ({ ...prev, enableLocalCluster: true }));
                             }}
-                          >
-                            <span>启用AI</span>
-                            <input
-                              type="checkbox"
-                              role="switch"
-                              aria-label="启用AI"
-                              checked={clusterMode === "ai"}
-                              onChange={(e) => {
-                                const nextMode = e.target.checked ? "ai" : "local";
-                                setClusterMode(nextMode);
-                                setActivePresetId(null);
-                                setPipeline((prev) => ({ ...prev, enableLocalCluster: true }));
-                              }}
-                              style={{ position: "absolute", opacity: 0, width: 0, height: 0 }}
-                            />
-                            <span
-                              aria-hidden="true"
-                              style={{
-                                width: 34,
-                                height: 20,
-                                borderRadius: 999,
-                                padding: 2,
-                                flexShrink: 0,
-                                display: "inline-flex",
-                                alignItems: "center",
-                                backgroundColor: clusterMode === "ai" ? "var(--accent)" : "var(--border-card)",
-                                transition: "background-color 0.15s ease",
-                              }}
-                            >
-                              <span
-                                style={{
-                                  width: 16,
-                                  height: 16,
-                                  borderRadius: "50%",
-                                  backgroundColor: "#fff",
-                                  boxShadow: "0 1px 3px rgba(0, 0, 0, 0.2)",
-                                  transform: clusterMode === "ai" ? "translateX(14px)" : "translateX(0)",
-                                  transition: "transform 0.15s ease",
-                                }}
-                              />
-                            </span>
-                          </label>
+                          />
                         )}
                         {row.extraControl}
 
@@ -1458,60 +1413,12 @@ export function ProcessPage() {
                 </div>
               </fieldset>
 
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "1rem",
-                  padding: "0.85rem 1rem",
-                  borderRadius: "0.75rem",
-                  border: "1px solid var(--border-subtle)",
-                  backgroundColor: "var(--bg-surface)",
-                  cursor: "pointer",
-                }}
-              >
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
-                  <span style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--text-main)" }}>
-                    发送样例页面标题
-                  </span>
-                  <span style={{ fontSize: "0.74rem", color: "var(--text-muted)", lineHeight: 1.4 }}>
-                    关闭后不发送页面标题，仍会发送域名和面板名。
-                  </span>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={uiSettings.refineIncludeTitles}
-                  onChange={(e) => setUISettings({ refineIncludeTitles: e.target.checked })}
-                  style={{ position: "absolute", opacity: 0, width: 0, height: 0 }}
-                />
-                <span
-                  aria-hidden="true"
-                  style={{
-                    width: 38,
-                    height: 22,
-                    borderRadius: 999,
-                    padding: 2,
-                    flexShrink: 0,
-                    display: "inline-flex",
-                    alignItems: "center",
-                    backgroundColor: uiSettings.refineIncludeTitles ? "var(--accent)" : "var(--border-card)",
-                    transition: "background-color 0.15s ease",
-                  }}
-                >
-                  <span
-                    style={{
-                      width: 18,
-                      height: 18,
-                      borderRadius: "50%",
-                      backgroundColor: "#fff",
-                      boxShadow: "0 1px 3px rgba(0, 0, 0, 0.2)",
-                      transform: uiSettings.refineIncludeTitles ? "translateX(16px)" : "translateX(0)",
-                      transition: "transform 0.15s ease",
-                    }}
-                  />
-                </span>
-              </label>
+              <SwitchRow
+                label="发送样例页面标题"
+                description="关闭后不发送页面标题，仍会发送域名和面板名。"
+                checked={uiSettings.refineIncludeTitles}
+                onChange={(checked) => setUISettings({ refineIncludeTitles: checked })}
+              />
               </>}
             </div>
 
@@ -1619,7 +1526,8 @@ export function ProcessPage() {
                             <span style={{ whiteSpace: "nowrap" }}>
                               {c.labelHint} · {c.tabCount} 项 →
                             </span>
-                            <input
+                            <Input
+                              size="sm"
                               aria-label={`${c.labelHint} 的建议名称`}
                               value={nameEdits.get(c.id) ?? refineSession.plan.names.get(c.id)}
                               onChange={(e) => {
@@ -1630,10 +1538,7 @@ export function ProcessPage() {
                                 flex: 1,
                                 minWidth: "120px",
                                 padding: "0.3rem 0.55rem",
-                                borderRadius: "0.45rem",
-                                border: "1px solid var(--border-subtle)",
                                 backgroundColor: "var(--bg-card)",
-                                color: "var(--text-main)",
                                 fontSize: "0.8rem",
                               }}
                             />
@@ -1661,37 +1566,34 @@ export function ProcessPage() {
                   <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
                     <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--text-main)" }}>合并建议</span>
                     {refineSession.plan.merges.map((m, i) => (
-                      <label
+                      <Checkbox
                         key={i}
+                        size="sm"
+                        checked={acceptedMerges.includes(i)}
+                        onChange={(checked) =>
+                          setAcceptedMerges(
+                            checked ? [...acceptedMerges, i] : acceptedMerges.filter((n) => n !== i)
+                          )
+                        }
                         style={{
-                          display: "flex",
                           alignItems: "flex-start",
                           gap: "0.6rem",
                           padding: "0.65rem 0.85rem",
-                          borderRadius: "0.65rem",
+                          borderRadius: "var(--radius-control, 8px)",
                           backgroundColor: "var(--bg-surface)",
                           border: "1px solid var(--border-subtle)",
-                          cursor: "pointer",
                           fontSize: "0.78rem",
+                          width: "100%",
                         }}
-                      >
-                        <input
-                          type="checkbox"
-                          style={{ marginTop: 3, accentColor: "var(--accent)" }}
-                          checked={acceptedMerges.includes(i)}
-                          onChange={(e) =>
-                            setAcceptedMerges(
-                              e.target.checked ? [...acceptedMerges, i] : acceptedMerges.filter((n) => n !== i)
-                            )
-                          }
-                        />
-                        <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
-                          <span style={{ fontWeight: 600, color: "var(--text-main)" }}>
-                            {m.ids.map((id) => `${id} ${nameEdits.get(id) ?? refineSession.plan.names.get(id)}`).join(" + ")} → {m.name}
-                          </span>
-                          <span style={{ fontSize: "0.73rem", color: "var(--text-muted)" }}>{m.reason}</span>
-                        </div>
-                      </label>
+                        label={
+                          <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
+                            <span style={{ fontWeight: 600, color: "var(--text-main)" }}>
+                              {m.ids.map((id) => `${id} ${nameEdits.get(id) ?? refineSession.plan.names.get(id)}`).join(" + ")} → {m.name}
+                            </span>
+                            <span style={{ fontSize: "0.73rem", color: "var(--text-muted)" }}>{m.reason}</span>
+                          </div>
+                        }
+                      />
                     ))}
                   </div>
                 )}
