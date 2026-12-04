@@ -59,6 +59,7 @@ interface RuleGridCardProps {
   onPreview: (rule: CategorizationRule) => void;
   onEdit: (rule: CategorizationRule) => void;
   onDelete: (id: string) => void;
+  onJumpToWorkbench: (ruleId: string) => void;
   onDragReadyChange: (idx: number | null) => void;
   onDragStartIdx: (idx: number) => void;
   onDragOverIdx: (idx: number) => void;
@@ -79,6 +80,7 @@ const RuleGridCard = React.memo(function RuleGridCard({
   onPreview,
   onEdit,
   onDelete,
+  onJumpToWorkbench,
   onDragReadyChange,
   onDragStartIdx,
   onDragOverIdx,
@@ -173,8 +175,18 @@ const RuleGridCard = React.memo(function RuleGridCard({
             <Badge
               variant="subtle"
               size="sm"
+              onClick={
+                displayHits > 0
+                  ? (e) => {
+                      e.stopPropagation();
+                      onJumpToWorkbench(rule.id);
+                    }
+                  : undefined
+              }
+              title={displayHits > 0 ? "在工作台筛选命中标签页" : undefined}
               style={{
                 fontSize: "0.64rem",
+                cursor: displayHits > 0 ? "pointer" : undefined,
                 backgroundColor:
                   rule.enabled && displayHits > 0 ? "var(--accent-subtle)" : "var(--bg-subtle)",
                 color:
@@ -321,9 +333,10 @@ export function RulesPage() {
     reorderRules,
     importRulesJSON,
     exportRulesJSON,
+    setActivePage,
   } = useConfigStore();
 
-  const { rawSnapshot, rootNodes } = useSnapshotStore();
+  const { rawSnapshot, rootNodes, setRuleFilter } = useSnapshotStore();
   const panels = rawSnapshot?.panels || {};
   const containers = rawSnapshot?.containers || {};
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -358,6 +371,14 @@ export function RulesPage() {
       setEditorState({ isOpen: true, isNew: false, rule: normalizeRuleToDSL(rule) });
     },
     []
+  );
+
+  const handleJumpToWorkbench = useCallback(
+    (ruleId: string) => {
+      setRuleFilter(ruleId);
+      setActivePage("workbench");
+    },
+    [setRuleFilter, setActivePage]
   );
 
   const handleDropRuleAt = useCallback(
@@ -576,6 +597,7 @@ export function RulesPage() {
               onPreview={setPreviewingRule}
               onEdit={handleOpenEdit}
               onDelete={deleteRule}
+              onJumpToWorkbench={handleJumpToWorkbench}
               onDragReadyChange={setDragReadyIdx}
               onDragStartIdx={setDraggedRuleIdx}
               onDragOverIdx={(idx) => {
@@ -709,8 +731,22 @@ export function RulesPage() {
                         <Badge
                           variant="subtle"
                           size="sm"
+                          onClick={
+                            (rule.enabled ? stats.effectiveHits : stats.potentialHits) > 0
+                              ? () => handleJumpToWorkbench(rule.id)
+                              : undefined
+                          }
+                          title={
+                            (rule.enabled ? stats.effectiveHits : stats.potentialHits) > 0
+                              ? "在工作台筛选命中标签页"
+                              : undefined
+                          }
                           style={{
                             fontSize: "0.66rem",
+                            cursor:
+                              (rule.enabled ? stats.effectiveHits : stats.potentialHits) > 0
+                                ? "pointer"
+                                : undefined,
                             backgroundColor:
                               rule.enabled && stats.effectiveHits > 0
                                 ? "var(--accent-subtle)"
@@ -918,7 +954,8 @@ export function RulesPage() {
               </header>
 
               {(() => {
-                const allMatched = allTabs.filter((tab) => matchTabWithRule(tab, previewingRule));
+                const evaluablePreviewRule = { ...previewingRule, enabled: true };
+                const allMatched = allTabs.filter((tab) => matchTabWithRule(tab, evaluablePreviewRule));
                 const q = previewSearch.trim().toLowerCase();
                 const filtered = q
                   ? allMatched.filter(

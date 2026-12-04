@@ -11,6 +11,7 @@ import { scoreScheme } from "@/services/schemeQuality";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
+import { Popover } from "@/components/ui/popover";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { flattenTabTree } from "@/services/snapshotParser";
 import {
@@ -61,30 +62,11 @@ export function SchemeCard({
     anchorRect: { top: number; bottom: number; left: number; width: number };
   } | null>(null);
 
-  const popoverRef = useRef<HTMLDivElement>(null);
   const [issuesExpanded, setIssuesExpanded] = useState(false);
 
   useEffect(() => {
     setIssuesExpanded(false);
   }, [scheme.id]);
-
-  useEffect(() => {
-    if (!activeClusterInfo) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
-        setActiveClusterInfo(null);
-      }
-    };
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setActiveClusterInfo(null);
-    };
-    document.addEventListener("mousedown", handleOutside);
-    document.addEventListener("keydown", handleKey);
-    return () => {
-      document.removeEventListener("mousedown", handleOutside);
-      document.removeEventListener("keydown", handleKey);
-    };
-  }, [activeClusterInfo]);
 
   const clusterById = useMemo(() => {
     const map = new Map<string, TabMicroCluster>();
@@ -383,21 +365,21 @@ export function SchemeCard({
             );
           })}
           {quality.issues.length > 2 && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="xs"
               onClick={() => setIssuesExpanded((prev) => !prev)}
               style={{
                 alignSelf: "flex-start",
-                background: "transparent",
-                border: "none",
                 color: "var(--accent-text)",
                 fontSize: "var(--font-caption)",
-                cursor: "pointer",
-                padding: 0,
+                padding: "0 0.25rem",
+                minHeight: "22px",
               }}
             >
               {issuesExpanded ? "收起" : `展开其余 ${quality.issues.length - 2} 项`}
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -725,35 +707,35 @@ export function SchemeCard({
         )}
       </div>
 
-      {/* Floating Cluster Popover Card (no backdrop blur) */}
-      {activeCluster && activeClusterInfo && onChangeScheme && typeof window !== "undefined" && (() => {
-        const rect = activeClusterInfo.anchorRect;
-        const cardWidth = Math.min(360, window.innerWidth - 24);
-        const left = Math.min(Math.max(12, rect.left), window.innerWidth - cardWidth - 12);
-        const placeAbove = rect.bottom + 220 > window.innerHeight && rect.top > 200;
-        const top = placeAbove ? Math.max(12, rect.top - 8) : Math.min(window.innerHeight - 24, rect.bottom + 8);
-
-        return (
-          <div
-            ref={popoverRef}
-            onMouseDown={(e) => e.stopPropagation()}
-            style={{
-              position: "fixed",
-              left,
-              top,
-              transform: placeAbove ? "translateY(-100%)" : undefined,
-              width: `${cardWidth}px`,
-              zIndex: 90,
-              padding: "0.75rem 0.9rem",
-              borderRadius: "0.75rem",
-              backgroundColor: "var(--bg-card)",
-              border: "1px solid var(--accent-border)",
-              boxShadow: "0 12px 32px rgba(0, 0, 0, 0.28)",
-              display: "flex",
-              flexDirection: "column",
-              gap: "0.5rem",
-            }}
-          >
+      {/* Floating Cluster Popover Card (Ark UI Popover) */}
+      {activeCluster && activeClusterInfo && onChangeScheme && (
+        <Popover.Root
+          open={true}
+          onOpenChange={(d) => {
+            if (!d.open) setActiveClusterInfo(null);
+          }}
+          positioning={{
+            getAnchorRect: () =>
+              new DOMRect(
+                activeClusterInfo.anchorRect.left,
+                activeClusterInfo.anchorRect.top,
+                activeClusterInfo.anchorRect.width,
+                Math.max(1, activeClusterInfo.anchorRect.bottom - activeClusterInfo.anchorRect.top)
+              ),
+            placement: "bottom-start",
+            gutter: 8,
+          }}
+        >
+          <Popover.Positioner>
+            <Popover.Content
+              style={{
+                width: "min(360px, calc(100vw - 24px))",
+                padding: "0.75rem 0.9rem",
+                display: "flex",
+                flexDirection: "column",
+                gap: "0.5rem",
+              }}
+            >
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.76rem", fontWeight: 600, minWidth: 0 }}>
                 <Layers size={13} style={{ color: "var(--accent)", flexShrink: 0 }} />
@@ -872,9 +854,10 @@ export function SchemeCard({
                 </Button>
               )}
             </div>
-          </div>
-        );
-      })()}
+            </Popover.Content>
+          </Popover.Positioner>
+        </Popover.Root>
+      )}
       {/* Quick Follow-up Refine Chips (Option C) */}
       {onQuickRefine && (() => {
         const followUpChips = buildSchemeFollowUpChips(scheme, clusterReport);

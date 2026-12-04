@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { Search, X, ChevronsUpDown, ChevronsDownUp, Settings, Undo2, Filter } from "lucide-react";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
@@ -54,6 +54,44 @@ export function SearchFilter() {
   } = useConfigStore();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const hasOpenDialog = Boolean(document.querySelector('[role="dialog"]'));
+      const mod = e.ctrlKey || e.metaKey;
+
+      if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
+        if (hasOpenDialog) return;
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+        return;
+      }
+
+      if (e.key === "Escape") {
+        if (!hasOpenDialog && selectedIds.size > 0) {
+          clearSelection();
+        }
+        return;
+      }
+
+      if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
+        if (hasOpenDialog) return;
+        const active = document.activeElement as HTMLElement | null;
+        const tag = active?.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || active?.isContentEditable) {
+          return;
+        }
+        if (undoStack.length > 0) {
+          e.preventDefault();
+          undo();
+        }
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedIds.size, clearSelection, undoStack.length, undo]);
 
   const panelLayout = uiSettings?.workbenchPanelLayout || "sidebar";
   const allTabs = React.useMemo(() => flattenTabTree(rootNodes), [rootNodes]);
@@ -63,6 +101,10 @@ export function SearchFilter() {
   const activeRuleName = React.useMemo(
     () => (ruleFilter ? rulesSettings.rules.find((r) => r.id === ruleFilter)?.name || ruleFilter : null),
     [ruleFilter, rulesSettings.rules]
+  );
+  const activeContainerName = React.useMemo(
+    () => (containerFilter ? (rawSnapshot?.containers as any)?.[containerFilter]?.name || containerFilter : null),
+    [containerFilter, rawSnapshot?.containers]
   );
 
   const panelOptions = React.useMemo(() => {
@@ -80,9 +122,15 @@ export function SearchFilter() {
     return uiSettings?.hideEmptyPanels ? list.filter((p) => p.count > 0) : list;
   }, [rawSnapshot?.panels, allTabs, uiSettings?.hideEmptyPanels]);
 
-  const hasFilterBadges = Boolean(
-    containerFilter || onlyDuplicates || onlyPinned || ruleFilter || onlyUnmatchedByRules || aiTagFilter
-  );
+  const activeFilterCount = [
+    Boolean(containerFilter),
+    onlyDuplicates,
+    onlyPinned,
+    Boolean(ruleFilter),
+    onlyUnmatchedByRules,
+    Boolean(aiTagFilter),
+  ].filter(Boolean).length;
+  const hasFilterBadges = activeFilterCount > 0;
   const rulePredicate = React.useMemo(
     () =>
       buildWorkbenchRulePredicate(rulesSettings.rules, {
@@ -175,9 +223,11 @@ export function SearchFilter() {
           >
             <Search size={13} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
             <input
+              ref={searchInputRef}
               type="text"
               aria-label="搜索标签标题或网址"
               placeholder="搜索标题或网址…"
+              title="聚焦搜索 (Ctrl/Cmd + F)"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               style={{
@@ -225,99 +275,183 @@ export function SearchFilter() {
             />
           )}
 
-          <Button
-            size="xs"
-            pill
-            variant={hasFilterBadges ? "subtle" : "outline"}
-            onClick={() => setFilterOpen(true)}
-            title="工作台筛选（规则 / AI 标签 / 容器 / 状态）"
-            style={{
-              borderColor: hasFilterBadges ? "var(--accent-border)" : undefined,
-              backgroundColor: hasFilterBadges ? "var(--accent-subtle)" : undefined,
-              color: hasFilterBadges ? "var(--accent-text)" : "var(--text-muted)",
-              fontSize: "0.72rem",
-            }}
-          >
-            <Filter size={11} />
-            <span>筛选</span>
-          </Button>
-
-          {onlyUnmatchedByRules && (
+          <Tooltip content="筛选（规则 / AI 标签 / 容器 / 状态）">
             <Button
               size="xs"
               pill
-              variant="subtle"
-              onClick={() => setOnlyUnmatchedByRules(false)}
-              title="点击清除规则未命中筛选"
+              variant={hasFilterBadges ? "subtle" : "outline"}
+              onClick={() => setFilterOpen(true)}
               style={{
-                borderColor: "var(--accent-border)",
-                backgroundColor: "var(--accent-subtle)",
-                color: "var(--accent-text)",
                 fontSize: "0.72rem",
               }}
             >
-              <span>规则未命中</span>
-              <X size={11} />
+              <Filter size={11} />
+              <span>筛选</span>
+              {activeFilterCount > 0 && (
+                <span
+                  style={{
+                    minWidth: "15px",
+                    height: "15px",
+                    padding: "0 4px",
+                    borderRadius: "9999px",
+                    backgroundColor: "var(--accent-solid)",
+                    color: "var(--accent-fg, #fff)",
+                    fontSize: "0.65rem",
+                    fontWeight: 600,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    lineHeight: 1,
+                  }}
+                >
+                  {activeFilterCount}
+                </span>
+              )}
             </Button>
+          </Tooltip>
+
+          {activeContainerName && (
+            <Tooltip content="点击清除容器筛选">
+              <Button
+                size="xs"
+                pill
+                variant="subtle"
+                onClick={() => setContainerFilter(null)}
+                style={{
+                  borderColor: "var(--accent-border)",
+                  backgroundColor: "var(--accent-subtle)",
+                  color: "var(--accent-text)",
+                  fontSize: "0.72rem",
+                  maxWidth: "130px",
+                }}
+              >
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  容器: {activeContainerName}
+                </span>
+                <X size={11} />
+              </Button>
+            </Tooltip>
+          )}
+
+          {onlyPinned && (
+            <Tooltip content="点击清除置顶筛选">
+              <Button
+                size="xs"
+                pill
+                variant="subtle"
+                onClick={() => setOnlyPinned(false)}
+                style={{
+                  borderColor: "var(--accent-border)",
+                  backgroundColor: "var(--accent-subtle)",
+                  color: "var(--accent-text)",
+                  fontSize: "0.72rem",
+                }}
+              >
+                <span>仅置顶</span>
+                <X size={11} />
+              </Button>
+            </Tooltip>
+          )}
+
+          {onlyUnmatchedByRules && (
+            <Tooltip content="点击清除规则未命中筛选">
+              <Button
+                size="xs"
+                pill
+                variant="subtle"
+                onClick={() => setOnlyUnmatchedByRules(false)}
+                style={{
+                  borderColor: "var(--accent-border)",
+                  backgroundColor: "var(--accent-subtle)",
+                  color: "var(--accent-text)",
+                  fontSize: "0.72rem",
+                }}
+              >
+                <span>规则未命中</span>
+                <X size={11} />
+              </Button>
+            </Tooltip>
           )}
 
           {aiTagFilter && (
-            <Button
-              size="xs"
-              pill
-              variant="subtle"
-              onClick={() => setAiTagFilter(null)}
-              title="点击清除 AI 标签筛选"
-              style={{
-                borderColor: "var(--accent-border)",
-                backgroundColor: "var(--accent-subtle)",
-                color: "var(--accent-text)",
-                fontSize: "0.72rem",
-              }}
-            >
-              <span>#{aiTagFilter}</span>
-              <X size={11} />
-            </Button>
+            <Tooltip content="点击清除 AI 标签筛选">
+              <Button
+                size="xs"
+                pill
+                variant="subtle"
+                onClick={() => setAiTagFilter(null)}
+                style={{
+                  borderColor: "var(--accent-border)",
+                  backgroundColor: "var(--accent-subtle)",
+                  color: "var(--accent-text)",
+                  fontSize: "0.72rem",
+                }}
+              >
+                <span>#{aiTagFilter}</span>
+                <X size={11} />
+              </Button>
+            </Tooltip>
           )}
 
           {activeRuleName && (
-            <Button
-              size="xs"
-              pill
-              variant="subtle"
-              onClick={() => setRuleFilter(null)}
-              title="点击清除规则筛选"
-              style={{
-                borderColor: "var(--accent-border)",
-                backgroundColor: "var(--accent-subtle)",
-                color: "var(--accent-text)",
-                fontSize: "0.72rem",
-                maxWidth: "150px",
-              }}
-            >
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                规则: {activeRuleName}
-              </span>
-              <X size={11} />
-            </Button>
+            <Tooltip content="点击清除规则筛选">
+              <Button
+                size="xs"
+                pill
+                variant="subtle"
+                onClick={() => setRuleFilter(null)}
+                style={{
+                  borderColor: "var(--accent-border)",
+                  backgroundColor: "var(--accent-subtle)",
+                  color: "var(--accent-text)",
+                  fontSize: "0.72rem",
+                  maxWidth: "150px",
+                }}
+              >
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  规则: {activeRuleName}
+                </span>
+                <X size={11} />
+              </Button>
+            </Tooltip>
           )}
 
           {onlyDuplicates && (
+            <Tooltip content="点击清除重复 URL 筛选">
+              <Button
+                size="xs"
+                pill
+                variant="subtle"
+                onClick={() => setOnlyDuplicates(false)}
+                style={{
+                  borderColor: "var(--danger-border)",
+                  backgroundColor: "var(--danger-subtle)",
+                  color: "var(--danger)",
+                  fontSize: "0.72rem",
+                }}
+              >
+                <span>重复 {duplicateCount}</span>
+                <X size={11} />
+              </Button>
+            </Tooltip>
+          )}
+
+          {activeFilterCount >= 2 && (
             <Button
               size="xs"
               pill
-              variant="subtle"
-              onClick={() => setOnlyDuplicates(false)}
-              title="点击清除重复 URL 筛选"
-              style={{
-                borderColor: "var(--danger-border)",
-                backgroundColor: "var(--danger-subtle)",
-                color: "var(--danger)",
-                fontSize: "0.72rem",
+              variant="ghost"
+              onClick={() => {
+                setContainerFilter(null);
+                setOnlyDuplicates(false);
+                setOnlyPinned(false);
+                setRuleFilter(null);
+                setOnlyUnmatchedByRules(false);
+                setAiTagFilter(null);
               }}
+              style={{ color: "var(--text-muted)", fontSize: "0.7rem", padding: "0.2rem 0.45rem" }}
             >
-              <span>重复 {duplicateCount}</span>
-              <X size={11} />
+              清空筛选
             </Button>
           )}
 

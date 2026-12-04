@@ -137,17 +137,17 @@ export const Dialog = {
         else if (ref) (ref as React.MutableRefObject<HTMLDivElement | null>).current = node;
       };
 
-      // Smoothly animate Dialog height changes (e.g. tab switches or expandable sections)
+      // Smoothly animate Dialog height changes for auto-height modals (skip when caller passes an explicit height)
       useLayoutEffect(() => {
         const el = internalRef.current;
-        if (!el) return;
+        if (!el || style?.height !== undefined) return;
         if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
           return;
         }
         if (isAnimatingRef.current) return;
 
         const prevHeight = lastHeightRef.current;
-        const nextHeight = el.getBoundingClientRect().height;
+        const nextHeight = el.offsetHeight;
 
         if (prevHeight !== null && prevHeight > 0 && Math.abs(nextHeight - prevHeight) > 2) {
           isAnimatingRef.current = true;
@@ -165,7 +165,7 @@ export const Dialog = {
             internalRef.current.style.height = "";
             internalRef.current.style.transition = "";
             isAnimatingRef.current = false;
-            lastHeightRef.current = internalRef.current.getBoundingClientRect().height;
+            lastHeightRef.current = internalRef.current.offsetHeight;
           };
 
           timerRef.current = window.setTimeout(cleanup, 250);

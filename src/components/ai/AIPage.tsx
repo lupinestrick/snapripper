@@ -51,6 +51,8 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { Card } from "@/components/ui/card";
 import { ProgressBar } from "@/components/ui/progress";
 import { EmptyState } from "@/components/ui/empty-state";
+import { UnifiedTabs } from "@/components/ui/tabs";
+import { CollapsibleSection } from "@/components/ui/collapsible";
 import { INITIAL_ARCHITECT_ANALYSIS_PROMPT } from "@/constants/aiPrompts";
 import {
   Bot,
@@ -118,98 +120,38 @@ function SchemeTabsGroup({
       {schemes.length > 1 && (
         <div
           style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
-            gap: "0.55rem",
-            marginBottom: "0.15rem",
+            marginBottom: "0.65rem",
+            borderRadius: "var(--radius-card, 8px) var(--radius-card, 8px) 0 0",
+            overflow: "hidden",
           }}
         >
-          {schemes.map((s, idx) => {
-            const isActive = idx === safeIdx;
-            const quality = clusterReport ? scoreScheme(s, clusterReport) : null;
-            const cov =
-              clusterReport && quality?.localEvaluable !== false
-                ? computeSchemeCoverage(s, clusterReport)
-                : null;
-            const tabErrorCount =
-              quality?.issues.filter((issue) => issue.severity === "error").length ?? 0;
-            const assignedClusterCount = s.categories.reduce(
-              (acc, c) => acc + (c.clusterIds?.length || 0),
-              0
-            );
-            return (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => setSelectedIdx(idx)}
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "flex-start",
-                  gap: "0.3rem",
-                  padding: "0.65rem 0.8rem",
-                  borderRadius: "0.75rem",
-                  border: "1px solid",
-                  borderColor: isActive ? "var(--accent-solid)" : "var(--border-card)",
-                  backgroundColor: isActive ? "var(--accent-subtle)" : "var(--bg-surface)",
-                  color: "var(--text-main)",
-                  cursor: "pointer",
-                  textAlign: "left",
-                  transition: "all 0.12s ease",
-                }}
-              >
-                <div
-                  style={{
-                    width: "100%",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: "0.4rem",
-                  }}
-                >
-                  <span
-                    style={{
-                      fontSize: "0.8rem",
-                      fontWeight: 600,
-                      color: isActive ? "var(--accent-text)" : "var(--text-main)",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                      minWidth: 0,
-                      flex: 1,
-                    }}
-                  >
-                    {s.name}
-                  </span>
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "0.3rem",
-                      flexShrink: 0,
-                    }}
-                  >
+          <UnifiedTabs
+            size="sm"
+            value={String(safeIdx)}
+            onChange={(val) => setSelectedIdx(Number(val))}
+            listStyle={{ backgroundColor: "transparent", paddingInline: "0.2rem" }}
+            items={schemes.map((s, idx) => {
+              const quality = clusterReport ? scoreScheme(s, clusterReport) : null;
+              const tabErrorCount =
+                quality?.issues.filter((issue) => issue.severity === "error").length ?? 0;
+              return {
+                value: String(idx),
+                label: s.name,
+                badge: (
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "0.25rem" }}>
                     {quality && (
-                      <span
-                        title={
-                          quality.localEvaluable
-                            ? `结构健康度 ${quality.healthScore}/100 · ${SCHEME_GRADE_LABELS[quality.grade]} · 覆盖率 ${quality.coveragePct}%`
-                            : "该方案通过域名/关键词规则匹配，覆盖率在应用时计算"
-                        }
+                      <Badge
+                        variant="subtle"
+                        size="sm"
                         style={{
-                          fontSize: "0.67rem",
-                          fontWeight: 700,
-                          padding: "1px 6px",
-                          borderRadius: "9999px",
-                          backgroundColor: isActive ? "var(--bg-surface)" : "var(--bg-subtle)",
+                          fontSize: "0.66rem",
                           color: quality.localEvaluable
                             ? schemeGradeColor(quality.grade)
                             : "var(--text-muted)",
-                          flexShrink: 0,
                         }}
                       >
-                        {quality.localEvaluable ? `结构 ${quality.healthScore}` : "规则型"}
-                      </span>
+                        {quality.localEvaluable ? `${quality.healthScore}` : "规则"}
+                      </Badge>
                     )}
                     {tabErrorCount > 0 && (
                       <span
@@ -218,75 +160,33 @@ function SchemeTabsGroup({
                           fontSize: "0.66rem",
                           fontWeight: 700,
                           color: "var(--danger)",
-                          flexShrink: 0,
                         }}
                       >
-                        ⚠ {tabErrorCount}
+                        ⚠{tabErrorCount}
                       </span>
                     )}
-                  </div>
-                </div>
-
-                <div
-                  style={{
-                    fontSize: "0.7rem",
-                    color: "var(--text-muted)",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.4rem",
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <span>{s.categories.length} 分类</span>
-                  {assignedClusterCount > 0 && (
-                    <>
-                      <span>·</span>
-                      <span>{assignedClusterCount} 微簇</span>
-                    </>
-                  )}
-                  {cov && cov.totalNonExemptTabs > 0 && (
-                    <>
-                      <span>·</span>
-                      <span>
-                        {cov.coveredTabs}/{cov.totalNonExemptTabs} 标签
-                      </span>
-                    </>
-                  )}
-                </div>
-
-                {s.strategy && (
-                  <div
-                    style={{
-                      fontSize: "0.71rem",
-                      color: "var(--text-muted)",
-                      lineHeight: 1.35,
-                      display: "-webkit-box",
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: "vertical",
-                      overflow: "hidden",
-                    }}
-                  >
-                    {s.strategy}
-                  </div>
-                )}
-              </button>
-            );
-          })}
+                  </span>
+                ),
+              };
+            })}
+          />
         </div>
       )}
 
-      <SchemeCard
-        scheme={activeScheme}
-        clusterReport={clusterReport}
-        isApplying={applyingSchemeId === activeScheme.id}
-        onApply={onApply}
-        onTweak={onTweak}
-        onChangeScheme={onChangeScheme}
-        onOpenBlueprint={onOpenBlueprint}
-        onQuickRefine={onQuickRefine}
-        onSplitCluster={onSplitCluster}
-        splittingClusterId={splittingClusterId}
-      />
+      <div key={activeScheme.id} className="sr-tab-panel-in">
+        <SchemeCard
+          scheme={activeScheme}
+          clusterReport={clusterReport}
+          isApplying={applyingSchemeId === activeScheme.id}
+          onApply={onApply}
+          onTweak={onTweak}
+          onChangeScheme={onChangeScheme}
+          onOpenBlueprint={onOpenBlueprint}
+          onQuickRefine={onQuickRefine}
+          onSplitCluster={onSplitCluster}
+          splittingClusterId={splittingClusterId}
+        />
+      </div>
     </div>
   );
 }
@@ -348,6 +248,7 @@ export function AIPage() {
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editingTitleValue, setEditingTitleValue] = useState("");
   const [excludedPanelIds, setExcludedPanelIds] = useState<string[]>([]);
+  const [showWelcomeAdvanced, setShowWelcomeAdvanced] = useState(false);
   const [blueprintTarget, setBlueprintTarget] = useState<{
     messageId: string;
     scheme: ReorganizationScheme;
@@ -1575,90 +1476,40 @@ export function AIPage() {
                     </div>
                   </div>
 
-                  {/* Scope Lock: Click panel to lock/exclude */}
-                  {clusterReport.activePanels.length > 0 && (
-                    <div>
-                      <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginBottom: "0.35rem" }}>
-                        参与整理的面板（点击可锁定跳过）：
-                      </div>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
-                        {clusterReport.activePanels.map((p) => {
-                          const isLocked = excludedPanelIds.includes(p.id);
-                          return (
-                            <button
-                              key={p.id}
-                              type="button"
-                              onClick={() => toggleExcludedPanel(p.id)}
-                              style={{
-                                display: "inline-flex",
-                                alignItems: "center",
-                                gap: "0.3rem",
-                                padding: "0.24rem 0.6rem",
-                                borderRadius: "9999px",
-                                border: "1px solid",
-                                borderColor: isLocked ? "var(--border-subtle)" : "var(--accent-border)",
-                                backgroundColor: isLocked ? "var(--bg-card)" : "var(--accent-subtle)",
-                                color: isLocked ? "var(--text-muted)" : "var(--accent-text)",
-                                fontSize: "0.72rem",
-                                textDecoration: isLocked ? "line-through" : "none",
-                                cursor: "pointer",
-                              }}
-                              title={isLocked ? "点击解锁纳入整理" : "点击锁定不参与本次整理"}
-                            >
-                              {isLocked ? <Lock size={10} /> : <Unlock size={10} />}
-                              <span>{p.name}</span>
-                              <span style={{ opacity: 0.75 }}>{p.count}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Shared AI Tagging Status & Trigger (Option B) */}
+                  {/* Shared AI Tagging Status & Trigger */}
                   {(aiTaggingConfig?.enabled || sharedTagSummaries.length > 0) && (
                     <div
                       style={{
-                        padding: "0.55rem 0.7rem",
-                        borderRadius: "0.6rem",
+                        padding: "0.5rem 0.7rem",
+                        borderRadius: "var(--radius-control, 6px)",
                         backgroundColor: "var(--bg-card)",
                         border: "1px solid var(--border-subtle)",
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "space-between",
                         flexWrap: "wrap",
-                        gap: "0.5rem",
+                        gap: "0.45rem",
                       }}
                     >
-                      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.35rem", flex: 1, minWidth: "180px" }}>
+                      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.35rem", flex: 1, minWidth: "160px" }}>
                         <Tag size={13} style={{ color: "var(--accent)", flexShrink: 0 }} />
                         <span style={{ fontSize: "0.72rem", fontWeight: 600, color: "var(--text-main)" }}>
-                          共享 AI 标签：
+                          共享 AI 标签
                         </span>
                         {sharedTagSummaries.length > 0 ? (
                           <>
                             <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
-                              已打标 {Object.keys(aiTabTags || {}).length} 页
+                              · 已标 {Object.keys(aiTabTags || {}).length} 页
                             </span>
                             {sharedTagSummaries.slice(0, 5).map((item) => (
-                              <span
-                                key={item.tag}
-                                style={{
-                                  fontSize: "0.68rem",
-                                  padding: "1px 6px",
-                                  borderRadius: "9999px",
-                                  backgroundColor: "var(--accent-subtle)",
-                                  color: "var(--accent-text)",
-                                  border: "1px solid var(--accent-border)",
-                                }}
-                              >
+                              <Badge key={item.tag} variant="subtle" size="sm" style={{ fontSize: "0.68rem" }}>
                                 #{item.tag} ({item.count})
-                              </span>
+                              </Badge>
                             ))}
                           </>
                         ) : (
                           <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
-                            尚未打标（可先逐页打标以救捞长尾并增强方案质量）
+                            · 尚未打标
                           </span>
                         )}
                       </div>
@@ -1682,7 +1533,7 @@ export function AIPage() {
                               ? `打标中 ${sharedTaggingProgress}`
                               : sharedTagSummaries.length > 0
                                 ? "更新"
-                                : "先打标再分析"}
+                                : "批量打标"}
                           </span>
                         </Button>
                       )}
@@ -1697,36 +1548,89 @@ export function AIPage() {
                     </div>
                   )}
 
-                  {/* Top Micro-Clusters Preview */}
-                  {clusterReport.clusters.length > 0 && (
-                    <div>
-                      <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginBottom: "0.35rem" }}>
-                        主要聚类主题预览：
-                      </div>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}>
-                        {clusterReport.clusters.slice(0, 6).map((c) => (
-                          <span
-                            key={c.id}
-                            style={{
-                              fontSize: "0.7rem",
-                              padding: "0.18rem 0.55rem",
-                              borderRadius: "9999px",
-                              backgroundColor: "var(--bg-card)",
-                              border: "1px solid var(--border-subtle)",
-                              color: "var(--text-main)",
-                            }}
-                          >
-                            {c.labelHint} <span style={{ color: "var(--text-muted)" }}>({c.tabCount})</span>
+                  {/* Collapsible Scope Lock & Cluster Preview */}
+                  {(clusterReport.activePanels.length > 0 || clusterReport.clusters.length > 0) && (
+                    <CollapsibleSection
+                      open={showWelcomeAdvanced}
+                      onOpenChange={setShowWelcomeAdvanced}
+                      chevronPosition="left"
+                      style={{
+                        borderTop: "1px solid var(--border-subtle)",
+                        paddingTop: "0.55rem",
+                      }}
+                      trigger={
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                          <span>面板范围与微簇预览</span>
+                          <span>
+                            {excludedPanelIds.length > 0
+                              ? `已排除 ${excludedPanelIds.length} 个面板`
+                              : `${clusterReport.activePanels.length} 面板 · ${clusterReport.clusters.length} 微簇`}
                           </span>
-                        ))}
+                        </div>
+                      }
+                    >
+                      <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem", paddingTop: "0.55rem" }}>
+                        {clusterReport.activePanels.length > 0 && (
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                            {clusterReport.activePanels.map((p) => {
+                              const isLocked = excludedPanelIds.includes(p.id);
+                              return (
+                                <button
+                                  key={p.id}
+                                  type="button"
+                                  onClick={() => toggleExcludedPanel(p.id)}
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "0.3rem",
+                                    padding: "0.24rem 0.6rem",
+                                    borderRadius: "9999px",
+                                    border: "1px solid",
+                                    borderColor: isLocked ? "var(--border-subtle)" : "var(--accent-border)",
+                                    backgroundColor: isLocked ? "var(--bg-card)" : "var(--accent-subtle)",
+                                    color: isLocked ? "var(--text-muted)" : "var(--accent-text)",
+                                    fontSize: "0.72rem",
+                                    textDecoration: isLocked ? "line-through" : "none",
+                                    cursor: "pointer",
+                                  }}
+                                  title={isLocked ? "点击解锁纳入整理" : "点击锁定不参与本次整理"}
+                                >
+                                  {isLocked ? <Lock size={10} /> : <Unlock size={10} />}
+                                  <span>{p.name}</span>
+                                  <span style={{ opacity: 0.75 }}>{p.count}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {clusterReport.clusters.length > 0 && (
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}>
+                            {clusterReport.clusters.slice(0, 6).map((c) => (
+                              <span
+                                key={c.id}
+                                style={{
+                                  fontSize: "0.7rem",
+                                  padding: "0.18rem 0.55rem",
+                                  borderRadius: "9999px",
+                                  backgroundColor: "var(--bg-card)",
+                                  border: "1px solid var(--border-subtle)",
+                                  color: "var(--text-main)",
+                                }}
+                              >
+                                {c.labelHint} <span style={{ color: "var(--text-muted)" }}>({c.tabCount})</span>
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
-                    </div>
+                    </CollapsibleSection>
                   )}
 
                   {/* Direction Chips */}
-                  <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "0.75rem" }}>
+                  <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "0.65rem" }}>
                     <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginBottom: "0.4rem" }}>
-                      按方向快速生成方案：
+                      整理方向
                     </div>
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(165px, 1fr))", gap: "0.45rem" }}>
                       {DEFAULT_ARCHITECT_DIRECTION_CHIPS.map((chip) => (
@@ -2027,7 +1931,7 @@ export function AIPage() {
         </div>
       </div>
 
-      {/* Floating composer over the scrollable message stream with transparent surround. */}
+      {/* Floating composer over the scrollable message stream with soft gradient fade backdrop. */}
       <div
         style={{
           position: "absolute",
@@ -2036,8 +1940,9 @@ export function AIPage() {
           right: 0,
           zIndex: 10,
           pointerEvents: "none",
-          padding: "0.75rem 1rem 0.625rem",
-          backgroundColor: "transparent",
+          padding: "1.15rem 1rem 0.65rem",
+          background:
+            "linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--bg-primary) 88%, transparent) 38%, var(--bg-primary) 100%)",
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
@@ -2054,6 +1959,7 @@ export function AIPage() {
           }}
         >
           <div
+            className="sr-ai-composer-shell"
             style={{
               display: "flex",
               alignItems: "flex-end",
@@ -2062,7 +1968,7 @@ export function AIPage() {
               border: "1px solid var(--border-card)",
               borderRadius: "1.5rem",
               padding: "0.5rem 0.65rem 0.5rem 1.1rem",
-              boxShadow: "0 4px 16px rgba(0, 0, 0, 0.05)",
+              boxShadow: "var(--shadow-sm)",
             }}
           >
             <textarea

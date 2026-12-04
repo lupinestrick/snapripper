@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   useConfigStore,
   DEFAULT_AI_DROPDOWN_SETTINGS,
@@ -70,6 +70,150 @@ const CATEGORY_BUDGET_OPTIONS = [
   { value: "compact" as const, label: "精简大类 (4~6)" },
   { value: "detailed" as const, label: "细致拆分 (7~12)" },
 ];
+
+interface DeferredNumberInputProps {
+  value: number | undefined;
+  onCommit: (next: number | undefined) => void;
+  min?: number;
+  max?: number;
+  step?: number;
+  integer?: boolean;
+  allowEmpty?: boolean;
+  fallbackValue?: number;
+  placeholder?: string;
+  style?: React.CSSProperties;
+}
+
+/**
+ * 延迟校验数值输入框：合法值即时生效，非法值仅在停止输入超过 2 秒或失焦后自动修正填充
+ */
+function DeferredNumberInput({
+  value,
+  onCommit,
+  min,
+  max,
+  step,
+  integer = false,
+  allowEmpty = false,
+  fallbackValue,
+  placeholder,
+  style,
+}: DeferredNumberInputProps) {
+  const [draft, setDraft] = useState<string>(value === undefined ? "" : String(value));
+  const isFocusedRef = useRef(false);
+  const timerRef = useRef<number | null>(null);
+
+  const clearTimer = () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    if (!isFocusedRef.current) {
+      setDraft(value === undefined ? "" : String(value));
+    }
+  }, [value]);
+
+  useEffect(() => clearTimer, []);
+
+  const clampValue = (num: number): number => {
+    let next = num;
+    if (min !== undefined) next = Math.max(min, next);
+    if (max !== undefined) next = Math.min(max, next);
+    return next;
+  };
+
+  const normalizeAndCommit = (rawInput: string) => {
+    clearTimer();
+    const raw = rawInput.trim();
+    if (!raw) {
+      if (allowEmpty) {
+        setDraft("");
+        onCommit(undefined);
+      } else {
+        const next = clampValue(fallbackValue ?? min ?? 0);
+        setDraft(String(next));
+        onCommit(next);
+      }
+      return;
+    }
+
+    const parsed = integer ? parseInt(raw, 10) : parseFloat(raw);
+    if (Number.isNaN(parsed) || !Number.isFinite(parsed)) {
+      if (allowEmpty) {
+        setDraft("");
+        onCommit(undefined);
+      } else {
+        const next = clampValue(fallbackValue ?? min ?? 0);
+        setDraft(String(next));
+        onCommit(next);
+      }
+      return;
+    }
+
+    const next = clampValue(parsed);
+    setDraft(String(next));
+    onCommit(next);
+  };
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const nextStr = e.target.value;
+    setDraft(nextStr);
+    clearTimer();
+
+    const raw = nextStr.trim();
+    if (!raw) {
+      if (allowEmpty) {
+        onCommit(undefined);
+      } else {
+        timerRef.current = window.setTimeout(() => normalizeAndCommit(nextStr), 2000);
+      }
+      return;
+    }
+
+    const parsed = integer ? (/^-?\d+$/.test(raw) ? parseInt(raw, 10) : NaN) : Number(raw);
+    const hasTrailingDot = !integer && raw.endsWith(".");
+    const inRange =
+      !Number.isNaN(parsed) &&
+      Number.isFinite(parsed) &&
+      !hasTrailingDot &&
+      (min === undefined || parsed >= min) &&
+      (max === undefined || parsed <= max);
+
+    if (inRange) {
+      onCommit(parsed);
+    } else {
+      timerRef.current = window.setTimeout(() => normalizeAndCommit(nextStr), 2000);
+    }
+  };
+
+  return (
+    <Input
+      type="number"
+      step={step}
+      min={min}
+      max={max}
+      placeholder={placeholder}
+      value={draft}
+      onFocus={() => {
+        isFocusedRef.current = true;
+      }}
+      onChange={handleChange}
+      onBlur={() => {
+        isFocusedRef.current = false;
+        normalizeAndCommit(draft);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          normalizeAndCommit(draft);
+        }
+      }}
+      style={style}
+    />
+  );
+}
 
 export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown", granularity, onGranularityChange }: AIModelSettingsHopupProps) {
   const {
@@ -1078,22 +1222,22 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                                 padding: "0.75rem",
                                 borderTop: "1px solid var(--border-subtle)",
                                 display: "grid",
-                                gridTemplateColumns: "repeat(2, 1fr)",
+                                gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
                                 gap: "0.7rem",
                               }}
                             >
                               {/* Temperature */}
                               <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.72rem" }}>
                                 <span style={{ color: "var(--text-muted)" }}>Temperature (0 ~ 1.5)</span>
-                                <Input
-                                  type="number"
+                                <DeferredNumberInput
                                   step={0.05}
                                   min={0}
                                   max={1.5}
+                                  fallbackValue={DEFAULT_AI_CALL_SETTINGS.temperature}
                                   value={callCfg.temperature}
-                                  onChange={(e) =>
+                                  onCommit={(next) =>
                                     setAICallSettings({
-                                      temperature: Math.min(1.5, Math.max(0, parseFloat(e.target.value) || 0)),
+                                      temperature: next ?? DEFAULT_AI_CALL_SETTINGS.temperature,
                                     })
                                   }
                                   style={{ fontSize: "0.76rem", padding: "0.3rem 0.5rem" }}
@@ -1103,29 +1247,15 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                               {/* Max Tokens */}
                               <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.72rem" }}>
                                 <span style={{ color: "var(--text-muted)" }}>最大输出 Token (留空不限，最小 128)</span>
-                                <Input
-                                  type="number"
+                                <DeferredNumberInput
+                                  integer
+                                  allowEmpty
                                   min={128}
                                   max={32768}
                                   step={128}
                                   placeholder="不限制"
-                                  value={callCfg.maxTokens ?? ""}
-                                  onChange={(e) => {
-                                    const raw = e.target.value.trim();
-                                    if (!raw) {
-                                      setAICallSettings({ maxTokens: undefined });
-                                      return;
-                                    }
-                                    const parsed = parseInt(raw, 10);
-                                    if (!Number.isNaN(parsed)) {
-                                      setAICallSettings({ maxTokens: parsed });
-                                    }
-                                  }}
-                                  onBlur={() => {
-                                    if (callCfg.maxTokens !== undefined && callCfg.maxTokens < 128) {
-                                      setAICallSettings({ maxTokens: 128 });
-                                    }
-                                  }}
+                                  value={callCfg.maxTokens}
+                                  onCommit={(next) => setAICallSettings({ maxTokens: next })}
                                   style={{ fontSize: "0.76rem", padding: "0.3rem 0.5rem" }}
                                 />
                               </label>
@@ -1133,15 +1263,16 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                               {/* Timeout */}
                               <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.72rem" }}>
                                 <span style={{ color: "var(--text-muted)" }}>请求超时 (10 ~ 180 秒)</span>
-                                <Input
-                                  type="number"
+                                <DeferredNumberInput
+                                  integer
                                   min={10}
                                   max={180}
                                   step={10}
+                                  fallbackValue={DEFAULT_AI_CALL_SETTINGS.timeoutSeconds}
                                   value={callCfg.timeoutSeconds}
-                                  onChange={(e) =>
+                                  onCommit={(next) =>
                                     setAICallSettings({
-                                      timeoutSeconds: Math.min(180, Math.max(10, parseInt(e.target.value, 10) || 90)),
+                                      timeoutSeconds: next ?? DEFAULT_AI_CALL_SETTINGS.timeoutSeconds,
                                     })
                                   }
                                   style={{ fontSize: "0.76rem", padding: "0.3rem 0.5rem" }}
@@ -1151,14 +1282,15 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                               {/* Max History Turns */}
                               <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.72rem" }}>
                                 <span style={{ color: "var(--text-muted)" }}>携带历史轮数 (0 ~ 20)</span>
-                                <Input
-                                  type="number"
+                                <DeferredNumberInput
+                                  integer
                                   min={0}
                                   max={20}
+                                  fallbackValue={DEFAULT_AI_CALL_SETTINGS.maxHistoryTurns}
                                   value={callCfg.maxHistoryTurns}
-                                  onChange={(e) =>
+                                  onCommit={(next) =>
                                     setAICallSettings({
-                                      maxHistoryTurns: Math.min(20, Math.max(0, parseInt(e.target.value, 10) || 0)),
+                                      maxHistoryTurns: next ?? DEFAULT_AI_CALL_SETTINGS.maxHistoryTurns,
                                     })
                                   }
                                   style={{ fontSize: "0.76rem", padding: "0.3rem 0.5rem" }}
@@ -1168,14 +1300,15 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                               {/* Min Interval */}
                               <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.72rem" }}>
                                 <span style={{ color: "var(--text-muted)" }}>最小冷却间隔 (0 ~ 60 秒)</span>
-                                <Input
-                                  type="number"
+                                <DeferredNumberInput
+                                  integer
                                   min={0}
                                   max={60}
+                                  fallbackValue={DEFAULT_AI_CALL_SETTINGS.minIntervalSeconds}
                                   value={callCfg.minIntervalSeconds}
-                                  onChange={(e) =>
+                                  onCommit={(next) =>
                                     setAICallSettings({
-                                      minIntervalSeconds: Math.min(60, Math.max(0, parseInt(e.target.value, 10) || 0)),
+                                      minIntervalSeconds: next ?? DEFAULT_AI_CALL_SETTINGS.minIntervalSeconds,
                                     })
                                   }
                                   style={{ fontSize: "0.76rem", padding: "0.3rem 0.5rem" }}
@@ -1185,14 +1318,15 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                               {/* Daily Call Limit */}
                               <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.72rem" }}>
                                 <span style={{ color: "var(--text-muted)" }}>每日调用上限 (0 = 不限)</span>
-                                <Input
-                                  type="number"
+                                <DeferredNumberInput
+                                  integer
                                   min={0}
                                   max={1000}
+                                  fallbackValue={DEFAULT_AI_CALL_SETTINGS.dailyCallLimit}
                                   value={callCfg.dailyCallLimit}
-                                  onChange={(e) =>
+                                  onCommit={(next) =>
                                     setAICallSettings({
-                                      dailyCallLimit: Math.max(0, parseInt(e.target.value, 10) || 0),
+                                      dailyCallLimit: next ?? DEFAULT_AI_CALL_SETTINGS.dailyCallLimit,
                                     })
                                   }
                                   style={{ fontSize: "0.76rem", padding: "0.3rem 0.5rem" }}

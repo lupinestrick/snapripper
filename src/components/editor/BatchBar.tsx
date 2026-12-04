@@ -1,10 +1,16 @@
 "use client";
 
-import React from "react";
-import { Trash2, Pin, PinOff, FolderInput, X } from "lucide-react";
+import React, { useState } from "react";
+import { Trash2, Pin, PinOff, FolderInput, FolderPlus, Tag, Loader2, X } from "lucide-react";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
+import { useConfigStore, DEFAULT_AI_TAGGING_CONFIG } from "@/store/useConfigStore";
+import { flattenTabTree } from "@/services/snapshotParser";
+import { runBatchTabTagging } from "@/services/aiTaggingService";
+import { checkAICallLimits } from "@/services/aiService";
+import { toast } from "@/store/useFeedbackStore";
 import { Button } from "@/components/ui/button";
 import { Menu } from "@/components/ui/menu";
+import { Popover } from "@/components/ui/popover";
 import { Tooltip } from "@/components/ui/tooltip";
 
 export function BatchBar() {
@@ -14,10 +20,69 @@ export function BatchBar() {
     deleteSelected,
     markSelectedPinned,
     moveSelectedToPanel,
+    groupSelectedTabs,
+    rootNodes,
     rawSnapshot,
+    aiTabTags,
+    setAiTabTags,
   } = useSnapshotStore();
 
+  const {
+    aiConfig,
+    aiCallSettings,
+    aiUsageStats,
+    recordAIUsage,
+    aiTaggingConfig,
+  } = useConfigStore();
+
+  const [groupOpen, setGroupOpen] = useState(false);
+  const [groupTitle, setGroupTitle] = useState("新建分组");
+  const [isTagging, setIsTagging] = useState(false);
+
   const panels = rawSnapshot?.panels ? (Object.values(rawSnapshot.panels) as any[]) : [];
+  const taggingCfg = aiTaggingConfig || DEFAULT_AI_TAGGING_CONFIG;
+
+  const handleConfirmGroup = () => {
+    groupSelectedTabs(groupTitle);
+    setGroupOpen(false);
+    setGroupTitle("新建分组");
+    toast.success("已创建分组");
+  };
+
+  const handleTagSelected = async () => {
+    if (isTagging || !rawSnapshot) return;
+    const allTabs = flattenTabTree(rootNodes);
+    const targetTabs = allTabs.filter((t) => selectedIds.has(String(t.id)));
+    if (targetTabs.length === 0) return;
+
+    const limitCheck = checkAICallLimits(aiCallSettings, aiUsageStats);
+    if (!limitCheck.ok) {
+      toast.warning(limitCheck.reason || "当前触发 AI 调用频率限制，请稍后重试");
+      return;
+    }
+
+    setIsTagging(true);
+    try {
+      const result = await runBatchTabTagging(
+        targetTabs,
+        { ...aiConfig, callSettings: aiCallSettings },
+        taggingCfg,
+        {
+          onUsage: (u) => recordAIUsage(u),
+        }
+      );
+      setAiTabTags({ ...aiTabTags, ...result.tabTags });
+      if (result.failedBatches > 0) {
+        toast.warning(`已为 ${result.taggedCount}/${result.totalEligible} 个选中标签页打标（部分失败）`);
+      } else {
+        toast.success(`已为 ${result.taggedCount} 个选中标签页打标`);
+      }
+    } catch (err: any) {
+      toast.error(`AI 打标失败: ${err?.message || "请求异常"}`);
+    } finally {
+      setIsTagging(false);
+    }
+  };
 
   if (selectedIds.size === 0) return null;
 
@@ -41,7 +106,7 @@ export function BatchBar() {
       }}
     >
       <div style={{ fontSize: "0.76rem", fontWeight: 600, color: "var(--accent)", padding: "0 0.25rem" }}>
-        已选 {selectedIds.size} 项
+         {selectedIds.size} 
       </div>
 
       <div style={{ height: "1rem", width: "1px", backgroundColor: "var(--border-subtle)" }} />
@@ -94,12 +159,73 @@ export function BatchBar() {
             <Menu.Content>
               {panels.map((p) => (
                 <Menu.Item key={p.id} value={p.id}>
-                  <Menu.ItemText>{p.name || p.id}</Menu.ItemText>
+                  <span>{p.name || p.id}</span>
                 </Menu.Item>
               ))}
             </Menu.Content>
           </Menu.Positioner>
         </Menu.Root>
+      )}
+
+      <Popover.Root
+        open={groupOpen}
+        onOpenChange={(d) => setGroupOpen(d.open)}
+        positioning={{ placement: "top", gutter: 8 }}
+      >
+        <Popover.Trigger asChild>
+          <Button size="xs" pill>
+            <FolderPlus size={12} />
+            <span>建为分组</span>
+          </Button>
+        </Popover.Trigger>
+        <Popover.Positioner>
+          <Popover.Content style={{ width: "220px", padding: "0.65rem" }}>
+            <div style={{ fontSize: "0.74rem", fontWeight: 600, marginBottom: "0.4rem", color: "var(--text-main)" }}>
+              分组名称
+            </div>
+            <div style={{ display: "flex", gap: "0.35rem" }}>
+              <input
+                type="text"
+                value={groupTitle}
+                onChange={(e) => setGroupTitle(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleConfirmGroup();
+                  }
+                }}
+                placeholder="输入分组名…"
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  padding: "0.28rem 0.5rem",
+                  borderRadius: "0.4rem",
+                  border: "1px solid var(--border-subtle)",
+                  backgroundColor: "var(--bg-subtle)",
+                  color: "var(--text-main)",
+                  fontSize: "0.75rem",
+                  outline: "none",
+                }}
+              />
+              <Button size="xs" variant="solid" onClick={handleConfirmGroup}>
+                确定
+              </Button>
+            </div>
+          </Popover.Content>
+        </Popover.Positioner>
+      </Popover.Root>
+
+      {taggingCfg.enabled && (
+        <Button
+          size="xs"
+          pill
+          disabled={isTagging}
+          onClick={handleTagSelected}
+          style={{ color: "var(--accent)" }}
+        >
+          {isTagging ? <Loader2 size={12} className="animate-spin" /> : <Tag size={12} />}
+          <span>{isTagging ? "打标中…" : "AI 打标"}</span>
+        </Button>
       )}
 
       <Tooltip content="取消选择">

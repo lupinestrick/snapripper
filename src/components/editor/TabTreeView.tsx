@@ -338,11 +338,8 @@ function TreeNodeRow({
           size="sm"
           ariaLabel={`选择 ${node.tab.title || "无标题"}`}
           checked={isSelected}
-          onChange={() => {}}
-          onClick={(e) => {
-            e.stopPropagation();
-            selectTab(node.id, true);
-          }}
+          onChange={() => selectTab(node.id, true)}
+          onClick={(e) => e.stopPropagation()}
           style={{ flexShrink: 0 }}
         />
 

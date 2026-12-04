@@ -67,8 +67,15 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ? "0.9rem"
         : "0.85rem";
 
-    // Avoid React 19 warning about mixing shorthand (border) and non-shorthand (borderColor)
-    const borderStyleProps = style?.border
+    // Avoid React 19 warning about mixing shorthand (border) and non-shorthand (borderColor),
+    // and strip undefined keys from caller style so conditional `undefined` never clears base tokens.
+    const cleanStyle = style
+      ? (Object.fromEntries(
+          Object.entries(style).filter(([, v]) => v !== undefined)
+        ) as React.CSSProperties)
+      : undefined;
+
+    const borderStyleProps = cleanStyle?.border
       ? {}
       : {
           borderWidth: "1px",
@@ -105,7 +112,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
           justifyContent: "center",
           gap: "0.35rem",
           transition: "background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.1s ease",
-          ...style,
+          ...cleanStyle,
         }}
         onMouseEnter={(e) => {
           onMouseEnter?.(e);

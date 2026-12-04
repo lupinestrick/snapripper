@@ -158,6 +158,7 @@ interface SnapshotStoreState {
   deleteSelected: () => void;
   markSelectedPinned: (pinned: boolean) => void;
   moveSelectedToPanel: (targetPanelId: string) => void;
+  groupSelectedTabs: (groupTitle?: string) => void;
   applySnapshotUpdate: (newSnapshot: SideberySnapshot, actionLabel?: string) => void;
   resetToInitialSnapshot: () => boolean;
   undo: () => void;
@@ -647,6 +648,101 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
       rootNodes: updatedNodes,
       selectedIds: new Set<string>(),
       lastChangedIds: flashedIds,
+    });
+    scheduleRowFlashClear(set);
+  },
+
+  groupSelectedTabs: (groupTitle) => {
+    const { rootNodes, selectedIds, rawSnapshot, activeWindowId, undoStack } = get();
+    if (selectedIds.size === 0 || !rawSnapshot) return;
+
+    const currentTabs = flattenTabTree(rootNodes);
+    const selectedSet = new Set<string>(selectedIds);
+    const selectedTabs: SideberyTab[] = [];
+    let firstSelectedIdx = -1;
+
+    currentTabs.forEach((t, idx) => {
+      if (selectedSet.has(String(t.id)) && !t.pinned) {
+        if (firstSelectedIdx === -1) firstSelectedIdx = idx;
+        selectedTabs.push(t);
+      }
+    });
+
+    if (selectedTabs.length === 0) return;
+
+    const panelCounts = new Map<string, number>();
+    selectedTabs.forEach((t) => {
+      const pid = t.panelId || "main";
+      panelCounts.set(pid, (panelCounts.get(pid) || 0) + 1);
+    });
+    let targetPanelId = selectedTabs[0].panelId || "main";
+    let maxCount = 0;
+    panelCounts.forEach((count, pid) => {
+      if (count > maxCount) {
+        maxCount = count;
+        targetPanelId = pid;
+      }
+    });
+
+    const extMatch = currentTabs.find((t) => /^moz-extension:\/\/[^/]+/.test(t.url || ""))?.url.match(/^(moz-extension:\/\/[^/]+)/);
+    const extensionBaseUrl = extMatch ? extMatch[1] : "moz-extension://sidebery-placeholder";
+    const title = (groupTitle || "").trim() || "新建分组";
+    const groupId = `group_manual_${Date.now()}`;
+    const groupUrl = `${extensionBaseUrl}/sidebery/group.html#${encodeURIComponent(title)}`;
+
+    const groupTab: SideberyTab = {
+      id: groupId,
+      panelId: targetPanelId,
+      parentId: -1,
+      lvl: 0,
+      title,
+      url: groupUrl,
+      folded: false,
+      isGroup: true,
+      customTitle: null,
+    };
+
+    const selectedTabIds = new Set(selectedTabs.map((t) => String(t.id)));
+    const groupedChildren: SideberyTab[] = selectedTabs.map((t) => ({
+      ...t,
+      panelId: targetPanelId,
+      parentId: groupId,
+      lvl: 1,
+    }));
+
+    const remainingTabs = currentTabs.filter((t) => !selectedTabIds.has(String(t.id)));
+    let insertAt = 0;
+    let seenCount = 0;
+    for (let i = 0; i < currentTabs.length && i < firstSelectedIdx; i++) {
+      if (!selectedTabIds.has(String(currentTabs[i].id))) seenCount++;
+    }
+    insertAt = Math.min(seenCount, remainingTabs.length);
+
+    const updatedTabs = [
+      ...remainingTabs.slice(0, insertAt),
+      groupTab,
+      ...groupedChildren,
+      ...remainingTabs.slice(insertAt),
+    ];
+
+    const updatedNodes = buildTabTree(updatedTabs);
+    const updatedSnapshot: SideberySnapshot = {
+      ...rawSnapshot,
+      windows: {
+        ...rawSnapshot.windows,
+        [activeWindowId]: { tabs: updatedTabs },
+      },
+    };
+
+    syncSnapshotCookie(get().fileName, updatedTabs.length);
+
+    set({
+      undoStack: [...undoStack, rawSnapshot],
+      redoStack: [],
+      rawSnapshot: updatedSnapshot,
+      rootNodes: updatedNodes,
+      selectedIds: new Set<string>(),
+      lastChangedIds: new Set<string>([groupId]),
     });
     scheduleRowFlashClear(set);
   },

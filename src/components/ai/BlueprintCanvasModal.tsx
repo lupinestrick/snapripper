@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import {
   ClusterCompressionReport,
   ReorganizationScheme,
@@ -20,6 +20,9 @@ import {
   ArrowRight,
   Check,
   Inbox,
+  Sparkles,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 
 interface BlueprintCanvasModalProps {
@@ -52,8 +55,27 @@ export function BlueprintCanvasModal({
 }: BlueprintCanvasModalProps) {
   const [draft, setDraft] = useState<ReorganizationScheme | null>(null);
   const [draggingClusterId, setDraggingClusterId] = useState<string | null>(null);
-  const [dragOverTarget, setDragOverTarget] = useState<string | null>(null); // "unassigned" | `cat_${idx}`
+  const [dragOverTarget, setDragOverTarget] = useState<string | null>(null); // "unassigned" | catKey
   const [cardPositions, setCardPositions] = useState<Record<string, { x: number; y: number }>>({});
+  const [cardKeys, setCardKeys] = useState<string[]>([]);
+  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
+  const [autoLayout, setAutoLayout] = useState(true);
+  const [measuredHeights, setMeasuredHeights] = useState<Record<string, number>>({});
+  const [canvasSize, setCanvasSize] = useState<{ width: number; height: number }>({
+    width: 920,
+    height: 560,
+  });
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [zoom, setZoom] = useState<number>(1);
+  const [activePanDrag, setActivePanDrag] = useState<{
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+  } | null>(null);
+  const cardNodesRef = useRef<Record<string, HTMLDivElement | null>>({});
+  const canvasScrollRef = useRef<HTMLDivElement | null>(null);
+  const nextUidRef = useRef(1);
   const [activeCardDrag, setActiveCardDrag] = useState<{
     key: string;
     startX: number;
@@ -64,62 +86,234 @@ export function BlueprintCanvasModal({
 
   const GRID_SIZE = 20;
   const CARD_WIDTH = 220;
+  const CARD_GAP = 20;
+  // Viewport-local height cap: keeps individual cards compact inside the fixed window
+  const cardMaxHeight = Math.max(240, Math.min(420, Math.floor(canvasSize.height - 48)));
   const snapToGrid = (val: number) => Math.max(0, Math.round(val / GRID_SIZE) * GRID_SIZE);
+  const snapUpToGrid = (val: number) => Math.max(GRID_SIZE, Math.ceil(val / GRID_SIZE) * GRID_SIZE);
+
+  // Push down overlapping cards deterministically in world coordinates (unbounded 2D space)
+  const resolveCollisions = useCallback(
+    (
+      rawPositions: Record<string, { x: number; y: number }>,
+      heights: Record<string, number>,
+      maxCardH: number,
+      priorityKey?: string
+    ): Record<string, { x: number; y: number }> => {
+      const next: Record<string, { x: number; y: number }> = {};
+      for (const [k, p] of Object.entries(rawPositions)) {
+        next[k] = {
+          x: Math.max(CARD_GAP, snapToGrid(p.x)),
+          y: Math.max(CARD_GAP, snapToGrid(p.y)),
+        };
+      }
+
+      // Run a bounded fixpoint pass so cascading downward pushes never leave overlapping pairs
+      const totalKeys = Object.keys(next);
+      for (let pass = 0; pass < totalKeys.length; pass++) {
+        let moved = false;
+        const keys = [...totalKeys].sort((a, b) => {
+          if (next[a].y !== next[b].y) return next[a].y - next[b].y;
+          if (a === priorityKey) return -1;
+          if (b === priorityKey) return 1;
+          return next[a].x - next[b].x;
+        });
+
+        for (let i = 0; i < keys.length; i++) {
+          const kA = keys[i];
+          const posA = next[kA];
+          const hA = heights[kA] ?? Math.min(maxCardH, 180);
+          for (let j = i + 1; j < keys.length; j++) {
+            const kB = keys[j];
+            const posB = next[kB];
+            const horizOverlap = Math.abs(posA.x - posB.x) < CARD_WIDTH + CARD_GAP - 4;
+            if (horizOverlap) {
+              const minYB = posA.y + snapUpToGrid(hA + CARD_GAP);
+              if (posB.y < minYB) {
+                next[kB] = { ...posB, y: minYB };
+                moved = true;
+              }
+            }
+          }
+        }
+        if (!moved) break;
+      }
+
+      return next;
+    },
+    []
+  );
+
+  // Track canvas container viewport width/height dynamically
+  useEffect(() => {
+    if (!isOpen) return;
+    const el = canvasScrollRef.current;
+    if (!el) return;
+    const syncSize = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (w > 0 && h > 0) {
+        setCanvasSize((prev) =>
+          Math.abs(prev.width - w) > 2 || Math.abs(prev.height - h) > 2
+            ? { width: w, height: h }
+            : prev
+        );
+      }
+    };
+    syncSize();
+    const ro = new ResizeObserver(syncSize);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [isOpen, draft?.id]);
+
+  // Compute non-overlapping masonry column positions using measured heights (strictly rounding UP so cards never overlap)
+  const computeMasonryPositions = useCallback(
+    (
+      keys: string[],
+      schemeData: ReorganizationScheme,
+      heights: Record<string, number>,
+      viewportWidth: number,
+      maxCardH: number
+    ): Record<string, { x: number; y: number }> => {
+      const colCount = Math.max(1, Math.floor((viewportWidth - CARD_GAP) / (CARD_WIDTH + CARD_GAP)));
+      const colHeights = new Array<number>(colCount).fill(CARD_GAP);
+      const positions: Record<string, { x: number; y: number }> = {};
+
+      const place = (key: string, fallbackItems: number) => {
+        let minCol = 0;
+        for (let i = 1; i < colCount; i++) {
+          if (colHeights[i] < colHeights[minCol]) minCol = i;
+        }
+        const x = snapToGrid(CARD_GAP + minCol * (CARD_WIDTH + CARD_GAP));
+        const y = colHeights[minCol];
+        positions[key] = { x, y };
+
+        const estHeight = Math.min(maxCardH, Math.max(128, 72 + fallbackItems * 62));
+        const h = heights[key] ?? estHeight;
+        colHeights[minCol] = y + snapUpToGrid(h + CARD_GAP);
+      };
+
+      place("unassigned", schemeData.excludedClusterIds?.length || 0);
+      schemeData.categories.forEach((cat, idx) => {
+        const key = keys[idx] || `cat_${idx}`;
+        place(key, cat.clusterIds?.length || 0);
+      });
+
+      return positions;
+    },
+    []
+  );
 
   useEffect(() => {
     if (isOpen && scheme) {
       const cloned: ReorganizationScheme = JSON.parse(JSON.stringify(scheme));
+      const initialKeys = cloned.categories.map(() => `cat_uid_${nextUidRef.current++}`);
+      const initW = canvasScrollRef.current?.clientWidth || (typeof window !== "undefined" ? window.innerWidth * 0.9 : 920);
+      const initH = canvasScrollRef.current?.clientHeight || (typeof window !== "undefined" ? window.innerHeight * 0.68 : 560);
+      const initMaxH = Math.max(240, Math.min(420, Math.floor(initH - 48)));
       setDraft(cloned);
-
-      // Compute initial top-to-bottom column-packed positions snapped to 20px grid
-      const maxColHeight = typeof window !== "undefined" ? Math.max(460, window.innerHeight * 0.72) : 600;
-      const positions: Record<string, { x: number; y: number }> = {};
-      let curX = 20;
-      let curY = 20;
-
-      const placeCard = (key: string, itemCount: number) => {
-        const estHeight = Math.max(120, 60 + itemCount * 52);
-        if (curY > 20 && curY + estHeight > maxColHeight) {
-          curX += CARD_WIDTH + 20;
-          curY = 20;
-        }
-        positions[key] = { x: snapToGrid(curX), y: snapToGrid(curY) };
-        curY += snapToGrid(estHeight + 20);
-      };
-
-      placeCard("unassigned", cloned.excludedClusterIds?.length || 0);
-      cloned.categories.forEach((cat, idx) => {
-        placeCard(`cat_${idx}`, cat.clusterIds?.length || 0);
-      });
-      setCardPositions(positions);
+      setCardKeys(initialKeys);
+      setExpandedCards({});
+      setMeasuredHeights({});
+      setPan({ x: 0, y: 0 });
+      setZoom(1);
+      setAutoLayout(true);
+      setCardPositions(computeMasonryPositions(initialKeys, cloned, {}, initW, initMaxH));
     }
-  }, [isOpen, scheme]);
+  }, [isOpen, scheme, computeMasonryPositions]);
+
+  // Measure real card heights via ResizeObserver and re-pack in autoLayout mode
+  useEffect(() => {
+    if (!isOpen) return;
+    const ro = new ResizeObserver((entries) => {
+      let changed = false;
+      const updates: Record<string, number> = {};
+      for (const entry of entries) {
+        const el = entry.target as HTMLElement;
+        const key = el.dataset.bpCardKey;
+        if (!key) continue;
+        const nextH = Math.ceil(el.offsetHeight);
+        if (nextH > 0 && Math.abs((measuredHeights[key] ?? 0) - nextH) > 1) {
+          updates[key] = nextH;
+          changed = true;
+        }
+      }
+      if (changed) {
+        setMeasuredHeights((prev) => ({ ...prev, ...updates }));
+      }
+    });
+
+    for (const node of Object.values(cardNodesRef.current)) {
+      if (node) ro.observe(node);
+    }
+    return () => ro.disconnect();
+  }, [isOpen, cardKeys, draft?.categories.length, expandedCards, measuredHeights, cardMaxHeight]);
+
+  useEffect(() => {
+    if (!draft || activeCardDrag) return;
+    if (autoLayout) {
+      setCardPositions(
+        computeMasonryPositions(cardKeys, draft, measuredHeights, canvasSize.width, cardMaxHeight)
+      );
+    } else {
+      setCardPositions((prev) => resolveCollisions(prev, measuredHeights, cardMaxHeight));
+    }
+  }, [
+    autoLayout,
+    draft,
+    cardKeys,
+    measuredHeights,
+    canvasSize.width,
+    cardMaxHeight,
+    activeCardDrag,
+    computeMasonryPositions,
+    resolveCollisions,
+  ]);
+
+  const setCardRef = useCallback(
+    (key: string) => (node: HTMLDivElement | null) => {
+      cardNodesRef.current[key] = node;
+    },
+    []
+  );
+
+  // Pan viewport by dragging blank canvas space
+  useEffect(() => {
+    if (!activePanDrag) return;
+    const handlePointerMove = (e: PointerEvent) => {
+      const dx = e.clientX - activePanDrag.startX;
+      const dy = e.clientY - activePanDrag.startY;
+      setPan({
+        x: activePanDrag.origX + dx,
+        y: activePanDrag.origY + dy,
+      });
+    };
+    const handlePointerUp = () => setActivePanDrag(null);
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", handlePointerUp);
+    return () => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", handlePointerUp);
+    };
+  }, [activePanDrag]);
 
   useEffect(() => {
     if (!activeCardDrag) return;
     const handlePointerMove = (e: PointerEvent) => {
-      const dx = e.clientX - activeCardDrag.startX;
-      const dy = e.clientY - activeCardDrag.startY;
+      const dx = (e.clientX - activeCardDrag.startX) / zoom;
+      const dy = (e.clientY - activeCardDrag.startY) / zoom;
       setCardPositions((prev) => ({
         ...prev,
         [activeCardDrag.key]: {
-          x: Math.max(0, activeCardDrag.origX + dx),
-          y: Math.max(0, activeCardDrag.origY + dy),
+          x: Math.max(CARD_GAP, activeCardDrag.origX + dx),
+          y: Math.max(CARD_GAP, activeCardDrag.origY + dy),
         },
       }));
     };
     const handlePointerUp = () => {
-      setCardPositions((prev) => {
-        const cur = prev[activeCardDrag.key];
-        if (!cur) return prev;
-        return {
-          ...prev,
-          [activeCardDrag.key]: {
-            x: snapToGrid(cur.x),
-            y: snapToGrid(cur.y),
-          },
-        };
-      });
+      setCardPositions((prev) =>
+        resolveCollisions(prev, measuredHeights, cardMaxHeight, activeCardDrag.key)
+      );
       setActiveCardDrag(null);
     };
     window.addEventListener("pointermove", handlePointerMove);
@@ -128,7 +322,7 @@ export function BlueprintCanvasModal({
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerup", handlePointerUp);
     };
-  }, [activeCardDrag]);
+  }, [activeCardDrag, cardMaxHeight, measuredHeights, resolveCollisions, zoom]);
 
   const clusterById = useMemo(() => {
     const map = new Map<string, TabMicroCluster>();
@@ -189,6 +383,8 @@ export function BlueprintCanvasModal({
   };
 
   const handleAddCategory = () => {
+    const newKey = `cat_uid_${nextUidRef.current++}`;
+    setCardKeys((prev) => [...prev, newKey]);
     setDraft((prev) => {
       if (!prev) return prev;
       const nextIdx = prev.categories.length;
@@ -203,6 +399,11 @@ export function BlueprintCanvasModal({
   };
 
   const handleDeleteCategory = (idx: number) => {
+    const removedKey = cardKeys[idx];
+    setCardKeys((prev) => prev.filter((_, i) => i !== idx));
+    if (removedKey) {
+      delete cardNodesRef.current[removedKey];
+    }
     setDraft((prev) => {
       if (!prev || prev.categories.length <= 1) return prev;
       const removedIds = prev.categories[idx]?.clusterIds || [];
@@ -214,6 +415,15 @@ export function BlueprintCanvasModal({
         excludedClusterIds: nextExcluded,
       };
     });
+  };
+
+  const handleAutoArrange = () => {
+    if (!draft) return;
+    setAutoLayout(true);
+    setPan({ x: 0, y: 0 });
+    setCardPositions(
+      computeMasonryPositions(cardKeys, draft, measuredHeights, canvasSize.width, cardMaxHeight)
+    );
   };
 
   return (
@@ -286,7 +496,17 @@ export function BlueprintCanvasModal({
               </span>
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexShrink: 0 }}>
+              <Button
+                variant={autoLayout ? "subtle" : "outline"}
+                size="xs"
+                pill
+                onClick={handleAutoArrange}
+                title="按真实卡片高度自动防重叠重排"
+              >
+                <Sparkles size={13} />
+                <span>一键重排</span>
+              </Button>
               <Button variant="outline" size="xs" pill onClick={handleAddCategory}>
                 <Plus size={13} />
                 <span>新增分类</span>
@@ -299,27 +519,53 @@ export function BlueprintCanvasModal({
             </div>
           </div>
 
-          {/* Freeform 2D Grid-Snapping Canvas */}
+          {/* Fixed Viewport + Pannable 2D World Stage */}
           <div
+            ref={canvasScrollRef}
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              const target = e.target as HTMLElement;
+              if (target.closest("[data-bp-card-key]")) return;
+              setActivePanDrag({
+                startX: e.clientX,
+                startY: e.clientY,
+                origX: pan.x,
+                origY: pan.y,
+              });
+            }}
+            onWheel={(e) => {
+              const target = e.target as HTMLElement;
+              if (target.closest("[data-bp-card-key]")) return;
+              setPan((prev) => ({
+                x: prev.x - e.deltaX,
+                y: prev.y - e.deltaY,
+              }));
+            }}
             style={{
               flex: 1,
               minHeight: 0,
-              overflow: "auto",
+              overflow: "hidden",
               backgroundColor: "var(--bg-app)",
               backgroundImage: "radial-gradient(var(--border-subtle) 1px, transparent 1px)",
-              backgroundSize: `${GRID_SIZE}px ${GRID_SIZE}px`,
+              backgroundSize: `${GRID_SIZE * zoom}px ${GRID_SIZE * zoom}px`,
+              backgroundPosition: `${pan.x}px ${pan.y}px`,
               position: "relative",
+              cursor: activePanDrag ? "grabbing" : "grab",
             }}
           >
             <div
               style={{
-                position: "relative",
-                minWidth: `${Math.max(900, ...Object.values(cardPositions).map((p) => p.x + CARD_WIDTH + 60))}px`,
-                minHeight: `${Math.max(600, ...Object.values(cardPositions).map((p) => p.y + 420))}px`,
+                position: "absolute",
+                inset: 0,
+                transformOrigin: "0 0",
+                transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+                pointerEvents: "none",
               }}
             >
             {/* Unassigned / Excluded Pool Card */}
             <div
+              ref={setCardRef("unassigned")}
+              data-bp-card-key="unassigned"
               onDragOver={(e) => {
                 if (!draggingClusterId) return;
                 e.preventDefault();
@@ -339,6 +585,8 @@ export function BlueprintCanvasModal({
                 left: cardPositions["unassigned"]?.x ?? 20,
                 top: cardPositions["unassigned"]?.y ?? 20,
                 width: `${CARD_WIDTH}px`,
+                maxHeight: expandedCards["unassigned"] ? undefined : `${cardMaxHeight}px`,
+                pointerEvents: "auto",
                 zIndex: activeCardDrag?.key === "unassigned" ? 20 : 1,
                 display: "flex",
                 flexDirection: "column",
@@ -350,11 +598,15 @@ export function BlueprintCanvasModal({
                   dragOverTarget === "unassigned" ? "var(--accent-subtle)" : "var(--bg-surface)",
                 overflow: "hidden",
                 boxShadow: activeCardDrag?.key === "unassigned" ? "0 12px 28px rgba(0,0,0,0.14)" : undefined,
+                transition: activeCardDrag?.key === "unassigned" ? "none" : "left 180ms ease, top 180ms ease",
               }}
             >
               <div
                 onPointerDown={(e) => {
+                  const target = e.target as HTMLElement;
+                  if (target.closest("button")) return;
                   const pos = cardPositions["unassigned"] ?? { x: 20, y: 20 };
+                  setAutoLayout(false);
                   setActiveCardDrag({
                     key: "unassigned",
                     startX: e.clientX,
@@ -380,7 +632,29 @@ export function BlueprintCanvasModal({
                   <Inbox size={13} />
                   <span>保留原位 / 未分配</span>
                 </span>
-                <span>{unassignedClusters.length}</span>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+                  <span>{unassignedClusters.length}</span>
+                  {unassignedClusters.length > 4 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedCards((prev) => ({ ...prev, unassigned: !prev["unassigned"] }))
+                      }
+                      title={expandedCards["unassigned"] ? "收起至限高滚动" : "展开全部卡片"}
+                      style={{
+                        background: "transparent",
+                        border: "none",
+                        color: "var(--text-muted)",
+                        cursor: "pointer",
+                        padding: "1px",
+                        display: "inline-flex",
+                        alignItems: "center",
+                      }}
+                    >
+                      {expandedCards["unassigned"] ? <Minimize2 size={11} /> : <Maximize2 size={11} />}
+                    </button>
+                  )}
+                </span>
               </div>
 
               <div
@@ -466,14 +740,16 @@ export function BlueprintCanvasModal({
                 .map((id) => clusterById.get(id))
                 .filter((c): c is TabMicroCluster => Boolean(c));
               const totalCatTabs = catClusters.reduce((acc, c) => acc + c.tabCount, 0);
-              const isOver = dragOverTarget === `cat_${idx}`;
-
-              const catKey = `cat_${idx}`;
+              const catKey = cardKeys[idx] || `cat_${idx}`;
+              const isOver = dragOverTarget === catKey;
+              const isCardExpanded = Boolean(expandedCards[catKey]);
               const pos = cardPositions[catKey] ?? { x: 20 + (idx + 1) * (CARD_WIDTH + 20), y: 20 };
 
               return (
                 <div
-                  key={`${idx}_${cat.color || ""}`}
+                  key={catKey}
+                  ref={setCardRef(catKey)}
+                  data-bp-card-key={catKey}
                   onDragOver={(e) => {
                     if (!draggingClusterId) return;
                     e.preventDefault();
@@ -493,6 +769,8 @@ export function BlueprintCanvasModal({
                     left: pos.x,
                     top: pos.y,
                     width: `${CARD_WIDTH}px`,
+                    maxHeight: isCardExpanded ? undefined : `${cardMaxHeight}px`,
+                    pointerEvents: "auto",
                     zIndex: activeCardDrag?.key === catKey ? 20 : 1,
                     display: "flex",
                     flexDirection: "column",
@@ -502,7 +780,7 @@ export function BlueprintCanvasModal({
                     backgroundColor: isOver ? "var(--accent-subtle)" : "var(--bg-surface)",
                     boxShadow: activeCardDrag?.key === catKey ? "0 12px 28px rgba(0,0,0,0.14)" : undefined,
                     overflow: "hidden",
-                    transition: activeCardDrag?.key === catKey ? "none" : "border-color 0.12s ease, background-color 0.12s ease",
+                    transition: activeCardDrag?.key === catKey ? "none" : "left 180ms ease, top 180ms ease, border-color 0.12s ease, background-color 0.12s ease",
                   }}
                 >
                   {/* Column Header (Drag Handle) */}
@@ -510,6 +788,7 @@ export function BlueprintCanvasModal({
                     onPointerDown={(e) => {
                       const target = e.target as HTMLElement;
                       if (target.closest("input, button")) return;
+                      setAutoLayout(false);
                       setActiveCardDrag({
                         key: catKey,
                         startX: e.clientX,
@@ -558,6 +837,27 @@ export function BlueprintCanvasModal({
                     <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", flexShrink: 0 }}>
                       {totalCatTabs}
                     </span>
+                    {catClusters.length > 4 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedCards((prev) => ({ ...prev, [catKey]: !prev[catKey] }))
+                        }
+                        title={isCardExpanded ? "收起至限高滚动" : "展开全部卡片"}
+                        style={{
+                          background: "transparent",
+                          border: "none",
+                          color: "var(--text-muted)",
+                          cursor: "pointer",
+                          padding: "2px",
+                          flexShrink: 0,
+                          display: "inline-flex",
+                          alignItems: "center",
+                        }}
+                      >
+                        {isCardExpanded ? <Minimize2 size={11} /> : <Maximize2 size={11} />}
+                      </button>
+                    )}
                     {draft.categories.length > 1 && (
                       <button
                         type="button"
@@ -675,6 +975,74 @@ export function BlueprintCanvasModal({
                 </div>
               );
             })}
+            </div>
+
+            <div
+              onPointerDown={(e) => e.stopPropagation()}
+              style={{
+                position: "absolute",
+                right: "14px",
+                bottom: "14px",
+                zIndex: 30,
+                display: "flex",
+                alignItems: "center",
+                gap: "0.35rem",
+              }}
+            >
+              <div
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  padding: "2px",
+                  borderRadius: "9999px",
+                  backgroundColor: "var(--bg-card)",
+                  border: "1px solid var(--border-subtle)",
+                  boxShadow: "var(--shadow-popover)",
+                  gap: "2px",
+                }}
+              >
+                {[0.5, 0.75, 1].map((z) => {
+                  const active = zoom === z;
+                  return (
+                    <button
+                      key={z}
+                      type="button"
+                      onClick={() => setZoom(z)}
+                      style={{
+                        padding: "0.2rem 0.5rem",
+                        borderRadius: "9999px",
+                        border: "none",
+                        cursor: "pointer",
+                        fontSize: "0.7rem",
+                        fontWeight: active ? 600 : 500,
+                        backgroundColor: active ? "var(--accent-subtle)" : "transparent",
+                        color: active ? "var(--accent-text)" : "var(--text-muted)",
+                      }}
+                    >
+                      {Math.round(z * 100)}%
+                    </button>
+                  );
+                })}
+              </div>
+
+              {(pan.x !== 0 || pan.y !== 0 || zoom !== 1) && (
+                <Button
+                  variant="outline"
+                  size="xs"
+                  pill
+                  onClick={() => {
+                    setPan({ x: 0, y: 0 });
+                    setZoom(1);
+                  }}
+                  title="回到画布原点并重置缩放"
+                  style={{
+                    backgroundColor: "var(--bg-card)",
+                    boxShadow: "var(--shadow-popover)",
+                  }}
+                >
+                  <span>视图归位</span>
+                </Button>
+              )}
             </div>
           </div>
 

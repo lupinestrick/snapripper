@@ -154,41 +154,46 @@ export function MarkdownView({ content }: MarkdownViewProps) {
 
   const elements: React.ReactNode[] = [];
   let currentList: React.ReactNode[] = [];
+  let currentListType: "ul" | "ol" | null = null;
 
   const flushList = () => {
     if (currentList.length > 0) {
+      const ListTag = currentListType === "ol" ? "ol" : "ul";
       elements.push(
-        <ul
-          key={`ul_${elements.length}`}
+        <ListTag
+          key={`${ListTag}_${elements.length}`}
           style={{
             margin: "0.5rem 0 0.5rem 1.25rem",
             paddingLeft: "0.5rem",
-            listStyleType: "disc",
+            listStyleType: currentListType === "ol" ? "decimal" : "disc",
             display: "flex",
             flexDirection: "column",
             gap: "0.25rem",
           }}
         >
           {currentList}
-        </ul>
+        </ListTag>
       );
       currentList = [];
+      currentListType = null;
     }
   };
 
   const formatInline = (text: string): React.ReactNode => {
-    // 简单解析 **粗体** 与 `代码`
+    // 解析 **粗体**、`代码`、[文本](https://...)
     const parts: React.ReactNode[] = [];
     let remaining = text;
     let keyIdx = 0;
 
     while (remaining.length > 0) {
-      // 匹配 **bold**
       const boldMatch = remaining.match(/\*\*(.*?)\*\*/);
-      // 匹配 `code`
       const codeMatch = remaining.match(/`([^`]+)`/);
+      const linkMatch = remaining.match(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/);
 
-      let firstMatch: { type: "bold" | "code"; index: number; length: number; content: string } | null = null;
+      let firstMatch:
+        | { type: "bold" | "code"; index: number; length: number; content: string }
+        | { type: "link"; index: number; length: number; content: string; href: string }
+        | null = null;
 
       if (boldMatch && boldMatch.index !== undefined) {
         firstMatch = { type: "bold", index: boldMatch.index, length: boldMatch[0].length, content: boldMatch[1] };
@@ -197,6 +202,18 @@ export function MarkdownView({ content }: MarkdownViewProps) {
       if (codeMatch && codeMatch.index !== undefined) {
         if (!firstMatch || codeMatch.index < firstMatch.index) {
           firstMatch = { type: "code", index: codeMatch.index, length: codeMatch[0].length, content: codeMatch[1] };
+        }
+      }
+
+      if (linkMatch && linkMatch.index !== undefined) {
+        if (!firstMatch || linkMatch.index < firstMatch.index) {
+          firstMatch = {
+            type: "link",
+            index: linkMatch.index,
+            length: linkMatch[0].length,
+            content: linkMatch[1],
+            href: linkMatch[2],
+          };
         }
       }
 
@@ -214,6 +231,23 @@ export function MarkdownView({ content }: MarkdownViewProps) {
           <strong key={`b_${keyIdx++}`} style={{ fontWeight: 700, color: "var(--text-main)" }}>
             {firstMatch.content}
           </strong>
+        );
+      } else if (firstMatch.type === "link") {
+        parts.push(
+          <a
+            key={`a_${keyIdx++}`}
+            href={firstMatch.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              color: "var(--accent-text)",
+              textDecoration: "underline",
+              textUnderlineOffset: "2px",
+              fontWeight: 500,
+            }}
+          >
+            {firstMatch.content}
+          </a>
         );
       } else {
         parts.push(
@@ -340,8 +374,15 @@ export function MarkdownView({ content }: MarkdownViewProps) {
     }
 
     // 列表项
-    if (trimmed.startsWith("- ") || trimmed.startsWith("* ") || /^\d+\.\s/.test(trimmed)) {
-      const itemContent = trimmed.replace(/^[-*]\s+|\d+\.\s+/, "");
+    const isOrdered = /^\d+\.\s/.test(trimmed);
+    const isUnordered = trimmed.startsWith("- ") || trimmed.startsWith("* ");
+    if (isOrdered || isUnordered) {
+      const targetType = isOrdered ? "ol" : "ul";
+      if (currentListType && currentListType !== targetType) {
+        flushList();
+      }
+      currentListType = targetType;
+      const itemContent = trimmed.replace(/^[-*]\s+|^\d+\.\s+/, "");
       currentList.push(
         <li key={`li_${i}`} style={{ fontSize: "0.85rem", lineHeight: 1.5, color: "var(--text-main)" }}>
           {formatInline(itemContent)}
