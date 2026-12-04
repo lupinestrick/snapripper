@@ -1,0 +1,176 @@
+import assert from "node:assert/strict";
+import {
+  AI_EVIDENCE_POLICY,
+  DEFAULT_PROPORTION_ANALYSIS_PROMPT,
+  DEFAULT_RULES_GENERATOR_PROMPT,
+  DEFAULT_AI_ARCHITECT_PROMPT,
+  DEFAULT_ARCHITECT_DIAGNOSIS_PROMPT,
+  DEFAULT_ARCHITECT_REFINEMENT_PROMPT,
+} from "../src/constants/aiPrompts";
+import {
+  buildContextAwarePromptHints,
+  buildSchemeFollowUpChips,
+  buildSchemeStateDigest,
+  normalizeSchemes,
+  sendArchitectChatRequest,
+  sendArchitectDiagnosisRequest,
+  splitClusterWithAI,
+} from "../src/services/aiArchitectEngine";
+import { generateRulesFromCategories, sendAIConversationRequest } from "../src/services/aiService";
+import { buildTabTaggingPrompt } from "../src/services/aiTaggingService";
+import type { AIConfig, AITaggingConfig, ClusterCompressionReport, ReorganizationScheme } from "../src/types/ai";
+
+const config: AIConfig = {
+  provider: "custom", type: "openai", baseURL: "https://example.test/v1", apiKey: "test", model: "test-model",
+};
+const report: ClusterCompressionReport = {
+  totalTabs: 5, nonExemptCount: 5, exemptProtectedCount: 0, granularity: "balanced",
+  compressionRatio: 80, emptyPanelNames: [], activePanels: [], treeDepthDistribution: {},
+  clusters: ["c1", "c2", "c3", "c4"].map((id, i) => ({
+    id, labelHint: id, tabIds: i === 0 ? ["1", "2"] : [String(i + 2)], tabCount: i === 0 ? 2 : 1,
+    domains: ["example.test"], sampleTitles: ["页面主题"], sourcePanelIds: ["main"],
+    sourcePanelNames: ["主面板"], cohesionReason: "domain_path", keywords: [], aiTags: ["待读"],
+  })),
+};
+const scheme: ReorganizationScheme = {
+  id: "s1", name: "保留方案", strategy: "按主题整理", tags: ["保守"], granularity: "fine",
+  targetMode: "panel", pros: ["少改动"], cons: ["仍需确认"],
+  excludedClusterIds: ["c2"], excludedTabIds: ["4"],
+  categories: [{ name: "文档", description: "现有文档", clusterIds: ["c1"],
+    matchDomains: ["example.test"], matchKeywords: ["docs"], targetPanelId: "docs",
+    targetPanelName: "文档面板", color: "#123456", createGroup: false, estimatedCount: 2 }],
+};
+
+export async function runAiPromptPolicyTests() {
+  assert.equal(typeof AI_EVIDENCE_POLICY, "string", "共享证据边界必须存在");
+  for (const prompt of [DEFAULT_PROPORTION_ANALYSIS_PROMPT, DEFAULT_RULES_GENERATOR_PROMPT,
+    DEFAULT_AI_ARCHITECT_PROMPT, DEFAULT_ARCHITECT_DIAGNOSIS_PROMPT, DEFAULT_ARCHITECT_REFINEMENT_PROMPT]) {
+    assert.ok(prompt.includes(AI_EVIDENCE_POLICY), "所有默认提示词共享证据边界");
+  }
+  assert.ok(DEFAULT_PROPORTION_ANALYSIS_PROMPT.includes("软偏好"));
+  assert.ok(!DEFAULT_PROPORTION_ANALYSIS_PROMPT.includes("从「消费状态与整理动作」视角"));
+
+  const taggingConfig: AITaggingConfig = { enabled: true, batchSize: 80, maxTagsPerTab: 2,
+    vocabulary: ["待读"], strictVocabulary: true, includeUrls: true, skipPinnedAndExempt: true };
+  const tagging = buildTabTaggingPrompt([{ id: "1", panelId: "main", parentId: -1, url: "https://example.test", title: "文档" }], taggingConfig, taggingConfig.vocabulary);
+  assert.ok(tagging.systemPrompt.includes(AI_EVIDENCE_POLICY));
+  assert.ok(tagging.systemPrompt.includes("tags: []"), "无证据时可返回空标签");
+
+  const [digest] = JSON.parse(buildSchemeStateDigest([scheme], report));
+  for (const key of ["strategy", "tags", "granularity", "pros", "cons", "excludedClusterIds", "excludedTabIds"] as const) {
+    assert.deepEqual(digest[key], scheme[key], "微调状态保留方案元数据: " + key);
+  }
+  assert.deepEqual(digest.categories, scheme.categories, "微调状态保留完整分类元数据");
+  assert.deepEqual(digest.unassignedClusterIds, ["c4"], "排除簇及全部标签被排除的簇不算未分配");
+  const normalized = normalizeSchemes([scheme])[0];
+  assert.equal(normalized.categories[0].estimatedCount, 2);
+  for (const value of [-1, "2", NaN, Infinity]) {
+    assert.equal(normalizeSchemes([{ ...scheme, categories: [{ name: "A", estimatedCount: value }] }])[0].categories[0].estimatedCount, undefined);
+  }
+  const closedReport = { ...report, clusters: report.clusters.slice(0, 3) };
+  assert.ok(!buildSchemeFollowUpChips(scheme, closedReport).some(c => c.label.includes("未分配")), "显式排除不触发补全建议");
+  assert.ok(buildSchemeFollowUpChips(scheme, report).some(c => c.label.includes("未分配")));
+  const hints = buildContextAwarePromptHints({ ...report, activePanels: Array.from({ length: 5 }, (_, i) => ({ id: String(i), name: "面板", count: 1, pct: "20%" })) });
+  assert.ok(!hints.includes("优先评估跨面板主题归并"));
+  assert.ok(!hints.includes("可结合消费状态"));
+
+  const originalFetch = globalThis.fetch;
+  const requests: Record<string, any>[] = [];
+  let responseText = "[]";
+  let rejectSystemOnce = false;
+  globalThis.fetch = async (_input, init) => {
+    requests.push(JSON.parse(String(init?.body)));
+    if (rejectSystemOnce) {
+      rejectSystemOnce = false;
+      return new Response(JSON.stringify({ error: { message: "system role is not supported" } }), { status: 400 });
+    }
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: responseText } }], content: [{ type: "text", text: responseText }],
+      candidates: [{ content: { parts: [{ text: responseText }] } }],
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  const lastSystem = () => requests[requests.length - 1].messages[0].content as string;
+  try {
+    for (const protocol of ["openai", "anthropic", "gemini"] as const) {
+      await sendAIConversationRequest({ ...config, type: protocol }, "自定义提示词", [{ role: "user", content: "分析页面" }]);
+      const body = requests[requests.length - 1];
+      const system = protocol === "anthropic" ? body.system : protocol === "gemini" ? body.systemInstruction.parts[0].text : body.messages[0].content;
+      assert.ok(system.includes("自定义提示词") && system.includes(AI_EVIDENCE_POLICY), protocol + " 请求附加公共证据边界");
+    }
+    await sendAIConversationRequest({ ...config, model: "o1-mini" }, "自定义提示词", [{ role: "user", content: "分析页面" }]);
+    assert.ok(lastSystem().includes(AI_EVIDENCE_POLICY), "无 system 消息的推理模型也附加边界");
+    await sendAIConversationRequest(config, AI_EVIDENCE_POLICY, [{ role: "user", content: "分析页面" }]);
+    assert.equal(lastSystem().split(AI_EVIDENCE_POLICY).length - 1, 1, "避免重复附加同一公共边界");
+
+    const requestsBeforeRetry = requests.length;
+    rejectSystemOnce = true;
+    await sendAIConversationRequest(config, "自定义兼容提示词", [{ role: "user", content: "保留用户请求" }]);
+    assert.equal(requests.length, requestsBeforeRetry + 2, "不支持 system 角色时只降级重试一次");
+    assert.equal(requests[requests.length - 1].messages[0].role, "user");
+    for (const text of [AI_EVIDENCE_POLICY, "自定义兼容提示词", "保留用户请求"]) {
+      assert.ok(lastSystem().includes(text), "兼容性降级请求保留提示词、证据边界和用户输入");
+    }
+
+    responseText = JSON.stringify([scheme]);
+    await sendArchitectChatRequest(config, [{ role: "user", content: "只重命名文档分类" }], report, undefined, {
+      mode: "refine", activeSchemes: [scheme], categoryBudget: "compact",
+    });
+    assert.ok(!lastSystem().includes("【分类数量偏好】"), "微调不注入全局分类数量偏好");
+    assert.ok(lastSystem().includes('"estimatedCount": 2') && lastSystem().includes('"excludedTabIds"'));
+    for (const categoryBudget of ["compact", "detailed"] as const) {
+      await sendArchitectChatRequest(config, [{ role: "user", content: "生成方案" }], report, undefined, { categoryBudget });
+      assert.ok(lastSystem().includes("软偏好"), "分类数量不是硬性要求");
+    }
+    const stateBeforeRefinement = JSON.stringify(scheme);
+    for (const categoryBudget of ["compact", "detailed"] as const) {
+      await sendArchitectChatRequest(config, [{ role: "user", content: "只改分类名" }], report, undefined, {
+        mode: "refine", activeSchemes: [scheme], categoryBudget, customRefinementPrompt: "自定义微调",
+      });
+      assert.ok(lastSystem().includes("自定义微调") && lastSystem().includes(AI_EVIDENCE_POLICY));
+      assert.ok(!lastSystem().includes("【分类数量偏好】"), "自定义微调也不注入数量偏好");
+    }
+    assert.equal(JSON.stringify(scheme), stateBeforeRefinement, "构造微调请求不修改原方案");
+
+    responseText = "[]";
+    await sendArchitectDiagnosisRequest(config, report, { customSystemPrompt: "自定义诊断" });
+    assert.ok(lastSystem().includes("自定义诊断") && lastSystem().includes(AI_EVIDENCE_POLICY));
+
+    const tabs = [{ id: "1", title: "文档", url: "https://example.test/docs" }, { id: "2", title: "其他页面", url: "https://other.test" }];
+    assert.deepEqual(await splitClusterWithAI(config, report.clusters[0], tabs, ["首个分类"]), [], "空拆分响应不替换原簇");
+    assert.ok(lastSystem().includes("[]"), "提示词允许不拆分");
+    responseText = JSON.stringify([{ tabIds: ["unknown"] }, { labelHint: "文档", tabIds: ["1", "unknown"] }]);
+    const split = await splitClusterWithAI(config, report.clusters[0], tabs, ["首个分类"]);
+    assert.equal(split.length, 2);
+    assert.equal(new Set(split.map(item => item.cluster.id)).size, 2, "跳过无效提案后余簇也必须有唯一 ID");
+    assert.deepEqual(split.flatMap(s => s.cluster.tabIds).sort(), ["1", "2"], "拆分不丢失标签、不引入未知 ID");
+    assert.ok(split.every(s => s.targetCategory === "未分类"), "缺失目标和剩余标签不塞进首个分类");
+    responseText = JSON.stringify([{ labelHint: "文档", targetCategory: "文档", tabIds: ["1", "2"] }]);
+    assert.equal((await splitClusterWithAI(config, report.clusters[0], tabs, ["首个分类"]))[0].targetCategory, "文档");
+
+    responseText = JSON.stringify([{ labelHint: "未知", tabIds: ["unknown"] }]);
+    assert.deepEqual(await splitClusterWithAI(config, report.clusters[0], tabs, ["首个分类"]), [], "全为未知 ID 的拆分不替换原簇");
+    responseText = JSON.stringify([
+      { labelHint: "文档", targetCategory: "文档", tabIds: ["1", "1", "unknown"] },
+      { labelHint: "其他", targetCategory: "其他", tabIds: ["1", "2", "2"] },
+    ]);
+    const deduplicatedSplit = await splitClusterWithAI(config, report.clusters[0], tabs, ["首个分类"]);
+    assert.deepEqual(deduplicatedSplit.flatMap(s => s.cluster.tabIds).sort(), ["1", "2"], "拆分结果在同一子簇及跨子簇中均不得重复计入标签");
+    assert.ok(deduplicatedSplit.every(s => s.cluster.tabCount === 1), "拆分计数以唯一标签为准");
+
+    const categories = [{ id: "docs", name: "文档", description: "文档主题", matchCount: 5, ratio: 100, keywords: ["docs"], color: "#123456" }];
+    for (const response of [[], { rules: [] }]) {
+      responseText = JSON.stringify(response);
+      assert.deepEqual(await generateRulesFromCategories(categories, config), [], "合法空规则不触发合成兜底");
+    }
+    assert.ok(!requests[requests.length - 1].messages[1].content.includes("5-10"), "不强迫编造域名和关键词");
+    responseText = JSON.stringify([{ name: "文档", matchDomain: "example.test", matchKeyword: "docs" }]);
+    assert.equal((await generateRulesFromCategories(categories, config))[0].matchDomain, "example.test");
+    responseText = "{}";
+    const fallback = await generateRulesFromCategories(categories, config);
+    assert.equal(fallback.length, 1, "无效结构保留既有本地兜底");
+    assert.equal(fallback[0].matchKeyword, "docs");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  console.log("AI prompt policy, protocol boundaries, refinement metadata and conservative fallback tests passed.");
+}

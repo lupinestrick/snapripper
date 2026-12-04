@@ -1,13 +1,18 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
+import type { SideberyTab } from "@/types/sidebery";
+import { planDisableZeroHitRules, planRulesSort } from "@/services/ruleOperations";
+import { useRulesUndoStore } from "@/store/useRulesUndoStore";
+import { RuleUndoButton } from "./RuleUndoButton";
+import { RuleBatchReviewModal, type PendingRuleChange } from "./RuleBatchReviewModal";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SwitchRow } from "@/components/ui/switch";
 import { useConfigStore, RulesLayoutMode } from "@/store/useConfigStore";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
-import { DEFAULT_RULES_SETTINGS, RulePreviewStats } from "@/services/ruleEngine";
+import { DEFAULT_RULES_SETTINGS } from "@/services/ruleEngine";
 import {
   X,
   SlidersHorizontal,
@@ -22,14 +27,14 @@ interface RulesSettingsHopupProps {
   isOpen: boolean;
   onClose: () => void;
   hasSnapshot: boolean;
-  previewStats: Map<string, RulePreviewStats>;
+  tabs: SideberyTab[];
 }
 
 export function RulesSettingsHopup({
   isOpen,
   onClose,
   hasSnapshot,
-  previewStats,
+  tabs,
 }: RulesSettingsHopupProps) {
   const {
     uiSettings,
@@ -42,28 +47,35 @@ export function RulesSettingsHopup({
     setExemptInternalPages,
   } = useConfigStore();
 
+  const [review, setReview] = useState<PendingRuleChange | null>(null);
+
   if (!isOpen) return null;
+
+  const closeSettings = () => { setReview(null); onClose(); };
 
   const currentLayout: RulesLayoutMode = uiSettings?.rulesLayoutMode || "list";
 
   const handleSortByHits = () => {
-    const sorted = [...rulesSettings.rules].sort((a, b) => {
-      const hitsA = previewStats.get(a.id)?.effectiveHits || 0;
-      const hitsB = previewStats.get(b.id)?.effectiveHits || 0;
-      return hitsB - hitsA;
-    });
-    setRulesSettings({ rules: sorted });
+    const plan = planRulesSort(tabs, rulesSettings.rules);
+    if (plan.rules.every((rule, i) => rule.id === rulesSettings.rules[i].id)) { toast.info("当前规则已按命中数排序"); return; }
+    setReview({ kind: "sort", before: rulesSettings, tabs, plan });
   };
 
   const handleDisableZeroHits = () => {
-    if (!hasSnapshot) return;
-    const updated = rulesSettings.rules.map((r) => {
-      const hits = previewStats.get(r.id)?.effectiveHits || 0;
-      return hits === 0 ? { ...r, enabled: false } : r;
-    });
-    setRulesSettings({ rules: updated });
+    const plan = planDisableZeroHitRules(tabs, rulesSettings.rules);
+    if (!plan.candidates.length) { toast.info("没有可停用的零匹配规则，被遮蔽的规则会保留"); return; }
+    setReview({ kind: "disable", before: rulesSettings, tabs, plan });
   };
 
+  const confirmReview = () => {
+    if (!review) return;
+    if (review.tabs !== tabs || JSON.stringify(useConfigStore.getState().rulesSettings) !== JSON.stringify(review.before)) {
+      setReview(null); toast.warning("快照或规则已变化，请重新预览操作"); return;
+    }
+    useRulesUndoStore.getState().applyChange({ ...review.before, rules: review.plan.rules }, review.kind === "sort" ? "按命中数排序" : "停用零匹配规则");
+    setReview(null);
+    toast.success("规则已更新，可撤销本次操作");
+  };
   const handleResetDefaultRules = async () => {
     const confirmed = await confirmAction({
       title: "恢复默认规则",
@@ -78,7 +90,8 @@ export function RulesSettingsHopup({
   };
 
   return (
-    <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
+    <>
+    <Dialog.Root open={isOpen} onOpenChange={(open) => !open && closeSettings()}>
       <Dialog.Backdrop style={{ zIndex: 110 }} />
       <Dialog.Positioner style={{ zIndex: 120 }}>
         <Dialog.Content
@@ -112,7 +125,7 @@ export function RulesSettingsHopup({
               <Dialog.Title style={{ fontSize: "0.9rem", fontWeight: 600 }}>规则管理设置</Dialog.Title>
             </div>
             <Dialog.CloseTrigger asChild>
-              <Button variant="ghost" size="xs" pill onClick={onClose} style={{ padding: "4px" }}>
+              <Button variant="ghost" size="xs" pill onClick={closeSettings} style={{ padding: "4px" }}>
                 <X size={15} />
               </Button>
             </Dialog.CloseTrigger>
@@ -267,6 +280,7 @@ export function RulesSettingsHopup({
                 快捷批量管理
               </div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
+                <RuleUndoButton />
                 <Button
                   type="button"
                   variant="outline"
@@ -274,6 +288,7 @@ export function RulesSettingsHopup({
                   pill
                   disabled={!hasSnapshot}
                   onClick={handleSortByHits}
+                  aria-label="按命中数排序"
                   title="按当前快照命中数量从高到低重排优先级"
                 >
                   <ArrowDownWideNarrow size={12} />
@@ -287,10 +302,11 @@ export function RulesSettingsHopup({
                   pill
                   disabled={!hasSnapshot}
                   onClick={handleDisableZeroHits}
-                  title="禁用当前快照未命中的规则"
+                  aria-label="停用零匹配规则"
+                  title="仅停用完全无匹配的规则，不停用被前置规则遮蔽的规则"
                 >
                   <EyeOff size={12} />
-                  <span>禁用 0 命中规则</span>
+                  <span>停用零匹配规则</span>
                 </Button>
 
                 <Button
@@ -318,12 +334,14 @@ export function RulesSettingsHopup({
               justifyContent: "flex-end",
             }}
           >
-            <Button variant="solid" size="xs" pill onClick={onClose}>
+            <Button variant="solid" size="xs" pill onClick={closeSettings}>
               完成
             </Button>
           </div>
         </Dialog.Content>
       </Dialog.Positioner>
     </Dialog.Root>
+    <RuleBatchReviewModal review={review} onClose={() => setReview(null)} onConfirm={confirmReview} />
+    </>
   );
 }

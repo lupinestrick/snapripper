@@ -38,7 +38,6 @@ import {
   Save,
   LayoutGrid,
   ChevronDown,
-  ChevronUp,
   Bell,
   RefreshCw,
   Trash2,
@@ -517,7 +516,6 @@ export function SettingsPage() {
       <CollapsibleSection
         open={isModelSectionExpanded}
         onOpenChange={setIsModelSectionExpanded}
-        showChevron={false}
         style={{
           padding: "1.15rem 1.25rem",
           borderRadius: "var(--radius-btn, 8px)",
@@ -530,35 +528,16 @@ export function SettingsPage() {
           marginBottom: isModelSectionExpanded ? "1rem" : 0,
         }}
         trigger={
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", flexWrap: "wrap", width: "100%" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-              <Bot size={18} style={{ color: "var(--accent)" }} />
-              <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>模型服务配置</h2>
-              {!isModelSectionExpanded && (
-                <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                  · {currentPreset.name}
-                  {aiConfig.model ? ` / ${aiConfig.model}` : ""}
-                  {aiConfig.apiKey ? " · 已配置密钥" : " · 未配置密钥"}
-                </span>
-              )}
-            </div>
-            <span
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "0.28rem",
-                padding: "0.22rem 0.65rem",
-                borderRadius: "9999px",
-                border: "1px solid var(--border-card)",
-                backgroundColor: "var(--bg-surface)",
-                color: "var(--text-main)",
-                fontSize: "0.74rem",
-                fontWeight: 500,
-              }}
-            >
-              {isModelSectionExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-              <span>{isModelSectionExpanded ? "收起配置" : "展开配置"}</span>
-            </span>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+            <Bot size={18} style={{ color: "var(--accent)" }} />
+            <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>模型服务配置</h2>
+            {!isModelSectionExpanded && (
+              <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                · {currentPreset.name}
+                {aiConfig.model ? ` / ${aiConfig.model}` : ""}
+                {aiConfig.apiKey ? " · 已配置密钥" : " · 未配置密钥"}
+              </span>
+            )}
           </div>
         }
       >
@@ -1299,7 +1278,6 @@ export function SettingsPage() {
       <CollapsibleSection
         open={isPromptsExpanded}
         onOpenChange={setIsPromptsExpanded}
-        showChevron={false}
         style={{
           padding: "1.15rem 1.25rem",
           borderRadius: "var(--radius-btn, 8px)",
@@ -1312,33 +1290,14 @@ export function SettingsPage() {
           marginBottom: isPromptsExpanded ? "0.9rem" : 0,
         }}
         trigger={
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", flexWrap: "wrap", width: "100%" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-              <MessageSquareCode size={18} style={{ color: "var(--accent)" }} />
-              <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>AI 提示词模板</h2>
-              {!isPromptsExpanded && (
-                <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                  · 共 {PROMPT_TEMPLATE_ITEMS.length} 项系统模板
-                </span>
-              )}
-            </div>
-            <span
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "0.28rem",
-                padding: "0.22rem 0.65rem",
-                borderRadius: "9999px",
-                border: "1px solid var(--border-card)",
-                backgroundColor: "var(--bg-surface)",
-                color: "var(--text-main)",
-                fontSize: "0.74rem",
-                fontWeight: 500,
-              }}
-            >
-              {isPromptsExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-              <span>{isPromptsExpanded ? "收起模板" : "展开编辑"}</span>
-            </span>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+            <MessageSquareCode size={18} style={{ color: "var(--accent)" }} />
+            <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>AI 提示词模板</h2>
+            {!isPromptsExpanded && (
+              <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                · 共 {PROMPT_TEMPLATE_ITEMS.length} 项系统模板
+              </span>
+            )}
           </div>
         }
       >

@@ -135,27 +135,27 @@ export function extractSchemesFromAIResponse(rawResponse: string): {
 export const DEFAULT_ARCHITECT_DIRECTION_CHIPS: ArchitectDirectionChip[] = [
   {
     id: "cleanup",
-    label: "减负清理",
-    description: "归档碎片与低频页面",
-    prompt: "请以「减负清理」为方向：保留核心常用分类，将零散、低频、临时查阅的微簇归拢到「待清理/临时归档」分类中，尽量减少顶层面板数量。",
+    label: "保守整理",
+    description: "保留边界整理散页",
+    prompt: "请以「保守整理」为方向：保留已有面板、原生组和父子树，只对有明确主题证据的散页建组；不推断使用频率，不默认归档或清理，证据不足时保持原位。",
   },
   {
     id: "reorg",
     label: "主题重组",
-    description: "跨面板按领域重建",
-    prompt: "请以「主题重组」为方向：打破原有混乱面板，按开发技术、资料文档、媒体娱乐、日常工具等清晰语义领域重新规划面板结构。",
+    description: "依据真实主题设计分类",
+    prompt: "请以「主题重组」为方向：依据输入中的具体主题与项目设计分类，不套用固定领域模板；默认尊重现有面板边界，只有用户明确授权时才跨面板迁移。",
   },
   {
     id: "incremental",
     label: "增量收纳",
     description: "保留有序面板仅收杂项",
-    prompt: "请以「增量收纳」为方向：尽量尊重并沿用快照中已有的高聚合面板名称，仅把散落或未分类的微簇归并到最合适的现有分类中。",
+    prompt: "请以「增量收纳」为方向：尽量尊重并沿用快照中已有的高聚合面板名称，仅把有明确主题证据的散页归入贴切的现有分类；证据不足可暂不分配，不为覆盖率强行收纳。",
   },
   {
     id: "rules",
     label: "规则优先",
-    description: "高频域名集中便于建规则",
-    prompt: "请以「规则沉淀」为方向：优先将相同高频域名（如 GitHub、B站、文档站等）对应的微簇归入独立专类，方便后续沉淀为自动化规则。",
+    description: "重复域名提炼规则候选",
+    prompt: "请以「规则沉淀」为方向：仅依据输入中真实重复的域名与路径提出规则候选，不编造站点；保留已有面板边界，不因同域名自动跨面板合并。",
   },
 ];
 
@@ -224,27 +224,16 @@ export function buildContextAwarePromptHints(report: ClusterCompressionReport): 
   const tailTabs = report.clusters
     .filter((c) => c.cohesionReason === "tail_misc")
     .reduce((sum, c) => sum + c.tabCount, 0);
-  const tailRatio = totalTabs > 0 ? tailTabs / totalTabs : 0;
 
-  if (panelCount <= 2 && totalTabs >= 80) {
-    hints.push("快照画像: 少数面板高负载 → 优先按主题拆分面板或面板内建组折叠。");
-  } else if (panelCount >= 5) {
-    hints.push("快照画像: 多面板分散 → 优先评估跨面板主题归并或精简小面板。");
-  } else {
-    hints.push("快照画像: 结构均衡 → 优先保持现有面板骨架，仅对高密度微簇建组。");
+  hints.push(`快照事实: ${panelCount} 个有内容面板、${totalTabs} 个非豁免标签；数量本身不代表结构混乱或使用频率。`);
+  hints.push("边界提示: 默认保留已有面板、原生组和父子树；同域名不自动跨面板合并，跨面板迁移需用户明确授权。");
+  if (totalTabs > 0 && tailTabs / totalTabs >= 0.25) {
+    hints.push("长尾提示: tail_misc 占比较高，仅表示主题证据不足；可依据明确主题提议细分，否则保持未分配，不推断低价值或清理意愿。");
   }
-
-  if (tailRatio >= 0.25) {
-    hints.push("长尾提示: tail_misc 占比较高 → 优先打捞其中高频域名成组。");
-  }
-
   const taggedClusterCount = report.clusters.filter((c) => c.aiTags && c.aiTags.length > 0).length;
   if (taggedClusterCount > 0) {
-    hints.push(
-      `AI标签信号: 已有 ${taggedClusterCount} 个微簇附带词表标签（aiTags），可结合消费状态（如待读/待归档）与主题设计正交方案。`
-    );
+    hints.push(`AI标签信号: ${taggedClusterCount} 个微簇附带 aiTags，仅作候选主题线索，不据此确认待读、已读、待归档等用户状态。`);
   }
-
   return hints.join("\n");
 }
 
@@ -263,19 +252,23 @@ export function buildSchemeFollowUpChips(
   const chips: { label: string; prompt: string }[] = [];
   if (report) {
     const assignedIds = new Set(scheme.categories.flatMap((c) => c.clusterIds || []));
-    const hasUnassigned = report.clusters.some((c) => !assignedIds.has(c.id));
+    const excludedIds = new Set(scheme.excludedClusterIds || []);
+    const excludedTabIds = new Set(scheme.excludedTabIds || []);
+    const hasUnassigned = report.clusters.some((c) =>
+      !assignedIds.has(c.id) && !excludedIds.has(c.id) && c.tabIds.some((id) => !excludedTabIds.has(id))
+    );
     if (hasUnassigned) {
       chips.push({
         label: "归并剩余未分配微簇",
-        prompt: "请把当前方案中未分配的微簇就近归入最合适的现有分类，尽量提高覆盖率。",
+        prompt: "请检查当前方案中未分配的微簇，只在主题证据充分时归入贴切的现有分类；证据不足继续未分配，保留用户的排除状态。",
       });
     }
   }
 
   if (scheme.categories.length >= 6) {
     chips.push({
-      label: "精简为 4–5 个分类",
-      prompt: "当前分类偏多，请将主题相近的分类合并，精简为 4 到 5 个核心分类。",
+      label: "检查可合并的分类",
+      prompt: "请检查是否有主题相近且可合并的分类；仅在证据支持时合并，保留有效细分，不为凑分类数量而修改。",
     });
   }
 
@@ -285,7 +278,7 @@ export function buildSchemeFollowUpChips(
   if (largestCat && (largestCat.clusterIds?.length || 0) >= 5) {
     chips.push({
       label: `拆分「${largestCat.name.slice(0, 10)}」`,
-      prompt: `请将「${largestCat.name}」按子主题拆分为 2 个更清晰的独立分类。`,
+      prompt: `请将「${largestCat.name}」按有证据支持的子主题评估拆分；没有明显边界则保持原样。`,
     });
   }
 
@@ -310,7 +303,7 @@ export interface SplitClusterResultItem {
 export async function splitClusterWithAI(
   config: AIConfig,
   cluster: TabMicroCluster,
-  tabs: { id: string; title: string; url: string }[],
+  tabs: { id: string; title: string; url: string; panelId?: string }[],
   existingCategoryNames: string[],
   options?: AICallOptions
 ): Promise<SplitClusterResultItem[]> {
@@ -324,11 +317,11 @@ export async function splitClusterWithAI(
     return `- [${t.id}] (${domain}) ${(t.title || "").slice(0, 80)}`;
   });
 
-  const systemPrompt = `你是浏览器标签页微簇拆分专家。请将用户给出的单个微簇内的标签页按主题语义拆分为 2 到 5 个更清晰的子簇。
+  const systemPrompt = `你是浏览器标签页微簇拆分专家。请将用户给出的单个微簇内的标签页按有证据支持的主题边界拆分；2 到 5 个子簇仅为软偏好。无法可靠拆分或无需改动时返回 []，保持原簇。
 现有分类参考：${existingCategoryNames.join("、") || "无"}
 要求：
-1. 每个标签页 ID 必须原样来自输入，且每个 ID 只能出现一次，尽量覆盖全部标签页。
-2. targetCategory 优先复用「现有分类参考」中最贴切的名称，若都不合适可起新分类名。
+1. 每个标签页 ID 必须原样来自输入，且每个 ID 只能出现一次；无法确认主题的标签可不分配，由系统保留为未分类。
+2. targetCategory 优先复用「现有分类参考」中最贴切的名称，若都不合适可起有证据支持的新分类名；证据不足使用“未分类”，不可默认塞入首个分类。
 3. 仅输出一个合法的 \`\`\`json [ ... ] \`\`\` 数组，格式如下：
 [
   { "labelHint": "子簇名称", "targetCategory": "目标分类名", "tabIds": ["id1", "id2"] }
@@ -344,14 +337,21 @@ export async function splitClusterWithAI(
 
   const parsed = extractAndParseJSON(raw);
   const items: any[] = Array.isArray(parsed) ? parsed : [];
+  if (items.length === 0) return [];
   const validTabIds = new Set(tabs.map((t) => String(t.id)));
   const tabMap = new Map(tabs.map((t) => [String(t.id), t]));
   const assigned = new Set<string>();
   const results: SplitClusterResultItem[] = [];
 
+  const { members: _sourceMembers, ...parentMetadata } = cluster;
+  const panelNames = new Map(cluster.sourcePanelIds.map((p,i) => [p, cluster.sourcePanelNames[i] || p]));
+  const panelsOf = (subset: typeof tabs) => {
+    const ids = subset.every(t => t.panelId) ? [...new Set(subset.map(t => t.panelId!))] : cluster.sourcePanelIds;
+    return { sourcePanelIds: ids, sourcePanelNames: ids.map(id => panelNames.get(id) || id) };
+  };
   items.forEach((item, idx) => {
     const rawIds: string[] = Array.isArray(item?.tabIds) ? item.tabIds.map(String) : [];
-    const uniqueIds = rawIds.filter((id) => validTabIds.has(id) && !assigned.has(id));
+    const uniqueIds = Array.from(new Set(rawIds)).filter((id) => validTabIds.has(id) && !assigned.has(id));
     if (uniqueIds.length === 0) return;
     uniqueIds.forEach((id) => assigned.add(id));
 
@@ -371,10 +371,13 @@ export async function splitClusterWithAI(
     );
 
     results.push({
-      targetCategory: String(item?.targetCategory || existingCategoryNames[0] || "其他").trim(),
+      targetCategory: String(item?.targetCategory || "未分类").trim() || "未分类",
       cluster: {
-        ...cluster,
-        id: `${cluster.id}_s${idx + 1}`,
+        ...parentMetadata,
+        ...panelsOf(subTabs),
+        cohesionReason: "semantic_topic",
+        keywords: [], aiTags: undefined,
+        id: `${cluster.id}_s${results.length + 1}`,
         labelHint: String(item?.labelHint || `${cluster.labelHint} (${idx + 1})`).trim(),
         tabIds: uniqueIds,
         tabCount: uniqueIds.length,
@@ -384,14 +387,20 @@ export async function splitClusterWithAI(
     });
   });
 
-  // 兜底：确保未分配的标签页 100% 保留
+  if (results.length === 0) return [];
+
+  // 兜底：确保未分配的标签页保留，但不强制归入现有分类
   const remainingIds = tabs.map((t) => String(t.id)).filter((id) => !assigned.has(id));
   if (remainingIds.length > 0) {
     const remTabs = remainingIds.map((id) => tabMap.get(id)!).filter(Boolean);
     results.push({
-      targetCategory: existingCategoryNames[0] || "其他",
+      targetCategory: "未分类",
       cluster: {
-        ...cluster,
+        ...parentMetadata,
+        ...panelsOf(remTabs),
+        domains: [...new Set(remTabs.map(t => extractDomain(t.url)).filter(Boolean))],
+        cohesionReason: "tail_misc",
+        keywords: [], aiTags: undefined,
         id: `${cluster.id}_s${results.length + 1}`,
         labelHint: `${cluster.labelHint} · 其余`,
         tabIds: remainingIds,
@@ -427,7 +436,7 @@ export async function sendArchitectDiagnosisRequest(
 }
 
 /**
- * 构建用于多轮微调的轻量方案状态骨架（还原被剥离 JSON 后的当前方案状态）
+ * 构建用于多轮微调的完整方案状态（还原被剥离 JSON 后的当前方案状态）
  */
 export function buildSchemeStateDigest(
   schemes: ReorganizationScheme[],
@@ -435,24 +444,29 @@ export function buildSchemeStateDigest(
 ): string {
   const allClusterIds = new Set(clusterReport?.clusters.map((c) => c.id) || []);
 
-  const compactSchemes = schemes.map((s) => {
+  const schemeStates = schemes.map((s) => {
     const assigned = new Set<string>();
     const categories = s.categories.map((c) => {
       const cids = c.clusterIds || [];
       cids.forEach((id) => assigned.add(id));
       return {
-        name: c.name,
+        ...c,
         clusterIds: cids,
       };
     });
     const excluded = s.excludedClusterIds || [];
     excluded.forEach((id) => assigned.add(id));
     const excludedTabIds = (s.excludedTabIds || []).map(String);
+    const excludedTabs = new Set(excludedTabIds);
+    for (const cluster of clusterReport?.clusters || []) {
+      if (cluster.tabIds.length > 0 && cluster.tabIds.every((id) => excludedTabs.has(id))) {
+        assigned.add(cluster.id);
+      }
+    }
     const unassignedClusterIds = Array.from(allClusterIds).filter((id) => !assigned.has(id));
 
     return {
-      id: s.id,
-      name: s.name,
+      ...s,
       targetMode: s.targetMode || "tree",
       categories,
       ...(excluded.length > 0 ? { excludedClusterIds: excluded } : {}),
@@ -461,7 +475,7 @@ export function buildSchemeStateDigest(
     };
   });
 
-  return JSON.stringify(compactSchemes, null, 2);
+  return JSON.stringify(schemeStates, null, 2);
 }
 
 export interface ArchitectChatOptions extends AICallOptions {
@@ -472,7 +486,7 @@ export interface ArchitectChatOptions extends AICallOptions {
 }
 
 /**
- * 与 AI 智能架构师进行原生多轮对话交互：发送全量微簇摘要、当前方案骨架（微调模式）与历史消息
+ * 与 AI 智能架构师进行原生多轮对话交互：发送全量微簇摘要、当前完整方案状态（微调模式）与历史消息
  */
 export async function sendArchitectChatRequest(
   config: AIConfig,
@@ -495,17 +509,18 @@ export async function sendArchitectChatRequest(
 
   const stateSection =
     isRefine && options?.activeSchemes
-      ? `\n\n【当前方案状态骨架 (JSON)】:\n${buildSchemeStateDigest(
+      ? `\n\n【当前方案完整状态 (JSON)】:\n${buildSchemeStateDigest(
           options.activeSchemes,
           typeof contextData === "object" ? contextData : undefined
         )}`
       : "";
 
-  const budgetInstruction =
-    options?.categoryBudget === "compact"
-      ? "\n\n【分类数量偏好】: 精简大类，请尽量将所有标签收敛为 4~6 个高概括度分类。"
+  const budgetInstruction = isRefine
+    ? ""
+    : options?.categoryBudget === "compact"
+      ? "\n\n【分类数量偏好】: 精简大类，4~6 类仅为软偏好；以真实主题与已有边界为准，不为凑数合并，不强制覆盖证据不足的标签。"
       : options?.categoryBudget === "detailed"
-        ? "\n\n【分类数量偏好】: 细致拆分，请拆分为 7~12 个语义更细的分类。"
+        ? "\n\n【分类数量偏好】: 细致拆分，7~12 类仅为软偏好；仅在主题证据支持时细分，小快照可以更少，不为凑数拆分类。"
         : "";
 
   const fullSystemPrompt = clusterDigest
@@ -567,6 +582,9 @@ export function normalizeSchemes(rawList: any[]): ReorganizationScheme[] {
           targetPanelId: c.targetPanelId ? String(c.targetPanelId).trim() : undefined,
           color: c.color || CATEGORY_PALETTE[cIdx % CATEGORY_PALETTE.length],
           createGroup: c.createGroup ?? true,
+          estimatedCount: typeof c.estimatedCount === "number" && Number.isFinite(c.estimatedCount) && c.estimatedCount >= 0
+            ? c.estimatedCount
+            : undefined,
         }))
       : [];
 
@@ -669,7 +687,8 @@ export function applySchemeToSnapshot(
 ): AIProcessedCache {
   const primaryWinId = Object.keys(rawSnapshot.windows)[0] || "1";
   const tabs = rawSnapshot.windows[primaryWinId]?.tabs || [];
-  const nonExemptTabs = tabs.filter((t) => !isExemptUrl(t.url, t.pinned));
+  const lockedPanels = new Set(options?.clusterReport?.excludedPanelIds);
+  const nonExemptTabs = tabs.filter(t => !isExemptUrl(t.url, t.pinned) && !lockedPanels.has(t.panelId || "main"));
 
   const targetMode = options?.targetMode || scheme.targetMode || "tree";
   const crossPanelMerge = options?.crossPanelMerge ?? true;
@@ -720,12 +739,13 @@ export function applySchemeToSnapshot(
       const cluster = clusterById.get(cid);
       if (!cluster) continue;
       const isTail = cluster.cohesionReason === "tail_misc";
+      const lockedMembers = new Set(cluster.members?.filter(c => c.cohesionReason === "group_subtree" || c.cohesionReason === "tree_subtree").flatMap(c => c.tabIds));
       for (const tabId of cluster.tabIds) {
         const key = String(tabId);
         if (excludedTabIds.has(key)) continue;
         if (!classificationMap.has(key)) {
           classificationMap.set(key, cat.name);
-          if (isTail) tailMiscTabKeys.add(key);
+          if (isTail && !lockedMembers.has(key)) tailMiscTabKeys.add(key);
         }
       }
     }

@@ -1,5 +1,9 @@
 "use client";
 
+import { RuleImportModal } from "./RuleImportModal";
+import { RuleUndoButton } from "./RuleUndoButton";
+import { getRuleValidationContext } from "@/services/ruleValidation";
+
 import React, { useState, useRef, useMemo, useDeferredValue, useCallback } from "react";
 import { useConfigStore } from "@/store/useConfigStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
@@ -8,6 +12,7 @@ import { CategorizationRule, RuleActionType } from "@/types/sidebery";
 import { flattenTabTree } from "@/services/snapshotParser";
 import {
   formatRuleConditionsCompact,
+  mergeRuleConditions,
   normalizeRuleToDSL,
   previewRulesOnTabs,
   RulePreviewStats,
@@ -331,7 +336,6 @@ export function RulesPage() {
     deleteRule,
     toggleRule,
     reorderRules,
-    importRulesJSON,
     exportRulesJSON,
     setActivePage,
   } = useConfigStore();
@@ -341,6 +345,7 @@ export function RulesPage() {
   const containers = rawSnapshot?.containers || {};
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const [importSource, setImportSource] = useState<{ name: string; json: string } | null>(null);
   const [isAIChatOpen, setIsAIChatOpen] = useState(false);
   const [previewingRule, setPreviewingRule] = useState<CategorizationRule | null>(null);
   const [previewSearch, setPreviewSearch] = useState("");
@@ -421,13 +426,9 @@ export function RulesPage() {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (event) => {
-      const success = importRulesJSON(event.target?.result as string);
-      if (success) {
-        toast.success("规则导入成功");
-      } else {
-        toast.error("导入失败：无效的配置文件");
-      }
+      setImportSource({ name: file.name, json: String(event.target?.result || "") });
     };
+    reader.onerror = () => toast.error("读取规则文件失败");
     reader.readAsText(file);
     e.target.value = "";
   };
@@ -464,6 +465,14 @@ export function RulesPage() {
     } else if ("id" in saved) {
       updateRule(saved.id, saved);
     }
+  };
+
+  const handleMergeIntoExisting = (targetRuleId: string, incoming: Omit<CategorizationRule, "id">) => {
+    const target = rulesSettings.rules.find((r) => r.id === targetRuleId);
+    if (!target) return;
+    const merged = mergeRuleConditions(target, incoming);
+    updateRule(targetRuleId, merged);
+    toast.success(`已将条件合并到「${target.name}」`);
   };
 
   const layoutMode = uiSettings?.rulesLayoutMode || "list";
@@ -526,6 +535,7 @@ export function RulesPage() {
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+          <RuleUndoButton />
           <Button variant="subtle" size="xs" pill onClick={() => setIsAIChatOpen(true)}>
             <Sparkles size={12} />
             <span>AI 生成</span>
@@ -865,6 +875,8 @@ export function RulesPage() {
         </div>
       )}
 
+      {importSource && <RuleImportModal source={importSource} onClose={() => setImportSource(null)} />}
+
       {/* Shared Create/Edit DSL Modal */}
       <RuleEditorModal
         isOpen={editorState.isOpen}
@@ -873,8 +885,11 @@ export function RulesPage() {
         panels={panels}
         containers={containers}
         snapshotTabs={allTabs}
+        validationContext={getRuleValidationContext(rawSnapshot)}
+        existingRules={rulesSettings.rules}
         onClose={() => setEditorState({ isOpen: false, isNew: true, rule: null })}
         onSave={handleSaveModal}
+        onMergeIntoExisting={handleMergeIntoExisting}
       />
 
       {/* AI Rule Generator Chat Hop-up Modal */}
@@ -885,7 +900,7 @@ export function RulesPage() {
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
         hasSnapshot={allTabs.length > 0}
-        previewStats={previewStats}
+        tabs={allTabs}
       />
         </div>
       </div>

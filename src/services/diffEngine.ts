@@ -15,7 +15,7 @@ import {
   extractDomainByMode,
 } from "./domainMergeEngine";
 import { reorganizeTreeIntoCategories, determineTargetPanelForCategory } from "./treeOperations";
-import { clusterSnapshotTabs } from "./tabClusterEngine";
+import { localMicroClusters, clusterSnapshotTabs } from "./tabClusterEngine";
 import { isExemptUrl } from "@/utils/urlHelper";
 
 export type ProcessScope = "current" | "all" | "selected";
@@ -103,7 +103,7 @@ function applyLocalClusterToTreeNodes(
   const report = clusterSnapshotTabs(looseTabs, undefined, granularity);
 
   // 仅对包含 >= 2 个标签的高纯度微簇建立分组，避免出现单页空壳组
-  const validClusters = report.clusters.filter(
+  const validClusters = localMicroClusters(report).filter(
     (c) => c.tabCount >= 2 && c.cohesionReason !== "tail_misc"
   );
   if (validClusters.length === 0) {
@@ -319,7 +319,7 @@ export function computeSnapshotDiff(
         !((options.preserveSubtrees ?? true) && unit.children.length > 0));
       const byId = new Map(loose.map(unit => [unit.id, unit]));
       const report = clusterSnapshotTabs(loose.map(unit => unit.tab), panels, options.clusterGranularity || "balanced");
-      for (const cluster of report.clusters) {
+      for (const cluster of localMicroClusters(report)) {
         if (cluster.tabCount < 2 || cluster.cohesionReason === "tail_misc") continue;
         const matched = cluster.tabIds.map(id => byId.get(String(id))).filter((unit): unit is TabTreeNode => Boolean(unit));
         if (matched.length >= 2) mergeUnits(matched);

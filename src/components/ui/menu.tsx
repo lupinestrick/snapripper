@@ -18,7 +18,7 @@ export const Menu = {
     <Portal>
       <ArkMenu.Positioner
         className={classes.positioner}
-        style={{ zIndex: 1200, ...style }}
+        style={{ zIndex: 1200, pointerEvents: "auto", ...style }}
         {...props}
       >
         {children}

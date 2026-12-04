@@ -765,7 +765,7 @@ export function SchemeCard({
               </div>
             )}
 
-            {activeCluster.sampleTitles.length > 0 && (
+            {(activeCluster.sampleTitles.length > 0 || activeCluster.members?.length > 0) && (
               <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
                 <div
                   style={{
@@ -779,7 +779,7 @@ export function SchemeCard({
                   样本：{activeCluster.sampleTitles.join(" · ")}
                 </div>
                 <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.35rem" }}>
-                  {onSplitCluster && activeCluster.tabCount >= 2 && (
+                  {onSplitCluster && (activeCluster.tabCount >= 2 || activeCluster.members?.length > 0) && (
                     <Button
                       size="xs"
                       variant="ghost"
@@ -792,7 +792,7 @@ export function SchemeCard({
                       ) : (
                         <Sparkles size={11} />
                       )}
-                      <span>{splittingClusterId === activeCluster.id ? "拆分中..." : "AI 拆簇重分"}</span>
+                      <span>{splittingClusterId === activeCluster.id ? "拆分中..." : activeCluster.members?.length ? "展开原始微簇（本地）" : "AI 拆簇重分"}</span>
                     </Button>
                   )}
                   <Button
@@ -955,6 +955,9 @@ export function SchemeCard({
                   gap: "0.5rem",
                 }}
               >
+                {activeCluster.members && <details><summary>原始本地结构 · {activeCluster.members.length} 个微簇</summary>
+                  <ul>{activeCluster.members.map(c => <li key={c.id}>{c.labelHint} · {c.tabCount} 页 · {c.sourcePanelNames.join(" / ")}</li>)}</ul>
+                </details>}
                 {(() => {
                   const tabIdSet = new Set(activeCluster.tabIds);
                   const matchedTabs = flattenTabTree(rootNodes).filter((t) => tabIdSet.has(String(t.id)));

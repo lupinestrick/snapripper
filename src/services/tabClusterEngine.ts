@@ -432,23 +432,24 @@ export function clusterSnapshotTabs(
   }
 
   const simThreshold = granularity === "coarse" ? 0.2 : granularity === "fine" ? 0.35 : 0.25;
+  // The same loose pages should form the same groups after a sidebar reorder.
+  smallCandidates.sort((a, b) => a.tabIds[0] < b.tabIds[0] ? -1 : a.tabIds[0] > b.tabIds[0] ? 1 : 0);
   const visited = new Array<boolean>(smallCandidates.length).fill(false);
 
   for (let i = 0; i < smallCandidates.length; i++) {
     if (visited[i]) continue;
     visited[i] = true;
     const group: AtomicClusterUnit[] = [smallCandidates[i]];
-    const anchorTokens = [...smallCandidates[i].tokens];
+    const anchorTokens = smallCandidates[i].tokens;
+    let shared = new Set(anchorTokens);
 
     for (let j = i + 1; j < smallCandidates.length; j++) {
       if (visited[j]) continue;
       const sim = computeCosineSimilarity(anchorTokens, smallCandidates[j].tokens);
-      if (sim >= simThreshold) {
+      if (sim >= simThreshold && smallCandidates[j].tokens.some(t => shared.has(t))) {
         visited[j] = true;
         group.push(smallCandidates[j]);
-        for (const tok of smallCandidates[j].tokens) {
-          if (!anchorTokens.includes(tok)) anchorTokens.push(tok);
-        }
+        shared = new Set(smallCandidates[j].tokens.filter(t => shared.has(t)));
       }
     }
 
@@ -473,113 +474,52 @@ export function clusterSnapshotTabs(
     const keepHead = rawClusters.slice(0, maxClusters - 2);
     const tailPool = rawClusters.slice(maxClusters - 2);
 
-    // Option B：若共享了逐页 AI 标签数据，先按主标签将长尾池中同标签页面救捞成语义微簇
-    const rescuedTagClusters: Omit<TabMicroCluster, "id">[] = [];
-    const remainingTailPool: Omit<TabMicroCluster, "id">[] = [];
-
-    if (tabTags && Object.keys(tabTags).length > 0) {
-      const tabById = new Map(tabs.map((t) => [String(t.id), t]));
-      const tagBuckets = new Map<string, string[]>();
-      const unrescuedIds: string[] = [];
-
-      for (const item of tailPool) {
-        if (item.cohesionReason === "group_subtree" || item.cohesionReason === "tree_subtree") {
-          remainingTailPool.push(item);
-          continue;
-        }
-        for (const tid of item.tabIds) {
-          const primaryTag = tabTags[tid]?.[0];
-          if (primaryTag) {
-            const list = tagBuckets.get(primaryTag) || [];
-            list.push(tid);
-            tagBuckets.set(primaryTag, list);
-          } else {
-            unrescuedIds.push(tid);
-          }
-        }
-      }
-
-      const singletonUntagged: string[] = [...unrescuedIds];
-      for (const [tag, tids] of tagBuckets.entries()) {
-        const uniqueIds = Array.from(new Set(tids));
-        if (uniqueIds.length >= 2) {
-          const matchedTabs = uniqueIds.map((id) => tabById.get(id)).filter((t): t is SideberyTab => Boolean(t));
-          const domains = Array.from(new Set(matchedTabs.map((t) => extractDomain(t.url)).filter(Boolean)));
-          const panelIds = Array.from(new Set(matchedTabs.map((t) => t.panelId || "main")));
-          rescuedTagClusters.push({
-            labelHint: `🏷️ ${tag} · 零散聚合`,
-            tabIds: uniqueIds,
-            tabCount: uniqueIds.length,
-            domains: domains.slice(0, 5),
-            sampleTitles: matchedTabs.slice(0, 4).map((t) => (t.title || "").trim()).filter(Boolean),
-            sourcePanelIds: panelIds,
-            sourcePanelNames: panelIds.map((pid) => panelMeta[pid]?.name || pid),
-            cohesionReason: "semantic_topic",
-            keywords: [tag],
-          });
-        } else {
-          singletonUntagged.push(...uniqueIds);
-        }
-      }
-
-      if (singletonUntagged.length > 0) {
-        const singleSet = new Set(singletonUntagged);
-        for (const item of tailPool) {
-          if (item.cohesionReason === "group_subtree" || item.cohesionReason === "tree_subtree") continue;
-          const keptIds = item.tabIds.filter((id) => singleSet.has(id));
-          if (keptIds.length > 0) {
-            remainingTailPool.push({
-              ...item,
-              tabIds: keptIds,
-              tabCount: keptIds.length,
-            });
-          }
-        }
-      }
-    } else {
-      remainingTailPool.push(...tailPool);
+    // Keep complete local clusters as leaves. A summary is an addressable view,
+    // not a new local classification. Tag rescue never cuts a tree or a mixed bucket.
+    const leaves: TabMicroCluster[] = tailPool.map((c, i) => ({ ...c, id: 'local_' + (i + 1),
+      sourcePanelNames: c.sourcePanelIds.map(id => panelMeta[id]?.name || id) }));
+    const tagBuckets = new Map<string, TabMicroCluster[]>();
+    const tail: TabMicroCluster[] = [];
+    for (const leaf of leaves) {
+      const tag = tabTags?.[leaf.tabIds[0]]?.[0];
+      if (tag && leaf.cohesionReason !== 'tree_subtree' && leaf.cohesionReason !== 'group_subtree' &&
+          leaf.tabIds.every(id => tabTags[id]?.[0] === tag)) {
+        const bucket = tagBuckets.get(tag) || [];
+        bucket.push(leaf);
+        tagBuckets.set(tag, bucket);
+      } else tail.push(leaf);
     }
-
-    // 将剩余溢出长尾按来源主面板收敛，确保 100% tabIds 不丢失且不乱跨未知上下文
-    const tailByPanel = new Map<string, Omit<TabMicroCluster, "id">[]>();
-    for (const c of remainingTailPool) {
-      const pKey = c.sourcePanelIds[0] || "main";
-      if (!tailByPanel.has(pKey)) tailByPanel.set(pKey, []);
-      tailByPanel.get(pKey)!.push(c);
+    const summarize = (members: TabMicroCluster[], labelHint: string, reason: ClusterCohesionReason): Omit<TabMicroCluster, 'id'> => {
+      const tabIds = members.flatMap(c => c.tabIds);
+      const sourcePanelIds = [...new Set(members.flatMap(c => c.sourcePanelIds))];
+      return { labelHint, cohesionReason: reason, members, tabIds, tabCount: tabIds.length,
+        sourcePanelIds, sourcePanelNames: sourcePanelIds.map(id => panelMeta[id]?.name || id),
+        domains: [...new Set(members.flatMap(c => c.domains))].slice(0, 5),
+        keywords: [...new Set(members.flatMap(c => c.keywords))].slice(0, 5),
+        sampleTitles: [...new Set(members.flatMap(c => c.sampleTitles))].slice(0, 4) };
+    };
+    const rescuedTagClusters = [];
+    for (const [tag, members] of tagBuckets) {
+      if (members.reduce((n,c) => n + c.tabCount, 0) < 2) tail.push(...members);
+      else rescuedTagClusters.push(summarize(members, '🏷️ ' + tag + ' · 零散聚合', 'semantic_topic'));
     }
-
-    const tailClusters: Omit<TabMicroCluster, "id">[] = [];
-    for (const [pId, list] of tailByPanel.entries()) {
-      const mergedTabIds: string[] = [];
-      const mergedDomains = new Set<string>();
-      const mergedTitles: string[] = [];
-      const mergedKeywords = new Set<string>();
-      for (const item of list) {
-        mergedTabIds.push(...item.tabIds);
-        item.domains.forEach((d) => mergedDomains.add(d));
-        item.sampleTitles.forEach((t) => {
-          if (mergedTitles.length < 4) mergedTitles.push(t);
-        });
-        item.keywords.forEach((k) => {
-          if (mergedKeywords.size < 5) mergedKeywords.add(k);
-        });
-      }
-      const pName = panelMeta[pId]?.name || pId;
-      const uniqueTabIds = Array.from(new Set(mergedTabIds));
-      tailClusters.push({
-        labelHint: `长尾聚合 · ${pName} (${list.length} 零散站点)`,
-        tabIds: uniqueTabIds,
-        tabCount: uniqueTabIds.length,
-        domains: Array.from(mergedDomains).slice(0, 5),
-        sampleTitles: mergedTitles,
-        sourcePanelIds: [pId],
-        sourcePanelNames: [pName],
-        cohesionReason: "tail_misc",
-        keywords: Array.from(mergedKeywords),
-      });
+    const byPanel = new Map<string, TabMicroCluster[]>();
+    for (const leaf of tail) {
+      const key = JSON.stringify([...leaf.sourcePanelIds].sort());
+      const bucket = byPanel.get(key) || [];
+      bucket.push(leaf);
+      byPanel.set(key, bucket);
     }
-
-    finalRawClusters = [...keepHead, ...rescuedTagClusters, ...tailClusters].sort(
+    const tailClusters = [...byPanel.values()].map(members => summarize(members,
+      '长尾聚合 · ' + members[0].sourcePanelNames.join(' / ') + ' (' + members.length + ' 个本地簇)', 'tail_misc'));
+    const summaries = [...rescuedTagClusters, ...tailClusters];
+    const slots = maxClusters - keepHead.length;
+    if (summaries.length > slots) {
+      // Many panels / rescue tags must not undo the request budget. Only fold the view.
+      const overflow = summaries.splice(slots - 1).flatMap(c => c.members!);
+      summaries.push(summarize(overflow, '长尾聚合 · 多个本地簇 (' + overflow.length + ')', 'tail_misc'));
+    }
+    finalRawClusters = [...keepHead, ...summaries].sort(
       (a, b) => b.tabCount - a.tabCount
     );
   }
@@ -627,10 +567,40 @@ export function clusterSnapshotTabs(
   };
 }
 
-/**
- * 将压缩后的微簇报告格式化为极省 Token 的 LLM Prompt 上下文摘要，
- * 同时注入 0-Token 预计算的跨面板割裂域名与树深度摘要信号。
- */
+/** Keep summary IDs valid while removing locked panels from both the view and its local members. */
+export function scopeClusterReport(report: ClusterCompressionReport, locked: string[], tabs: ReadonlyMap<string, SideberyTab>): ClusterCompressionReport {
+  if (!locked.length) return report;
+  const excluded = new Set([...(report.excludedPanelIds || []), ...locked]);
+  const names = new Map(report.activePanels.map(p => [p.id, p.name]));
+  function project(c: TabMicroCluster): TabMicroCluster[] {
+    if (!c.sourcePanelIds.some(id => excluded.has(id))) return [c];
+    const kept = c.tabIds.map(id => tabs.get(id)).filter((t): t is SideberyTab => !!t && !excluded.has(t.panelId || 'main'));
+    if (!kept.length) return [];
+    const panelIds = [...new Set(kept.map(t => t.panelId || 'main'))];
+    const samples = kept.map(t => t.title).filter(Boolean).slice(0, 4);
+    return [{ ...c, tabIds: kept.map(t => String(t.id)), tabCount: kept.length,
+      members: c.members?.flatMap(project), sourcePanelIds: panelIds, sourcePanelNames: panelIds.map(id => names.get(id) || id),
+      domains: [...new Set(kept.map(t => extractDomain(t.url)).filter(Boolean))].slice(0, 5),
+      sampleTitles: samples, keywords: [], aiTags: undefined, labelHint: c.members ? '范围内微簇摘要' : samples[0]?.slice(0,48) || '范围内页面' }];
+  }
+  const clusters = report.clusters.flatMap(project);
+  const nonExemptCount = clusters.reduce((n,c) => n + c.tabCount, 0);
+  return { ...report, clusters, nonExemptCount, excludedPanelIds: [...excluded],
+    compressionRatio: nonExemptCount ? Math.max(0, +((1 - clusters.length / nonExemptCount) * 100).toFixed(1)) : 0 };
+}
+
+/** Authoritative leaves for local processing (legacy summaries have no source mapping). */
+export function localMicroClusters(report: ClusterCompressionReport): TabMicroCluster[] {
+  return report.clusters.flatMap(c => c.members ?? [c]);
+}
+
+export function localClusterReport(report: ClusterCompressionReport): ClusterCompressionReport {
+  if (!report.clusters.some(c => c.members)) return report;
+  const clusters = localMicroClusters(report);
+  return { ...report, clusters, compressionRatio: Math.max(0, Number(((1 - clusters.length / Math.max(1, report.nonExemptCount)) * 100).toFixed(1))) };
+}
+
+/** Serialize summary IDs and evidence only; local source clusters and tab IDs stay on the device. */
 export function formatClusterReportForPrompt(report: ClusterCompressionReport): string {
   const globalTagCounts = new Map<string, number>();
   const compactClusters = report.clusters.map((c) => {
@@ -649,6 +619,7 @@ export function formatClusterReportForPrompt(report: ClusterCompressionReport): 
       reason: c.cohesionReason,
       domains: c.domains.slice(0, 3),
       panels: c.sourcePanelNames.slice(0, 2),
+      ...(c.sourcePanelNames.length > 2 ? { panelCount: c.sourcePanelNames.length } : {}),
       samples: c.sampleTitles.slice(0, 3),
       ...(c.aiTags && c.aiTags.length > 0 ? { aiTags: c.aiTags } : {}),
     };

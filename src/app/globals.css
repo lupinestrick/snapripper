@@ -181,6 +181,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
 /* Park UI / Ark UI Menu & Popover */
 .sr-menu[data-part="content"],
 .sr-popover[data-part="content"] {
+  pointer-events: auto;
   border: 1px solid var(--border-card);
   border-radius: var(--radius-card, 8px);
   background-color: var(--bg-surface);

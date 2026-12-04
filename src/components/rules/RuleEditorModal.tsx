@@ -12,6 +12,7 @@ import {
   SideberyTab,
 } from "@/types/sidebery";
 import { matchTabWithRule, normalizeRuleToDSL } from "@/services/ruleEngine";
+import { validateRules, type RuleValidationContext, type RuleValidationIssue } from "@/services/ruleValidation";
 import { toast } from "@/store/useFeedbackStore";
 import { isExemptUrl } from "@/utils/urlHelper";
 import { isGroupTab } from "@/services/snapshotParser";
@@ -19,7 +20,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { UnifiedSelect } from "@/components/ui/select";
-import { X, Plus, Trash2, Check, Eye, Copy } from "lucide-react";
+import { X, Plus, Trash2, Check, Eye, Copy, GitMerge } from "lucide-react";
 
 interface RuleEditorModalProps {
   isOpen: boolean;
@@ -28,8 +29,11 @@ interface RuleEditorModalProps {
   panels: Record<string, any>;
   containers: Record<string, any>;
   snapshotTabs: SideberyTab[];
+  validationContext?: RuleValidationContext;
+  existingRules?: CategorizationRule[];
   onClose: () => void;
   onSave: (rule: Omit<CategorizationRule, "id"> | CategorizationRule) => void;
+  onMergeIntoExisting?: (targetRuleId: string, incoming: Omit<CategorizationRule, "id">) => void;
 }
 
 const COLOR_SWATCHES = [
@@ -60,12 +64,17 @@ export function RuleEditorModal({
   panels,
   containers,
   snapshotTabs,
+  validationContext,
+  existingRules,
   onClose,
   onSave,
+  onMergeIntoExisting,
 }: RuleEditorModalProps) {
+  const [validationIssues, setValidationIssues] = useState<RuleValidationIssue[]>([]);
   const [draft, setDraft] = useState<CategorizationRule | null>(null);
   const [showAllMatchesModal, setShowAllMatchesModal] = useState(false);
   const [matchSearch, setMatchSearch] = useState("");
+  const [mergeTargetId, setMergeTargetId] = useState<string>("");
 
   useEffect(() => {
     if (!isOpen || !initialRule) return;
@@ -78,6 +87,8 @@ export function RuleEditorModal({
       normalized.conditions = [createEmptyCondition()];
     }
     setDraft(normalized);
+    setValidationIssues([]);
+    setMergeTargetId("");
   }, [isOpen, initialRule]);
 
   const liveMatches = useMemo(() => {
@@ -114,15 +125,7 @@ export function RuleEditorModal({
   };
 
   const handleSubmit = () => {
-    if (!draft.name.trim()) {
-      toast.warning("请输入规则名称");
-      return;
-    }
     const validConditions = conditions.filter((c) => c.value.trim().length > 0);
-    if (validConditions.length === 0) {
-      toast.warning("请至少填写一条有效条件");
-      return;
-    }
 
     const cleaned: CategorizationRule = {
       ...draft,
@@ -138,11 +141,20 @@ export function RuleEditorModal({
       },
     };
 
+    const validation = validateRules([cleaned], validationContext);
+    setValidationIssues(validation.issues);
+    if (!validation.valid) { toast.warning(validation.issues.find(issue => issue.severity === "error")?.message || "规则校验失败"); return; }
+    const validated = validation.rules[0];
+
     if (isNew) {
-      const { id: _ignore, ...withoutId } = cleaned;
-      onSave(withoutId);
+      const { id: _ignore, ...withoutId } = validated;
+      if (mergeTargetId && onMergeIntoExisting) {
+        onMergeIntoExisting(mergeTargetId, withoutId);
+      } else {
+        onSave(withoutId);
+      }
     } else {
-      onSave(cleaned);
+      onSave(validated);
     }
     onClose();
   };
@@ -199,6 +211,9 @@ export function RuleEditorModal({
               gap: "1rem",
             }}
           >
+            {validationIssues.some(issue => issue.severity === "error") && <div role="alert" style={{ color: "var(--danger, #b45309)", fontSize: "0.78rem" }}>
+              {validationIssues.filter(issue => issue.severity === "error").map((issue, i) => <div key={i}>{issue.path}：{issue.message}</div>)}
+            </div>}
             {/* Name + Color + Threshold */}
             <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "0.75rem", alignItems: "end" }}>
               <div>
@@ -549,17 +564,37 @@ export function RuleEditorModal({
               borderTop: "1px solid var(--border-subtle)",
               backgroundColor: "var(--bg-surface)",
               display: "flex",
-              justifyContent: "flex-end",
+              alignItems: "center",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
               gap: "0.5rem",
             }}
           >
-            <Button variant="outline" size="xs" pill onClick={onClose}>
-              取消
-            </Button>
-            <Button variant="solid" size="xs" pill onClick={handleSubmit}>
-              <Check size={13} />
-              <span>保存</span>
-            </Button>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flex: 1, minWidth: "180px" }}>
+              {isNew && existingRules && existingRules.length > 0 && onMergeIntoExisting && (
+                <UnifiedSelect
+                  value={mergeTargetId}
+                  onChange={setMergeTargetId}
+                  controlWidth="230px"
+                  options={[
+                    { value: "", label: "保存为新规则" },
+                    ...existingRules.map((r) => ({
+                      value: r.id,
+                      label: `合并到：${r.name || r.id}`,
+                    })),
+                  ]}
+                />
+              )}
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+              <Button variant="outline" size="xs" pill onClick={onClose}>
+                取消
+              </Button>
+              <Button variant="solid" size="xs" pill onClick={handleSubmit}>
+                {mergeTargetId ? <GitMerge size={13} /> : <Check size={13} />}
+                <span>{mergeTargetId ? "合并到规则" : "保存"}</span>
+              </Button>
+            </div>
           </div>
         </Dialog.Content>
       </Dialog.Positioner>

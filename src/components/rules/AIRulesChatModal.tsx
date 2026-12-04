@@ -1,13 +1,17 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useMemo } from "react";
+import { getRuleValidationContext, validateRules } from "@/services/ruleValidation";
+import { toast } from "@/store/useFeedbackStore";
 import { useConfigStore } from "@/store/useConfigStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
+import { useRulesUndoStore } from "@/store/useRulesUndoStore";
 import { CategorizationRule, RuleActionType } from "@/types/sidebery";
 import { flattenTabTree } from "@/services/snapshotParser";
 import {
   buildUnmatchedSnapshotContext,
   formatRuleConditionsCompact,
+  mergeRuleConditions,
   previewRulesOnTabs,
   parseAIRulesFromResponse,
 } from "@/services/ruleEngine";
@@ -22,6 +26,8 @@ import { RuleEditorModal } from "./RuleEditorModal";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Menu } from "@/components/ui/menu";
+import { Popover } from "@/components/ui/popover";
 import { UnifiedSelect } from "@/components/ui/select";
 import { SwitchRow } from "@/components/ui/switch";
 import {
@@ -34,6 +40,11 @@ import {
   Edit3,
   RotateCcw,
   Settings,
+  History,
+  ChevronDown,
+  Trash2,
+  Check,
+  GitMerge,
 } from "lucide-react";
 
 interface AIRulesChatModalProps {
@@ -46,6 +57,42 @@ interface ChatMessage {
   sender: "user" | "assistant";
   text: string;
   suggestedRules?: Omit<CategorizationRule, "id">[];
+}
+
+interface RuleChatSession {
+  id: string;
+  title: string;
+  updatedAt: number;
+  messages: ChatMessage[];
+  addedRuleKeys: string[];
+}
+
+const RULE_CHAT_SESSIONS_KEY = "snapripper_rule_chat_sessions_v1";
+const WELCOME_MESSAGE: ChatMessage = {
+  id: "welcome",
+  sender: "assistant",
+  text: "描述你想整理的标签主题或域名条件，我将生成新版 **Rule DSL** 规则（支持组合条件、排除项与动作），并实时试算当前快照的命中数量。",
+};
+
+function loadRuleChatSessions(): RuleChatSession[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(RULE_CHAT_SESSIONS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRuleChatSessions(sessions: RuleChatSession[]) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(RULE_CHAT_SESSIONS_KEY, JSON.stringify(sessions.slice(0, 20)));
+  } catch {
+    // ignore quota errors
+  }
 }
 
 const ACTION_LABELS: Record<RuleActionType, string> = {
@@ -86,13 +133,12 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
   const { ruleAssistantActions: actions, ruleAssistantLimit: limit, ruleAssistantCurrentPanel: currentOnly,
     ruleAssistantSaveDisabled: saveDisabled, ruleAssistantOnlyNewHits: onlyNewHits } = uiSettings;
 
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: "welcome",
-      sender: "assistant",
-      text: "描述你想整理的标签主题或域名条件，我将生成新版 **Rule DSL** 规则（支持组合条件、排除项与动作），并实时试算当前快照的命中数量。",
-    },
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>([WELCOME_MESSAGE]);
+  const [sessions, setSessions] = useState<RuleChatSession[]>(() => loadRuleChatSessions());
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [historyMenuOpen, setHistoryMenuOpen] = useState(false);
+  const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
+  const [editingTitleValue, setEditingTitleValue] = useState("");
   const [inputPrompt, setInputPrompt] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
   const [includeSnapshotContext, setIncludeSnapshotContext] = useState(true);
@@ -128,6 +174,42 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isGenerating]);
 
+  // Auto-persist & incrementally update active rule chat session
+  useEffect(() => {
+    const firstUserMsg = messages.find((m) => m.sender === "user");
+    if (!firstUserMsg) return;
+
+    const now = Date.now();
+    const fallbackTitle = firstUserMsg.text.trim().slice(0, 28) || "规则生成对话";
+    const addedArr = Array.from(addedRuleKeys);
+
+    setSessions((prev) => {
+      let next: RuleChatSession[];
+      if (activeSessionId && prev.some((s) => s.id === activeSessionId)) {
+        next = prev.map((s) =>
+          s.id === activeSessionId
+            ? { ...s, updatedAt: now, messages, addedRuleKeys: addedArr }
+            : s
+        );
+      } else {
+        const newId = activeSessionId || `rcs_${now}`;
+        if (!activeSessionId) setActiveSessionId(newId);
+        next = [
+          {
+            id: newId,
+            title: fallbackTitle,
+            updatedAt: now,
+            messages,
+            addedRuleKeys: addedArr,
+          },
+          ...prev,
+        ].slice(0, 20);
+      }
+      saveRuleChatSessions(next);
+      return next;
+    });
+  }, [messages, addedRuleKeys, activeSessionId]);
+
   const batch = useMemo(() => [...messages].reverse().find(m => m.suggestedRules !== undefined), [messages]);
   const drafts = useMemo(() => (batch?.suggestedRules || []).map((rule, i) => ({ ...rule, id: `${batch!.id}_${i}` })), [batch]);
   const selected = useMemo(() => drafts.filter(rule => !excluded.has(rule.id) && !addedRuleKeys.has(rule.id)), [drafts, excluded, addedRuleKeys]);
@@ -137,22 +219,63 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
   const visibleDrafts = onlyNewHits && rawSnapshot ? drafts.filter(rule => (stats?.get(rule.id)?.effectiveHits || 0) > 0) : drafts;
   const hiddenSelected = selected.length - visibleDrafts.filter(rule => !excluded.has(rule.id) && !addedRuleKeys.has(rule.id)).length;
 
+  const incrementalSummary = useMemo(() => {
+    const existingNames = new Set(rulesSettings.rules.map((r) => r.name.trim().toLowerCase()));
+    let updateCount = 0;
+    let addCount = 0;
+    selected.forEach((rule) => {
+      if (existingNames.has(rule.name.trim().toLowerCase())) updateCount++;
+      else addCount++;
+    });
+    return { addCount, updateCount };
+  }, [selected, rulesSettings.rules]);
+
   if (!isOpen) return null;
 
   const providerMeta = getProviderMeta(aiConfig, aiConfig.provider);
   const activeModel = aiConfig.model || providerMeta.model;
 
   const handleResetChat = () => {
+    setActiveSessionId(null);
     setMessages([
       {
-        id: "welcome",
-        sender: "assistant",
+        ...WELCOME_MESSAGE,
         text: "已开启新对话。描述你想整理的标签主题或域名条件，我将为你生成可试算的 **Rule DSL** 规则。",
       },
     ]);
     setAddedRuleKeys(new Set());
     setExcluded(new Set());
     setInputPrompt("");
+  };
+
+  const handleSelectSession = (session: RuleChatSession) => {
+    setActiveSessionId(session.id);
+    setMessages(session.messages.length > 0 ? session.messages : [WELCOME_MESSAGE]);
+    setAddedRuleKeys(new Set(session.addedRuleKeys || []));
+    setExcluded(new Set());
+    setHistoryMenuOpen(false);
+  };
+
+  const handleRenameSession = (sessionId: string, nextTitle: string) => {
+    const trimmed = nextTitle.trim();
+    setEditingSessionId(null);
+    if (!trimmed) return;
+    setSessions((prev) => {
+      const next = prev.map((s) => (s.id === sessionId ? { ...s, title: trimmed } : s));
+      saveRuleChatSessions(next);
+      return next;
+    });
+  };
+
+  const handleDeleteSession = (sessionId: string) => {
+    setSessions((prev) => {
+      const next = prev.filter((s) => s.id !== sessionId);
+      saveRuleChatSessions(next);
+      return next;
+    });
+    if (activeSessionId === sessionId) {
+      handleResetChat();
+    }
   };
 
   const handleSendMessage = async (textToSend?: string) => {
@@ -180,9 +303,15 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
 
     let usageRecorded = false;
     try {
-      const baseSystemPrompt = [aiPrompts?.rulesGeneratorPrompt || DEFAULT_RULES_GENERATOR_PROMPT,
-        `只可生成以下动作：${actions.join("、")}。`, limit ? `最多生成 ${limit} 条，不要凑数。` : "",
-        currentOnly && includeSnapshotContext ? "参考范围不等于规则生效范围，不要仅因参考当前面板就限制规则作用域。" : ""].filter(Boolean).join("\n");
+      const existingRuleNames = rulesSettings.rules.slice(0, 30).map((r) => r.name).filter(Boolean);
+      const baseSystemPrompt = [
+        aiPrompts?.rulesGeneratorPrompt || DEFAULT_RULES_GENERATOR_PROMPT,
+        `只可生成以下动作：${actions.join("、")}。`,
+        limit ? `最多生成 ${limit} 条，不要凑数。` : "",
+        currentOnly && includeSnapshotContext ? "参考范围不等于规则生效范围，不要仅因参考当前面板就限制规则作用域。" : "",
+        "若用户在多轮对话中要求修改或补充，请基于上一轮规则草案进行增量调整，避免与已有规则重复；若需更新同名已有规则，请沿用其准确名称。",
+        existingRuleNames.length > 0 ? `当前已有规则名参考：${existingRuleNames.join("、")}` : "",
+      ].filter(Boolean).join("\n");
       const systemPrompt =
         includeSnapshotContext && snapshotContext
           ? `${baseSystemPrompt}\n\n【当前快照上下文（未命中高频域名与可用面板/容器）】:\n${snapshotContext.contextText}`
@@ -190,10 +319,18 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
 
       const turns = nextMessages
         .filter((m) => m.id !== "welcome")
-        .map((m) => ({
-          role: m.sender as "user" | "assistant",
-          content: m.text,
-        }));
+        .map((m) => {
+          if (m.sender === "assistant" && m.suggestedRules && m.suggestedRules.length > 0) {
+            return {
+              role: "assistant" as const,
+              content: `${m.text}\n\n\`\`\`json\n${JSON.stringify({ rules: m.suggestedRules }, null, 2)}\n\`\`\``,
+            };
+          }
+          return {
+            role: m.sender as "user" | "assistant",
+            content: m.text,
+          };
+        });
 
       const rawResponse = await sendAIConversationRequest(
         { ...aiConfig, callSettings: aiCallSettings },
@@ -210,7 +347,8 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
         recordAIUsage({ promptTokens: 0, completionTokens: 0 });
       }
 
-      const { rules, cleanedText } = parseAIRulesFromResponse(rawResponse);
+      const { rules, cleanedText, validationIssues } = parseAIRulesFromResponse(rawResponse, getRuleValidationContext(useSnapshotStore.getState().rawSnapshot));
+      const validationErrors = validationIssues?.filter(issue => issue.severity === "error") || [];
       const allowed = rules?.filter(rule => actions.includes(rule.action?.type ?? "group"));
       const suggestedRules = limit ? allowed?.slice(0, limit) : allowed;
 
@@ -220,6 +358,8 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
           id: `ai_${Date.now()}`,
           sender: "assistant",
           text:
+            validationErrors.length ? `规则草案校验未通过：\n${validationErrors.map(issue => `${issue.path}：${issue.message}`).join("\n")}` :
+            rules?.length === 0 ? (cleanedText || "本次没有可可靠生成的规则，未修改现有规则。") :
             rules?.length && !suggestedRules?.length ? "本次没有符合允许动作的草案。可调整请求设置后重新生成。" : cleanedText ||
             (suggestedRules?.length
               ? `已为你生成 **${suggestedRules.length}** 条 Rule DSL 规则，可直接试算并添加：`
@@ -243,9 +383,76 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
 
   const addSelected = () => {
     if (!selected.length) return;
-    const existing = useConfigStore.getState().rulesSettings.rules;
-    setRulesSettings({ rules: [...existing, ...selected.map(rule => ({ ...rule, enabled: saveDisabled ? false : rule.enabled, id: `rule_${rule.id}` }))] });
+    const currentSettings = useConfigStore.getState().rulesSettings;
+    const existing = [...currentSettings.rules];
+    const indexByName = new Map<string, number>();
+    existing.forEach((r, idx) => indexByName.set(r.name.trim().toLowerCase(), idx));
+
+    const additions: CategorizationRule[] = [];
+    let updatedCount = 0;
+
+    selected.forEach((rule) => {
+      const key = rule.name.trim().toLowerCase();
+      const matchIdx = indexByName.get(key);
+      if (matchIdx !== undefined) {
+        const prevRule = existing[matchIdx];
+        existing[matchIdx] = {
+          ...rule,
+          id: prevRule.id,
+          enabled: saveDisabled ? false : rule.enabled,
+        };
+        updatedCount++;
+      } else {
+        additions.push({
+          ...rule,
+          enabled: saveDisabled ? false : rule.enabled,
+          id: `rule_${globalThis.crypto?.randomUUID?.() || `${Date.now()}_${Math.random().toString(36).slice(2)}`}`,
+        });
+      }
+    });
+
+    const mergedRules = [...existing, ...additions];
+    const validation = validateRules(mergedRules, { ...getRuleValidationContext(useSnapshotStore.getState().rawSnapshot), requireIds: true });
+    if (!validation.valid) { toast.warning(validation.issues.find(issue => issue.severity === "error")?.message || "规则校验失败"); return; }
+    useRulesUndoStore.getState().applyChange(
+      { ...currentSettings, rules: validation.rules },
+      updatedCount > 0 ? "AI 增量更新规则" : "AI 添加规则"
+    );
     setAddedRuleKeys(prev => new Set([...prev, ...selected.map(rule => rule.id)]));
+    if (updatedCount > 0 && additions.length > 0) {
+      toast.success(`已增量应用：新增 ${additions.length} 条，更新 ${updatedCount} 条规则`);
+    } else if (updatedCount > 0) {
+      toast.success(`已增量更新 ${updatedCount} 条已有规则`);
+    } else {
+      toast.success(`已添加 ${additions.length} 条新规则`);
+    }
+  };
+
+  const handleMergeDraftIntoRule = (
+    draftKey: string,
+    incoming: Omit<CategorizationRule, "id">,
+    targetRuleId: string
+  ) => {
+    const currentSettings = useConfigStore.getState().rulesSettings;
+    const targetIdx = currentSettings.rules.findIndex((r) => r.id === targetRuleId);
+    if (targetIdx === -1) return;
+    const target = currentSettings.rules[targetIdx];
+    const merged = mergeRuleConditions(target, incoming);
+    const nextRules = currentSettings.rules.map((r, i) => (i === targetIdx ? merged : r));
+    const validation = validateRules(nextRules, {
+      ...getRuleValidationContext(useSnapshotStore.getState().rawSnapshot),
+      requireIds: true,
+    });
+    if (!validation.valid) {
+      toast.warning(validation.issues.find((issue) => issue.severity === "error")?.message || "规则校验失败");
+      return;
+    }
+    useRulesUndoStore.getState().applyChange(
+      { ...currentSettings, rules: validation.rules },
+      `AI 合并规则到「${target.name}」`
+    );
+    setAddedRuleKeys((prev) => new Set([...prev, draftKey]));
+    toast.success(`已将条件合并到「${target.name}」`);
   };
 
   return (
@@ -289,6 +496,229 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
               </div>
 
               <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
+                <Popover.Root
+                  open={historyMenuOpen}
+                  onOpenChange={(d) => {
+                    setHistoryMenuOpen(d.open);
+                    if (!d.open) setEditingSessionId(null);
+                  }}
+                  positioning={{ placement: "bottom-end", gutter: 6 }}
+                  lazyMount
+                  unmountOnExit
+                >
+                  <Popover.Trigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      pill
+                      title="对话历史"
+                      style={{
+                        color: historyMenuOpen ? "var(--accent)" : "var(--text-muted)",
+                        padding: "0.3rem 0.45rem",
+                      }}
+                    >
+                      <History size={14} />
+                      <ChevronDown size={11} />
+                    </Button>
+                  </Popover.Trigger>
+
+                  <Popover.Positioner>
+                    <Popover.Content
+                      style={{
+                        width: "290px",
+                        maxWidth: "88vw",
+                        overflow: "hidden",
+                        display: "flex",
+                        flexDirection: "column",
+                        zIndex: 1300,
+                      }}
+                    >
+                      <div
+                        style={{
+                          padding: "0.55rem 0.75rem",
+                          borderBottom: "1px solid var(--border-subtle)",
+                          fontSize: "0.72rem",
+                          fontWeight: 600,
+                          color: "var(--text-muted)",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                        }}
+                      >
+                        <span>对话历史 ({sessions.length})</span>
+                      </div>
+
+                      <div
+                        style={{
+                          maxHeight: "280px",
+                          overflowY: "auto",
+                          padding: "0.35rem",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "0.2rem",
+                        }}
+                      >
+                        {sessions.length === 0 ? (
+                          <div
+                            style={{
+                              padding: "1rem 0.5rem",
+                              textAlign: "center",
+                              fontSize: "0.75rem",
+                              color: "var(--text-muted)",
+                            }}
+                          >
+                            暂无历史对话
+                          </div>
+                        ) : (
+                          sessions.map((session) => {
+                            const isActive = session.id === activeSessionId;
+                            const isEditing = editingSessionId === session.id;
+                            const handleMergeDraftIntoRule = (
+    draftKey: string,
+    incoming: Omit<CategorizationRule, "id">,
+    targetRuleId: string
+  ) => {
+    const currentSettings = useConfigStore.getState().rulesSettings;
+    const targetIdx = currentSettings.rules.findIndex((r) => r.id === targetRuleId);
+    if (targetIdx === -1) return;
+    const target = currentSettings.rules[targetIdx];
+    const merged = mergeRuleConditions(target, incoming);
+    const nextRules = currentSettings.rules.map((r, i) => (i === targetIdx ? merged : r));
+    const validation = validateRules(nextRules, {
+      ...getRuleValidationContext(useSnapshotStore.getState().rawSnapshot),
+      requireIds: true,
+    });
+    if (!validation.valid) {
+      toast.warning(validation.issues.find((issue) => issue.severity === "error")?.message || "规则校验失败");
+      return;
+    }
+    useRulesUndoStore.getState().applyChange(
+      { ...currentSettings, rules: validation.rules },
+      `AI 合并规则到「${target.name}」`
+    );
+    setAddedRuleKeys((prev) => new Set([...prev, draftKey]));
+    toast.success(`已将条件合并到「${target.name}」`);
+  };
+
+  return (
+                              <div
+                                key={session.id}
+                                onClick={() => {
+                                  if (!isEditing) handleSelectSession(session);
+                                }}
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  gap: "0.35rem",
+                                  padding: "0.4rem 0.5rem",
+                                  borderRadius: "0.45rem",
+                                  cursor: isEditing ? "default" : "pointer",
+                                  backgroundColor: isActive ? "var(--accent-subtle)" : "transparent",
+                                  color: isActive ? "var(--accent-text)" : "var(--text-main)",
+                                }}
+                              >
+                                {isEditing ? (
+                                  <div
+                                    style={{ display: "flex", alignItems: "center", gap: "0.25rem", flex: 1, minWidth: 0 }}
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    <input
+                                      type="text"
+                                      value={editingTitleValue}
+                                      onChange={(e) => setEditingTitleValue(e.target.value)}
+                                      onKeyDown={(e) => {
+                                        if (e.key === "Enter") handleRenameSession(session.id, editingTitleValue);
+                                        if (e.key === "Escape") setEditingSessionId(null);
+                                      }}
+                                      autoFocus
+                                      style={{
+                                        flex: 1,
+                                        minWidth: 0,
+                                        fontSize: "0.74rem",
+                                        padding: "0.15rem 0.35rem",
+                                        borderRadius: "4px",
+                                        border: "1px solid var(--border-subtle)",
+                                        backgroundColor: "var(--bg-card)",
+                                        color: "var(--text-main)",
+                                        outline: "none",
+                                      }}
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRenameSession(session.id, editingTitleValue)}
+                                      style={{ background: "transparent", border: "none", color: "var(--accent)", cursor: "pointer", padding: "2px" }}
+                                    >
+                                      <Check size={12} />
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <>
+                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                      <div
+                                        style={{
+                                          fontSize: "0.75rem",
+                                          fontWeight: isActive ? 600 : 500,
+                                          overflow: "hidden",
+                                          textOverflow: "ellipsis",
+                                          whiteSpace: "nowrap",
+                                        }}
+                                      >
+                                        {session.title}
+                                      </div>
+                                      <div style={{ fontSize: "0.66rem", color: "var(--text-muted)" }}>
+                                        {session.messages.filter((m) => m.sender === "user").length} 轮对话
+                                      </div>
+                                    </div>
+                                    <div
+                                      style={{ display: "flex", alignItems: "center", gap: "2px", flexShrink: 0 }}
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <button
+                                        type="button"
+                                        title="重命名"
+                                        onClick={() => {
+                                          setEditingSessionId(session.id);
+                                          setEditingTitleValue(session.title);
+                                        }}
+                                        style={{
+                                          background: "transparent",
+                                          border: "none",
+                                          color: "var(--text-muted)",
+                                          cursor: "pointer",
+                                          padding: "3px",
+                                          display: "flex",
+                                        }}
+                                      >
+                                        <Edit3 size={12} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        title="删除"
+                                        onClick={() => handleDeleteSession(session.id)}
+                                        style={{
+                                          background: "transparent",
+                                          border: "none",
+                                          color: "var(--text-muted)",
+                                          cursor: "pointer",
+                                          padding: "3px",
+                                          display: "flex",
+                                        }}
+                                      >
+                                        <Trash2 size={12} />
+                                      </button>
+                                    </div>
+                                  </>
+                                )}
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </Popover.Content>
+                  </Popover.Positioner>
+                </Popover.Root>
+
                 <Button
                   title="规则助手设置"
                   aria-haspopup="dialog"
@@ -324,7 +754,34 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
             >
               {messages.map((msg) => {
                 const isUser = msg.sender === "user";
-                return (
+                const handleMergeDraftIntoRule = (
+    draftKey: string,
+    incoming: Omit<CategorizationRule, "id">,
+    targetRuleId: string
+  ) => {
+    const currentSettings = useConfigStore.getState().rulesSettings;
+    const targetIdx = currentSettings.rules.findIndex((r) => r.id === targetRuleId);
+    if (targetIdx === -1) return;
+    const target = currentSettings.rules[targetIdx];
+    const merged = mergeRuleConditions(target, incoming);
+    const nextRules = currentSettings.rules.map((r, i) => (i === targetIdx ? merged : r));
+    const validation = validateRules(nextRules, {
+      ...getRuleValidationContext(useSnapshotStore.getState().rawSnapshot),
+      requireIds: true,
+    });
+    if (!validation.valid) {
+      toast.warning(validation.issues.find((issue) => issue.severity === "error")?.message || "规则校验失败");
+      return;
+    }
+    useRulesUndoStore.getState().applyChange(
+      { ...currentSettings, rules: validation.rules },
+      `AI 合并规则到「${target.name}」`
+    );
+    setAddedRuleKeys((prev) => new Set([...prev, draftKey]));
+    toast.success(`已将条件合并到「${target.name}」`);
+  };
+
+  return (
                   <div
                     key={msg.id}
                     style={{
@@ -447,7 +904,34 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                     const chips = formatRuleConditionsCompact(rule);
                     const actionLabel = ACTION_LABELS[rule.action?.type || "group"];
 
-                    return (
+                    const handleMergeDraftIntoRule = (
+    draftKey: string,
+    incoming: Omit<CategorizationRule, "id">,
+    targetRuleId: string
+  ) => {
+    const currentSettings = useConfigStore.getState().rulesSettings;
+    const targetIdx = currentSettings.rules.findIndex((r) => r.id === targetRuleId);
+    if (targetIdx === -1) return;
+    const target = currentSettings.rules[targetIdx];
+    const merged = mergeRuleConditions(target, incoming);
+    const nextRules = currentSettings.rules.map((r, i) => (i === targetIdx ? merged : r));
+    const validation = validateRules(nextRules, {
+      ...getRuleValidationContext(useSnapshotStore.getState().rawSnapshot),
+      requireIds: true,
+    });
+    if (!validation.valid) {
+      toast.warning(validation.issues.find((issue) => issue.severity === "error")?.message || "规则校验失败");
+      return;
+    }
+    useRulesUndoStore.getState().applyChange(
+      { ...currentSettings, rules: validation.rules },
+      `AI 合并规则到「${target.name}」`
+    );
+    setAddedRuleKeys((prev) => new Set([...prev, draftKey]));
+    toast.success(`已将条件合并到「${target.name}」`);
+  };
+
+  return (
                       <article
                         key={rule.id}
                         style={{
@@ -511,19 +995,48 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                                 ? "未选中"
                                 : !hits
                                   ? "未试算"
-                                  : `+${hits.effectiveHits} 页 (总命中 ${hits.potentialHits + hits.shadowedHits})`}
+                                  : `+${hits.effectiveHits} 页 (总命中 ${hits.potentialHits})`}
                           </Badge>
 
                           {!saved && (
-                            <Button
-                              variant="ghost"
-                              size="xs"
-                              disabled={isGenerating}
-                              onClick={() => setEditingDraft({ key: rule.id, rule })}
-                            >
-                              <Edit3 size={12} />
-                              <span>编辑</span>
-                            </Button>
+                            <div style={{ display: "flex", alignItems: "center", gap: "0.2rem" }}>
+                              {rulesSettings.rules.length > 0 && (
+                                <Menu.Root
+                                  positioning={{ placement: "bottom-end", gutter: 4 }}
+                                  onSelect={({ value }) => handleMergeDraftIntoRule(rule.id, rule, value)}
+                                >
+                                  <Menu.Trigger asChild>
+                                    <Button
+                                      variant="ghost"
+                                      size="xs"
+                                      disabled={isGenerating}
+                                      title="将此草案条件合并到现有规则"
+                                    >
+                                      <GitMerge size={12} />
+                                      <span>合并到</span>
+                                    </Button>
+                                  </Menu.Trigger>
+                                  <Menu.Positioner style={{ zIndex: 1400 }}>
+                                    <Menu.Content style={{ maxHeight: "220px", overflowY: "auto" }}>
+                                      {rulesSettings.rules.map((existingRule) => (
+                                        <Menu.Item key={existingRule.id} value={existingRule.id}>
+                                          <span>{existingRule.name || existingRule.id}</span>
+                                        </Menu.Item>
+                                      ))}
+                                    </Menu.Content>
+                                  </Menu.Positioner>
+                                </Menu.Root>
+                              )}
+                              <Button
+                                variant="ghost"
+                                size="xs"
+                                disabled={isGenerating}
+                                onClick={() => setEditingDraft({ key: rule.id, rule })}
+                              >
+                                <Edit3 size={12} />
+                                <span>编辑</span>
+                              </Button>
+                            </div>
                           )}
                         </div>
 
@@ -595,7 +1108,9 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                   {hiddenSelected > 0 && <span>已选 {selected.length} 条，其中 {hiddenSelected} 条被筛选隐藏</span>}
                   {drafts.length > 0 && (
                     <Button variant="solid" size="xs" pill disabled={!selected.length || isGenerating} onClick={addSelected}>
-                      将选中的 {selected.length} 条加入规则库
+                      {incrementalSummary.updateCount > 0
+                        ? `增量应用 (新增 ${incrementalSummary.addCount} · 更新 ${incrementalSummary.updateCount})`
+                        : `将选中的 ${selected.length} 条加入规则库`}
                     </Button>
                   )}
                 </div>
@@ -665,12 +1180,20 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
         panels={rawSnapshot?.panels || {}}
         containers={rawSnapshot?.containers || {}}
         snapshotTabs={allTabs}
+        validationContext={getRuleValidationContext(rawSnapshot)}
+        existingRules={rulesSettings.rules}
         onClose={() => setEditingDraft(null)}
         onSave={(saved) => {
           if (editingDraft) {
             setMessages(prev => prev.map(msg => msg.id === batch?.id ? { ...msg,
               suggestedRules: msg.suggestedRules?.map((rule, i) => `${msg.id}_${i}` === editingDraft.key ? saved : rule),
             } : msg));
+            setEditingDraft(null);
+          }
+        }}
+        onMergeIntoExisting={(targetId, incoming) => {
+          if (editingDraft) {
+            handleMergeDraftIntoRule(editingDraft.key, incoming, targetId);
             setEditingDraft(null);
           }
         }}

@@ -1,3 +1,4 @@
+import { AI_EVIDENCE_POLICY } from "@/constants/aiPrompts";
 import { SideberyTab } from "@/types/sidebery";
 import { AIConfig, AITaggingConfig } from "@/types/ai";
 import { isGroupTab } from "./snapshotParser";
@@ -91,13 +92,13 @@ export function buildTabTaggingPrompt(
     ? `2. **严格词表约束**：所有标签必须严格从以下固定词表中选择，禁止自造词或改写同义词：\n   [${vocab.join("、")}]`
     : vocab.length > 0
       ? `2. **参考词表约束**：优先从以下词表选择标签；仅当现有词表完全无法表达时，才可补充简短通用标签（2–5字）：\n   [${vocab.join("、")}]`
-      : `2. 为每个页面分配 2–5 字的简短主题或状态标签，保持跨页用词一致。`;
+      : `2. 为每个页面分配 2–5 字的简短主题标签，保持跨页用词一致。`;
 
-  const systemPrompt = `你是浏览器标签页多维打标助手。请逐页为输入的每个标签页分配 1 到 ${maxTags} 个准确标签（把最核心的主题标签放在第一位）。
+  const systemPrompt = `你是浏览器标签页多维打标助手。请逐页为输入的每个标签页分配 0 到 ${maxTags} 个准确标签（有证据的核心主题标签放在第一位）。${AI_EVIDENCE_POLICY}
 规则：
 1. 必须覆盖输入的每一个 tabId，tabId 原样返回，禁止遗漏或编造 ID。
 ${vocabRule}
-3. 每个标签页最多 ${maxTags} 个标签，不要加 # 号。
+3. 每个标签页最多 ${maxTags} 个标签，不要加 # 号。词表没有证据支持的标签时返回 tags: []；仍返回该 tabId。词表中存在“待读”“待归档”等词不代表页面具有该用户状态。
 4. 仅输出一个合法的 \`\`\`json [ ... ] \`\`\` 数组，不要输出省略号或多余解释：
 [
   { "tabId": "101", "tags": ["标签1", "标签2"] }

@@ -188,7 +188,7 @@ interface SnapshotStoreState {
   setAiProcessedCache: (cache: AIProcessedCache | null) => void;
   setAiChatMessages: (messages: AIChatMessage[]) => void;
   addAiChatMessage: (message: AIChatMessage, targetSessionId?: string) => void;
-  updateSchemeInChat: (messageId: string, updatedScheme: import("@/types/ai").ReorganizationScheme) => void;
+  updateSchemeInChat: (messageId: string, updatedScheme: import("@/types/ai").ReorganizationScheme, report?: import("@/types/ai").ClusterCompressionReport) => void;
   clearAiChatMessages: () => void;
   startNewAiChat: () => void;
   selectAiChatSession: (sessionId: string) => void;
@@ -1008,12 +1008,13 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
         aiChatSessions: nextSessions,
       };
     }),
-  updateSchemeInChat: (messageId, updatedScheme) =>
+  updateSchemeInChat: (messageId, updatedScheme, report) =>
     set((state) => {
       const nextMessages = state.aiChatMessages.map((msg) => {
         if (msg.id !== messageId || !msg.schemes) return msg;
         return {
           ...msg,
+          ...(report ? { schemeReports: { ...msg.schemeReports, [updatedScheme.id]: report } } : {}),
           schemes: msg.schemes.map((s) => (s.id === updatedScheme.id ? updatedScheme : s)),
         };
       });

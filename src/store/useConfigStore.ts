@@ -1,3 +1,4 @@
+import { parseRulesImport, prepareRulesImport, type RuleImportMode, type RuleValidationContext } from "@/services/ruleValidation";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { AIConfig, AI_PROVIDERS, AIProviderKey, AIProtocolType, AIDropdownSettings, CustomAIProvider, AICallPreset, AICallSettings, AIUsageStats, AITaggingConfig } from "@/types/ai";
@@ -234,7 +235,7 @@ interface ConfigState {
   deleteRule: (id: string) => void;
   toggleRule: (id: string) => void;
   reorderRules: (fromIndex: number, toIndex: number) => void;
-  importRulesJSON: (jsonString: string) => boolean;
+  importRulesJSON: (jsonString: string, mode?: RuleImportMode, context?: RuleValidationContext) => boolean;
   exportRulesJSON: () => string;
 
   setExemptPinned: (val: boolean) => void;
@@ -559,7 +560,7 @@ export const useConfigStore = create<ConfigState>()(
         set((state) => {
           const newRule: CategorizationRule = {
             ...newRuleData,
-            id: `rule_${Date.now()}`,
+            id: `rule_${globalThis.crypto?.randomUUID?.() || `${Date.now()}_${Math.random().toString(36).slice(2)}`}`,
           };
           return {
             rulesSettings: {
@@ -615,25 +616,14 @@ export const useConfigStore = create<ConfigState>()(
           };
         }),
 
-      importRulesJSON: (jsonString: string) => {
-        try {
-          const parsed = JSON.parse(jsonString);
-          if (Array.isArray(parsed.rules)) {
-            set({
-              rulesSettings: {
-                treatExistingGroupsAsUnit: parsed.treatExistingGroupsAsUnit ?? true,
-                defaultMinThreshold: parsed.defaultMinThreshold ?? 2,
-                rules: parsed.rules,
-              },
-            });
-            return true;
-          }
-          return false;
-        } catch {
-          return false;
-        }
+      importRulesJSON: (jsonString: string, mode: RuleImportMode = "replace", context?: RuleValidationContext) => {
+        if (mode !== "merge" && mode !== "replace") return false;
+        const parsed = parseRulesImport(jsonString, context);
+        if (!parsed.valid || !parsed.settings) return false;
+        const plan = prepareRulesImport(get().rulesSettings, parsed.settings, mode);
+        set({ rulesSettings: plan.settings });
+        return true;
       },
-
       exportRulesJSON: () => {
         return JSON.stringify(get().rulesSettings, null, 2);
       },

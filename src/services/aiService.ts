@@ -10,7 +10,7 @@ import {
 } from "@/types/ai";
 import { SideberyTab, CategorizationRule } from "@/types/sidebery";
 import { cleanUrlForAI, extractDomain, isExemptUrl } from "@/utils/urlHelper";
-import { DEFAULT_PROPORTION_ANALYSIS_PROMPT, DEFAULT_RULES_GENERATOR_PROMPT } from "@/constants/aiPrompts";
+import { AI_EVIDENCE_POLICY, DEFAULT_PROPORTION_ANALYSIS_PROMPT, DEFAULT_RULES_GENERATOR_PROMPT } from "@/constants/aiPrompts";
 import { matchTabWithRule } from "./ruleEngine";
 
 const PRESET_COLORS = [
@@ -406,6 +406,9 @@ export async function sendAIConversationRequest(
   messages: AIChatTurn[],
   options?: AICallOptions
 ): Promise<string> {
+  const effectiveSystemPrompt = systemPrompt.includes(AI_EVIDENCE_POLICY)
+    ? systemPrompt
+    : `${systemPrompt}\n\n【公共证据边界】\n${AI_EVIDENCE_POLICY}`;
   const providerMeta = getProviderMeta(config, config.provider);
   const protocol = config.type || providerMeta.type || "openai";
   const apiKey = resolveAPIKey(config);
@@ -452,7 +455,7 @@ export async function sendAIConversationRequest(
       const requestBody: Record<string, any> = {
         model,
         max_tokens: callCfg.maxTokens ?? 4096,
-        system: systemPrompt,
+        system: effectiveSystemPrompt,
         messages: turns.map((t) => ({ role: t.role, content: t.content })),
       };
       if (!isThinking && callCfg.temperature !== undefined) {
@@ -511,7 +514,7 @@ export async function sendAIConversationRequest(
         method: "POST",
         headers,
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
+          systemInstruction: { parts: [{ text: effectiveSystemPrompt }] },
           contents: turns.map((t) => ({
             role: t.role === "assistant" ? "model" : "user",
             parts: [{ text: t.content }],
@@ -564,9 +567,9 @@ export async function sendAIConversationRequest(
     const openAiMessages =
       lowerModel.startsWith("o1-mini") || lowerModel.startsWith("o1-preview")
         ? turns.map((t, idx) =>
-            idx === 0 ? { role: t.role, content: `${systemPrompt}\n\n${t.content}` } : { role: t.role, content: t.content }
+            idx === 0 ? { role: t.role, content: `${effectiveSystemPrompt}\n\n${t.content}` } : { role: t.role, content: t.content }
           )
-        : [{ role: "system", content: systemPrompt }, ...turns.map((t) => ({ role: t.role, content: t.content }))];
+        : [{ role: "system", content: effectiveSystemPrompt }, ...turns.map((t) => ({ role: t.role, content: t.content }))];
 
     const requestBody: Record<string, any> = {
       model,
@@ -600,7 +603,7 @@ export async function sendAIConversationRequest(
       ) {
         const minimalMessages = turns.map((t, idx) =>
           idx === 0
-            ? { role: t.role, content: `${systemPrompt}\n\n${t.content}` }
+            ? { role: t.role, content: `${effectiveSystemPrompt}\n\n${t.content}` }
             : { role: t.role, content: t.content }
         );
         res = await smartFetch(endpoint, {
@@ -1286,8 +1289,8 @@ export async function generateRulesFromCategories(
 ${JSON.stringify(categoriesSummary, null, 2)}
 
 要求：
-1. 为每个类别提炼 5-10 个最常见、最具辨识度的高频域名（逗号分隔的 matchDomain 字符串）。
-2. 为每个类别提炼 5-10 个最常见的关键标题词（逗号分隔的 matchKeyword 字符串）。
+1. 仅使用输入明确提供的域名，输出逗号分隔的 matchDomain；未提供时留空，禁止凭类别名补全站点。
+2. 仅从输入中的主题描述与关键词提炼有证据支持的 matchKeyword；不要求固定数量，无法可靠匹配时跳过该类别，全部不可靠可返回 []。
 3. 分组名称保持与类别名称完全一致。
 4. 返回格式必须为严格合法的 JSON 规则数组代码块：
 \`\`\`json
@@ -1312,7 +1315,7 @@ ${JSON.stringify(categoriesSummary, null, 2)}
       ? parsed.rules
       : [];
 
-    if (rulesArray.length > 0) {
+    if (Array.isArray(parsed) || Array.isArray(parsed?.rules)) {
       return rulesArray.map((item, idx) => ({
         id: `ai_rule_${Date.now()}_${idx}`,
         name: String(item.name || categories[idx]?.name || `分类 ${idx + 1}`),

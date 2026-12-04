@@ -18,7 +18,21 @@ export function inspectTailCluster(report: ClusterCompressionReport, id: string,
   const tail = report.clusters.find(c => c.id === id && c.cohesionReason === "tail_misc");
   if (!tail) return null;
   const members = new Set(tail.tabIds);
-  return clusterSnapshotTabs(scopedTabs.filter(t => members.has(String(t.id))), panels, "fine");
+  const tabs = scopedTabs.filter(t => members.has(String(t.id)));
+  if (!tail.members) return clusterSnapshotTabs(tabs, panels, "fine"); // Older saved reports lack provenance.
+  const allowed = new Set(tabs.map(t => String(t.id)));
+  if (tail.tabIds.some(id => !allowed.has(id))) return null; // Stale scope: don't expose other panels.
+  const children = tail.members;
+  const counts = new Map<string, number>();
+  const depths: Record<number, number> = {};
+  for (const t of tabs) {
+    counts.set(t.panelId, (counts.get(t.panelId) || 0) + 1);
+    depths[t.lvl || 0] = (depths[t.lvl || 0] || 0) + 1;
+  }
+  return { ...report, clusters: children, totalTabs: tabs.length, nonExemptCount: tabs.length,
+    exemptProtectedCount: 0, emptyPanelNames: [], treeDepthDistribution: depths,
+    activePanels: [...counts].map(([id,count]) => ({ id, name: panels?.[id]?.name || id, count, pct: (100 * count / tabs.length).toFixed(1) + '%' })),
+    compressionRatio: Number((100 * (1 - children.length / Math.max(1, tabs.length))).toFixed(1)) };
 }
 
 export interface RefinePlan {

@@ -38,7 +38,7 @@ function DialogRoot({ open, onOpenChange, children }: DialogProps) {
   const id = useId();
   const [isTopmost, setIsTopmost] = useState(true);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const syncTopmost = () => {
       if (openDialogStack.length === 0) {
         setIsTopmost(true);
@@ -63,7 +63,12 @@ function DialogRoot({ open, onOpenChange, children }: DialogProps) {
     <DialogTopmostContext.Provider value={isTopmost}>
       <ArkDialog.Root
         open={open}
-        onOpenChange={(details) => onOpenChange?.(details.open)}
+        onOpenChange={(details) => {
+          if (!details.open && !isTopmost) return;
+          onOpenChange?.(details.open);
+        }}
+        closeOnInteractOutside={isTopmost}
+        closeOnEscape={isTopmost}
         lazyMount
         unmountOnExit
       >

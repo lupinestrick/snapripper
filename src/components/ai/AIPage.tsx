@@ -11,7 +11,7 @@ import {
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { toast } from "@/store/useFeedbackStore";
 import { flattenTabTree } from "@/services/snapshotParser";
-import { clusterSnapshotTabs } from "@/services/tabClusterEngine";
+import { clusterSnapshotTabs, localClusterReport, scopeClusterReport } from "@/services/tabClusterEngine";
 import { runBatchTabTagging, summarizeTabTags } from "@/services/aiTaggingService";
 import { getAPIKeySlot, getOrderedModelsForSlot, getProviderMeta, checkAICallLimits } from "@/services/aiService";
 import {
@@ -23,6 +23,7 @@ import {
   getFallbackSchemes,
   computeSchemeCoverage,
 } from "@/services/aiArchitectEngine";
+import { applyClusterSplit, expandLocalSummary, reportForScheme } from "@/services/schemeClusterSplit";
 import { repairSchemesIfNeeded } from "@/services/schemeRepairService";
 import {
   SCHEME_GRADE_LABELS,
@@ -77,6 +78,7 @@ import {
   Lock,
   Unlock,
   Compass,
+  ExternalLink,
 } from "lucide-react";
 
 function schemeGradeColor(grade: SchemeGrade): string {
@@ -88,7 +90,8 @@ function schemeGradeColor(grade: SchemeGrade): string {
 
 function SchemeTabsGroup({
   schemes,
-  clusterReport,
+  getReport,
+  onSelectScheme,
   applyingSchemeId,
   onApply,
   onTweak,
@@ -99,7 +102,8 @@ function SchemeTabsGroup({
   splittingClusterId,
 }: {
   schemes: ReorganizationScheme[];
-  clusterReport?: ClusterCompressionReport;
+  getReport: (id: string) => ClusterCompressionReport | undefined;
+  onSelectScheme: (id: string) => void;
   applyingSchemeId: string | null;
   onApply: (scheme: ReorganizationScheme) => void;
   onTweak: (scheme: ReorganizationScheme) => void;
@@ -128,9 +132,10 @@ function SchemeTabsGroup({
           <UnifiedTabs
             size="sm"
             value={String(safeIdx)}
-            onChange={(val) => setSelectedIdx(Number(val))}
+            onChange={(val) => { const idx = Number(val); setSelectedIdx(idx); onSelectScheme(schemes[idx].id); }}
             listStyle={{ backgroundColor: "transparent", paddingInline: "0.2rem" }}
             items={schemes.map((s, idx) => {
+              const clusterReport = getReport(s.id);
               const quality = clusterReport ? scoreScheme(s, clusterReport) : null;
               const tabErrorCount =
                 quality?.issues.filter((issue) => issue.severity === "error").length ?? 0;
@@ -176,7 +181,7 @@ function SchemeTabsGroup({
       <div key={activeScheme.id} className="sr-tab-panel-in">
         <SchemeCard
           scheme={activeScheme}
-          clusterReport={clusterReport}
+          clusterReport={getReport(activeScheme.id)}
           isApplying={applyingSchemeId === activeScheme.id}
           onApply={onApply}
           onTweak={onTweak}
@@ -241,6 +246,7 @@ export function AIPage() {
   const [applyingSchemeId, setApplyingSchemeId] = useState<string | null>(null);
   const [granularity, setGranularity] = useState<ClusterGranularity>("balanced");
   const [clusterInspectorOpen, setClusterInspectorOpen] = useState(false);
+  const [expandedInspectorClusterIds, setExpandedInspectorClusterIds] = useState<Record<string, boolean>>({});
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [modelSettingsHopupOpen, setModelSettingsHopupOpen] = useState(false);
   const [settingsHopupTab, setSettingsHopupTab] = useState<AIModelSettingsTab>("dropdown");
@@ -252,8 +258,10 @@ export function AIPage() {
   const [blueprintTarget, setBlueprintTarget] = useState<{
     messageId: string;
     scheme: ReorganizationScheme;
+    report?: ClusterCompressionReport;
   } | null>(null);
 
+  const tweakTarget = useRef<{ messageId: string; schemeId: string } | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -291,6 +299,10 @@ export function AIPage() {
   const allTabs = useMemo(
     () => (rawSnapshot ? flattenTabTree(rootNodes) : []),
     [rawSnapshot, rootNodes]
+  );
+  const tabById = useMemo(
+    () => new Map(allTabs.map((t) => [String(t.id), t])),
+    [allTabs]
   );
   const panelCount = rawSnapshot?.panels ? Object.keys(rawSnapshot.panels).length : 0;
 
@@ -368,19 +380,7 @@ export function AIPage() {
     );
   };
 
-  const buildScopedReport = (report: ClusterCompressionReport): ClusterCompressionReport => {
-    if (excludedPanelIds.length === 0) return report;
-    const lockedSet = new Set(excludedPanelIds);
-    const activeClusters = report.clusters.filter(
-      (c) => !c.sourcePanelIds.every((pid) => lockedSet.has(pid))
-    );
-    const nonExemptCount = activeClusters.reduce((acc, c) => acc + c.tabCount, 0);
-    return {
-      ...report,
-      clusters: activeClusters,
-      nonExemptCount,
-    };
-  };
+  const buildScopedReport = (report: ClusterCompressionReport) => scopeClusterReport(report, excludedPanelIds, tabById);
 
   const handleRunDiagnosis = async () => {
     if (isGenerating) return;
@@ -457,14 +457,15 @@ export function AIPage() {
       toast.warning("请先在工作台导入或加载 Sidebery 快照");
       return;
     }
-    const localSchemes = getFallbackSchemes(allTabs, clusterReport, granularity);
+    const localReport = localClusterReport(buildScopedReport(clusterReport));
+    const localSchemes = getFallbackSchemes(allTabs, localReport, granularity);
     addAiChatMessage({
       id: `ai_local_${Date.now()}`,
       sender: "assistant",
       timestamp: Date.now(),
-      text: `已完成本地预聚类（**${clusterReport.nonExemptCount}** 标签 → **${clusterReport.clusters.length}** 微簇，压缩 **${clusterReport.compressionRatio}%**）。点击下方选项卡切换方案，或点选微簇芯片即时调整：`,
+      text: `已完成本地预聚类（**${localReport.nonExemptCount}** 标签 → **${localReport.clusters.length}** 微簇，压缩 **${localReport.compressionRatio}%**）。点击下方选项卡切换方案，或点选微簇芯片即时调整：`,
       schemes: localSchemes,
-      clusterReport,
+      clusterReport: localReport,
     });
   };
 
@@ -507,7 +508,19 @@ export function AIPage() {
       textareaRef.current.style.height = "auto";
     }
 
-    const scopedReport = buildScopedReport(clusterReport);
+    const latestSchemesMsg = [...aiChatMessages].reverse().find(m => m.schemes?.length);
+    const isFreshGeneration =
+        !latestSchemesMsg ||
+        rawPromptOverride === INITIAL_ARCHITECT_ANALYSIS_PROMPT ||
+        Boolean(displayLabel?.startsWith("按「")) ||
+        /重(新)?生成|全部方案|3\s*套|三套/.test(promptForAI);
+
+    const target = tweakTarget.current;
+    tweakTarget.current = null;
+    const source = (!isFreshGeneration && target && aiChatMessages.find(m => m.id === target.messageId)) || latestSchemesMsg;
+    const selected = overrideScheme || source?.schemes?.find(s => s.id === target?.schemeId) || source?.schemes?.[0];
+    const sourceReport = !isFreshGeneration && source && selected ? reportForScheme(source, selected.id, clusterReport) : clusterReport;
+    const scopedReport = buildScopedReport(sourceReport);
     const lockedNames = (scopedReport.activePanels || [])
       .filter((p) => excludedPanelIds.includes(p.id))
       .map((p) => p.name);
@@ -521,15 +534,6 @@ export function AIPage() {
 
     let usageRecorded = false;
     try {
-      const latestSchemesMsg = [...aiChatMessages]
-        .reverse()
-        .find((m) => m.schemes && m.schemes.length > 0);
-      const isFreshGeneration =
-        !latestSchemesMsg ||
-        rawPromptOverride === INITIAL_ARCHITECT_ANALYSIS_PROMPT ||
-        Boolean(displayLabel?.startsWith("按「")) ||
-        /重(新)?生成|全部方案|3\s*套|三套/.test(promptForAI);
-
       const historyForAI = [
         ...aiChatMessages.map((m) => ({
           role: m.sender as "user" | "assistant" | "system",
@@ -545,7 +549,7 @@ export function AIPage() {
         aiPrompts?.architectPrompt,
         {
           mode: isFreshGeneration ? "architect" : "refine",
-          activeSchemes: latestSchemesMsg?.schemes,
+          activeSchemes: selected ? [selected] : undefined,
           customRefinementPrompt: aiPrompts?.architectRefinementPrompt,
           categoryBudget: architectCategoryBudget,
           onUsage: (u) => {
@@ -558,10 +562,11 @@ export function AIPage() {
         recordAIUsage({ promptTokens: 0, completionTokens: 0 });
       }
 
+      const resultReport = schemes?.length ? scopedReport : localClusterReport(scopedReport);
       let resolvedSchemes =
         schemes && schemes.length > 0
-          ? schemes.map((s) => ({ ...s, granularity }))
-          : getFallbackSchemes(allTabs, scopedReport, granularity);
+          ? schemes.map((s) => ({ ...s, granularity: scopedReport.granularity }))
+          : getFallbackSchemes(allTabs, resultReport, resultReport.granularity);
 
       let repairNote = "";
       if (schemes && schemes.length > 0) {
@@ -585,7 +590,7 @@ export function AIPage() {
           );
 
           if (repair.repaired) {
-            resolvedSchemes = repair.schemes.map((s) => ({ ...s, granularity }));
+            resolvedSchemes = repair.schemes.map((s) => ({ ...s, granularity: scopedReport.granularity }));
             repairNote = `\n\n> 🛠 已自动修复方案中的 ${
               repair.errorsBefore - repair.errorsAfter
             } 处结构引用问题，剩余 ${repair.errorsAfter} 处。`;
@@ -601,7 +606,7 @@ export function AIPage() {
         timestamp: Date.now(),
         text: `${text}${repairNote}`,
         schemes: resolvedSchemes,
-        clusterReport: scopedReport,
+        clusterReport: resultReport,
       };
 
       if (schemes?.some((s) => s.name.includes("高频微簇主题聚合架构"))) {
@@ -611,14 +616,15 @@ export function AIPage() {
       addAiChatMessage(aiMsg, originSessionId);
     } catch (err: any) {
       console.warn("AI generation failed, fallback to local cluster schemes:", err);
-      const fallbackSchemes = getFallbackSchemes(allTabs, clusterReport, granularity);
+      const localReport = localClusterReport(scopedReport);
+      const fallbackSchemes = getFallbackSchemes(allTabs, localReport, localReport.granularity);
       const errorReply: AIChatMessage = {
         id: `ai_${Date.now()}`,
         sender: "assistant",
         timestamp: Date.now(),
         text: `⚠️ **AI 响应异常** (${err.message || "连接失败"})\n\n已通过本地微簇引擎生成 3 套离线方案，可直接微调并预览 DIFF：`,
         schemes: fallbackSchemes,
-        clusterReport,
+        clusterReport: localReport,
       };
       addAiChatMessage(errorReply, originSessionId);
     } finally {
@@ -638,6 +644,14 @@ export function AIPage() {
     const activeReport = msgReport || clusterReport;
     if (!rawSnapshot || !activeReport) return;
 
+    if (cluster.members?.length) {
+      try {
+        const expanded = expandLocalSummary(scheme, activeReport, cluster.id);
+        updateSchemeInChat(msgId, expanded.scheme, expanded.report);
+        toast.success('已在当前方案展开原始微簇，未调用 AI');
+      } catch (error) { toast.error(String(error)); }
+      return;
+    }
     const tabIdSet = new Set(cluster.tabIds);
     const targetTabs = flattenTabTree(rootNodes).filter((t) => tabIdSet.has(String(t.id)));
     if (targetTabs.length < 2) {
@@ -650,7 +664,7 @@ export function AIPage() {
       const splitItems = await splitClusterWithAI(
         aiConfig,
         cluster,
-        targetTabs.map((t) => ({ id: String(t.id), title: t.title, url: t.url })),
+        targetTabs.map((t) => ({ id: String(t.id), title: t.title, url: t.url, panelId: t.panelId || "main" })),
         scheme.categories.map((c) => c.name)
       );
 
@@ -659,47 +673,13 @@ export function AIPage() {
         return;
       }
 
-      const newClusters = splitItems.map((item) => item.cluster);
-      const nextReport: ClusterCompressionReport = {
-        ...activeReport,
-        clusters: activeReport.clusters.flatMap((c) => (c.id === cluster.id ? newClusters : [c])),
-      };
-
-      const nextCategories = scheme.categories.map((cat) => ({
-        ...cat,
-        clusterIds: (cat.clusterIds || []).filter((id) => id !== cluster.id),
-      }));
-
-      splitItems.forEach(({ cluster: subCluster, targetCategory }) => {
-        const matchedCat = nextCategories.find((c) => c.name === targetCategory);
-        if (matchedCat) {
-          matchedCat.clusterIds.push(subCluster.id);
-        } else if (nextCategories.length > 0) {
-          nextCategories.push({
-            name: targetCategory,
-            color: "#3b82f6",
-            clusterIds: [subCluster.id],
-          });
-        }
-      });
-
-      const updatedScheme: ReorganizationScheme = {
-        ...scheme,
-        categories: nextCategories.filter((c) => c.clusterIds.length > 0),
-        excludedClusterIds: (scheme.excludedClusterIds || []).filter((id) => id !== cluster.id),
-      };
-
-      useSnapshotStore.setState({
-        aiChatMessages: aiChatMessages.map((m) =>
-          m.id === msgId
-            ? {
-                ...m,
-                clusterReport: nextReport,
-                schemes: m.schemes?.map((s) => (s.id === scheme.id ? updatedScheme : s)),
-              }
-            : m
-        ),
-      });
+      const current = useSnapshotStore.getState();
+      if (current.rawSnapshot !== rawSnapshot || current.aiChatMessages.find(m => m.id === msgId)?.schemes?.find(s => s.id === scheme.id) !== scheme) {
+        toast.warning("方案已切换或编辑，未应用过期的拆分结果");
+        return;
+      }
+      const split = applyClusterSplit(scheme, activeReport, cluster.id, splitItems);
+      updateSchemeInChat(msgId, split.scheme, split.report);
       toast.success(`已将「${cluster.labelHint}」拆分为 ${splitItems.length} 个语义子簇`);
     } catch (err: any) {
       toast.error(`AI 拆簇失败: ${err?.message || "请求异常"}`);
@@ -751,7 +731,8 @@ export function AIPage() {
     }
   };
 
-  const handleTweakScheme = (scheme: ReorganizationScheme) => {
+  const handleTweakScheme = (scheme: ReorganizationScheme, messageId: string) => {
+    tweakTarget.current = { messageId, schemeId: scheme.id };
     setInputPrompt(`基于【${scheme.name}】调整：`);
     textareaRef.current?.focus();
   };
@@ -1849,16 +1830,17 @@ export function AIPage() {
                   {msg.schemes && msg.schemes.length > 0 && (
                     <SchemeTabsGroup
                       schemes={msg.schemes}
-                      clusterReport={msg.clusterReport || clusterReport}
+                      onSelectScheme={id => { tweakTarget.current = { messageId: msg.id, schemeId: id }; }}
+                      getReport={id => reportForScheme(msg, id, clusterReport)}
                       applyingSchemeId={applyingSchemeId}
-                      onApply={(s) => handleApplyScheme(s, msg.clusterReport)}
-                      onTweak={handleTweakScheme}
+                      onApply={(s) => handleApplyScheme(s, reportForScheme(msg, s.id, clusterReport))}
+                      onTweak={s => handleTweakScheme(s, msg.id)}
                       onChangeScheme={(updated) => updateSchemeInChat(msg.id, updated)}
-                      onOpenBlueprint={(s) => setBlueprintTarget({ messageId: msg.id, scheme: s })}
+                      onOpenBlueprint={(s) => setBlueprintTarget({ messageId: msg.id, scheme: s, report: reportForScheme(msg, s.id, clusterReport) })}
                       splittingClusterId={splittingClusterId}
-                      onSplitCluster={(s, clu) => handleSplitCluster(msg.id, s, clu, msg.clusterReport)}
+                      onSplitCluster={(s, clu) => handleSplitCluster(msg.id, s, clu, reportForScheme(msg, s.id, clusterReport))}
                       onQuickRefine={(s, prompt, fillOnly) => {
-                        handleTweakScheme(s);
+                        handleTweakScheme(s, msg.id);
                         if (fillOnly) {
                           setInputPrompt(prompt);
                           textareaRef.current?.focus();
@@ -2088,69 +2070,172 @@ export function AIPage() {
                   gap: "0.45rem",
                 }}
               >
-                {clusterReport.clusters.map((clu) => (
-                  <div
-                    key={clu.id}
-                    style={{
-                      padding: "0.55rem 0.75rem",
-                      borderRadius: "0.6rem",
-                      backgroundColor: "var(--bg-surface)",
-                      border: "1px solid var(--border-subtle)",
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "0.25rem",
-                    }}
-                  >
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", minWidth: 0 }}>
-                        <span
+                {clusterReport.clusters.map((clu) => {
+                  const isExpanded = Boolean(expandedInspectorClusterIds[clu.id]);
+                  const clusterTabs = isExpanded
+                    ? clu.tabIds
+                        .map((tid) => tabById.get(String(tid)))
+                        .filter((t): t is NonNullable<typeof t> => Boolean(t))
+                    : [];
+
+                  return (
+                    <div
+                      key={clu.id}
+                      onClick={() =>
+                        setExpandedInspectorClusterIds((prev) => ({
+                          ...prev,
+                          [clu.id]: !prev[clu.id],
+                        }))
+                      }
+                      style={{
+                        padding: "0.55rem 0.75rem",
+                        borderRadius: "0.6rem",
+                        backgroundColor: "var(--bg-surface)",
+                        border: `1px solid ${isExpanded ? "var(--accent-border)" : "var(--border-subtle)"}`,
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "0.25rem",
+                        cursor: "pointer",
+                        transition: "border-color 0.12s ease",
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", minWidth: 0 }}>
+                          <ChevronDown
+                            size={14}
+                            style={{
+                              color: "var(--text-muted)",
+                              flexShrink: 0,
+                              transform: isExpanded ? "rotate(0deg)" : "rotate(-90deg)",
+                              transition: "transform 0.15s ease",
+                            }}
+                          />
+                          <span
+                            style={{
+                              fontFamily: "monospace",
+                              fontSize: "0.68rem",
+                              padding: "1px 5px",
+                              borderRadius: "4px",
+                              backgroundColor: "var(--accent-subtle)",
+                              color: "var(--accent-text)",
+                              fontWeight: 600,
+                            }}
+                          >
+                            {clu.id}
+                          </span>
+                          <span
+                            style={{
+                              fontSize: "0.8rem",
+                              fontWeight: 600,
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {clu.labelHint}
+                          </span>
+                        </div>
+
+                        <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexShrink: 0 }}>
+                          <Badge variant="outline" size="sm" style={{ fontSize: "0.65rem" }}>
+                            {clu.tabCount} 标签
+                          </Badge>
+                        </div>
+                      </div>
+
+                      {isExpanded && clu.members && <ul aria-label="摘要中的原始微簇">{clu.members.map(child =>
+                        <li key={child.id}>{child.labelHint} · {child.tabCount} 页 · {child.sourcePanelNames.join(" / ")}</li>)}</ul>}
+                      {!isExpanded && clu.sampleTitles.length > 0 && (
+                        <div
                           style={{
-                            fontFamily: "monospace",
-                            fontSize: "0.68rem",
-                            padding: "1px 5px",
-                            borderRadius: "4px",
-                            backgroundColor: "var(--accent-subtle)",
-                            color: "var(--accent-text)",
-                            fontWeight: 600,
-                          }}
-                        >
-                          {clu.id}
-                        </span>
-                        <span
-                          style={{
-                            fontSize: "0.8rem",
-                            fontWeight: 600,
+                            fontSize: "0.7rem",
+                            color: "var(--text-muted)",
+                            whiteSpace: "nowrap",
                             overflow: "hidden",
                             textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
+                            paddingLeft: "1.2rem",
                           }}
                         >
-                          {clu.labelHint}
-                        </span>
-                      </div>
+                          {clu.sampleTitles.join(" · ")}
+                        </div>
+                      )}
 
-                      <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexShrink: 0 }}>
-                        <Badge variant="outline" size="sm" style={{ fontSize: "0.65rem" }}>
-                          {clu.tabCount} 标签
-                        </Badge>
-                      </div>
+                      {isExpanded && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          style={{
+                            marginTop: "0.35rem",
+                            paddingTop: "0.45rem",
+                            borderTop: "1px solid var(--border-subtle)",
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: "0.3rem",
+                            maxHeight: "240px",
+                            overflowY: "auto",
+                            cursor: "default",
+                          }}
+                        >
+                          {clusterTabs.length === 0 ? (
+                            <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", padding: "0.25rem 0" }}>
+                              未找到匹配的标签页
+                            </div>
+                          ) : (
+                            clusterTabs.map((tab, idx) => (
+                              <div
+                                key={`${tab.id}_${idx}`}
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  gap: "0.5rem",
+                                  padding: "0.35rem 0.5rem",
+                                  borderRadius: "0.45rem",
+                                  backgroundColor: "var(--bg-card)",
+                                  border: "1px solid var(--border-subtle)",
+                                }}
+                              >
+                                <div style={{ minWidth: 0, flex: 1 }}>
+                                  <div
+                                    style={{
+                                      fontSize: "0.75rem",
+                                      fontWeight: 500,
+                                      color: "var(--text-main)",
+                                      overflow: "hidden",
+                                      textOverflow: "ellipsis",
+                                      whiteSpace: "nowrap",
+                                    }}
+                                  >
+                                    {tab.title || "(无标题)"}
+                                  </div>
+                                  <div
+                                    style={{
+                                      fontSize: "0.67rem",
+                                      color: "var(--text-muted)",
+                                      overflow: "hidden",
+                                      textOverflow: "ellipsis",
+                                      whiteSpace: "nowrap",
+                                    }}
+                                  >
+                                    {tab.url}
+                                  </div>
+                                </div>
+                                <Button
+                                  size="xs"
+                                  variant="ghost"
+                                  title="在浏览器中打开"
+                                  onClick={() => window.open(tab.url, "_blank", "noopener,noreferrer")}
+                                  style={{ padding: "0.2rem", height: "22px", flexShrink: 0 }}
+                                >
+                                  <ExternalLink size={12} />
+                                </Button>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      )}
                     </div>
-
-                    {clu.sampleTitles.length > 0 && (
-                      <div
-                        style={{
-                          fontSize: "0.7rem",
-                          color: "var(--text-muted)",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                        }}
-                      >
-                        {clu.sampleTitles.join(" · ")}
-                      </div>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </Dialog.Content>
           </Dialog.Positioner>
@@ -2170,7 +2255,7 @@ export function AIPage() {
       <BlueprintCanvasModal
         isOpen={Boolean(blueprintTarget)}
         scheme={blueprintTarget?.scheme || null}
-        clusterReport={clusterReport}
+        clusterReport={blueprintTarget?.report}
         onClose={() => setBlueprintTarget(null)}
         onSave={(updated) => {
           if (blueprintTarget) {
@@ -2181,7 +2266,7 @@ export function AIPage() {
           if (blueprintTarget) {
             updateSchemeInChat(blueprintTarget.messageId, updated);
           }
-          handleApplyScheme(updated, clusterReport);
+          handleApplyScheme(updated, blueprintTarget?.report);
         }}
       />
     </div>

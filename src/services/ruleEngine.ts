@@ -1,3 +1,4 @@
+import { validateRules, type RuleValidationContext, type RuleValidationIssue } from "./ruleValidation";
 import {
   SideberyTab,
   TabTreeNode,
@@ -302,7 +303,7 @@ export function previewRulesOnTabs(
     statsMap.set(r.id, {
       ruleId: r.id,
       effectiveHits,
-      potentialHits: effectiveHits,
+      potentialHits: matchedIndices.length,
       shadowedHits,
       sampleTitles,
     });
@@ -490,59 +491,33 @@ export function applyRulesToTreeNodes(
 /**
  * 解析 AI 返回的 Rule DSL JSON（兼容新版 conditions/action DSL 与旧版 matchDomain/matchKeyword，并剥离 <think>）
  */
-export function parseAIRulesFromResponse(rawResponse: string): {
+export function parseAIRulesFromResponse(rawResponse: string, context: RuleValidationContext = {}): {
   rules?: Omit<CategorizationRule, "id">[];
   cleanedText: string;
+  validationIssues?: RuleValidationIssue[];
 } {
   const withoutThink = rawResponse.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
-  const fencedMatch = withoutThink.match(/```(?:json)?\s*(\[\s*\{[\s\S]*?\}\s*\])\s*```/);
-  const candidateJson = fencedMatch?.[1] || withoutThink.match(/(\[\s*\{[\s\S]*\}\s*\])/)?.[1];
-
-  let rules: Omit<CategorizationRule, "id">[] | undefined;
-  if (candidateJson) {
-    let parsed: any = null;
-    try {
-      parsed = JSON.parse(candidateJson);
-    } catch {
-      try {
-        const cleanedJson = candidateJson
-          .replace(/[“”]/g, '"')
-          .replace(/,\s*([\]}])/g, "$1");
-        parsed = JSON.parse(cleanedJson);
-      } catch {
-        parsed = null;
-      }
+  const fences = Array.from(withoutThink.matchAll(/```(?:json)?\s*([\s\S]*?)\s*```/gi));
+  const nakedArray = withoutThink.match(/(\[\s*(?:\{[\s\S]*\}\s*)?\])/);
+  const candidates = [...fences.map(match => ({ json: match[1], block: match[0] })).reverse(),
+    { json: withoutThink, block: withoutThink }, ...(nakedArray ? [{ json: nakedArray[1], block: nakedArray[1] }] : [])];
+  for (const candidate of candidates) {
+    let parsed: unknown;
+    try { parsed = JSON.parse(candidate.json); }
+    catch {
+      try { parsed = JSON.parse(candidate.json.replace(/[“”]/g, '"').replace(/,\s*([\]}])/g, "$1")); }
+      catch { continue; }
     }
-
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      rules = parsed.map((item: any, idx: number) => {
-        const normalized = normalizeRuleToDSL({
-          id: `ai_tmp_${idx}`,
-          name: String(item.name || `AI 规则 ${idx + 1}`),
-          enabled: true,
-          matchMode: item.matchMode === "any" ? "any" : item.matchMode === "all" ? "all" : undefined,
-          conditions: Array.isArray(item.conditions) ? item.conditions : undefined,
-          action: item.action && typeof item.action === "object" ? item.action : undefined,
-          scope: item.scope || "all",
-          targetScopeId: item.targetScopeId || "",
-          matchDomain: item.matchDomain ? String(item.matchDomain) : "",
-          matchKeyword: item.matchKeyword ? String(item.matchKeyword) : "",
-          minThreshold: Math.max(1, Number(item.minThreshold) || 2),
-          color: String(item.color || "#3b82f6"),
-        });
-        const { id: _ignored, ...rest } = normalized;
-        return rest;
-      });
-    }
+    if (!Array.isArray(parsed)) continue;
+    const result = validateRules(parsed, context);
+    return {
+      rules: result.valid ? result.rules.map(rule => { const { id: _id, ...rest } = normalizeRuleToDSL(rule); return rest; }) : undefined,
+      validationIssues: result.issues,
+      cleanedText: withoutThink.replace(candidate.block, "").trim(),
+    };
   }
-
-  const cleanedText = withoutThink
-    .replace(/```(?:json)?\s*\[\s*\{[\s\S]*?\}\s*\]\s*```/g, "")
-    .trim();
-
-  return { rules, cleanedText };
+  return { cleanedText: withoutThink };
 }
-
 /**
  * 0-Token 统计当前快照中尚未被任何已启用规则命中的高频域名、可用面板与容器上下文
  */
@@ -637,4 +612,32 @@ export function buildWorkbenchRulePredicate(
     return (tab) => !isGroupTab(tab) && matchTabWithRule(tab, evaluableRule);
   }
   return undefined;
+}
+
+/**
+ * 将新规则/AI草案的条件去重并增量合并到目标已有规则中
+ */
+export function mergeRuleConditions(
+  target: CategorizationRule,
+  incoming: Omit<CategorizationRule, "id"> | CategorizationRule
+): CategorizationRule {
+  const normTarget = normalizeRuleToDSL(target);
+  const normIncoming = normalizeRuleToDSL({ ...incoming, id: target.id });
+
+  const existingConds = normTarget.conditions || [];
+  const seen = new Set(
+    existingConds.map((c) => `${c.field}|${c.operator}|${c.value.trim().toLowerCase()}`)
+  );
+
+  const additions = (normIncoming.conditions || []).filter((c) => {
+    const key = `${c.field}|${c.operator}|${c.value.trim().toLowerCase()}`;
+    if (!c.value.trim() || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  return {
+    ...normTarget,
+    conditions: [...existingConds, ...additions],
+  };
 }

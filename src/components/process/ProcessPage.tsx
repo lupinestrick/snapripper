@@ -4,7 +4,7 @@ import React, { useState, useMemo } from "react";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
 import { computeSnapshotDiff } from "@/services/diffEngine";
-import { clusterSnapshotTabs } from "@/services/tabClusterEngine";
+import { localMicroClusters, clusterSnapshotTabs } from "@/services/tabClusterEngine";
 import { checkAICallLimits } from "@/services/aiService";
 import { inspectTailCluster, refineCandidates, refineMapping, refineMicroClustersWithAI, RefinePlan, selectRefineTabs } from "@/services/aiClusterRefineService";
 import { runBatchTabTagging, buildClassificationFromTabTags } from "@/services/aiTaggingService";
@@ -209,7 +209,7 @@ export function ProcessPage() {
   const totalTabs = allTabs.length;
   const activeRulesCount = rulesSettings.rules.filter((r) => r.enabled).length;
   const multiTabClustersCount =
-    clusterReport?.clusters.filter((c) => c.tabCount >= 2 && c.cohesionReason !== "tail_misc")
+    (clusterReport && localMicroClusters(clusterReport))?.filter((c) => c.tabCount >= 2 && c.cohesionReason !== "tail_misc")
       .length || 0;
 
   const panelsList = rawSnapshot.panels

@@ -183,6 +183,8 @@ export type ClusterCohesionReason =
   | "tail_misc";
 
 export interface TabMicroCluster {
+  /** Local-only source clusters represented by a compact summary. Never sent in the AI digest. */
+  members?: TabMicroCluster[];
   id: string;
   labelHint: string;
   tabIds: string[];
@@ -198,6 +200,7 @@ export interface TabMicroCluster {
 }
 
 export interface ClusterCompressionReport {
+  excludedPanelIds?: string[];
   totalTabs: number;
   nonExemptCount: number;
   exemptProtectedCount: number;
@@ -284,6 +287,7 @@ export interface AIChatMessage {
   schemes?: ReorganizationScheme[];
   directionChips?: ArchitectDirectionChip[];
   mergeReport?: AIMergeReport;
+  schemeReports?: Record<string, ClusterCompressionReport>;
   clusterReport?: ClusterCompressionReport;
   appliedSchemeId?: string;
 }
