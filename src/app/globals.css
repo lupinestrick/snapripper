@@ -151,7 +151,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
 }
 .sr-container-select [data-part="indicator"] { color: var(--text-muted); flex-shrink: 0; transition: transform 150ms ease; }
 .sr-container-select [data-part="indicator"][data-state="open"] { transform: rotate(180deg); }
-.sr-container-select [data-part="positioner"] { z-index: 1; }
+.sr-container-select [data-part="positioner"] { z-index: 1300; }
 .sr-container-select [data-part="content"] {
   max-height: min(220px, var(--available-height, 220px));
   overflow-y: auto;

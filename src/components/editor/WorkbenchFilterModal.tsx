@@ -228,7 +228,7 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
                     lazyMount
                     unmountOnExit
                   >
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "0.15rem" }}>
                       <ArkSelect.Label>按 AI 标签筛选</ArkSelect.Label>
                       {aiTagSummaries.length > 0 && (
                         <button
@@ -237,8 +237,8 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
                           style={{
                             background: "transparent",
                             border: "none",
-                            color: "var(--text-muted)",
-                            fontSize: "0.7rem",
+                            color: "var(--accent-text)",
+                            fontSize: "0.68rem",
                             cursor: "pointer",
                             padding: 0,
                           }}

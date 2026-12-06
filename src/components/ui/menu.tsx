@@ -3,6 +3,7 @@
 import React from "react";
 import { Menu as ArkMenu } from "@ark-ui/react/menu";
 import { Portal } from "@ark-ui/react/portal";
+import { useDialogPortalContainer } from "@/components/ui/dialog";
 import { menu as menuRecipe } from "@/../styled-system/recipes";
 
 const classes = menuRecipe({ size: "sm" });
@@ -14,17 +15,20 @@ export const Menu = {
     children,
     style,
     ...props
-  }: React.ComponentProps<typeof ArkMenu.Positioner>) => (
-    <Portal>
-      <ArkMenu.Positioner
-        className={classes.positioner}
-        style={{ zIndex: 1200, pointerEvents: "auto", ...style }}
-        {...props}
-      >
-        {children}
-      </ArkMenu.Positioner>
-    </Portal>
-  ),
+  }: React.ComponentProps<typeof ArkMenu.Positioner>) => {
+    const dialogContainer = useDialogPortalContainer();
+    return (
+      <Portal container={dialogContainer}>
+        <ArkMenu.Positioner
+          className={classes.positioner}
+          style={{ zIndex: 1200, pointerEvents: "auto", ...style }}
+          {...props}
+        >
+          {children}
+        </ArkMenu.Positioner>
+      </Portal>
+    );
+  },
   Content: ({
     className = "",
     ...props

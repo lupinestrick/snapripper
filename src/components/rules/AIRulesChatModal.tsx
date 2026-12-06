@@ -22,6 +22,7 @@ import {
 } from "@/services/aiService";
 import { DEFAULT_RULES_GENERATOR_PROMPT } from "@/constants/aiPrompts";
 import { MarkdownView } from "@/components/ai/MarkdownView";
+import { AIModelDropdown } from "@/components/ai/AIModelDropdown";
 import { RuleEditorModal } from "./RuleEditorModal";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -38,7 +39,7 @@ import {
   Bot,
   User,
   Edit3,
-  RotateCcw,
+  Plus,
   Settings,
   History,
   ChevronDown,
@@ -144,6 +145,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
   const [includeSnapshotContext, setIncludeSnapshotContext] = useState(true);
   const [addedRuleKeys, setAddedRuleKeys] = useState<Set<string>>(new Set());
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [mergeMenuRuleId, setMergeMenuRuleId] = useState<string | null>(null);
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
   const [editingDraft, setEditingDraft] = useState<{
     key: string;
@@ -173,6 +175,23 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isGenerating]);
+
+  // Ensure open "合并到" menu always closes when clicking blank space inside or outside the dialog
+  useEffect(() => {
+    if (!mergeMenuRuleId) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target?.closest?.('[data-sr-merge-menu="true"]') ||
+        target?.closest?.('[data-sr-merge-trigger="true"]')
+      ) {
+        return;
+      }
+      setMergeMenuRuleId(null);
+    };
+    window.addEventListener("pointerdown", handlePointerDown, true);
+    return () => window.removeEventListener("pointerdown", handlePointerDown, true);
+  }, [mergeMenuRuleId]);
 
   // Auto-persist & incrementally update active rule chat session
   useEffect(() => {
@@ -730,7 +749,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                   <Settings size={14} />
                 </Button>
                 <Button variant="ghost" size="xs" pill disabled={isGenerating} onClick={handleResetChat} title="新对话">
-                  <RotateCcw size={13} />
+                  <Plus size={15} />
                 </Button>
 
                 <Dialog.CloseTrigger asChild>
@@ -1002,11 +1021,19 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                             <div style={{ display: "flex", alignItems: "center", gap: "0.2rem" }}>
                               {rulesSettings.rules.length > 0 && (
                                 <Menu.Root
+                                  open={mergeMenuRuleId === rule.id}
+                                  onOpenChange={(d) => setMergeMenuRuleId(d.open ? rule.id : null)}
                                   positioning={{ placement: "bottom-end", gutter: 4 }}
-                                  onSelect={({ value }) => handleMergeDraftIntoRule(rule.id, rule, value)}
+                                  lazyMount
+                                  unmountOnExit
+                                  onSelect={({ value }) => {
+                                    handleMergeDraftIntoRule(rule.id, rule, value);
+                                    setMergeMenuRuleId(null);
+                                  }}
                                 >
                                   <Menu.Trigger asChild>
                                     <Button
+                                      data-sr-merge-trigger="true"
                                       variant="ghost"
                                       size="xs"
                                       disabled={isGenerating}
@@ -1017,7 +1044,10 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                                     </Button>
                                   </Menu.Trigger>
                                   <Menu.Positioner style={{ zIndex: 1400 }}>
-                                    <Menu.Content style={{ maxHeight: "220px", overflowY: "auto" }}>
+                                    <Menu.Content
+                                      data-sr-merge-menu="true"
+                                      style={{ maxHeight: "220px", overflowY: "auto" }}
+                                    >
                                       {rulesSettings.rules.map((existingRule) => (
                                         <Menu.Item key={existingRule.id} value={existingRule.id}>
                                           <span>{existingRule.name || existingRule.id}</span>
@@ -1254,25 +1284,9 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
             <div style={{ padding: "1.25rem", overflowY: "auto", display: "flex", flexDirection: "column", gap: "1.15rem" }}>
               {/* Section: Next Generation */}
               <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem" }}>
-                  <span style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--text-main)", flexShrink: 0 }}>下次生成</span>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", minWidth: 0 }}>
-                    <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", flexShrink: 0 }}>{providerMeta.name}</span>
-                    <UnifiedSelect
-                      value={activeModel}
-                      onChange={(nextModel) => {
-                        const slot = aiConfig.provider || "openai";
-                        setAIConfig({
-                          model: nextModel,
-                          models: { ...(aiConfig.models || {}), [slot]: nextModel },
-                        });
-                      }}
-                      controlWidth="200px"
-                      options={Array.from(
-                        new Set([activeModel, ...(providerMeta.models || [])].filter(Boolean))
-                      ).map((m) => ({ value: m, label: m }))}
-                    />
-                  </div>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", flexWrap: "wrap" }}>
+                  <span style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--text-main)", flexShrink: 0 }}>使用模型:</span>
+                  <AIModelDropdown placement="bottom-end" compact />
                 </div>
 
                 <fieldset style={{ border: "none", padding: 0, margin: 0 }}>

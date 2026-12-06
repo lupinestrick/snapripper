@@ -727,25 +727,15 @@ export function ProcessPage() {
             <span>流水线</span>
           </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="xs"
+            pill
             onClick={() => setPageSettingsOpen(true)}
             title="点击更改作用范围与处理策略"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "0.3rem",
-              padding: "3px 10px",
-              borderRadius: "9999px",
-              border: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-card)",
-              color: "var(--text-muted)",
-              fontSize: "0.72rem",
-              cursor: "pointer",
-            }}
           >
             <span>范围：{scopeLabel} · {scopedTabCount.toLocaleString()} 项</span>
-          </button>
+          </Button>
 
           {undoStack.length > 0 && (
             <Button

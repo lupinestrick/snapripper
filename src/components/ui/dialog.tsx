@@ -5,6 +5,11 @@ import { Dialog as ArkDialog } from "@ark-ui/react/dialog";
 import { dialog } from "@/../styled-system/recipes";
 
 const DialogTopmostContext = createContext<boolean>(true);
+const DialogPortalContext = createContext<React.RefObject<HTMLDivElement | null> | undefined>(undefined);
+
+export function useDialogPortalContainer() {
+  return useContext(DialogPortalContext);
+}
 
 const openDialogStack: string[] = [];
 const stackListeners = new Set<() => void>();
@@ -37,6 +42,7 @@ export interface DialogProps {
 function DialogRoot({ open, onOpenChange, children }: DialogProps) {
   const id = useId();
   const [isTopmost, setIsTopmost] = useState(true);
+  const portalContainerRef = useRef<HTMLDivElement | null>(null);
 
   useLayoutEffect(() => {
     const syncTopmost = () => {
@@ -61,19 +67,21 @@ function DialogRoot({ open, onOpenChange, children }: DialogProps) {
 
   return (
     <DialogTopmostContext.Provider value={isTopmost}>
-      <ArkDialog.Root
-        open={open}
-        onOpenChange={(details) => {
-          if (!details.open && !isTopmost) return;
-          onOpenChange?.(details.open);
-        }}
-        closeOnInteractOutside={isTopmost}
-        closeOnEscape={isTopmost}
-        lazyMount
-        unmountOnExit
-      >
-        {children}
-      </ArkDialog.Root>
+      <DialogPortalContext.Provider value={portalContainerRef}>
+        <ArkDialog.Root
+          open={open}
+          onOpenChange={(details) => {
+            if (!details.open && !isTopmost) return;
+            onOpenChange?.(details.open);
+          }}
+          closeOnInteractOutside={isTopmost}
+          closeOnEscape={isTopmost}
+          lazyMount
+          unmountOnExit
+        >
+          {children}
+        </ArkDialog.Root>
+      </DialogPortalContext.Provider>
     </DialogTopmostContext.Provider>
   );
 }
@@ -131,6 +139,7 @@ export const Dialog = {
   Content: React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
     ({ className = "", style, children, ...props }, ref) => {
       const classes = dialog();
+      const portalContainerRef = useContext(DialogPortalContext);
       const internalRef = useRef<HTMLDivElement | null>(null);
       const lastHeightRef = useRef<number | null>(null);
       const isAnimatingRef = useRef(false);
@@ -138,6 +147,7 @@ export const Dialog = {
 
       const setRefs = (node: HTMLDivElement | null) => {
         internalRef.current = node;
+        if (portalContainerRef) portalContainerRef.current = node;
         if (typeof ref === "function") ref(node);
         else if (ref) (ref as React.MutableRefObject<HTMLDivElement | null>).current = node;
       };

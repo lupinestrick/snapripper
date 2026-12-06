@@ -3,6 +3,7 @@
 import React from "react";
 import { Popover as ArkPopover } from "@ark-ui/react/popover";
 import { Portal } from "@ark-ui/react/portal";
+import { useDialogPortalContainer } from "@/components/ui/dialog";
 import { popover as popoverRecipe } from "@/../styled-system/recipes";
 
 const classes = popoverRecipe();
@@ -15,17 +16,20 @@ export const Popover = {
     children,
     style,
     ...props
-  }: React.ComponentProps<typeof ArkPopover.Positioner>) => (
-    <Portal>
-      <ArkPopover.Positioner
-        className={classes.positioner}
-        style={{ zIndex: 1200, pointerEvents: "auto", ...style }}
-        {...props}
-      >
-        {children}
-      </ArkPopover.Positioner>
-    </Portal>
-  ),
+  }: React.ComponentProps<typeof ArkPopover.Positioner>) => {
+    const dialogContainer = useDialogPortalContainer();
+    return (
+      <Portal container={dialogContainer}>
+        <ArkPopover.Positioner
+          className={classes.positioner}
+          style={{ zIndex: 1200, pointerEvents: "auto", ...style }}
+          {...props}
+        >
+          {children}
+        </ArkPopover.Positioner>
+      </Portal>
+    );
+  },
   Content: ({
     className = "",
     ...props

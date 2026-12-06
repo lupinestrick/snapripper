@@ -90,7 +90,7 @@ export function UnifiedSelect({
           </ArkSelect.Indicator>
         </ArkSelect.Trigger>
       </ArkSelect.Control>
-      <ArkSelect.Positioner style={{ zIndex: 150 }}>
+      <ArkSelect.Positioner style={{ zIndex: 1300 }}>
         <ArkSelect.Content>
           {collection.items.map((item) => (
             <ArkSelect.Item key={item.value} item={item}>

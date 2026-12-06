@@ -5,7 +5,6 @@ import type { TabMicroCluster } from "@/types/ai";
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import {
   useConfigStore,
-  DEFAULT_AI_DROPDOWN_SETTINGS,
   resolveEffectiveAIChatHistoryLayout,
 } from "@/store/useConfigStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
@@ -13,7 +12,7 @@ import { toast } from "@/store/useFeedbackStore";
 import { flattenTabTree } from "@/services/snapshotParser";
 import { clusterSnapshotTabs, localClusterReport, scopeClusterReport } from "@/services/tabClusterEngine";
 import { runBatchTabTagging, summarizeTabTags } from "@/services/aiTaggingService";
-import { getAPIKeySlot, getOrderedModelsForSlot, getProviderMeta, checkAICallLimits } from "@/services/aiService";
+import { getProviderMeta, checkAICallLimits } from "@/services/aiService";
 import {
   sendArchitectChatRequest,
   splitClusterWithAI,
@@ -32,7 +31,6 @@ import {
   validateScheme,
 } from "@/services/schemeQuality";
 import {
-  BUILTIN_PROVIDER_KEYS,
   ReorganizationScheme,
   AIChatMessage,
   ClusterGranularity,
@@ -40,6 +38,7 @@ import {
 } from "@/types/ai";
 import { SchemeCard } from "./SchemeCard";
 import { MarkdownView } from "./MarkdownView";
+import { AIModelDropdown } from "./AIModelDropdown";
 import { AIModelSettingsHopup, AIModelSettingsTab } from "./AIModelSettingsHopup";
 import { BlueprintCanvasModal } from "./BlueprintCanvasModal";
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
@@ -201,15 +200,12 @@ export function AIPage() {
     aiConfig,
     setAIConfig,
     aiPrompts,
-    aiDropdownSettings,
     aiCallSettings,
     aiUsageStats,
     recordAIUsage,
     aiTaggingConfig,
     uiSettings,
     sidebarCollapsed,
-    togglePinnedModel,
-    switchAIProvider,
     crossPanelMerge,
     createGroupTabs,
   } = useConfigStore();
@@ -247,7 +243,6 @@ export function AIPage() {
   const [granularity, setGranularity] = useState<ClusterGranularity>("balanced");
   const [clusterInspectorOpen, setClusterInspectorOpen] = useState(false);
   const [expandedInspectorClusterIds, setExpandedInspectorClusterIds] = useState<Record<string, boolean>>({});
-  const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [modelSettingsHopupOpen, setModelSettingsHopupOpen] = useState(false);
   const [settingsHopupTab, setSettingsHopupTab] = useState<AIModelSettingsTab>("dropdown");
   const [historyMenuOpen, setHistoryMenuOpen] = useState(false);
@@ -266,24 +261,6 @@ export function AIPage() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const currentProviderDef = getProviderMeta(aiConfig, aiConfig.provider);
-  const dropdownCfg = aiDropdownSettings || DEFAULT_AI_DROPDOWN_SETTINGS;
-  const allProviderKeys = useMemo(
-    () => [
-      ...BUILTIN_PROVIDER_KEYS,
-      ...(aiConfig.customProviders || []).map((c) => c.id),
-    ],
-    [aiConfig.customProviders]
-  );
-  const visibleProviders = dropdownCfg.visibleProviders?.length
-    ? dropdownCfg.visibleProviders.filter((id) => allProviderKeys.includes(id))
-    : allProviderKeys;
-  const currentSlot = getAPIKeySlot(aiConfig.provider, aiConfig.type);
-  const pinnedModels = aiConfig.pinnedModels?.[currentSlot] || [];
-  const pinnedSet = useMemo(() => new Set(pinnedModels), [pinnedModels]);
-  const dropdownModels = useMemo(
-    () => getOrderedModelsForSlot(aiConfig),
-    [aiConfig]
-  );
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -770,228 +747,12 @@ export function AIPage() {
           <SidebarDrawerTrigger />
 
           {/* Provider & Model Dropdown Trigger */}
-          <Popover.Root
-            open={modelMenuOpen}
-            onOpenChange={(d) => setModelMenuOpen(d.open)}
-            positioning={{ placement: "bottom-start", gutter: 6 }}
-            lazyMount
-            unmountOnExit
-          >
-            <Popover.Trigger asChild>
-              <button
-                type="button"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "0.3rem",
-                  padding: "0.25rem 0.55rem",
-                  borderRadius: "8px",
-                  backgroundColor: modelMenuOpen ? "var(--bg-subtle)" : "transparent",
-                  border: "none",
-                  color: "var(--text-main)",
-                  fontSize: "0.84rem",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  whiteSpace: "nowrap",
-                }}
-                title="切换供应商与模型"
-              >
-                <span>{currentProviderDef.name}</span>
-                <span style={{ fontSize: "0.74rem", color: "var(--text-muted)", fontWeight: 400 }}>
-                  ({aiConfig.model || currentProviderDef.model})
-                </span>
-                <ChevronDown
-                  size={13}
-                  style={{
-                    color: "var(--text-muted)",
-                    transform: modelMenuOpen ? "rotate(180deg)" : "rotate(0deg)",
-                    transition: "transform 0.15s ease",
-                  }}
-                />
-              </button>
-            </Popover.Trigger>
-
-            <Popover.Positioner>
-              <Popover.Content
-                style={{
-                  width: "300px",
-                  maxWidth: "88vw",
-                  overflow: "hidden",
-                  display: "flex",
-                  flexDirection: "column",
-                }}
-              >
-                {/* Providers Switcher */}
-                <div
-                  style={{
-                    padding: "0.6rem 0.7rem",
-                    borderBottom: "1px solid var(--border-subtle)",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.35rem",
-                  }}
-                >
-                  <span style={{ fontSize: "0.68rem", fontWeight: 600, color: "var(--text-muted)" }}>
-                    供应商
-                  </span>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.25rem" }}>
-                    {visibleProviders.map((pKey) => {
-                      const active = aiConfig.provider === pKey;
-                      const pMeta = getProviderMeta(aiConfig, pKey);
-                      return (
-                        <button
-                          key={pKey}
-                          type="button"
-                          onClick={() => switchAIProvider(pKey)}
-                          style={{
-                            padding: "2px 8px",
-                            borderRadius: "9999px",
-                            fontSize: "0.7rem",
-                            border: "1px solid",
-                            borderColor: active ? "var(--accent-border)" : "var(--border-subtle)",
-                            backgroundColor: active ? "var(--accent-subtle)" : "var(--bg-card)",
-                            color: active ? "var(--accent-text)" : "var(--text-main)",
-                            fontWeight: active ? 600 : 400,
-                            cursor: "pointer",
-                          }}
-                        >
-                          {pMeta.name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Models List (Pinned first) */}
-                <div
-                  style={{
-                    padding: "0.45rem 0.5rem",
-                    maxHeight: "230px",
-                    overflowY: "auto",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.15rem",
-                  }}
-                >
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      fontSize: "0.68rem",
-                      fontWeight: 600,
-                      color: "var(--text-muted)",
-                      padding: "0.15rem 0.3rem",
-                    }}
-                  >
-                    <span>模型 ({dropdownModels.length})</span>
-                  </div>
-
-                  {dropdownModels.map((m) => {
-                    const isSelected = (aiConfig.model || currentProviderDef.model) === m;
-                    const isPinned = pinnedSet.has(m);
-                    return (
-                      <div
-                        key={m}
-                        onClick={() => {
-                          setAIConfig({
-                            model: m,
-                            models: { ...(aiConfig.models || {}), [currentSlot]: m },
-                          });
-                          setModelMenuOpen(false);
-                        }}
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          gap: "0.35rem",
-                          padding: "0.35rem 0.45rem",
-                          borderRadius: "0.45rem",
-                          backgroundColor: isSelected ? "var(--accent-subtle)" : "transparent",
-                          color: isSelected ? "var(--accent-text)" : "var(--text-main)",
-                          cursor: "pointer",
-                          fontSize: "0.75rem",
-                        }}
-                      >
-                        <div style={{ display: "flex", alignItems: "center", gap: "0.3rem", minWidth: 0 }}>
-                          {isPinned && <Pin size={11} style={{ color: "var(--accent)", flexShrink: 0 }} />}
-                          <span
-                            style={{
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                              fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-                            }}
-                          >
-                            {m}
-                          </span>
-                        </div>
-
-                        <div style={{ display: "flex", alignItems: "center", gap: "0.25rem", flexShrink: 0 }}>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              togglePinnedModel(currentSlot, m);
-                            }}
-                            title={isPinned ? "取消置顶" : "置顶模型"}
-                            style={{
-                              background: "transparent",
-                              border: "none",
-                              color: isPinned ? "var(--accent)" : "var(--text-muted)",
-                              cursor: "pointer",
-                              padding: "2px",
-                              display: "flex",
-                              alignItems: "center",
-                            }}
-                          >
-                            <Pin size={11} />
-                          </button>
-                          {isSelected && <Check size={12} style={{ color: "var(--accent)" }} />}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Bottom Settings Trigger */}
-                <div
-                  style={{
-                    padding: "0.45rem 0.6rem",
-                    borderTop: "1px solid var(--border-subtle)",
-                    backgroundColor: "var(--bg-card)",
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setModelMenuOpen(false);
-                      setSettingsHopupTab("dropdown");
-                      setModelSettingsHopupOpen(true);
-                    }}
-                    style={{
-                      width: "100%",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      gap: "0.35rem",
-                      padding: "0.35rem 0.5rem",
-                      borderRadius: "0.45rem",
-                      border: "1px solid var(--border-subtle)",
-                      backgroundColor: "var(--bg-surface)",
-                      color: "var(--text-main)",
-                      fontSize: "0.74rem",
-                      fontWeight: 500,
-                      cursor: "pointer",
-                    }}
-                  >
-                    <SlidersHorizontal size={12} />
-                    <span>设置</span>
-                  </button>
-                </div>
-              </Popover.Content>
-            </Popover.Positioner>
-          </Popover.Root>
+          <AIModelDropdown
+            onOpenSettings={() => {
+              setSettingsHopupTab("dropdown");
+              setModelSettingsHopupOpen(true);
+            }}
+          />
 
           {clusterReport && (
             <button
