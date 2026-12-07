@@ -303,18 +303,24 @@ export interface SplitClusterResultItem {
 export async function splitClusterWithAI(
   config: AIConfig,
   cluster: TabMicroCluster,
-  tabs: { id: string; title: string; url: string; panelId?: string }[],
+  tabs: { id: string; title: string; url: string; panelId?: string; aiTags?: string[] }[],
   existingCategoryNames: string[],
   options?: AICallOptions
 ): Promise<SplitClusterResultItem[]> {
   const tabLines = tabs.map((t) => {
-    let domain = "";
+    let domainAndPath = "";
     try {
-      domain = new URL(t.url).hostname.replace(/^www\./, "");
+      const parsed = new URL(t.url);
+      const host = parsed.hostname.replace(/^www\./, "");
+      const segs = parsed.pathname.split("/").filter(Boolean).slice(0, 2);
+      const q = parsed.searchParams.get("q") || parsed.searchParams.get("search_query") || parsed.searchParams.get("wd");
+      domainAndPath = segs.length > 0 ? `${host}/${segs.join("/")}` : host;
+      if (q) domainAndPath += `?q=${q.slice(0, 24)}`;
     } catch {
-      domain = "";
+      domainAndPath = "";
     }
-    return `- [${t.id}] (${domain}) ${(t.title || "").slice(0, 80)}`;
+    const tagHint = t.aiTags && t.aiTags.length > 0 ? ` [标签:${t.aiTags.slice(0, 3).join(",")}]` : "";
+    return `- [${t.id}] (${domainAndPath})${tagHint} ${(t.title || "").slice(0, 80)}`;
   });
 
   const systemPrompt = `你是浏览器标签页微簇拆分专家。请将用户给出的单个微簇内的标签页按有证据支持的主题边界拆分；2 到 5 个子簇仅为软偏好。无法可靠拆分或无需改动时返回 []，保持原簇。
@@ -494,7 +500,7 @@ export async function sendArchitectChatRequest(
   contextData?: ClusterCompressionReport | string,
   customSystemPrompt?: string,
   options?: ArchitectChatOptions
-): Promise<{ text: string; schemes?: ReorganizationScheme[] }> {
+): Promise<{ text: string; schemes?: ReorganizationScheme[]; reasoning?: string }> {
   const isRefine = options?.mode === "refine" && (options.activeSchemes?.length || 0) > 0;
   const baseSystemPrompt = isRefine
     ? options?.customRefinementPrompt?.trim() || DEFAULT_ARCHITECT_REFINEMENT_PROMPT
@@ -534,12 +540,20 @@ export async function sendArchitectChatRequest(
       content: m.content,
     }));
 
-  const rawResponse = await sendAIConversationRequest(config, fullSystemPrompt, turns, options);
+  let capturedReasoning = "";
+  const rawResponse = await sendAIConversationRequest(config, fullSystemPrompt, turns, {
+    ...options,
+    onReasoning: (r) => {
+      capturedReasoning = r;
+      options?.onReasoning?.(r);
+    },
+  });
   const { schemes, cleanedText } = extractSchemesFromAIResponse(rawResponse);
 
   return {
     text: cleanedText || "已完成微簇架构生成，请查看下方方案或微调微簇后预览 DIFF：",
     schemes,
+    reasoning: capturedReasoning || undefined,
   };
 }
 

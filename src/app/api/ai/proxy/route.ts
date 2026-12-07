@@ -13,6 +13,7 @@ export async function POST(req: NextRequest) {
     const headers: Record<string, string> =
       payload?.headers && typeof payload.headers === "object" ? payload.headers : {};
     const body = payload?.body;
+    const wantStream = Boolean(payload?.stream);
     const timeoutMs = Math.min(Math.max(Number(payload?.timeoutMs) || 90000, 3000), 180000);
 
     if (!targetUrl || (!targetUrl.startsWith("https://") && !targetUrl.startsWith("http://"))) {
@@ -46,6 +47,8 @@ export async function POST(req: NextRequest) {
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    const onClientAbort = () => controller.abort();
+    req.signal.addEventListener("abort", onClientAbort);
 
     try {
       const upstreamRes = await fetch(targetUrl, {
@@ -55,8 +58,20 @@ export async function POST(req: NextRequest) {
         signal: controller.signal,
       });
 
-      const responseText = await upstreamRes.text();
       const contentType = upstreamRes.headers.get("content-type") || "application/json; charset=utf-8";
+
+      if (wantStream && upstreamRes.ok && upstreamRes.body && contentType.toLowerCase().includes("text/event-stream")) {
+        clearTimeout(timeoutId);
+        return new NextResponse(upstreamRes.body, {
+          status: upstreamRes.status,
+          headers: {
+            "Content-Type": "text/event-stream; charset=utf-8",
+            "Cache-Control": "no-cache, no-transform",
+          },
+        });
+      }
+
+      const responseText = await upstreamRes.text();
 
       return new NextResponse(responseText, {
         status: upstreamRes.status,
@@ -66,6 +81,7 @@ export async function POST(req: NextRequest) {
       });
     } finally {
       clearTimeout(timeoutId);
+      req.signal.removeEventListener("abort", onClientAbort);
     }
   } catch (err: any) {
     const isTimeout = err?.name === "AbortError";

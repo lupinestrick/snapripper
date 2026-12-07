@@ -77,12 +77,16 @@ interface AtomicClusterUnit {
   lockSubtree: boolean;
 }
 
+const SITE_SUFFIX_RE =
+  /\s*(?:-|–|—|\||·|•)\s*(?:youtube|bilibili|哔哩哔哩|github|知乎|zhihu|stack\s*overflow|wikipedia|mdn(?:\s*web\s*docs)?|google\s*(?:搜索|search)?|bing|baidu|百度一下)\s*$/i;
+
 /**
- * 轻量中英日分词器：提取 ASCII 词元与 CJK 词段，用于无依赖本地语义相似度聚类
+ * 轻量中英日分词器：清洗常见站点后缀并提取 ASCII 词元与 CJK 词段，用于无依赖本地语义相似度聚类
  */
 export function tokenizeTabText(text: string): string[] {
   if (!text) return [];
-  const normalized = text.toLowerCase();
+  const cleaned = text.replace(SITE_SUFFIX_RE, "").trim();
+  const normalized = (cleaned || text).toLowerCase();
   const tokens: string[] = [];
 
   // 1. ASCII / alphanumeric terms (length >= 2)
@@ -142,6 +146,31 @@ function extractPathBucket(url: string, domain: string, granularity: ClusterGran
     return domain;
   } catch {
     return domain;
+  }
+}
+
+function extractDeepSubBucketKey(url: string, baseKey: string): string {
+  try {
+    const parsed = new URL(url);
+    const segments = parsed.pathname.split("/").filter(Boolean);
+    const queryVal =
+      parsed.searchParams.get("q") ||
+      parsed.searchParams.get("search_query") ||
+      parsed.searchParams.get("wd") ||
+      "";
+    if (queryVal.trim()) {
+      const firstTerm = queryVal.trim().toLowerCase().split(/\s+/)[0]?.slice(0, 20);
+      if (firstTerm) return `${baseKey}?${firstTerm}`;
+    }
+    if (segments.length >= 2) {
+      return `${baseKey}/${segments[0].toLowerCase()}/${segments[1].toLowerCase().slice(0, 24)}`;
+    }
+    if (segments.length === 1) {
+      return `${baseKey}/${segments[0].toLowerCase().slice(0, 24)}`;
+    }
+    return baseKey;
+  } catch {
+    return baseKey;
   }
 }
 
@@ -419,11 +448,38 @@ export function clusterSnapshotTabs(
     rolledUpBuckets.get(targetKey)!.push(...units);
   }
 
+  // Step 2.5: 对超大单域桶按深层路径或搜索词自动二次细分，避免百页巨簇
+  const giantThreshold = granularity === "coarse" ? 18 : 12;
+  const refinedBuckets: AtomicClusterUnit[][] = [];
+  for (const [key, units] of rolledUpBuckets.entries()) {
+    if (units.length < giantThreshold) {
+      refinedBuckets.push(units);
+      continue;
+    }
+    const subMap = new Map<string, AtomicClusterUnit[]>();
+    for (const u of units) {
+      const subKey = extractDeepSubBucketKey(u.tabs[0]?.url || "", key);
+      if (!subMap.has(subKey)) subMap.set(subKey, []);
+      subMap.get(subKey)!.push(u);
+    }
+    const remainder: AtomicClusterUnit[] = [];
+    for (const [subKey, subUnits] of subMap.entries()) {
+      if (subKey !== key && subUnits.length >= 2) {
+        refinedBuckets.push(subUnits);
+      } else {
+        remainder.push(...subUnits);
+      }
+    }
+    if (remainder.length > 0) {
+      refinedBuckets.push(remainder);
+    }
+  }
+
   // Step 3: 跨域名语义主题聚类（将小微簇/孤立节点按标题词元 Jaccard 相似度合并为跨站专题）
   const workingGroups: { units: AtomicClusterUnit[]; reason: ClusterCohesionReason }[] = [];
   const smallCandidates: AtomicClusterUnit[] = [];
 
-  for (const units of rolledUpBuckets.values()) {
+  for (const units of refinedBuckets) {
     if (units.length >= 2) {
       workingGroups.push({ units, reason: "domain_path" });
     } else {

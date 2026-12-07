@@ -27,6 +27,7 @@ import {
   AlertTriangle,
   Info,
   ExternalLink,
+  Scissors,
 } from "lucide-react";
 
 interface SchemeCardProps {
@@ -40,6 +41,8 @@ interface SchemeCardProps {
   onQuickRefine?: (scheme: ReorganizationScheme, prompt: string, fillOnly?: boolean) => void;
   onSplitCluster?: (scheme: ReorganizationScheme, cluster: TabMicroCluster) => Promise<void>;
   splittingClusterId?: string | null;
+  onBatchSplitLargeClusters?: (scheme: ReorganizationScheme) => Promise<void>;
+  isBatchSplitting?: boolean;
 }
 
 export function SchemeCard({
@@ -53,12 +56,16 @@ export function SchemeCard({
   onQuickRefine,
   onSplitCluster,
   splittingClusterId,
+  onBatchSplitLargeClusters,
+  isBatchSplitting,
 }: SchemeCardProps) {
-  const [showAllTabsModal, setShowAllTabsModal] = useState(false);
+  const [allTabsClusterId, setAllTabsClusterId] = useState<string | null>(null);
   const rootNodes = useSnapshotStore((s) => s.rootNodes);
+  const closingClusterRef = useRef<string | null>(null);
   const [activeClusterInfo, setActiveClusterInfo] = useState<{
     clusterId: string;
     categoryIndex: number | null; // null = unassigned or excluded
+    anchorEl: HTMLElement;
     anchorRect: { top: number; bottom: number; left: number; width: number };
   } | null>(null);
 
@@ -66,7 +73,85 @@ export function SchemeCard({
 
   useEffect(() => {
     setIssuesExpanded(false);
+    setActiveClusterInfo(null);
+    setAllTabsClusterId(null);
   }, [scheme.id]);
+
+  // Keep floating cluster popover synced with its anchor chip on scroll, and auto-close if scrolled out of view
+  useEffect(() => {
+    const anchorEl = activeClusterInfo?.anchorEl;
+    if (!anchorEl) return;
+
+    const findScrollParent = (el: HTMLElement | null): HTMLElement | null => {
+      let cur = el?.parentElement || null;
+      while (cur && cur !== document.body) {
+        const style = window.getComputedStyle(cur);
+        if (/(auto|scroll)/.test(style.overflowY || "")) return cur;
+        cur = cur.parentElement;
+      }
+      return null;
+    };
+
+    const scrollParent = findScrollParent(anchorEl);
+    let rafId = 0;
+
+    const syncOrClose = () => {
+      rafId = 0;
+      if (!anchorEl.isConnected) {
+        setActiveClusterInfo(null);
+        return;
+      }
+      const rect = anchorEl.getBoundingClientRect();
+      const parentRect = scrollParent?.getBoundingClientRect();
+      const clipTop = Math.max(0, parentRect?.top ?? 0);
+      const clipBottom = Math.min(window.innerHeight, parentRect?.bottom ?? window.innerHeight);
+      const clipLeft = Math.max(0, parentRect?.left ?? 0);
+      const clipRight = Math.min(window.innerWidth, parentRect?.right ?? window.innerWidth);
+
+      if (
+        rect.bottom <= clipTop + 2 ||
+        rect.top >= clipBottom - 2 ||
+        rect.right <= clipLeft + 2 ||
+        rect.left >= clipRight - 2
+      ) {
+        setActiveClusterInfo(null);
+        return;
+      }
+
+      setActiveClusterInfo((prev) => {
+        if (!prev || prev.anchorEl !== anchorEl) return prev;
+        if (
+          Math.abs(prev.anchorRect.top - rect.top) < 0.5 &&
+          Math.abs(prev.anchorRect.left - rect.left) < 0.5 &&
+          Math.abs(prev.anchorRect.bottom - rect.bottom) < 0.5
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          anchorRect: {
+            top: rect.top,
+            bottom: rect.bottom,
+            left: rect.left,
+            width: rect.width,
+          },
+        };
+      });
+    };
+
+    const handleScrollOrResize = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(syncOrClose);
+    };
+
+    window.addEventListener("scroll", handleScrollOrResize, true);
+    window.addEventListener("resize", handleScrollOrResize);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", handleScrollOrResize, true);
+      window.removeEventListener("resize", handleScrollOrResize);
+    };
+  }, [activeClusterInfo?.anchorEl, activeClusterInfo?.clusterId]);
 
   const clusterById = useMemo(() => {
     const map = new Map<string, TabMicroCluster>();
@@ -190,18 +275,49 @@ export function SchemeCard({
   };
 
   const activeCluster = activeClusterInfo ? clusterById.get(activeClusterInfo.clusterId) : null;
+  const modalCluster = allTabsClusterId ? clusterById.get(allTabsClusterId) : null;
 
-  const activeClusterTabIds = useMemo(
-    () => new Set((activeCluster?.tabIds || []).map(String)),
-    [activeCluster]
+  const modalClusterTabIds = useMemo(
+    () => new Set((modalCluster?.tabIds || []).map(String)),
+    [modalCluster]
   );
-  const activeClusterExcludedCount = useMemo(() => {
+  const modalClusterExcludedCount = useMemo(() => {
     let count = 0;
-    for (const tabId of activeClusterTabIds) {
+    for (const tabId of modalClusterTabIds) {
       if (excludedTabIdSet.has(tabId)) count++;
     }
     return count;
-  }, [activeClusterTabIds, excludedTabIdSet]);
+  }, [modalClusterTabIds, excludedTabIdSet]);
+
+  const handleClusterChipPointerDown = (clusterId: string) => {
+    closingClusterRef.current = activeClusterInfo?.clusterId === clusterId ? clusterId : null;
+  };
+
+  const handleClusterChipClick = (
+    e: React.MouseEvent<HTMLButtonElement>,
+    clusterId: string,
+    categoryIndex: number | null
+  ) => {
+    e.stopPropagation();
+    if (closingClusterRef.current === clusterId || activeClusterInfo?.clusterId === clusterId) {
+      closingClusterRef.current = null;
+      setActiveClusterInfo(null);
+      return;
+    }
+    const el = e.currentTarget;
+    const rect = el.getBoundingClientRect();
+    setActiveClusterInfo({
+      clusterId,
+      categoryIndex,
+      anchorEl: el,
+      anchorRect: {
+        top: rect.top,
+        bottom: rect.bottom,
+        left: rect.left,
+        width: rect.width,
+      },
+    });
+  };
 
   return (
     <div
@@ -256,6 +372,28 @@ export function SchemeCard({
         </div>
 
         <div className="sr-scheme-actions" style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexShrink: 0 }}>
+          {onBatchSplitLargeClusters &&
+            clusterReport?.clusters.some(
+              (c) =>
+                (c.members && c.members.length > 0) ||
+                (c.cohesionReason !== "group_subtree" &&
+                  c.cohesionReason !== "tree_subtree" &&
+                  c.tabCount >= 10)
+            ) && (
+              <Button
+                variant="outline"
+                size="xs"
+                pill
+                disabled={Boolean(isBatchSplitting || splittingClusterId)}
+                onClick={() => onBatchSplitLargeClusters(scheme)}
+                title="自动展开长尾并 AI 细分超大微簇"
+                style={{ fontSize: "0.72rem" }}
+              >
+                {isBatchSplitting ? <Loader2 size={12} className="animate-spin" /> : <Scissors size={12} />}
+                <span>{isBatchSplitting ? "细分中…" : "细化大簇"}</span>
+              </Button>
+            )}
+
           {onOpenBlueprint && clusterReport && (
             <Button
               variant="outline"
@@ -506,24 +644,8 @@ export function SchemeCard({
                         <button
                           key={cid}
                           type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (isSelected) {
-                              setActiveClusterInfo(null);
-                              return;
-                            }
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            setActiveClusterInfo({
-                              clusterId: cid,
-                              categoryIndex: idx,
-                              anchorRect: {
-                                top: rect.top,
-                                bottom: rect.bottom,
-                                left: rect.left,
-                                width: rect.width,
-                              },
-                            });
-                          }}
+                          onPointerDown={() => handleClusterChipPointerDown(cid)}
+                          onClick={(e) => handleClusterChipClick(e, cid, idx)}
                           title={`${clu.labelHint} (${clu.tabCount} 标签)\n样本: ${clu.sampleTitles.join(" | ")}`}
                           style={{
                             display: "inline-flex",
@@ -619,20 +741,8 @@ export function SchemeCard({
                   <button
                     key={clu.id}
                     type="button"
-                    onClick={(e) => {
-                    e.stopPropagation();
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    setActiveClusterInfo({
-                      clusterId: clu.id,
-                      categoryIndex: null,
-                      anchorRect: {
-                        top: rect.top,
-                        bottom: rect.bottom,
-                        left: rect.left,
-                        width: rect.width,
-                      },
-                    });
-                  }}
+                    onPointerDown={() => handleClusterChipPointerDown(clu.id)}
+                    onClick={(e) => handleClusterChipClick(e, clu.id, null)}
                     style={{
                       fontSize: "0.64rem",
                       padding: "1px 6px",
@@ -798,7 +908,10 @@ export function SchemeCard({
                   <Button
                     size="xs"
                     variant="ghost"
-                    onClick={() => setShowAllTabsModal(true)}
+                    onClick={() => {
+                      setAllTabsClusterId(activeCluster.id);
+                      setActiveClusterInfo(null);
+                    }}
                     style={{ fontSize: "0.7rem", color: "var(--accent-text)", padding: "0 0.4rem", height: "22px" }}
                   >
                     查看全部 ({activeCluster.tabCount})
@@ -901,8 +1014,8 @@ export function SchemeCard({
         );
       })()}
       {/* Cluster All Tabs Hop-up Modal */}
-      {activeCluster && (
-        <Dialog.Root open={showAllTabsModal} onOpenChange={(open) => setShowAllTabsModal(open)}>
+      {modalCluster && (
+        <Dialog.Root open={Boolean(allTabsClusterId)} onOpenChange={(open) => { if (!open) setAllTabsClusterId(null); }}>
           <Dialog.Backdrop style={{ zIndex: 130 }} />
           <Dialog.Positioner style={{ zIndex: 140 }}>
             <Dialog.Content
@@ -931,12 +1044,12 @@ export function SchemeCard({
               >
                 <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", minWidth: 0 }}>
                   <Dialog.Title style={{ fontSize: "0.95rem", fontWeight: 700, color: "var(--text-main)", margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {activeCluster.labelHint}
+                    {modalCluster.labelHint}
                   </Dialog.Title>
                   <Badge variant="subtle" size="sm">
-                    {activeClusterExcludedCount > 0
-                      ? `${activeCluster.tabCount - activeClusterExcludedCount}/${activeCluster.tabCount} 个标签页`
-                      : `${activeCluster.tabCount} 个标签页`}
+                    {modalClusterExcludedCount > 0
+                      ? `${modalCluster.tabCount - modalClusterExcludedCount}/${modalCluster.tabCount} 个标签页`
+                      : `${modalCluster.tabCount} 个标签页`}
                   </Badge>
                 </div>
                 <Dialog.CloseTrigger asChild>
@@ -955,11 +1068,11 @@ export function SchemeCard({
                   gap: "0.5rem",
                 }}
               >
-                {activeCluster.members && <details><summary>原始本地结构 · {activeCluster.members.length} 个微簇</summary>
-                  <ul>{activeCluster.members.map(c => <li key={c.id}>{c.labelHint} · {c.tabCount} 页 · {c.sourcePanelNames.join(" / ")}</li>)}</ul>
+                {modalCluster.members && <details><summary>原始本地结构 · {modalCluster.members.length} 个微簇</summary>
+                  <ul>{modalCluster.members.map(c => <li key={c.id}>{c.labelHint} · {c.tabCount} 页 · {c.sourcePanelNames.join(" / ")}</li>)}</ul>
                 </details>}
                 {(() => {
-                  const tabIdSet = new Set(activeCluster.tabIds);
+                  const tabIdSet = new Set(modalCluster.tabIds);
                   const matchedTabs = flattenTabTree(rootNodes).filter((t) => tabIdSet.has(String(t.id)));
                   if (matchedTabs.length === 0) {
                     return (

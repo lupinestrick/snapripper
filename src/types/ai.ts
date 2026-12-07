@@ -279,6 +279,25 @@ export interface AIMergeReport {
   items: AIMergeReportItem[];
 }
 
+export interface ThinkingTraceStep {
+  stage: "cluster" | "model" | "verify";
+  title: string;
+  summary: string;
+  detail?: string;
+  durationMs?: number;
+  status?: "pending" | "running" | "done" | "error";
+}
+
+export interface ThinkingTrace {
+  modelName?: string;
+  providerName?: string;
+  durationMs?: number;
+  promptTokens?: number;
+  completionTokens?: number;
+  reasoning?: string;
+  steps: ThinkingTraceStep[];
+}
+
 export interface AIChatMessage {
   id: string;
   sender: "user" | "assistant" | "system";
@@ -290,6 +309,7 @@ export interface AIChatMessage {
   schemeReports?: Record<string, ClusterCompressionReport>;
   clusterReport?: ClusterCompressionReport;
   appliedSchemeId?: string;
+  thinkingTrace?: ThinkingTrace;
 }
 
 export interface AIChatSession {

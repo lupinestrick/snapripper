@@ -200,7 +200,7 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
                     </ArkSelect.Indicator>
                   </ArkSelect.Trigger>
                 </ArkSelect.Control>
-                <ArkSelect.Positioner>
+                <ArkSelect.Positioner style={{ zIndex: 1300 }}>
                   <ArkSelect.Content style={{ maxHeight: "220px", overflowY: "auto" }}>
                     {ruleOptions.items.map((item) => (
                       <ArkSelect.Item key={item.value} item={item}>
@@ -255,7 +255,7 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
                         </ArkSelect.Indicator>
                       </ArkSelect.Trigger>
                     </ArkSelect.Control>
-                    <ArkSelect.Positioner>
+                    <ArkSelect.Positioner style={{ zIndex: 1300 }}>
                       <ArkSelect.Content style={{ maxHeight: "220px", overflowY: "auto" }}>
                         {aiTagOptions.items.map((item) => (
                           <ArkSelect.Item key={item.value} item={item}>
@@ -295,7 +295,7 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
                       </ArkSelect.Indicator>
                     </ArkSelect.Trigger>
                   </ArkSelect.Control>
-                  <ArkSelect.Positioner>
+                  <ArkSelect.Positioner style={{ zIndex: 1300 }}>
                     <ArkSelect.Content>
                       {containerOptions.items.map((item) => (
                         <ArkSelect.Item key={item.value} item={item}>

@@ -35,9 +35,11 @@ import {
   AIChatMessage,
   ClusterGranularity,
   ClusterCompressionReport,
+  ThinkingTrace,
 } from "@/types/ai";
 import { SchemeCard } from "./SchemeCard";
 import { MarkdownView } from "./MarkdownView";
+import { ThinkingTraceView } from "./ThinkingTraceView";
 import { AIModelDropdown } from "./AIModelDropdown";
 import { AIModelSettingsHopup, AIModelSettingsTab } from "./AIModelSettingsHopup";
 import { BlueprintCanvasModal } from "./BlueprintCanvasModal";
@@ -78,6 +80,7 @@ import {
   Unlock,
   Compass,
   ExternalLink,
+  Square,
 } from "lucide-react";
 
 function schemeGradeColor(grade: SchemeGrade): string {
@@ -99,6 +102,8 @@ function SchemeTabsGroup({
   onQuickRefine,
   onSplitCluster,
   splittingClusterId,
+  onBatchSplitLargeClusters,
+  batchSplittingSchemeId,
 }: {
   schemes: ReorganizationScheme[];
   getReport: (id: string) => ClusterCompressionReport | undefined;
@@ -111,6 +116,8 @@ function SchemeTabsGroup({
   onQuickRefine?: (scheme: ReorganizationScheme, prompt: string, fillOnly?: boolean) => void;
   onSplitCluster?: (scheme: ReorganizationScheme, cluster: TabMicroCluster) => Promise<void>;
   splittingClusterId?: string | null;
+  onBatchSplitLargeClusters?: (scheme: ReorganizationScheme) => Promise<void>;
+  batchSplittingSchemeId?: string | null;
 }) {
   const [selectedIdx, setSelectedIdx] = useState(0);
   const safeIdx = selectedIdx < schemes.length ? selectedIdx : 0;
@@ -189,6 +196,8 @@ function SchemeTabsGroup({
           onQuickRefine={onQuickRefine}
           onSplitCluster={onSplitCluster}
           splittingClusterId={splittingClusterId}
+          onBatchSplitLargeClusters={onBatchSplitLargeClusters}
+          isBatchSplitting={batchSplittingSchemeId === activeScheme.id}
         />
       </div>
     </div>
@@ -238,7 +247,9 @@ export function AIPage() {
 
   const [inputPrompt, setInputPrompt] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
+  const [liveTrace, setLiveTrace] = useState<ThinkingTrace | null>(null);
   const [statusText, setStatusText] = useState("");
+  const abortGenerationRef = useRef<AbortController | null>(null);
   const [applyingSchemeId, setApplyingSchemeId] = useState<string | null>(null);
   const [granularity, setGranularity] = useState<ClusterGranularity>("balanced");
   const [clusterInspectorOpen, setClusterInspectorOpen] = useState(false);
@@ -510,6 +521,67 @@ export function AIPage() {
     );
 
     let usageRecorded = false;
+    const controller = new AbortController();
+    abortGenerationRef.current = controller;
+    const turnStartedAt = Date.now();
+    const modelCallStartedAt = Date.now();
+    let turnPromptTokens = 0;
+    let turnCompletionTokens = 0;
+    let streamReasoning = "";
+    const activeModelName = aiConfig.model || currentProviderDef.model;
+    const modeLabel = isFreshGeneration ? "架构生成" : "增量微调";
+    const clusterStepSummary = `共 ${scopedReport.nonExemptCount} 个有效标签 → 压缩为 ${scopedReport.clusters.length} 个微簇（压缩率 ${scopedReport.compressionRatio}%）`;
+    const clusterStepDetail = [
+      `粒度：${scopedReport.granularity}`,
+      architectUseAiTags && Object.keys(aiTabTags || {}).length > 0 ? "已注入 AI 词表标签" : "纯本地域名/结构特征",
+      lockedNames.length > 0 ? `已排除面板：${lockedNames.join("、")}` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
+    setLiveTrace({
+      modelName: activeModelName,
+      providerName: currentProviderDef.name,
+      durationMs: 0,
+      steps: [
+        {
+          stage: "cluster",
+          title: "本地微簇预聚类",
+          summary: clusterStepSummary,
+          detail: clusterStepDetail,
+          status: "done",
+        },
+        {
+          stage: "model",
+          title: `${currentProviderDef.name} (${activeModelName})`,
+          summary: `模式：${modeLabel} · 正在连接并等待模型输出…`,
+          status: "running",
+        },
+        {
+          stage: "verify",
+          title: "质量评估与结构校验",
+          summary: "等待模型输出后进行本地校验与修复",
+          status: "pending",
+        },
+      ],
+    });
+
+    const liveTimer = window.setInterval(() => {
+      const now = Date.now();
+      setLiveTrace((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          durationMs: now - turnStartedAt,
+          steps: prev.steps.map((st) =>
+            st.stage === "model" && st.status === "running"
+              ? { ...st, durationMs: now - modelCallStartedAt }
+              : st
+          ),
+        };
+      });
+    }, 200);
+
     try {
       const historyForAI = [
         ...aiChatMessages.map((m) => ({
@@ -519,7 +591,7 @@ export function AIPage() {
         { role: "user" as const, content: `${promptForAI}${lockNote}` },
       ];
 
-      const { text, schemes } = await sendArchitectChatRequest(
+      const { text, schemes, reasoning } = await sendArchitectChatRequest(
         { ...aiConfig, callSettings: aiCallSettings },
         historyForAI,
         scopedReport,
@@ -529,15 +601,91 @@ export function AIPage() {
           activeSchemes: selected ? [selected] : undefined,
           customRefinementPrompt: aiPrompts?.architectRefinementPrompt,
           categoryBudget: architectCategoryBudget,
+          stream: true,
+          signal: controller.signal,
+          onReasoningChunk: (_chunk, fullReasoning) => {
+            streamReasoning = fullReasoning;
+            setLiveTrace((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    reasoning: fullReasoning,
+                    steps: prev.steps.map((st) =>
+                      st.stage === "model"
+                        ? {
+                            ...st,
+                            summary: `模式：${modeLabel} · 实时推理中（已输出 ${fullReasoning.length} 字）`,
+                          }
+                        : st
+                    ),
+                  }
+                : prev
+            );
+          },
+          onContentChunk: (_chunk, fullContent) => {
+            if (!streamReasoning) {
+              setLiveTrace((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      steps: prev.steps.map((st) =>
+                        st.stage === "model"
+                          ? {
+                              ...st,
+                              summary: `模式：${modeLabel} · 正在接收方案输出（${fullContent.length} 字）`,
+                            }
+                          : st
+                      ),
+                    }
+                  : prev
+              );
+            }
+          },
           onUsage: (u) => {
             usageRecorded = true;
+            turnPromptTokens += u.promptTokens || 0;
+            turnCompletionTokens += u.completionTokens || 0;
             recordAIUsage(u);
           },
         }
       );
+      const modelDurationMs = Date.now() - modelCallStartedAt;
+      const finalReasoning = reasoning || streamReasoning || undefined;
       if (!usageRecorded) {
         recordAIUsage({ promptTokens: 0, completionTokens: 0 });
       }
+
+      setLiveTrace((prev) =>
+        prev
+          ? {
+              ...prev,
+              durationMs: Date.now() - turnStartedAt,
+              promptTokens: turnPromptTokens,
+              completionTokens: turnCompletionTokens,
+              reasoning: finalReasoning,
+              steps: prev.steps.map((st) => {
+                if (st.stage === "model") {
+                  return {
+                    ...st,
+                    status: "done",
+                    durationMs: modelDurationMs,
+                    summary: finalReasoning
+                      ? `模式：${modeLabel} · 返回 ${finalReasoning.length} 字原生推理`
+                      : `模式：${modeLabel} · 模型响应已完成`,
+                  };
+                }
+                if (st.stage === "verify") {
+                  return {
+                    ...st,
+                    status: "running",
+                    summary: "正在校验方案结构与微簇引用…",
+                  };
+                }
+                return st;
+              }),
+            }
+          : prev
+      );
 
       const resultReport = schemes?.length ? scopedReport : localClusterReport(scopedReport);
       let resolvedSchemes =
@@ -546,6 +694,10 @@ export function AIPage() {
           : getFallbackSchemes(allTabs, resultReport, resultReport.granularity);
 
       let repairNote = "";
+      let verifySummary = schemes?.length
+        ? `已生成 ${resolvedSchemes.length} 套结构化方案（跳过自动修复：已达调用上限）`
+        : `未解析到有效 JSON，已降级为 ${resolvedSchemes.length} 套本地微簇兜底方案`;
+
       if (schemes && schemes.length > 0) {
         // 仅在存在结构性错误时追加一次最小化 AI 修复；受调用上限约束
         const limitAfterGeneration = checkAICallLimits(
@@ -561,6 +713,8 @@ export function AIPage() {
             {
               onUsage: (usage) => {
                 usageRecorded = true;
+                turnPromptTokens += usage.promptTokens || 0;
+                turnCompletionTokens += usage.completionTokens || 0;
                 recordAIUsage(usage);
               },
             }
@@ -571,11 +725,47 @@ export function AIPage() {
             repairNote = `\n\n> 🛠 已自动修复方案中的 ${
               repair.errorsBefore - repair.errorsAfter
             } 处结构引用问题，剩余 ${repair.errorsAfter} 处。`;
+            verifySummary = `校验完成：自动修复 ${repair.errorsBefore - repair.errorsAfter} 处引用问题（剩余 ${repair.errorsAfter} 处）`;
           } else if (repair.errorsAfter > 0) {
             repairNote = `\n\n> ⚠️ 方案仍有 ${repair.errorsAfter} 处结构问题（如引用不存在的微簇），已在方案卡片中标出，修正后才能预览。`;
+            verifySummary = `校验完成：发现 ${repair.errorsAfter} 处结构问题待微调`;
+          } else {
+            verifySummary = `校验通过：${resolvedSchemes.length} 套方案结构完整，无冲突或未知微簇`;
           }
         }
       }
+
+      const topScore = resolvedSchemes[0] ? scoreScheme(resolvedSchemes[0], resultReport) : null;
+      const thinkingTrace: ThinkingTrace = {
+        modelName: activeModelName,
+        providerName: currentProviderDef.name,
+        durationMs: Date.now() - turnStartedAt,
+        promptTokens: turnPromptTokens,
+        completionTokens: turnCompletionTokens,
+        reasoning,
+        steps: [
+          {
+            stage: "cluster",
+            title: "本地微簇预聚类",
+            summary: clusterStepSummary,
+            detail: clusterStepDetail,
+          },
+          {
+            stage: "model",
+            title: `${currentProviderDef.name} (${activeModelName})`,
+            summary: reasoning
+              ? `模式：${isFreshGeneration ? "架构生成" : "增量微调"} · 返回 ${reasoning.length} 字原生推理`
+              : `模式：${isFreshGeneration ? "架构生成" : "增量微调"} · 模型未输出独立推理块`,
+            durationMs: modelDurationMs,
+          },
+          {
+            stage: "verify",
+            title: "质量评估与结构校验",
+            summary: verifySummary,
+            detail: topScore ? `首选方案评分：${topScore.healthScore}/100（${SCHEME_GRADE_LABELS[topScore.grade]}）` : undefined,
+          },
+        ],
+      };
 
       const aiMsg: AIChatMessage = {
         id: `ai_${Date.now()}`,
@@ -584,6 +774,7 @@ export function AIPage() {
         text: `${text}${repairNote}`,
         schemes: resolvedSchemes,
         clusterReport: resultReport,
+        thinkingTrace,
       };
 
       if (schemes?.some((s) => s.name.includes("高频微簇主题聚合架构"))) {
@@ -592,6 +783,10 @@ export function AIPage() {
 
       addAiChatMessage(aiMsg, originSessionId);
     } catch (err: any) {
+      if (controller.signal.aborted) {
+        toast.info("已停止当前 AI 生成");
+        return;
+      }
       console.warn("AI generation failed, fallback to local cluster schemes:", err);
       const localReport = localClusterReport(scopedReport);
       const fallbackSchemes = getFallbackSchemes(allTabs, localReport, localReport.granularity);
@@ -602,15 +797,48 @@ export function AIPage() {
         text: `⚠️ **AI 响应异常** (${err.message || "连接失败"})\n\n已通过本地微簇引擎生成 3 套离线方案，可直接微调并预览 DIFF：`,
         schemes: fallbackSchemes,
         clusterReport: localReport,
+        thinkingTrace: {
+          modelName: activeModelName,
+          providerName: currentProviderDef.name,
+          durationMs: Date.now() - turnStartedAt,
+          promptTokens: turnPromptTokens,
+          completionTokens: turnCompletionTokens,
+          reasoning: streamReasoning || undefined,
+          steps: [
+            {
+              stage: "cluster",
+              title: "本地微簇预聚类",
+              summary: clusterStepSummary,
+              detail: clusterStepDetail,
+              status: "done",
+            },
+            {
+              stage: "model",
+              title: `${currentProviderDef.name} (${activeModelName})`,
+              summary: `请求异常：${err.message || "连接失败"}`,
+              status: "error",
+            },
+            {
+              stage: "verify",
+              title: "本地离线兜底",
+              summary: `已由本地微簇引擎生成 ${fallbackSchemes.length} 套离线方案`,
+              status: "done",
+            },
+          ],
+        },
       };
       addAiChatMessage(errorReply, originSessionId);
     } finally {
+      window.clearInterval(liveTimer);
+      abortGenerationRef.current = null;
+      setLiveTrace(null);
       setIsGenerating(false);
       setStatusText("");
     }
   };
 
   const [splittingClusterId, setSplittingClusterId] = useState<string | null>(null);
+  const [batchSplittingSchemeId, setBatchSplittingSchemeId] = useState<string | null>(null);
 
   const handleSplitCluster = async (
     msgId: string,
@@ -636,13 +864,26 @@ export function AIPage() {
       return;
     }
 
+    const limitCheck = checkAICallLimits(aiCallSettings, useConfigStore.getState().aiUsageStats);
+    if (!limitCheck.ok) {
+      toast.warning(limitCheck.reason || "当前触发 AI 调用频率限制，请稍后重试");
+      return;
+    }
+
     setSplittingClusterId(cluster.id);
     try {
       const splitItems = await splitClusterWithAI(
-        aiConfig,
+        { ...aiConfig, callSettings: aiCallSettings },
         cluster,
-        targetTabs.map((t) => ({ id: String(t.id), title: t.title, url: t.url, panelId: t.panelId || "main" })),
-        scheme.categories.map((c) => c.name)
+        targetTabs.map((t) => ({
+          id: String(t.id),
+          title: t.title,
+          url: t.url,
+          panelId: t.panelId || "main",
+          aiTags: aiTabTags[String(t.id)],
+        })),
+        scheme.categories.map((c) => c.name),
+        { onUsage: (u) => recordAIUsage(u) }
       );
 
       if (splitItems.length === 0) {
@@ -662,6 +903,96 @@ export function AIPage() {
       toast.error(`AI 拆簇失败: ${err?.message || "请求异常"}`);
     } finally {
       setSplittingClusterId(null);
+    }
+  };
+
+  const handleBatchSplitLargeClusters = async (
+    msgId: string,
+    scheme: ReorganizationScheme,
+    msgReport?: ClusterCompressionReport
+  ) => {
+    const initialReport = msgReport || clusterReport;
+    if (!rawSnapshot || !initialReport || batchSplittingSchemeId) return;
+
+    setBatchSplittingSchemeId(scheme.id);
+    try {
+      let workingScheme = scheme;
+      let workingReport = initialReport;
+      let localExpandedCount = 0;
+
+      // 1. 先在本地 0 Token 展开所有长尾折叠簇
+      const summaryIds = workingReport.clusters
+        .filter((c) => c.members && c.members.length > 0)
+        .map((c) => c.id);
+      for (const sid of summaryIds) {
+        const res = expandLocalSummary(workingScheme, workingReport, sid);
+        workingScheme = res.scheme;
+        workingReport = res.report;
+        localExpandedCount++;
+      }
+      if (localExpandedCount > 0) {
+        updateSchemeInChat(msgId, workingScheme, workingReport);
+      }
+
+      // 2. 选取最多 3 个非锁定超大微簇（>= 10 页）进行上下文增强型 AI 拆分
+      const largeCandidates = workingReport.clusters
+        .filter(
+          (c) =>
+            (!c.members || c.members.length === 0) &&
+            c.cohesionReason !== "group_subtree" &&
+            c.cohesionReason !== "tree_subtree" &&
+            c.tabCount >= 10
+        )
+        .sort((a, b) => b.tabCount - a.tabCount)
+        .slice(0, 3);
+
+      const allFlatTabs = flattenTabTree(rootNodes);
+      const tabById = new Map(allFlatTabs.map((t) => [String(t.id), t]));
+      let aiSplitCount = 0;
+
+      for (const clu of largeCandidates) {
+        const limitCheck = checkAICallLimits(aiCallSettings, useConfigStore.getState().aiUsageStats);
+        if (!limitCheck.ok) {
+          toast.warning(limitCheck.reason || "触发 AI 调用限流，已停止剩余大簇拆分");
+          break;
+        }
+        const targetTabs = clu.tabIds
+          .map((id) => tabById.get(String(id)))
+          .filter((t): t is NonNullable<typeof t> => Boolean(t));
+        if (targetTabs.length < 2) continue;
+
+        const splitItems = await splitClusterWithAI(
+          { ...aiConfig, callSettings: aiCallSettings },
+          clu,
+          targetTabs.map((t) => ({
+            id: String(t.id),
+            title: t.title,
+            url: t.url,
+            panelId: t.panelId || "main",
+            aiTags: aiTabTags[String(t.id)],
+          })),
+          workingScheme.categories.map((c) => c.name),
+          { onUsage: (u) => recordAIUsage(u) }
+        );
+
+        if (splitItems.length > 0) {
+          const applied = applyClusterSplit(workingScheme, workingReport, clu.id, splitItems);
+          workingScheme = applied.scheme;
+          workingReport = applied.report;
+          updateSchemeInChat(msgId, workingScheme, workingReport);
+          aiSplitCount++;
+        }
+      }
+
+      if (localExpandedCount === 0 && aiSplitCount === 0) {
+        toast.info("当前方案暂无需进一步细分的大簇或长尾簇");
+      } else {
+        toast.success(`已完成细分：本地展开 ${localExpandedCount} 个长尾簇，AI 拆分 ${aiSplitCount} 个大簇`);
+      }
+    } catch (err: any) {
+      toast.error(`批量细分大簇失败: ${err?.message || "请求异常"}`);
+    } finally {
+      setBatchSplittingSchemeId(null);
     }
   };
 
@@ -1542,6 +1873,7 @@ export function AIPage() {
                     overflowWrap: "anywhere",
                   }}
                 >
+                  {msg.thinkingTrace && <ThinkingTraceView trace={msg.thinkingTrace} />}
                   <MarkdownView content={msg.text} />
 
                   {msg.directionChips && msg.directionChips.length > 0 && (
@@ -1600,6 +1932,8 @@ export function AIPage() {
                       onOpenBlueprint={(s) => setBlueprintTarget({ messageId: msg.id, scheme: s, report: reportForScheme(msg, s.id, clusterReport) })}
                       splittingClusterId={splittingClusterId}
                       onSplitCluster={(s, clu) => handleSplitCluster(msg.id, s, clu, reportForScheme(msg, s.id, clusterReport))}
+                      onBatchSplitLargeClusters={(s) => handleBatchSplitLargeClusters(msg.id, s, reportForScheme(msg, s.id, clusterReport))}
+                      batchSplittingSchemeId={batchSplittingSchemeId}
                       onQuickRefine={(s, prompt, fillOnly) => {
                         handleTweakScheme(s, msg.id);
                         if (fillOnly) {
@@ -1633,7 +1967,7 @@ export function AIPage() {
           })}
 
           {isGenerating && (
-            <div style={{ display: "flex", gap: "0.7rem", alignItems: "center" }}>
+            <div style={{ display: "flex", gap: "0.7rem", alignItems: "flex-start" }}>
               <div
                 style={{
                   width: "28px",
@@ -1651,21 +1985,27 @@ export function AIPage() {
                 <Loader2 size={14} className="animate-spin" />
               </div>
 
-              <div
-                style={{
-                  padding: "0.45rem 0.85rem",
-                  borderRadius: "1rem",
-                  backgroundColor: "var(--bg-surface)",
-                  border: "1px solid var(--border-subtle)",
-                  fontSize: "0.78rem",
-                  color: "var(--text-muted)",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "0.4rem",
-                }}
-              >
-                <Loader2 size={13} className="animate-spin" />
-                <span>{statusText || "思考中..."}</span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                {liveTrace ? (
+                  <ThinkingTraceView trace={liveTrace} isLive />
+                ) : (
+                  <div
+                    style={{
+                      padding: "0.45rem 0.85rem",
+                      borderRadius: "1rem",
+                      backgroundColor: "var(--bg-surface)",
+                      border: "1px solid var(--border-subtle)",
+                      fontSize: "0.78rem",
+                      color: "var(--text-muted)",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "0.4rem",
+                    }}
+                  >
+                    <Loader2 size={13} className="animate-spin" />
+                    <span>{statusText || "思考中..."}</span>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -1746,24 +2086,39 @@ export function AIPage() {
 
             <button
               type="button"
-              onClick={() => handleSendMessage()}
-              disabled={isGenerating || !rawSnapshot || !inputPrompt.trim()}
+              onClick={() => {
+                if (isGenerating) {
+                  abortGenerationRef.current?.abort();
+                } else {
+                  handleSendMessage();
+                }
+              }}
+              disabled={!isGenerating && (!rawSnapshot || !inputPrompt.trim())}
+              title={isGenerating ? "停止生成" : "发送"}
               style={{
                 width: "32px",
                 height: "32px",
                 borderRadius: "50%",
-                backgroundColor: inputPrompt.trim() ? "var(--accent-solid)" : "var(--bg-subtle)",
-                color: inputPrompt.trim() ? "#fff" : "var(--text-muted)",
-                border: "none",
+                backgroundColor: isGenerating
+                  ? "var(--danger-subtle)"
+                  : inputPrompt.trim()
+                    ? "var(--accent-solid)"
+                    : "var(--bg-subtle)",
+                color: isGenerating
+                  ? "var(--danger)"
+                  : inputPrompt.trim()
+                    ? "#fff"
+                    : "var(--text-muted)",
+                border: isGenerating ? "1px solid var(--danger-border)" : "none",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                cursor: inputPrompt.trim() ? "pointer" : "default",
+                cursor: isGenerating || inputPrompt.trim() ? "pointer" : "default",
                 transition: "all 0.15s ease",
                 flexShrink: 0,
               }}
             >
-              {isGenerating ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={16} />}
+              {isGenerating ? <Square size={12} fill="currentColor" /> : <ArrowUp size={16} />}
             </button>
           </div>
         </div>

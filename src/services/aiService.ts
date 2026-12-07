@@ -65,15 +65,18 @@ export function normalizeOpenAIModelsUrl(baseUrl: string): string {
 export function normalizeGeminiEndpoint(
   baseUrl: string,
   model: string,
-  action: "generateContent" | "models",
+  action: "generateContent" | "streamGenerateContent" | "models",
   apiKey?: string
 ): string {
   const clean = baseUrl.trim().replace(/\/+$/, "");
   const versionedBase = hasTrailingApiVersion(clean) ? clean : `${clean}/v1beta`;
-  const path =
+  let path =
     action === "models"
       ? `${versionedBase}/models`
-      : `${versionedBase}/models/${encodeURIComponent(model)}:generateContent`;
+      : `${versionedBase}/models/${encodeURIComponent(model)}:${action}`;
+  if (action === "streamGenerateContent") {
+    path += "?alt=sse";
+  }
   if (apiKey) {
     const sep = path.includes("?") ? "&" : "?";
     return `${path}${sep}key=${encodeURIComponent(apiKey)}`;
@@ -261,6 +264,7 @@ async function smartFetch(
     body?: string;
     signal?: AbortSignal;
     timeoutMs?: number;
+    stream?: boolean;
   }
 ): Promise<Response> {
   const canUseProxy = typeof window !== "undefined" && !isLocalEndpoint(url);
@@ -276,6 +280,7 @@ async function smartFetch(
           headers: init.headers || {},
           body: init.body,
           timeoutMs: init.timeoutMs || 90000,
+          stream: Boolean(init.stream),
         }),
         signal: init.signal,
       });
@@ -321,7 +326,197 @@ function extractReadableAIError(status: number, rawText: string): string {
  */
 export interface AICallOptions {
   signal?: AbortSignal;
+  stream?: boolean;
   onUsage?: (usage: { promptTokens: number; completionTokens: number }) => void;
+  onReasoning?: (reasoning: string) => void;
+  onReasoningChunk?: (chunk: string, fullReasoning: string) => void;
+  onContentChunk?: (chunk: string, fullContent: string) => void;
+}
+
+async function consumeSSEStream(
+  res: Response,
+  protocol: string,
+  options?: AICallOptions
+): Promise<string> {
+  const reader = res.body!.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let fullContent = "";
+  let fullReasoning = "";
+  let inThinkTag = false;
+  let tagCarry = "";
+  let usageReported = false;
+
+  const pushReasoning = (chunk: string) => {
+    if (!chunk) return;
+    fullReasoning += chunk;
+    options?.onReasoningChunk?.(chunk, fullReasoning);
+  };
+
+  const pushContent = (chunk: string) => {
+    if (!chunk) return;
+    fullContent += chunk;
+    options?.onContentChunk?.(chunk, fullContent);
+  };
+
+  // 流式分离内联 <think>...</think> / <thought>...</thought> 标签
+  const processTextWithThinkTags = (chunk: string) => {
+    let text = tagCarry + chunk;
+    tagCarry = "";
+    while (text.length > 0) {
+      if (!inThinkTag) {
+        const openMatch = text.match(/<(?:think|thought)>/i);
+        if (openMatch && openMatch.index !== undefined) {
+          const before = text.slice(0, openMatch.index);
+          if (before) pushContent(before);
+          text = text.slice(openMatch.index + openMatch[0].length);
+          inThinkTag = true;
+          continue;
+        }
+        // 保留末尾可能被截断的 '<' 前缀
+        const lastLt = text.lastIndexOf("<");
+        if (lastLt !== -1 && text.length - lastLt < 10) {
+          const safe = text.slice(0, lastLt);
+          if (safe) pushContent(safe);
+          tagCarry = text.slice(lastLt);
+          break;
+        }
+        pushContent(text);
+        break;
+      } else {
+        const closeMatch = text.match(/<\/(?:think|thought)>/i);
+        if (closeMatch && closeMatch.index !== undefined) {
+          const inside = text.slice(0, closeMatch.index);
+          if (inside) pushReasoning(inside);
+          text = text.slice(closeMatch.index + closeMatch[0].length);
+          inThinkTag = false;
+          continue;
+        }
+        const lastLt = text.lastIndexOf("<");
+        if (lastLt !== -1 && text.length - lastLt < 11) {
+          const safe = text.slice(0, lastLt);
+          if (safe) pushReasoning(safe);
+          tagCarry = text.slice(lastLt);
+          break;
+        }
+        pushReasoning(text);
+        break;
+      }
+    }
+  };
+
+  const handleDataLine = (rawJson: string) => {
+    const trimmed = rawJson.trim();
+    if (!trimmed || trimmed === "[DONE]") return;
+    let data: any;
+    try {
+      data = JSON.parse(trimmed);
+    } catch {
+      return;
+    }
+
+    if (protocol === "anthropic") {
+      if (data.type === "message_start" && data.message?.usage) {
+        usageReported = true;
+        options?.onUsage?.({
+          promptTokens: Number(data.message.usage.input_tokens) || 0,
+          completionTokens: Number(data.message.usage.output_tokens) || 0,
+        });
+      } else if (data.type === "message_delta" && data.usage) {
+        usageReported = true;
+        options?.onUsage?.({
+          promptTokens: Number(data.usage.input_tokens) || 0,
+          completionTokens: Number(data.usage.output_tokens) || 0,
+        });
+      } else if (data.type === "content_block_delta" && data.delta) {
+        if (data.delta.type === "thinking_delta" && typeof data.delta.thinking === "string") {
+          pushReasoning(data.delta.thinking);
+        } else if (data.delta.type === "text_delta" && typeof data.delta.text === "string") {
+          processTextWithThinkTags(data.delta.text);
+        }
+      }
+      return;
+    }
+
+    if (protocol === "gemini") {
+      if (data.usageMetadata) {
+        usageReported = true;
+        options?.onUsage?.({
+          promptTokens: Number(data.usageMetadata.promptTokenCount) || 0,
+          completionTokens: Number(data.usageMetadata.candidatesTokenCount) || 0,
+        });
+      }
+      const parts = data.candidates?.[0]?.content?.parts;
+      if (Array.isArray(parts)) {
+        for (const part of parts) {
+          if (typeof part?.text !== "string") continue;
+          if (part.thought) pushReasoning(part.text);
+          else processTextWithThinkTags(part.text);
+        }
+      }
+      return;
+    }
+
+    // OpenAI compatible
+    if (data.usage && !usageReported) {
+      usageReported = true;
+      options?.onUsage?.({
+        promptTokens: Number(data.usage.prompt_tokens) || 0,
+        completionTokens: Number(data.usage.completion_tokens) || 0,
+      });
+    }
+    const delta = data.choices?.[0]?.delta;
+    if (!delta) return;
+    const reasoningChunk =
+      typeof delta.reasoning_content === "string"
+        ? delta.reasoning_content
+        : typeof delta.reasoning === "string"
+          ? delta.reasoning
+          : "";
+    if (reasoningChunk) pushReasoning(reasoningChunk);
+    if (typeof delta.content === "string" && delta.content) {
+      processTextWithThinkTags(delta.content);
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split(/\r?\n/);
+    buffer = lines.pop() || "";
+    for (const line of lines) {
+      if (line.startsWith("data:")) {
+        handleDataLine(line.slice(5));
+      }
+    }
+  }
+
+  buffer += decoder.decode();
+  if (buffer.trim().startsWith("data:")) {
+    handleDataLine(buffer.trim().slice(5));
+  }
+  if (tagCarry) {
+    if (inThinkTag) pushReasoning(tagCarry);
+    else pushContent(tagCarry);
+  }
+
+  if (fullReasoning.trim()) {
+    options?.onReasoning?.(fullReasoning.trim());
+  }
+  return fullContent || fullReasoning;
+}
+
+function extractInlineReasoningTags(raw: string): string {
+  if (!raw) return "";
+  const matches: string[] = [];
+  const regex = /<(?:think|thought)>([\s\S]*?)<\/(?:think|thought)>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = regex.exec(raw)) !== null) {
+    const chunk = (m[1] || "").trim();
+    if (chunk) matches.push(chunk);
+  }
+  return matches.join("\n\n");
 }
 
 const DEFAULT_RESOLVED_CALL_SETTINGS: AICallSettings = {
@@ -434,6 +629,7 @@ export async function sendAIConversationRequest(
   }
 
   let currentEndpoint = "";
+  const wantsStream = Boolean(options?.stream || options?.onReasoningChunk || options?.onContentChunk);
 
   try {
     // 1. Anthropic Claude Protocol
@@ -458,6 +654,9 @@ export async function sendAIConversationRequest(
         system: effectiveSystemPrompt,
         messages: turns.map((t) => ({ role: t.role, content: t.content })),
       };
+      if (wantsStream) {
+        requestBody.stream = true;
+      }
       if (!isThinking && callCfg.temperature !== undefined) {
         requestBody.temperature = callCfg.temperature;
       }
@@ -468,11 +667,17 @@ export async function sendAIConversationRequest(
         body: JSON.stringify(requestBody),
         signal: controller.signal,
         timeoutMs,
+        stream: wantsStream,
       });
 
       if (!res.ok) {
         const errText = await res.text().catch(() => "");
         throw new Error(`Anthropic 接口错误 (${extractReadableAIError(res.status, errText)})`);
+      }
+
+      if (wantsStream && res.body && res.headers.get("content-type")?.toLowerCase().includes("text/event-stream")) {
+        clearTimeout(timeoutId);
+        return await consumeSSEStream(res, "anthropic", options);
       }
 
       const data = await res.json();
@@ -481,11 +686,17 @@ export async function sendAIConversationRequest(
         completionTokens: Number(data?.usage?.output_tokens) || 0,
       });
       if (Array.isArray(data.content)) {
+        const thinkingBlocks = data.content
+          .filter((b: any) => b.type === "thinking")
+          .map((b: any) => String(b.thinking || b.text || "").trim())
+          .filter(Boolean);
         const textBlocks = data.content
           .filter((b: any) => b.type === "text" || (typeof b.text === "string" && b.type !== "thinking"))
           .map((b: any) => b.text || "");
-        if (textBlocks.length > 0) return textBlocks.join("");
-        return data.content[0]?.text || data.content[0]?.thinking || "";
+        const joinedText = textBlocks.length > 0 ? textBlocks.join("") : data.content[0]?.text || data.content[0]?.thinking || "";
+        const combinedReasoning = [...thinkingBlocks, extractInlineReasoningTags(joinedText)].filter(Boolean).join("\n\n");
+        if (combinedReasoning) options?.onReasoning?.(combinedReasoning);
+        return joinedText;
       }
       if (typeof data.text === "string") return data.text;
       if (typeof data.completion === "string") return data.completion;
@@ -494,7 +705,12 @@ export async function sendAIConversationRequest(
 
     // 2. Google Gemini Protocol (同时支持官方端点与国内反代/中转端点)
     if (protocol === "gemini") {
-      const endpoint = normalizeGeminiEndpoint(baseUrl, model, "generateContent", apiKey);
+      const endpoint = normalizeGeminiEndpoint(
+        baseUrl,
+        model,
+        wantsStream ? "streamGenerateContent" : "generateContent",
+        apiKey
+      );
       currentEndpoint = endpoint;
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
@@ -523,11 +739,17 @@ export async function sendAIConversationRequest(
         }),
         signal: controller.signal,
         timeoutMs,
+        stream: wantsStream,
       });
 
       if (!res.ok) {
         const errText = await res.text().catch(() => "");
         throw new Error(`Gemini 接口错误 (${extractReadableAIError(res.status, errText)})`);
+      }
+
+      if (wantsStream && res.body && res.headers.get("content-type")?.toLowerCase().includes("text/event-stream")) {
+        clearTimeout(timeoutId);
+        return await consumeSSEStream(res, "gemini", options);
       }
 
       const data = await res.json();
@@ -536,11 +758,17 @@ export async function sendAIConversationRequest(
         completionTokens: Number(data?.usageMetadata?.candidatesTokenCount) || 0,
       });
       const parts = data.candidates?.[0]?.content?.parts || [];
+      const thoughtParts = parts
+        .filter((p: any) => p.thought && typeof p.text === "string")
+        .map((p: any) => p.text.trim())
+        .filter(Boolean);
       const textParts = parts
         .filter((p: any) => typeof p.text === "string" && !p.thought)
         .map((p: any) => p.text);
-      if (textParts.length > 0) return textParts.join("");
-      return parts.map((p: any) => p.text || "").join("");
+      const joinedText = textParts.length > 0 ? textParts.join("") : parts.map((p: any) => p.text || "").join("");
+      const combinedReasoning = [...thoughtParts, extractInlineReasoningTags(joinedText)].filter(Boolean).join("\n\n");
+      if (combinedReasoning) options?.onReasoning?.(combinedReasoning);
+      return joinedText;
     }
 
     // 3. OpenAI Compatible Protocol (DeepSeek, 硅基流动, 百炼, 智谱 GLM, 火山 Ark, Kimi, MiniMax, 混元, Ollama 等)
@@ -575,6 +803,9 @@ export async function sendAIConversationRequest(
       model,
       messages: openAiMessages,
     };
+    if (wantsStream) {
+      requestBody.stream = true;
+    }
 
     // 若用户显式设置了 maxTokens 且非推理模型，则透传；默认不强制传递以避免部分国内模型 400
     if (!isReasoningModel && callCfg.temperature !== undefined) {
@@ -590,6 +821,7 @@ export async function sendAIConversationRequest(
       body: JSON.stringify(requestBody),
       signal: controller.signal,
       timeoutMs,
+      stream: wantsStream,
     });
 
     // 参数兼容性自愈重试：部分模型不接受 temperature 或 system 角色时，降级精简参数重试一次
@@ -612,9 +844,11 @@ export async function sendAIConversationRequest(
           body: JSON.stringify({
             model,
             messages: errLower.includes("system") ? minimalMessages : openAiMessages,
+            ...(wantsStream ? { stream: true } : {}),
           }),
           signal: controller.signal,
           timeoutMs,
+          stream: wantsStream,
         });
       } else {
         throw new Error(`AI 服务响应错误 (${extractReadableAIError(res.status, firstErrText)})`);
@@ -624,6 +858,11 @@ export async function sendAIConversationRequest(
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
       throw new Error(`AI 服务响应错误 (${extractReadableAIError(res.status, errText)})`);
+    }
+
+    if (wantsStream && res.body && res.headers.get("content-type")?.toLowerCase().includes("text/event-stream")) {
+      clearTimeout(timeoutId);
+      return await consumeSSEStream(res, "openai", options);
     }
 
     const data = await res.json();
@@ -659,6 +898,18 @@ export async function sendAIConversationRequest(
       } else if (typeof data?.output === "string") {
         content = data.output;
       }
+    }
+
+    const nativeReasoning =
+      typeof message?.reasoning_content === "string"
+        ? message.reasoning_content.trim()
+        : typeof message?.reasoning === "string"
+          ? message.reasoning.trim()
+          : "";
+    const inlineReasoning = extractInlineReasoningTags(content);
+    const combinedReasoning = [nativeReasoning, inlineReasoning].filter(Boolean).join("\n\n");
+    if (combinedReasoning) {
+      options?.onReasoning?.(combinedReasoning);
     }
 
     return content;
