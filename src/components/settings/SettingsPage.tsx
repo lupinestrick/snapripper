@@ -4,7 +4,11 @@ import React, { useState, useRef, useEffect } from "react";
 import { useConfigStore, DEFAULT_AI_TAGGING_CONFIG, DEFAULT_UI_SETTINGS } from "@/store/useConfigStore";
 import { normalizeTagVocabulary } from "@/services/aiTaggingService";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
-import { THEME_DEFINITIONS } from "@/constants/themes";
+import {
+  THEME_FAMILIES,
+  getThemeFamilyByThemeId,
+  normalizeAppTheme,
+} from "@/constants/themes";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { testAIConnection, fetchAvailableModels, getAPIKeySlot, getOrderedModelsForSlot, getProviderMeta } from "@/services/aiService";
 import { AI_PROVIDERS, AIProviderKey, AIProtocolType, BUILTIN_PROVIDER_KEYS } from "@/types/ai";
@@ -17,6 +21,7 @@ import { SwitchRow } from "@/components/ui/switch";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import { CollapsibleSection } from "@/components/ui/collapsible";
 import { Dialog } from "@/components/ui/dialog";
+import { Popover } from "@/components/ui/popover";
 import { Card } from "@/components/ui/card";
 import {
   Bot,
@@ -47,6 +52,7 @@ import {
   Minimize2,
   X,
   Tag,
+  SlidersHorizontal,
 } from "lucide-react";
 import {
   DEFAULT_RULES_GENERATOR_PROMPT,
@@ -285,7 +291,13 @@ export function SettingsPage() {
     }
   };
 
-  const THEME_CONFIGS = THEME_DEFINITIONS;
+  const [themeTuneOpen, setThemeTuneOpen] = useState(false);
+  const tuneOpenOnPointerDownRef = useRef(false);
+
+  const effectiveTheme = normalizeAppTheme(theme);
+  const activeFamily = getThemeFamilyByThemeId(effectiveTheme);
+  const activeVariant =
+    activeFamily.variants.find((v) => v.id === effectiveTheme) || activeFamily.variants[0];
 
   return (
     <div
@@ -333,20 +345,174 @@ export function SettingsPage() {
           marginBottom: "1.25rem",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.9rem" }}>
-          <Palette size={18} style={{ color: "var(--accent)" }} />
-          <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>界面主题</h2>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: "0.65rem",
+            marginBottom: "0.9rem",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+            <Palette size={18} style={{ color: "var(--accent)" }} />
+            <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>界面主题</h2>
+            <span
+              style={{
+                fontSize: "0.72rem",
+                padding: "0.14rem 0.5rem",
+                borderRadius: "9999px",
+                backgroundColor: "var(--accent-subtle)",
+                color: "var(--accent-text)",
+                fontWeight: 600,
+              }}
+            >
+              {activeFamily.name} · {activeVariant.label}
+            </span>
+          </div>
+
+          <Popover.Root
+            open={themeTuneOpen}
+            onOpenChange={(details) => setThemeTuneOpen(details.open)}
+            positioning={{ placement: "bottom-end", offset: { mainAxis: 6 } }}
+            lazyMount
+            unmountOnExit
+          >
+            <Popover.Trigger asChild>
+              <Button
+                variant="outline"
+                size="xs"
+                pill
+                title="主题调整"
+                aria-label="主题调整"
+                style={{ width: "28px", height: "28px", minWidth: "28px", padding: 0 }}
+              >
+                <SlidersHorizontal size={13} />
+              </Button>
+            </Popover.Trigger>
+            <Popover.Positioner>
+              <Popover.Content
+                style={{
+                  width: "280px",
+                  padding: "0.85rem",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "0.65rem",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
+                  <span style={{ fontSize: "0.8rem", fontWeight: 700 }}>
+                    {activeFamily.name} 变种
+                  </span>
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+                    <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
+                      {activeVariant.label}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setThemeTuneOpen(false)}
+                      title="关闭"
+                      style={{
+                        background: "transparent",
+                        border: "none",
+                        color: "var(--text-muted)",
+                        cursor: "pointer",
+                        padding: "2px",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        borderRadius: "4px",
+                      }}
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
+                  {activeFamily.variants.map((v) => {
+                    const selected = v.id === effectiveTheme;
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => setTheme(v.id)}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "0.55rem",
+                          padding: "0.42rem 0.6rem",
+                          borderRadius: "var(--radius-control, 6px)",
+                          fontSize: "0.76rem",
+                          fontWeight: selected ? 600 : 500,
+                          border: "1px solid",
+                          borderColor: selected ? "var(--accent-border)" : "var(--border-subtle)",
+                          backgroundColor: selected ? "var(--accent-subtle)" : "var(--bg-subtle)",
+                          color: selected ? "var(--accent-text)" : "var(--text-main)",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+                          <div
+                            style={{
+                              display: "flex",
+                              width: "32px",
+                              height: "10px",
+                              borderRadius: "9999px",
+                              overflow: "hidden",
+                              border: "1px solid var(--border-subtle)",
+                              flexShrink: 0,
+                            }}
+                          >
+                            {v.colors.map((c, idx) => (
+                              <div key={idx} style={{ flex: 1, backgroundColor: c }} />
+                            ))}
+                          </div>
+                          <span>{v.label}</span>
+                        </div>
+                        {selected && <Check size={13} />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </Popover.Content>
+            </Popover.Positioner>
+          </Popover.Root>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(155px, 1fr))", gap: "0.6rem" }}>
-          {THEME_CONFIGS.map((t) => {
-            const isSelected = (theme || "park-light") === t.id;
+        {/* Consolidated Theme Family Grid */}
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fill, minmax(175px, 1fr))",
+            gap: "0.65rem",
+          }}
+        >
+          {THEME_FAMILIES.map((family) => {
+            const isSelected = activeFamily.id === family.id;
+            const previewVariant = isSelected ? activeVariant : family.variants[0];
+
             return (
               <div
-                key={t.id}
-                onClick={() => setTheme(t.id)}
+                key={family.id}
+                onPointerDown={() => {
+                  tuneOpenOnPointerDownRef.current = themeTuneOpen;
+                }}
+                onClick={() => {
+                  if (isSelected) {
+                    if (tuneOpenOnPointerDownRef.current) {
+                      tuneOpenOnPointerDownRef.current = false;
+                      return;
+                    }
+                    setThemeTuneOpen(true);
+                    return;
+                  }
+                  setTheme(family.variants[0].id);
+                }}
                 style={{
-                  padding: "0.65rem 0.8rem",
+                  padding: "0.7rem 0.85rem",
                   borderRadius: "var(--radius-btn, 6px)",
                   border: "1.5px solid",
                   borderColor: isSelected ? "var(--accent-solid)" : "var(--border-subtle)",
@@ -355,13 +521,25 @@ export function SettingsPage() {
                   transition: "all 0.15s ease",
                   display: "flex",
                   flexDirection: "column",
-                  gap: "0.45rem",
+                  gap: "0.4rem",
                 }}
               >
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                  <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--text-main)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                    {t.name}
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.35rem" }}>
+                  <span
+                    style={{
+                      fontSize: "0.82rem",
+                      fontWeight: 600,
+                      color: "var(--text-main)",
+                      whiteSpace: "nowrap",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                    }}
+                  >
+                    {family.name}
                   </span>
+                  {isSelected && (
+                    <Check size={13} style={{ color: "var(--accent-text)", flexShrink: 0 }} />
+                  )}
                 </div>
 
                 <div
@@ -371,9 +549,10 @@ export function SettingsPage() {
                     width: "100%",
                     borderRadius: "9999px",
                     overflow: "hidden",
+                    marginTop: "0.1rem",
                   }}
                 >
-                  {t.colors.map((c, i) => (
+                  {previewVariant.colors.map((c, i) => (
                     <div
                       key={i}
                       style={{

@@ -8,7 +8,7 @@ import { DEFAULT_RULES_SETTINGS } from "@/services/ruleEngine";
 import { DomainMergeConfig, DEFAULT_DOMAIN_MERGE_CONFIG } from "@/services/domainMergeEngine";
 import { AIPromptsConfig, DEFAULT_AI_PROMPTS } from "@/constants/aiPrompts";
 
-import { AppTheme } from "@/constants/themes";
+import { AppTheme, normalizeAppTheme } from "@/constants/themes";
 
 export type { AppTheme };
 export type AppPage = "workbench" | "process" | "rules" | "ai" | "settings";
@@ -544,7 +544,7 @@ export const useConfigStore = create<ConfigState>()(
         }),
 
       setActivePage: (page) => set({ activePage: page }),
-      setTheme: (theme) => set({ theme }),
+      setTheme: (theme) => set({ theme: normalizeAppTheme(theme) }),
 
       setAIConfig: (config) =>
         set((state) => ({

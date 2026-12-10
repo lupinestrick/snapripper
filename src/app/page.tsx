@@ -15,7 +15,7 @@ import { toast } from "@/store/useFeedbackStore";
 import { Button } from "@/components/ui/button";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
-import { isLightTheme } from "@/constants/themes";
+import { isLightTheme, normalizeAppTheme } from "@/constants/themes";
 import { Loader2 } from "lucide-react";
 
 export default function WorkbenchPage() {
@@ -35,16 +35,17 @@ export default function WorkbenchPage() {
 
   // Sync theme with HTML document element
   useEffect(() => {
-    const activeTheme = theme || "park-light";
-    document.documentElement.setAttribute("data-theme", activeTheme);
+    const activeTheme = normalizeAppTheme(theme);
+    const root = document.documentElement;
+    root.setAttribute("data-theme", activeTheme);
     document.body.setAttribute("data-theme", activeTheme);
     const isLight = isLightTheme(activeTheme);
     if (isLight) {
-      document.documentElement.classList.remove("dark");
-      document.documentElement.classList.add("light");
+      root.classList.remove("dark");
+      root.classList.add("light");
     } else {
-      document.documentElement.classList.remove("light");
-      document.documentElement.classList.add("dark");
+      root.classList.remove("light");
+      root.classList.add("dark");
     }
   }, [theme]);
 
