@@ -227,12 +227,17 @@ export function AIPage() {
     aiChatMessages,
     aiChatSessions,
     activeChatSessionId,
+    generatingAiSessions,
     addAiChatMessage,
     updateSchemeInChat,
     startNewAiChat,
     selectAiChatSession,
     renameAiChatSession,
     deleteAiChatSession,
+    beginAiGeneration,
+    updateAiGeneration,
+    endAiGeneration,
+    abortAiGeneration,
     setAiProcessedCache,
     setIsAIDiffModalOpen,
     setActiveMergeReport,
@@ -246,10 +251,10 @@ export function AIPage() {
   const sharedTaggingAbortRef = useRef<AbortController | null>(null);
 
   const [inputPrompt, setInputPrompt] = useState("");
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [liveTrace, setLiveTrace] = useState<ThinkingTrace | null>(null);
-  const [statusText, setStatusText] = useState("");
-  const abortGenerationRef = useRef<AbortController | null>(null);
+  const activeGenState = activeChatSessionId ? generatingAiSessions[activeChatSessionId] : undefined;
+  const isGenerating = Boolean(activeGenState);
+  const liveTrace = activeGenState?.liveTrace ?? null;
+  const statusText = activeGenState?.statusText ?? "";
   const [applyingSchemeId, setApplyingSchemeId] = useState<string | null>(null);
   const [granularity, setGranularity] = useState<ClusterGranularity>("balanced");
   const [clusterInspectorOpen, setClusterInspectorOpen] = useState(false);
@@ -397,8 +402,15 @@ export function AIPage() {
       text: "先生成快照结构诊断摘要，并给出可选整理方向",
     });
 
-    setIsGenerating(true);
-    setStatusText(`正在由 ${aiConfig.model || currentProviderDef.model} 生成结构诊断与反问选项...`);
+    const originSessionId = useSnapshotStore.getState().activeChatSessionId;
+    const diagController = new AbortController();
+    if (originSessionId) {
+      beginAiGeneration(
+        originSessionId,
+        diagController,
+        `正在由 ${aiConfig.model || currentProviderDef.model} 生成结构诊断与反问选项...`
+      );
+    }
 
     let usageRecorded = false;
     try {
@@ -413,30 +425,39 @@ export function AIPage() {
           },
         }
       );
+      if (diagController.signal.aborted) return;
       if (!usageRecorded) {
         recordAIUsage({ promptTokens: 0, completionTokens: 0 });
       }
 
-      addAiChatMessage({
-        id: `ai_diag_${Date.now()}`,
-        sender: "assistant",
-        timestamp: Date.now(),
-        text,
-        directionChips: chips,
-        clusterReport: scopedReport,
-      });
+      addAiChatMessage(
+        {
+          id: `ai_diag_${Date.now()}`,
+          sender: "assistant",
+          timestamp: Date.now(),
+          text,
+          directionChips: chips,
+          clusterReport: scopedReport,
+        },
+        originSessionId || undefined
+      );
     } catch (err: any) {
-      addAiChatMessage({
-        id: `ai_diag_err_${Date.now()}`,
-        sender: "assistant",
-        timestamp: Date.now(),
-        text: `⚠️ **诊断请求失败** (${err.message || "连接异常"})\n\n你仍可直接选择下方预设整理方向或使用离线方案：`,
-        directionChips: DEFAULT_ARCHITECT_DIRECTION_CHIPS,
-        clusterReport: scopedReport,
-      });
+      if (diagController.signal.aborted) return;
+      addAiChatMessage(
+        {
+          id: `ai_diag_err_${Date.now()}`,
+          sender: "assistant",
+          timestamp: Date.now(),
+          text: `⚠️ **诊断请求失败** (${err.message || "连接异常"})\n\n你仍可直接选择下方预设整理方向或使用离线方案：`,
+          directionChips: DEFAULT_ARCHITECT_DIRECTION_CHIPS,
+          clusterReport: scopedReport,
+        },
+        originSessionId || undefined
+      );
     } finally {
-      setIsGenerating(false);
-      setStatusText("");
+      if (originSessionId) {
+        endAiGeneration(originSessionId, diagController);
+      }
     }
   };
 
@@ -515,14 +536,14 @@ export function AIPage() {
     const lockNote =
       lockedNames.length > 0 ? `\n\n（注意：用户已锁定排除以下面板，请勿包含它们：${lockedNames.join("、")}）` : "";
 
-    setIsGenerating(true);
-    setStatusText(
-      `已压缩 ${scopedReport.clusters.length} 微簇 · 请求 ${aiConfig.model || currentProviderDef.model}...`
-    );
-
     let usageRecorded = false;
     const controller = new AbortController();
-    abortGenerationRef.current = controller;
+    const sessionKey = originSessionId || `chat_${Date.now()}`;
+    beginAiGeneration(
+      sessionKey,
+      controller,
+      `已压缩 ${scopedReport.clusters.length} 微簇 · 请求 ${aiConfig.model || currentProviderDef.model}...`
+    );
     const turnStartedAt = Date.now();
     const modelCallStartedAt = Date.now();
     let turnPromptTokens = 0;
@@ -539,47 +560,59 @@ export function AIPage() {
       .filter(Boolean)
       .join(" · ");
 
-    setLiveTrace({
-      modelName: activeModelName,
-      providerName: currentProviderDef.name,
-      durationMs: 0,
-      steps: [
-        {
-          stage: "cluster",
-          title: "本地微簇预聚类",
-          summary: clusterStepSummary,
-          detail: clusterStepDetail,
-          status: "done",
+    updateAiGeneration(
+      sessionKey,
+      {
+        liveTrace: {
+          modelName: activeModelName,
+          providerName: currentProviderDef.name,
+          durationMs: 0,
+          steps: [
+            {
+              stage: "cluster",
+              title: "本地微簇预聚类",
+              summary: clusterStepSummary,
+              detail: clusterStepDetail,
+              status: "done",
+            },
+            {
+              stage: "model",
+              title: `${currentProviderDef.name} (${activeModelName})`,
+              summary: `模式：${modeLabel} · 正在连接并等待模型输出…`,
+              status: "running",
+            },
+            {
+              stage: "verify",
+              title: "质量评估与结构校验",
+              summary: "等待模型输出后进行本地校验与修复",
+              status: "pending",
+            },
+          ],
         },
-        {
-          stage: "model",
-          title: `${currentProviderDef.name} (${activeModelName})`,
-          summary: `模式：${modeLabel} · 正在连接并等待模型输出…`,
-          status: "running",
-        },
-        {
-          stage: "verify",
-          title: "质量评估与结构校验",
-          summary: "等待模型输出后进行本地校验与修复",
-          status: "pending",
-        },
-      ],
-    });
+      },
+      controller
+    );
 
     const liveTimer = window.setInterval(() => {
       const now = Date.now();
-      setLiveTrace((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          durationMs: now - turnStartedAt,
-          steps: prev.steps.map((st) =>
-            st.stage === "model" && st.status === "running"
-              ? { ...st, durationMs: now - modelCallStartedAt }
-              : st
-          ),
-        };
-      });
+      updateAiGeneration(
+        sessionKey,
+        {
+          liveTrace: (prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              durationMs: now - turnStartedAt,
+              steps: prev.steps.map((st) =>
+                st.stage === "model" && st.status === "running"
+                  ? { ...st, durationMs: now - modelCallStartedAt }
+                  : st
+              ),
+            };
+          },
+        },
+        controller
+      );
     }, 200);
 
     try {
@@ -605,39 +638,49 @@ export function AIPage() {
           signal: controller.signal,
           onReasoningChunk: (_chunk, fullReasoning) => {
             streamReasoning = fullReasoning;
-            setLiveTrace((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    reasoning: fullReasoning,
-                    steps: prev.steps.map((st) =>
-                      st.stage === "model"
-                        ? {
-                            ...st,
-                            summary: `模式：${modeLabel} · 实时推理中（已输出 ${fullReasoning.length} 字）`,
-                          }
-                        : st
-                    ),
-                  }
-                : prev
+            updateAiGeneration(
+              sessionKey,
+              {
+                liveTrace: (prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        reasoning: fullReasoning,
+                        steps: prev.steps.map((st) =>
+                          st.stage === "model"
+                            ? {
+                                ...st,
+                                summary: `模式：${modeLabel} · 实时推理中（已输出 ${fullReasoning.length} 字）`,
+                              }
+                            : st
+                        ),
+                      }
+                    : prev,
+              },
+              controller
             );
           },
           onContentChunk: (_chunk, fullContent) => {
             if (!streamReasoning) {
-              setLiveTrace((prev) =>
-                prev
-                  ? {
-                      ...prev,
-                      steps: prev.steps.map((st) =>
-                        st.stage === "model"
-                          ? {
-                              ...st,
-                              summary: `模式：${modeLabel} · 正在接收方案输出（${fullContent.length} 字）`,
-                            }
-                          : st
-                      ),
-                    }
-                  : prev
+              updateAiGeneration(
+                sessionKey,
+                {
+                  liveTrace: (prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          steps: prev.steps.map((st) =>
+                            st.stage === "model"
+                              ? {
+                                  ...st,
+                                  summary: `模式：${modeLabel} · 正在接收方案输出（${fullContent.length} 字）`,
+                                }
+                              : st
+                          ),
+                        }
+                      : prev,
+                },
+                controller
               );
             }
           },
@@ -655,36 +698,41 @@ export function AIPage() {
         recordAIUsage({ promptTokens: 0, completionTokens: 0 });
       }
 
-      setLiveTrace((prev) =>
-        prev
-          ? {
-              ...prev,
-              durationMs: Date.now() - turnStartedAt,
-              promptTokens: turnPromptTokens,
-              completionTokens: turnCompletionTokens,
-              reasoning: finalReasoning,
-              steps: prev.steps.map((st) => {
-                if (st.stage === "model") {
-                  return {
-                    ...st,
-                    status: "done",
-                    durationMs: modelDurationMs,
-                    summary: finalReasoning
-                      ? `模式：${modeLabel} · 返回 ${finalReasoning.length} 字原生推理`
-                      : `模式：${modeLabel} · 模型响应已完成`,
-                  };
+      updateAiGeneration(
+        sessionKey,
+        {
+          liveTrace: (prev) =>
+            prev
+              ? {
+                  ...prev,
+                  durationMs: Date.now() - turnStartedAt,
+                  promptTokens: turnPromptTokens,
+                  completionTokens: turnCompletionTokens,
+                  reasoning: finalReasoning,
+                  steps: prev.steps.map((st) => {
+                    if (st.stage === "model") {
+                      return {
+                        ...st,
+                        status: "done",
+                        durationMs: modelDurationMs,
+                        summary: finalReasoning
+                          ? `模式：${modeLabel} · 返回 ${finalReasoning.length} 字原生推理`
+                          : `模式：${modeLabel} · 模型响应已完成`,
+                      };
+                    }
+                    if (st.stage === "verify") {
+                      return {
+                        ...st,
+                        status: "running",
+                        summary: "正在校验方案结构与微簇引用…",
+                      };
+                    }
+                    return st;
+                  }),
                 }
-                if (st.stage === "verify") {
-                  return {
-                    ...st,
-                    status: "running",
-                    summary: "正在校验方案结构与微簇引用…",
-                  };
-                }
-                return st;
-              }),
-            }
-          : prev
+              : prev,
+        },
+        controller
       );
 
       const resultReport = schemes?.length ? scopedReport : localClusterReport(scopedReport);
@@ -705,7 +753,7 @@ export function AIPage() {
           useConfigStore.getState().aiUsageStats
         );
         if (limitAfterGeneration.ok) {
-          setStatusText("正在校验方案结构…");
+          updateAiGeneration(sessionKey, { statusText: "正在校验方案结构…" }, controller);
           const repair = await repairSchemesIfNeeded(
             { ...aiConfig, callSettings: aiCallSettings },
             scopedReport,
@@ -781,6 +829,7 @@ export function AIPage() {
         toast.warning("AI 未输出有效 JSON 方案（可能因思考过程过长被截断），已自动切换为本地兜底方案");
       }
 
+      if (controller.signal.aborted) return;
       addAiChatMessage(aiMsg, originSessionId);
     } catch (err: any) {
       if (controller.signal.aborted) {
@@ -830,10 +879,7 @@ export function AIPage() {
       addAiChatMessage(errorReply, originSessionId);
     } finally {
       window.clearInterval(liveTimer);
-      abortGenerationRef.current = null;
-      setLiveTrace(null);
-      setIsGenerating(false);
-      setStatusText("");
+      endAiGeneration(sessionKey, controller);
     }
   };
 
@@ -1224,6 +1270,7 @@ export function AIPage() {
                   ) : (
                     aiChatSessions.map((session) => {
                       const isActive = session.id === activeChatSessionId;
+                      const isSessionGenerating = Boolean(generatingAiSessions[session.id]);
                       const isEditing = editingSessionId === session.id;
                       return (
                         <div
@@ -1279,14 +1326,27 @@ export function AIPage() {
                               style={{
                                 flex: 1,
                                 minWidth: 0,
-                                overflow: "hidden",
-                                textOverflow: "ellipsis",
-                                whiteSpace: "nowrap",
-                                fontWeight: isActive ? 600 : 400,
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "0.3rem",
                               }}
                               title={session.title}
                             >
-                              {session.title}
+                              {isSessionGenerating && (
+                                <Loader2 size={11} className="animate-spin" style={{ color: "var(--accent)", flexShrink: 0 }} />
+                              )}
+                              <span
+                                style={{
+                                  flex: 1,
+                                  minWidth: 0,
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                  fontWeight: isActive ? 600 : 400,
+                                }}
+                              >
+                                {session.title}
+                              </span>
                             </span>
                           )}
 
@@ -1335,7 +1395,7 @@ export function AIPage() {
                             <button
                               type="button"
                               onClick={() => deleteAiChatSession(session.id)}
-                              title="删除对话"
+                              title={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
                               style={{
                                 background: "transparent",
                                 border: "none",
@@ -1401,6 +1461,7 @@ export function AIPage() {
           ) : (
             aiChatSessions.map((session) => {
               const isActive = session.id === activeChatSessionId;
+              const isSessionGenerating = Boolean(generatingAiSessions[session.id]);
               return (
                 <div
                   key={session.id}
@@ -1418,19 +1479,27 @@ export function AIPage() {
                       font: "inherit",
                       cursor: "pointer",
                       padding: 0,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "0.3rem",
                       overflow: "hidden",
                       textOverflow: "ellipsis",
                       whiteSpace: "nowrap",
                       maxWidth: "160px",
                     }}
                   >
-                    {session.title}
+                    {isSessionGenerating && (
+                      <Loader2 size={11} className="animate-spin" style={{ color: "var(--accent)", flexShrink: 0 }} />
+                    )}
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {session.title}
+                    </span>
                   </button>
                   <button
                     type="button"
                     className="sr-hstrip-close"
                     onClick={() => deleteAiChatSession(session.id)}
-                    title="删除对话"
+                    title={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
                     aria-label={`删除对话 ${session.title}`}
                   >
                     <X size={11} />
@@ -1464,7 +1533,7 @@ export function AIPage() {
           }}
         >
           {/* Phase 1: 0-Token Local Summary & Direction Selector Card */}
-          {aiChatMessages.length === 0 && (
+          {aiChatMessages.length === 0 && !isGenerating && (
             <div
               style={{
                 display: "flex",
@@ -2088,7 +2157,9 @@ export function AIPage() {
               type="button"
               onClick={() => {
                 if (isGenerating) {
-                  abortGenerationRef.current?.abort();
+                  if (activeChatSessionId) {
+                    abortAiGeneration(activeChatSessionId);
+                  }
                 } else {
                   handleSendMessage();
                 }

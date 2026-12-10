@@ -2,7 +2,12 @@ import { create } from "zustand";
 import { persist, createJSONStorage, StateStorage } from "zustand/middleware";
 import { get as idbGet, set as idbSet, del as idbDel } from "idb-keyval";
 import { SideberySnapshot, SideberyTab, TabTreeNode, CategorizationRule } from "@/types/sidebery";
-import { ProportionReport, AIProcessedCache, CategoryProportion, AIChatMessage, AIChatSession, AIMergeReport } from "@/types/ai";
+import { ProportionReport, AIProcessedCache, CategoryProportion, AIChatMessage, AIChatSession, AIMergeReport, ThinkingTrace } from "@/types/ai";
+
+export interface ActiveAIGenerationState {
+  liveTrace: ThinkingTrace | null;
+  statusText: string;
+}
 import { parseSnapshot, buildTabTree, flattenTabTree } from "@/services/snapshotParser";
 import { buildWorkbenchRulePredicate } from "@/services/ruleEngine";
 import { useConfigStore } from "./useConfigStore";
@@ -129,6 +134,7 @@ interface SnapshotStoreState {
   aiChatMessages: AIChatMessage[];
   aiChatSessions: AIChatSession[];
   activeChatSessionId: string | null;
+  generatingAiSessions: Record<string, ActiveAIGenerationState>;
   isAIDiffModalOpen: boolean;
   activeMergeReport: AIMergeReport | null;
   isOverviewHopupOpen: boolean;
@@ -194,6 +200,17 @@ interface SnapshotStoreState {
   selectAiChatSession: (sessionId: string) => void;
   renameAiChatSession: (sessionId: string, newTitle: string) => void;
   deleteAiChatSession: (sessionId: string) => void;
+  beginAiGeneration: (sessionId: string, controller: AbortController, initialStatus?: string) => void;
+  updateAiGeneration: (
+    sessionId: string,
+    updater: {
+      liveTrace?: ThinkingTrace | null | ((prev: ThinkingTrace | null) => ThinkingTrace | null);
+      statusText?: string;
+    },
+    controller?: AbortController
+  ) => void;
+  endAiGeneration: (sessionId: string, controller?: AbortController) => void;
+  abortAiGeneration: (sessionId: string) => void;
   setIsAIDiffModalOpen: (open: boolean) => void;
   setActiveMergeReport: (report: AIMergeReport | null) => void;
   setIsOverviewHopupOpen: (open: boolean) => void;
@@ -206,6 +223,26 @@ interface SnapshotStoreState {
 }
 
 let rowFlashTimer: ReturnType<typeof setTimeout> | null = null;
+const activeAiAbortControllers = new Map<string, AbortController>();
+
+function abortSessionAiController(sessionId: string) {
+  const ctrl = activeAiAbortControllers.get(sessionId);
+  if (ctrl) {
+    try {
+      ctrl.abort();
+    } catch {}
+    activeAiAbortControllers.delete(sessionId);
+  }
+}
+
+function abortAllAiControllers() {
+  for (const ctrl of activeAiAbortControllers.values()) {
+    try {
+      ctrl.abort();
+    } catch {}
+  }
+  activeAiAbortControllers.clear();
+}
 
 function scheduleRowFlashClear(setFn: (partial: Partial<SnapshotStoreState>) => void) {
   if (rowFlashTimer) clearTimeout(rowFlashTimer);
@@ -315,6 +352,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
   aiChatMessages: [],
   aiChatSessions: [],
   activeChatSessionId: null,
+  generatingAiSessions: {},
   isAIDiffModalOpen: false,
   activeMergeReport: null,
   isOverviewHopupOpen: false,
@@ -1053,12 +1091,68 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
     set((state) => {
       const remaining = (state.aiChatSessions || []).filter((s) => s.id !== sessionId);
       const deletingActive = state.activeChatSessionId === sessionId;
+      abortSessionAiController(sessionId);
+      const nextGenerating = { ...state.generatingAiSessions };
+      delete nextGenerating[sessionId];
       return {
         aiChatSessions: remaining,
         activeChatSessionId: deletingActive ? null : state.activeChatSessionId,
         aiChatMessages: deletingActive ? [] : state.aiChatMessages,
+        generatingAiSessions: nextGenerating,
       };
     }),
+  beginAiGeneration: (sessionId, controller, initialStatus = "") => {
+    const existing = activeAiAbortControllers.get(sessionId);
+    if (existing && existing !== controller) {
+      abortSessionAiController(sessionId);
+    }
+    activeAiAbortControllers.set(sessionId, controller);
+    set((state) => ({
+      generatingAiSessions: {
+        ...state.generatingAiSessions,
+        [sessionId]: { liveTrace: null, statusText: initialStatus },
+      },
+    }));
+  },
+  updateAiGeneration: (sessionId, updater, controller) => {
+    if (controller && activeAiAbortControllers.get(sessionId) !== controller) return;
+    set((state) => {
+      const cur = state.generatingAiSessions[sessionId];
+      if (!cur) return state;
+      const nextTrace =
+        typeof updater.liveTrace === "function"
+          ? updater.liveTrace(cur.liveTrace)
+          : updater.liveTrace !== undefined
+            ? updater.liveTrace
+            : cur.liveTrace;
+      const nextStatus = updater.statusText !== undefined ? updater.statusText : cur.statusText;
+      return {
+        generatingAiSessions: {
+          ...state.generatingAiSessions,
+          [sessionId]: { liveTrace: nextTrace, statusText: nextStatus },
+        },
+      };
+    });
+  },
+  endAiGeneration: (sessionId, controller) => {
+    if (controller && activeAiAbortControllers.get(sessionId) !== controller) return;
+    activeAiAbortControllers.delete(sessionId);
+    set((state) => {
+      if (!state.generatingAiSessions[sessionId]) return state;
+      const next = { ...state.generatingAiSessions };
+      delete next[sessionId];
+      return { generatingAiSessions: next };
+    });
+  },
+  abortAiGeneration: (sessionId) => {
+    abortSessionAiController(sessionId);
+    set((state) => {
+      if (!state.generatingAiSessions[sessionId]) return state;
+      const next = { ...state.generatingAiSessions };
+      delete next[sessionId];
+      return { generatingAiSessions: next };
+    });
+  },
   setIsAIDiffModalOpen: (open) => set({ isAIDiffModalOpen: open }),
   setActiveMergeReport: (report: AIMergeReport | null) => set({ activeMergeReport: report }),
   setIsOverviewHopupOpen: (open) => set({ isOverviewHopupOpen: open }),
@@ -1099,6 +1193,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
   },
 
   clearAllCache: () => {
+    abortAllAiControllers();
     clearSnapshotCookies();
     void snapshotStorage.removeItem?.(SNAPSHOT_STORAGE_KEY);
     set({
@@ -1132,6 +1227,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
       aiChatMessages: [],
       aiChatSessions: [],
       activeChatSessionId: null,
+      generatingAiSessions: {},
       isAIDiffModalOpen: false,
       activeMergeReport: null,
       isOverviewHopupOpen: false,
@@ -1184,6 +1280,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
           aiChatMessages: Array.isArray(persistedState.aiChatMessages) ? persistedState.aiChatMessages : [],
           aiChatSessions: Array.isArray(persistedState.aiChatSessions) ? persistedState.aiChatSessions : [],
           activeChatSessionId: persistedState.activeChatSessionId || null,
+          generatingAiSessions: {},
           aiTabTags: persistedState.aiTabTags && typeof persistedState.aiTabTags === "object" ? persistedState.aiTabTags : {},
         };
       },

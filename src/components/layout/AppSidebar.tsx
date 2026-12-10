@@ -25,6 +25,7 @@ import {
   Edit3,
   Check,
   Trash2,
+  Loader2,
 } from "lucide-react";
 
 /**
@@ -68,6 +69,7 @@ export function AppSidebar() {
     setActivePanelId,
     aiChatSessions,
     activeChatSessionId,
+    generatingAiSessions,
     selectAiChatSession,
     renameAiChatSession,
     deleteAiChatSession,
@@ -396,6 +398,7 @@ export function AppSidebar() {
                   ) : (
                     aiChatSessions.map((session) => {
                       const isActive = session.id === activeChatSessionId;
+                      const isSessionGenerating = Boolean(generatingAiSessions[session.id]);
                       const isEditing = editingSessionId === session.id;
                       return (
                         <div
@@ -443,14 +446,31 @@ export function AppSidebar() {
                               style={{
                                 flex: 1,
                                 minWidth: 0,
-                                overflow: "hidden",
-                                textOverflow: "ellipsis",
-                                whiteSpace: "nowrap",
-                                fontWeight: isActive ? 600 : 400,
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "0.3rem",
                               }}
                               title={session.title}
                             >
-                              {session.title}
+                              {isSessionGenerating && (
+                                <Loader2
+                                  size={11}
+                                  className="animate-spin"
+                                  style={{ color: "var(--accent)", flexShrink: 0 }}
+                                />
+                              )}
+                              <span
+                                style={{
+                                  flex: 1,
+                                  minWidth: 0,
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                  fontWeight: isActive ? 600 : 400,
+                                }}
+                              >
+                                {session.title}
+                              </span>
                             </span>
                           )}
 
@@ -499,7 +519,7 @@ export function AppSidebar() {
                             <button
                               type="button"
                               onClick={() => deleteAiChatSession(session.id)}
-                              title="删除对话"
+                              title={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
                               style={{
                                 background: "transparent",
                                 border: "none",
