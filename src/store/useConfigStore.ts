@@ -8,7 +8,19 @@ import { DEFAULT_RULES_SETTINGS } from "@/services/ruleEngine";
 import { DomainMergeConfig, DEFAULT_DOMAIN_MERGE_CONFIG } from "@/services/domainMergeEngine";
 import { AIPromptsConfig, DEFAULT_AI_PROMPTS } from "@/constants/aiPrompts";
 
-import { AppTheme, normalizeAppTheme } from "@/constants/themes";
+import {
+  AppTheme,
+  CatppuccinAccentName,
+  DEFAULT_CATPPUCCIN_ACCENT,
+  DEFAULT_NORD_ACCENT,
+  DEFAULT_PARK_ACCENT,
+  NordAccentName,
+  ParkAccentName,
+  normalizeAppTheme,
+  normalizeCatppuccinAccent,
+  normalizeNordAccent,
+  normalizeParkAccent,
+} from "@/constants/themes";
 
 export type { AppTheme };
 export type AppPage = "workbench" | "process" | "rules" | "ai" | "settings";
@@ -187,6 +199,9 @@ export interface AIThresholds {
 interface ConfigState {
   activePage: AppPage;
   theme: AppTheme;
+  catppuccinAccent: CatppuccinAccentName;
+  parkAccent: ParkAccentName;
+  nordAccent: NordAccentName;
   aiConfig: AIConfig;
   rulesSettings: RulesSettings;
   exemptPinned: boolean;
@@ -228,6 +243,9 @@ interface ConfigState {
 
   setActivePage: (page: AppPage) => void;
   setTheme: (theme: AppTheme) => void;
+  setCatppuccinAccent: (accent: CatppuccinAccentName) => void;
+  setParkAccent: (accent: ParkAccentName) => void;
+  setNordAccent: (accent: NordAccentName) => void;
   setAIConfig: (config: Partial<AIConfig>) => void;
   setRulesSettings: (settings: Partial<RulesSettings>) => void;
   addRule: (rule: Omit<CategorizationRule, "id">) => void;
@@ -262,6 +280,9 @@ export const useConfigStore = create<ConfigState>()(
     (set, get) => ({
       activePage: "workbench",
       theme: "park-light",
+      catppuccinAccent: DEFAULT_CATPPUCCIN_ACCENT,
+      parkAccent: DEFAULT_PARK_ACCENT,
+      nordAccent: DEFAULT_NORD_ACCENT,
       aiConfig: {
         provider: "deepseek",
         baseURL: AI_PROVIDERS.deepseek.baseUrl,
@@ -545,6 +566,12 @@ export const useConfigStore = create<ConfigState>()(
 
       setActivePage: (page) => set({ activePage: page }),
       setTheme: (theme) => set({ theme: normalizeAppTheme(theme) }),
+      setCatppuccinAccent: (accent) =>
+        set({ catppuccinAccent: normalizeCatppuccinAccent(accent) }),
+      setParkAccent: (accent) =>
+        set({ parkAccent: normalizeParkAccent(accent) }),
+      setNordAccent: (accent) =>
+        set({ nordAccent: normalizeNordAccent(accent) }),
 
       setAIConfig: (config) =>
         set((state) => ({
@@ -747,6 +774,11 @@ export const useConfigStore = create<ConfigState>()(
             baseURLs: mergedBaseURLs,
             models: mergedModels,
           },
+          catppuccinAccent: normalizeCatppuccinAccent(
+            persistedState?.catppuccinAccent
+          ),
+          parkAccent: normalizeParkAccent(persistedState?.parkAccent),
+          nordAccent: normalizeNordAccent(persistedState?.nordAccent),
           aiGenerateRulesFirst: persistedState?.aiGenerateRulesFirst ?? true,
           aiTaggingConfig: {
             ...DEFAULT_AI_TAGGING_CONFIG,

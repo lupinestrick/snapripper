@@ -5,7 +5,16 @@ import { useConfigStore, DEFAULT_AI_TAGGING_CONFIG, DEFAULT_UI_SETTINGS } from "
 import { normalizeTagVocabulary } from "@/services/aiTaggingService";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
 import {
+  CATPPUCCIN_ACCENT_LIST,
+  CATPPUCCIN_ACCENTS,
+  NORD_ACCENT_GROUPS,
+  NORD_ACCENT_OPTIONS,
+  PARK_ACCENT_LIST,
+  PARK_ACCENTS,
   THEME_FAMILIES,
+  getCatppuccinAccentHex,
+  getCatppuccinFlavor,
+  getParkFlavor,
   getThemeFamilyByThemeId,
   normalizeAppTheme,
 } from "@/constants/themes";
@@ -94,10 +103,58 @@ const PROMPT_TEMPLATE_ITEMS = [
 
 type PromptTemplateKey = (typeof PROMPT_TEMPLATE_ITEMS)[number]["key"];
 
+interface ThemePreviewMeta {
+  colors: string[];
+  labels: string[];
+  /** Extra thin line under the strip, used by Nord Aurora (text-only accent). */
+  textAccent?: { color: string; label: string };
+}
+
+function AccentSwatch({
+  hex,
+  label,
+  selected,
+  onClick,
+}: {
+  hex: string;
+  label: string;
+  selected: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      aria-pressed={selected}
+      onClick={onClick}
+      style={{
+        width: "100%",
+        aspectRatio: "1 / 1",
+        borderRadius: "9999px",
+        backgroundColor: hex,
+        border: "none",
+        padding: 0,
+        cursor: "pointer",
+        boxShadow: selected
+          ? "0 0 0 2px var(--bg-card), 0 0 0 4px var(--accent)"
+          : "inset 0 0 0 1px rgba(0, 0, 0, 0.14)",
+        transition: "box-shadow 0.15s ease, transform 0.15s ease",
+      }}
+    />
+  );
+}
+
 export function SettingsPage() {
   const {
     theme,
     setTheme,
+    catppuccinAccent,
+    setCatppuccinAccent,
+    parkAccent,
+    setParkAccent,
+    nordAccent,
+    setNordAccent,
     aiConfig,
     setAIConfig,
     togglePinnedModel,
@@ -298,6 +355,24 @@ export function SettingsPage() {
   const activeFamily = getThemeFamilyByThemeId(effectiveTheme);
   const activeVariant =
     activeFamily.variants.find((v) => v.id === effectiveTheme) || activeFamily.variants[0];
+  const catppuccinFlavor = getCatppuccinFlavor(effectiveTheme);
+  const parkFlavor = getParkFlavor(effectiveTheme);
+  const activeAccentLabel = (() => {
+    if (activeFamily.id === "catppuccin") {
+      return (
+        CATPPUCCIN_ACCENT_LIST.find((a) => a.name === catppuccinAccent)?.label ||
+        "紫"
+      );
+    }
+    if (activeFamily.id === "park") {
+      return PARK_ACCENT_LIST.find((a) => a.name === parkAccent)?.label || "绯红";
+    }
+    if (activeFamily.id === "nord") {
+      if (nordAccent === "default") return "默认";
+      return NORD_ACCENT_OPTIONS.find((o) => o.name === nordAccent)?.label || "默认";
+    }
+    return "";
+  })();
 
   return (
     <div
@@ -369,6 +444,11 @@ export function SettingsPage() {
               }}
             >
               {activeFamily.name} · {activeVariant.label}
+              {activeFamily.id === "catppuccin" ||
+              activeFamily.id === "park" ||
+              activeFamily.id === "nord"
+                ? ` · ${activeAccentLabel}`
+                : ""}
             </span>
           </div>
 
@@ -403,7 +483,7 @@ export function SettingsPage() {
               >
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
                   <span style={{ fontSize: "0.8rem", fontWeight: 700 }}>
-                    {activeFamily.name} 变种
+                    {activeFamily.name} Variants
                   </span>
                   <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
                     <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
@@ -454,29 +534,146 @@ export function SettingsPage() {
                           cursor: "pointer",
                         }}
                       >
-                        <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
-                          <div
-                            style={{
-                              display: "flex",
-                              width: "32px",
-                              height: "10px",
-                              borderRadius: "9999px",
-                              overflow: "hidden",
-                              border: "1px solid var(--border-subtle)",
-                              flexShrink: 0,
-                            }}
-                          >
-                            {v.colors.map((c, idx) => (
-                              <div key={idx} style={{ flex: 1, backgroundColor: c }} />
-                            ))}
-                          </div>
-                          <span>{v.label}</span>
-                        </div>
+                        <span>{v.label}</span>
                         {selected && <Check size={13} />}
                       </button>
                     );
                   })}
                 </div>
+
+                {(activeFamily.id === "catppuccin" ||
+                  activeFamily.id === "park" ||
+                  activeFamily.id === "nord") && (
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "0.45rem",
+                      paddingTop: "0.6rem",
+                      borderTop: "1px solid var(--border-subtle)",
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
+                      <span style={{ fontSize: "0.8rem", fontWeight: 700 }}>强调色</span>
+                      <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
+                        {activeAccentLabel}
+                      </span>
+                    </div>
+
+                    {activeFamily.id === "catppuccin" && (
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "repeat(7, 1fr)",
+                          gap: "0.4rem",
+                        }}
+                      >
+                        {CATPPUCCIN_ACCENT_LIST.map(({ name, label }) => (
+                          <AccentSwatch
+                            key={name}
+                            hex={
+                              catppuccinFlavor
+                                ? CATPPUCCIN_ACCENTS[catppuccinFlavor][name]
+                                : CATPPUCCIN_ACCENTS.mocha[name]
+                            }
+                            label={label}
+                            selected={catppuccinAccent === name}
+                            onClick={() => setCatppuccinAccent(name)}
+                          />
+                        ))}
+                      </div>
+                    )}
+
+                    {activeFamily.id === "park" && (
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "repeat(6, 1fr)",
+                          gap: "0.4rem",
+                        }}
+                      >
+                        {PARK_ACCENT_LIST.map(({ name, label }) => (
+                          <AccentSwatch
+                            key={name}
+                            hex={PARK_ACCENTS[parkFlavor][name]}
+                            label={label}
+                            selected={parkAccent === name}
+                            onClick={() => setParkAccent(name)}
+                          />
+                        ))}
+                      </div>
+                    )}
+
+                    {activeFamily.id === "nord" && (
+                      <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+                        {NORD_ACCENT_GROUPS.map((group) => (
+                          <div key={group.id}>
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                gap: "0.5rem",
+                                marginBottom: "0.25rem",
+                                fontSize: "0.68rem",
+                                color: "var(--text-muted)",
+                              }}
+                            >
+                              <span style={{ fontWeight: 600 }}>{group.label}</span>
+                              <span>{group.hint}</span>
+                            </div>
+                            <div
+                              style={{
+                                display: "grid",
+                                gridTemplateColumns: `repeat(${group.accents.length}, 1fr)`,
+                                gap: "0.4rem",
+                              }}
+                            >
+                              {group.accents.map((opt) => (
+                                <AccentSwatch
+                                  key={opt.name}
+                                  hex={opt.hex}
+                                  label={opt.label}
+                                  selected={nordAccent === opt.name}
+                                  onClick={() => setNordAccent(opt.name)}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+
+                        <button
+                          type="button"
+                          onClick={() => setNordAccent("default")}
+                          aria-pressed={nordAccent === "default"}
+                          style={{
+                            alignSelf: "flex-start",
+                            padding: "0.2rem 0.6rem",
+                            borderRadius: "9999px",
+                            fontSize: "0.68rem",
+                            fontWeight: nordAccent === "default" ? 600 : 500,
+                            border: `1px solid ${
+                              nordAccent === "default"
+                                ? "var(--accent-border)"
+                                : "var(--border-subtle)"
+                            }`,
+                            backgroundColor:
+                              nordAccent === "default"
+                                ? "var(--accent-subtle)"
+                                : "transparent",
+                            color:
+                              nordAccent === "default"
+                                ? "var(--accent-text)"
+                                : "var(--text-muted)",
+                            cursor: "pointer",
+                          }}
+                        >
+                          使用主题默认
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
               </Popover.Content>
             </Popover.Positioner>
           </Popover.Root>
@@ -493,6 +690,58 @@ export function SettingsPage() {
           {THEME_FAMILIES.map((family) => {
             const isSelected = activeFamily.id === family.id;
             const previewVariant = isSelected ? activeVariant : family.variants[0];
+            const previewMeta: ThemePreviewMeta = (() => {
+              const baseColors = previewVariant.colors;
+              const labels = ["背景", "表面", "强调色", "文字"];
+
+              if (family.id === "catppuccin") {
+                const hex =
+                  getCatppuccinAccentHex(previewVariant.id, catppuccinAccent) ||
+                  baseColors[2];
+                return {
+                  colors: baseColors.map((c, i) => (i === 2 ? hex : c)),
+                  labels,
+                };
+              }
+
+              if (family.id === "park") {
+                const hex =
+                  PARK_ACCENTS[getParkFlavor(previewVariant.id)][parkAccent];
+                return {
+                  colors: baseColors.map((c, i) => (i === 2 ? hex : c)),
+                  labels,
+                };
+              }
+
+              if (family.id === "nord") {
+                const opt = NORD_ACCENT_OPTIONS.find(
+                  (o) => o.name === nordAccent
+                );
+                if (!opt) {
+                  return { colors: baseColors, labels };
+                }
+                if (opt.group === "aurora") {
+                  // Aurora never changes solid blocks: keep the native Frost
+                  // accent in the strip and show Aurora as a text-accent line.
+                  return {
+                    colors: baseColors,
+                    labels: labels.map((l, i) =>
+                      i === 2 ? "强调色块（Frost）" : l
+                    ),
+                    textAccent: {
+                      color: opt.hex,
+                      label: `文本强调 · ${opt.label}`,
+                    },
+                  };
+                }
+                return {
+                  colors: baseColors.map((c, i) => (i === 2 ? opt.hex : c)),
+                  labels,
+                };
+              }
+
+              return { colors: baseColors, labels };
+            })();
 
             return (
               <div
@@ -545,24 +794,49 @@ export function SettingsPage() {
                 <div
                   style={{
                     display: "flex",
-                    height: "6px",
+                    flexDirection: "column",
+                    gap: "3px",
                     width: "100%",
-                    borderRadius: "9999px",
-                    overflow: "hidden",
                     marginTop: "0.1rem",
                   }}
                 >
-                  {previewVariant.colors.map((c, i) => (
+                  <div
+                    style={{
+                      display: "flex",
+                      height: "7px",
+                      width: "100%",
+                      borderRadius: "9999px",
+                      overflow: "hidden",
+                      boxShadow:
+                        "inset 0 0 0 1px color-mix(in srgb, var(--text-main) 7%, transparent)",
+                    }}
+                  >
+                    {previewMeta.colors.map((c, i) => (
+                      <div
+                        key={i}
+                        style={{
+                          flex: 1,
+                          height: "100%",
+                          backgroundColor: c,
+                          transition: "background-color 180ms ease",
+                        }}
+                        title={`${previewMeta.labels[i]} · ${c}`}
+                      />
+                    ))}
+                  </div>
+
+                  {previewMeta.textAccent && (
                     <div
-                      key={i}
                       style={{
-                        flex: 1,
-                        height: "100%",
-                        backgroundColor: c,
+                        height: "2px",
+                        width: "100%",
+                        borderRadius: "9999px",
+                        backgroundColor: previewMeta.textAccent.color,
+                        transition: "background-color 180ms ease",
                       }}
-                      title={c}
+                      title={previewMeta.textAccent.label}
                     />
-                  ))}
+                  )}
                 </div>
               </div>
             );
@@ -1484,11 +1758,9 @@ export function SettingsPage() {
           {PROMPT_TEMPLATE_ITEMS.map((item) => (
             <div
               key={item.key}
+              className="sr-inset"
               style={{
                 padding: "0.85rem 1rem",
-                borderRadius: "var(--radius-btn, 6px)",
-                backgroundColor: "var(--bg-subtle)",
-                border: "1px solid var(--border-subtle)",
                 display: "flex",
                 flexDirection: "column",
                 gap: "0.55rem",
@@ -1664,11 +1936,9 @@ export function SettingsPage() {
 
           {/* Fixed Tag Vocabulary Editor */}
           <div
+            className="sr-inset"
             style={{
               padding: "0.75rem 0.85rem",
-              borderRadius: "var(--radius-btn, 6px)",
-              backgroundColor: "var(--bg-subtle)",
-              border: "1px solid var(--border-subtle)",
               display: "flex",
               flexDirection: "column",
               gap: "0.6rem",
@@ -2034,6 +2304,7 @@ export function SettingsPage() {
                     display: "flex",
                     flexDirection: "column",
                     backgroundColor: "var(--bg-subtle)",
+                    boxShadow: "var(--shadow-inset)",
                   }}
                 >
                   <Textarea

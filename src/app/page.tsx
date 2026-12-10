@@ -15,7 +15,7 @@ import { toast } from "@/store/useFeedbackStore";
 import { Button } from "@/components/ui/button";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
-import { isLightTheme, normalizeAppTheme } from "@/constants/themes";
+import { isLightTheme, normalizeAppTheme, resolveThemeAccent } from "@/constants/themes";
 import { Loader2 } from "lucide-react";
 
 export default function WorkbenchPage() {
@@ -29,7 +29,8 @@ export default function WorkbenchPage() {
     isOverviewHopupOpen,
     setIsOverviewHopupOpen,
   } = useSnapshotStore();
-  const { activePage, theme } = useConfigStore();
+  const { activePage, theme, catppuccinAccent, parkAccent, nordAccent } =
+    useConfigStore();
 
   const [isDragOver, setIsDragOver] = useState(false);
 
@@ -37,8 +38,14 @@ export default function WorkbenchPage() {
   useEffect(() => {
     const activeTheme = normalizeAppTheme(theme);
     const root = document.documentElement;
+    const accent = resolveThemeAccent(activeTheme, {
+      catppuccinAccent,
+      parkAccent,
+      nordAccent,
+    });
     root.setAttribute("data-theme", activeTheme);
-    document.body.setAttribute("data-theme", activeTheme);
+    root.setAttribute("data-accent", accent.id);
+    root.setAttribute("data-accent-scope", accent.scope);
     const isLight = isLightTheme(activeTheme);
     if (isLight) {
       root.classList.remove("dark");
@@ -47,7 +54,7 @@ export default function WorkbenchPage() {
       root.classList.remove("light");
       root.classList.add("dark");
     }
-  }, [theme]);
+  }, [theme, catppuccinAccent, parkAccent, nordAccent]);
 
   const isFileDrag = (e: React.DragEvent) =>
     Array.from(e.dataTransfer?.types || []).includes("Files");

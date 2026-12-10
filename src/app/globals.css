@@ -295,6 +295,15 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   border-color: var(--border-subtle);
 }
 
+/* Inset (recessed) nested surface — settings gray cards.
+   No outer border; a soft inner shadow makes the block sit "into" the white card. */
+.sr-inset {
+  background-color: var(--bg-subtle);
+  border: none;
+  border-radius: var(--radius-card, 8px);
+  box-shadow: var(--shadow-inset);
+}
+
 .sr-progress {
   width: 100%;
   display: flex;
@@ -725,12 +734,13 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --bg-primary: #fcfcfc;
   --bg-surface: #ffffff;
   --bg-card: #ffffff;
-  --bg-subtle: #f0f0f0;
+  --bg-subtle: color-mix(in srgb, var(--text-main) 5%, var(--bg-card));
   --bg-hover: #eaeaea;
+  --shadow-inset: inset 0 1px 2px rgba(0, 0, 0, 0.05);
 
   /* Borders */
   --border-base: #e8e8e8;
-  --border-subtle: #e0e0e0;
+  --border-subtle: color-mix(in srgb, var(--text-main) 10%, transparent);
   --border-card: #cecece;
   --border-focus: #e93d82;
 
@@ -776,12 +786,13 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --bg-primary: #111111;
   --bg-surface: #181818;
   --bg-card: #202020;
-  --bg-subtle: #2a2a2a;
+  --bg-subtle: color-mix(in srgb, var(--text-main) 5%, var(--bg-card));
   --bg-hover: #262626;
+  --shadow-inset: inset 0 1px 3px rgba(0, 0, 0, 0.4);
 
   /* Borders */
   --border-base: #222222;
-  --border-subtle: #2e2e2e;
+  --border-subtle: color-mix(in srgb, var(--text-main) 10%, transparent);
   --border-card: #383838;
   --border-focus: #e93d82;
 
@@ -827,12 +838,13 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --bg-primary: #e5e9f0;
   --bg-surface: #eceff4;
   --bg-card: #eceff4;
-  --bg-subtle: rgba(46, 52, 64, 0.05);
+  --bg-subtle: color-mix(in srgb, var(--text-main) 5%, var(--bg-card));
   --bg-hover: rgba(46, 52, 64, 0.09);
+  --shadow-inset: inset 0 1px 2px rgba(46, 52, 64, 0.08);
 
   /* Borders */
   --border-base: rgba(46, 52, 64, 0.08);
-  --border-subtle: rgba(46, 52, 64, 0.11);
+  --border-subtle: color-mix(in srgb, var(--text-main) 10%, transparent);
   --border-card: rgba(46, 52, 64, 0.17);
   --border-focus: #5e81ac;
 
@@ -877,12 +889,13 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --bg-primary: #f8f5e4;
   --bg-surface: #fffbef;
   --bg-card: #fffbef;
-  --bg-subtle: rgba(92, 106, 114, 0.055);
+  --bg-subtle: color-mix(in srgb, var(--text-main) 5%, var(--bg-card));
   --bg-hover: rgba(92, 106, 114, 0.09);
+  --shadow-inset: inset 0 1px 2px rgba(92, 106, 114, 0.08);
 
   /* Borders */
   --border-base: rgba(92, 106, 114, 0.08);
-  --border-subtle: rgba(92, 106, 114, 0.12);
+  --border-subtle: color-mix(in srgb, var(--text-main) 10%, transparent);
   --border-card: rgba(92, 106, 114, 0.18);
   --border-focus: #8da101;
 
@@ -927,12 +940,13 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --bg-primary: #f6f0dc;
   --bg-surface: #fdf9ec;
   --bg-card: #fdf9ec;
-  --bg-subtle: rgba(92, 106, 114, 0.055);
+  --bg-subtle: color-mix(in srgb, var(--text-main) 5%, var(--bg-card));
   --bg-hover: rgba(92, 106, 114, 0.09);
+  --shadow-inset: inset 0 1px 2px rgba(76, 88, 95, 0.08);
 
   /* Borders */
   --border-base: rgba(92, 106, 114, 0.08);
-  --border-subtle: rgba(92, 106, 114, 0.11);
+  --border-subtle: color-mix(in srgb, var(--text-main) 10%, transparent);
   --border-card: rgba(92, 106, 114, 0.17);
   --border-focus: #7b8f12;
 
@@ -977,12 +991,13 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --bg-primary: #eae4ca;
   --bg-surface: #f3ead3;
   --bg-card: #f7f0dc;
-  --bg-subtle: rgba(92, 106, 114, 0.06);
+  --bg-subtle: color-mix(in srgb, var(--text-main) 5%, var(--bg-card));
   --bg-hover: rgba(92, 106, 114, 0.1);
+  --shadow-inset: inset 0 1px 2px rgba(92, 106, 114, 0.08);
 
   /* Borders */
   --border-base: rgba(92, 106, 114, 0.09);
-  --border-subtle: rgba(92, 106, 114, 0.13);
+  --border-subtle: color-mix(in srgb, var(--text-main) 10%, transparent);
   --border-card: rgba(92, 106, 114, 0.19);
   --border-focus: #8da101;
 
@@ -1026,12 +1041,13 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --bg-primary: #23292d;
   --bg-surface: #272e33;
   --bg-card: #2e383c;
-  --bg-subtle: #374145;
+  --bg-subtle: color-mix(in srgb, var(--text-main) 5%, var(--bg-card));
   --bg-hover: #414b50;
+  --shadow-inset: inset 0 1px 3px rgba(0, 0, 0, 0.4);
 
   /* Borders */
   --border-base: #323b40;
-  --border-subtle: #3b454a;
+  --border-subtle: color-mix(in srgb, var(--text-main) 10%, transparent);
   --border-card: #495459;
   --border-focus: #a7c080;
 
@@ -1075,12 +1091,13 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --bg-primary: #272e33;
   --bg-surface: #2d353b;
   --bg-card: #343f44;
-  --bg-subtle: #3d484d;
+  --bg-subtle: color-mix(in srgb, var(--text-main) 5%, var(--bg-card));
   --bg-hover: #475258;
+  --shadow-inset: inset 0 1px 3px rgba(0, 0, 0, 0.4);
 
   /* Borders */
   --border-base: #3a454a;
-  --border-subtle: #424e54;
+  --border-subtle: color-mix(in srgb, var(--text-main) 10%, transparent);
   --border-card: #4f5b58;
   --border-focus: #a7c080;
 
@@ -1124,12 +1141,13 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --bg-primary: #2e373d;
   --bg-surface: #333c43;
   --bg-card: #3a464c;
-  --bg-subtle: #434f55;
+  --bg-subtle: color-mix(in srgb, var(--text-main) 5%, var(--bg-card));
   --bg-hover: #4d5960;
+  --shadow-inset: inset 0 1px 3px rgba(0, 0, 0, 0.4);
 
   /* Borders */
   --border-base: #3f4a50;
-  --border-subtle: #48545a;
+  --border-subtle: color-mix(in srgb, var(--text-main) 10%, transparent);
   --border-card: #556166;
   --border-focus: #a7c080;
 
@@ -1174,12 +1192,13 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --bg-primary: #2e3440;
   --bg-surface: #3b4252;
   --bg-card: #3b4252;
-  --bg-subtle: #434c5e;
+  --bg-subtle: color-mix(in srgb, var(--text-main) 5%, var(--bg-card));
   --bg-hover: #4c566a;
+  --shadow-inset: inset 0 1px 3px rgba(0, 0, 0, 0.4);
 
   /* Borders */
   --border-base: #434c5e;
-  --border-subtle: #4c566a;
+  --border-subtle: color-mix(in srgb, var(--text-main) 10%, transparent);
   --border-card: #566177;
   --border-focus: #88c0d0;
 
@@ -1216,20 +1235,39 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --scrollbar-hover: #4c566a;
 }
 
-[data-theme="catppuccin-latte"] {
+:root[data-theme="catppuccin-latte"] {
   color-scheme: light;
+
+  /* Accent palette (official Catppuccin Latte) */
+  --ctp-rosewater: #dc8a78;
+  --ctp-flamingo: #dd7878;
+  --ctp-pink: #ea76cb;
+  --ctp-mauve: #8839ef;
+  --ctp-red: #d20f39;
+  --ctp-maroon: #e64553;
+  --ctp-peach: #fe640b;
+  --ctp-yellow: #df8e1d;
+  --ctp-green: #40a02b;
+  --ctp-teal: #179299;
+  --ctp-sky: #04a5e5;
+  --ctp-sapphire: #209fb5;
+  --ctp-blue: #1e66f5;
+  --ctp-lavender: #7287fd;
+  --ctp-crust: #dce0e8;
+  --ctp-accent: var(--ctp-mauve);
 
   /* Backgrounds (Catppuccin Latte) */
   --bg-canvas: #dce0e8;
   --bg-primary: #e6e9ef;
   --bg-surface: #eff1f5;
-  --bg-card: #f6f7fa;
-  --bg-subtle: rgba(76, 79, 105, 0.06);
+  --bg-card: var(--bg-surface);
+  --bg-subtle: color-mix(in srgb, var(--text-main) 5%, var(--bg-card));
   --bg-hover: rgba(76, 79, 105, 0.1);
+  --shadow-inset: inset 0 1px 2px rgba(76, 79, 105, 0.08);
 
   /* Borders */
   --border-base: #dce0e8;
-  --border-subtle: #ccd0da;
+  --border-subtle: color-mix(in srgb, var(--text-main) 10%, transparent);
   --border-card: #bcc0cc;
   --border-focus: #8839ef;
 
@@ -1265,20 +1303,39 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --scrollbar-hover: #9ca0b0;
 }
 
-[data-theme="catppuccin-frappe"] {
+:root[data-theme="catppuccin-frappe"] {
   color-scheme: dark;
+
+  /* Accent palette (official Catppuccin Frappé) */
+  --ctp-rosewater: #f2d5cf;
+  --ctp-flamingo: #eebebe;
+  --ctp-pink: #f4b8e4;
+  --ctp-mauve: #ca9ee6;
+  --ctp-red: #e78284;
+  --ctp-maroon: #ea999c;
+  --ctp-peach: #ef9f76;
+  --ctp-yellow: #e5c890;
+  --ctp-green: #a6d189;
+  --ctp-teal: #81c8be;
+  --ctp-sky: #99d1db;
+  --ctp-sapphire: #85c1dc;
+  --ctp-blue: #8caaee;
+  --ctp-lavender: #babbf1;
+  --ctp-crust: #232634;
+  --ctp-accent: var(--ctp-mauve);
 
   /* Backgrounds (Catppuccin Frappé) */
   --bg-canvas: #232634;
   --bg-primary: #292c3c;
   --bg-surface: #303446;
-  --bg-card: #383c50;
-  --bg-subtle: #414559;
+  --bg-card: var(--bg-surface);
+  --bg-subtle: color-mix(in srgb, var(--text-main) 5%, var(--bg-card));
   --bg-hover: #51576d;
+  --shadow-inset: inset 0 1px 3px rgba(0, 0, 0, 0.4);
 
   /* Borders */
   --border-base: #363a4e;
-  --border-subtle: #414559;
+  --border-subtle: color-mix(in srgb, var(--text-main) 10%, transparent);
   --border-card: #51576d;
   --border-focus: #ca9ee6;
 
@@ -1314,20 +1371,39 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --scrollbar-hover: #626880;
 }
 
-[data-theme="catppuccin-macchiato"] {
+:root[data-theme="catppuccin-macchiato"] {
   color-scheme: dark;
+
+  /* Accent palette (official Catppuccin Macchiato) */
+  --ctp-rosewater: #f4dbd6;
+  --ctp-flamingo: #f0c6c6;
+  --ctp-pink: #f5bde6;
+  --ctp-mauve: #c6a0f6;
+  --ctp-red: #ed8796;
+  --ctp-maroon: #ee99a0;
+  --ctp-peach: #f5a97f;
+  --ctp-yellow: #eed49f;
+  --ctp-green: #a6da95;
+  --ctp-teal: #8bd5ca;
+  --ctp-sky: #91d7e3;
+  --ctp-sapphire: #7dc4e4;
+  --ctp-blue: #8aadf4;
+  --ctp-lavender: #b7bdf8;
+  --ctp-crust: #181926;
+  --ctp-accent: var(--ctp-mauve);
 
   /* Backgrounds (Catppuccin Macchiato) */
   --bg-canvas: #181926;
   --bg-primary: #1e2030;
   --bg-surface: #24273a;
-  --bg-card: #2d3147;
-  --bg-subtle: #363a4f;
+  --bg-card: var(--bg-surface);
+  --bg-subtle: color-mix(in srgb, var(--text-main) 5%, var(--bg-card));
   --bg-hover: #494d64;
+  --shadow-inset: inset 0 1px 3px rgba(0, 0, 0, 0.4);
 
   /* Borders */
   --border-base: #2d3045;
-  --border-subtle: #363a4f;
+  --border-subtle: color-mix(in srgb, var(--text-main) 10%, transparent);
   --border-card: #494d64;
   --border-focus: #c6a0f6;
 
@@ -1363,21 +1439,40 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --scrollbar-hover: #5b6078;
 }
 
-[data-theme="catppuccin-mocha"] {
+:root[data-theme="catppuccin-mocha"] {
   color-scheme: dark;
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  /* Accent palette (official Catppuccin Mocha) */
+  --ctp-rosewater: #f5e0dc;
+  --ctp-flamingo: #f2cdcd;
+  --ctp-pink: #f5c2e7;
+  --ctp-mauve: #cba6f7;
+  --ctp-red: #f38ba8;
+  --ctp-maroon: #eba0ac;
+  --ctp-peach: #fab387;
+  --ctp-yellow: #f9e2af;
+  --ctp-green: #a6e3a1;
+  --ctp-teal: #94e2d5;
+  --ctp-sky: #89dceb;
+  --ctp-sapphire: #74c7ec;
+  --ctp-blue: #89b4fa;
+  --ctp-lavender: #b4befe;
+  --ctp-crust: #11111b;
+  --ctp-accent: var(--ctp-mauve);
 
   /* Backgrounds (Refined Layered Catppuccin Mocha) */
   --bg-canvas: #11111b;
   --bg-primary: #161622;
   --bg-surface: #1b1b29;
-  --bg-card: #222234;
-  --bg-subtle: #2c2d42;
+  --bg-card: var(--bg-surface);
+  --bg-subtle: color-mix(in srgb, var(--text-main) 5%, var(--bg-card));
   --bg-hover: #353750;
+  --shadow-inset: inset 0 1px 3px rgba(0, 0, 0, 0.4);
 
   /* Borders */
   --border-base: #28293d;
-  --border-subtle: #2e3046;
+  --border-subtle: color-mix(in srgb, var(--text-main) 10%, transparent);
   --border-card: #3b3d57;
   --border-focus: #cba6f7;
 
@@ -1412,6 +1507,147 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   /* Scrollbar */
   --scrollbar-thumb: #2c2d42;
   --scrollbar-hover: #45475a;
+}
+
+/* ==========================================================================
+ * Catppuccin accent customization
+ * `data-accent` is set on <html> (boot script + theme sync). Only Catppuccin
+ * themes opt in via the [data-theme^="catppuccin"] prefix, so switching to
+ * another family automatically falls back to its native accent.
+ * ========================================================================== */
+:root[data-theme^="catppuccin"] {
+  --accent: var(--ctp-accent);
+  --accent-solid: var(--ctp-accent);
+  --accent-hover: color-mix(in srgb, var(--ctp-accent) 88%, var(--text-main));
+  --accent-subtle: color-mix(in srgb, var(--ctp-accent) 14%, transparent);
+  --accent-subtle-hover: color-mix(in srgb, var(--ctp-accent) 24%, transparent);
+  --accent-border: color-mix(in srgb, var(--ctp-accent) 38%, transparent);
+  --accent-text: color-mix(in srgb, var(--ctp-accent) 74%, var(--text-main));
+  --border-focus: var(--ctp-accent);
+  --accent-fg: var(--ctp-accent-fg, #ffffff);
+}
+
+:root[data-theme^="catppuccin"][data-accent="rosewater"] { --ctp-accent: var(--ctp-rosewater); }
+:root[data-theme^="catppuccin"][data-accent="flamingo"] { --ctp-accent: var(--ctp-flamingo); }
+:root[data-theme^="catppuccin"][data-accent="pink"] { --ctp-accent: var(--ctp-pink); }
+:root[data-theme^="catppuccin"][data-accent="mauve"] { --ctp-accent: var(--ctp-mauve); }
+:root[data-theme^="catppuccin"][data-accent="red"] { --ctp-accent: var(--ctp-red); }
+:root[data-theme^="catppuccin"][data-accent="maroon"] { --ctp-accent: var(--ctp-maroon); }
+:root[data-theme^="catppuccin"][data-accent="peach"] { --ctp-accent: var(--ctp-peach); }
+:root[data-theme^="catppuccin"][data-accent="yellow"] { --ctp-accent: var(--ctp-yellow); }
+:root[data-theme^="catppuccin"][data-accent="green"] { --ctp-accent: var(--ctp-green); }
+:root[data-theme^="catppuccin"][data-accent="teal"] { --ctp-accent: var(--ctp-teal); }
+:root[data-theme^="catppuccin"][data-accent="sky"] { --ctp-accent: var(--ctp-sky); }
+:root[data-theme^="catppuccin"][data-accent="sapphire"] { --ctp-accent: var(--ctp-sapphire); }
+:root[data-theme^="catppuccin"][data-accent="blue"] { --ctp-accent: var(--ctp-blue); }
+:root[data-theme^="catppuccin"][data-accent="lavender"] { --ctp-accent: var(--ctp-lavender); }
+
+/* Text/icon color on solid accent surfaces */
+[data-theme="catppuccin-frappe"],
+[data-theme="catppuccin-macchiato"],
+[data-theme="catppuccin-mocha"] {
+  --ctp-accent-fg: var(--ctp-crust);
+}
+
+[data-theme="catppuccin-latte"] {
+  --ctp-accent-fg: #4c4f69;
+}
+
+/* Latte's saturated accents read better with white text */
+[data-theme="catppuccin-latte"][data-accent="mauve"],
+[data-theme="catppuccin-latte"][data-accent="red"],
+[data-theme="catppuccin-latte"][data-accent="maroon"],
+[data-theme="catppuccin-latte"][data-accent="blue"],
+[data-theme="catppuccin-latte"][data-accent="teal"],
+[data-theme="catppuccin-latte"][data-accent="green"],
+[data-theme="catppuccin-latte"][data-accent="sky"],
+[data-theme="catppuccin-latte"][data-accent="sapphire"],
+[data-theme="catppuccin-latte"][data-accent="lavender"] {
+  --ctp-accent-fg: #ffffff;
+}
+
+/* ==========================================================================
+ * Park / Nord accent customization
+ * Park: full-scope presets (accent + solid blocks + tints).
+ * Nord: Frost = full-scope; Aurora = text/icons/focus only, never solid
+ *       blocks or subtle backgrounds (they keep the theme's Frost default).
+ * ========================================================================== */
+:root[data-theme="park-light"] {
+  --acc-crimson: #e93d82;
+  --acc-blue: #0090ff;
+  --acc-purple: #8e4ec6;
+  --acc-green: #30a46c;
+  --acc-teal: #12a594;
+  --acc-pink: #d6409f;
+}
+
+:root[data-theme="park-dark"] {
+  --acc-crimson: #e93d82;
+  --acc-blue: #3e63dd;
+  --acc-purple: #9e6ade;
+  --acc-green: #30a46c;
+  --acc-teal: #12a594;
+  --acc-pink: #d6409f;
+}
+
+:root[data-theme^="nord-"] {
+  --acc-frost-7: #8fbcbb;
+  --acc-frost-8: #88c0d0;
+  --acc-frost-9: #81a1c1;
+  --acc-frost-10: #5e81ac;
+  --acc-frost-7-fg: #2e3440;
+  --acc-frost-8-fg: #2e3440;
+  --acc-frost-9-fg: #2e3440;
+  --acc-frost-10-fg: #eceff4;
+  --acc-aurora-red: #bf616a;
+  --acc-aurora-orange: #d08770;
+  --acc-aurora-yellow: #ebcb8b;
+  --acc-aurora-green: #a3be8c;
+  --acc-aurora-purple: #b48ead;
+}
+
+/* Park presets (full scope) */
+:root[data-theme^="park-"][data-accent="crimson"] { --theme-accent: var(--acc-crimson); --theme-accent-fg: #ffffff; }
+:root[data-theme^="park-"][data-accent="blue"] { --theme-accent: var(--acc-blue); --theme-accent-fg: #ffffff; }
+:root[data-theme^="park-"][data-accent="purple"] { --theme-accent: var(--acc-purple); --theme-accent-fg: #ffffff; }
+:root[data-theme^="park-"][data-accent="green"] { --theme-accent: var(--acc-green); --theme-accent-fg: #ffffff; }
+:root[data-theme^="park-"][data-accent="teal"] { --theme-accent: var(--acc-teal); --theme-accent-fg: #ffffff; }
+:root[data-theme^="park-"][data-accent="pink"] { --theme-accent: var(--acc-pink); --theme-accent-fg: #ffffff; }
+
+/* Nord Frost (full scope) */
+:root[data-theme^="nord-"][data-accent="frost-7"] { --theme-accent: var(--acc-frost-7); --theme-accent-fg: var(--acc-frost-7-fg); }
+:root[data-theme^="nord-"][data-accent="frost-8"] { --theme-accent: var(--acc-frost-8); --theme-accent-fg: var(--acc-frost-8-fg); }
+:root[data-theme^="nord-"][data-accent="frost-9"] { --theme-accent: var(--acc-frost-9); --theme-accent-fg: var(--acc-frost-9-fg); }
+:root[data-theme^="nord-"][data-accent="frost-10"] { --theme-accent: var(--acc-frost-10); --theme-accent-fg: var(--acc-frost-10-fg); }
+
+/* Nord Aurora (text / icon scope only) */
+:root[data-theme^="nord-"][data-accent="aurora-red"] { --theme-accent: var(--acc-aurora-red); }
+:root[data-theme^="nord-"][data-accent="aurora-orange"] { --theme-accent: var(--acc-aurora-orange); }
+:root[data-theme^="nord-"][data-accent="aurora-yellow"] { --theme-accent: var(--acc-aurora-yellow); }
+:root[data-theme^="nord-"][data-accent="aurora-green"] { --theme-accent: var(--acc-aurora-green); }
+:root[data-theme^="nord-"][data-accent="aurora-purple"] { --theme-accent: var(--acc-aurora-purple); }
+
+/* Full scope: derive every accent token from the chosen color */
+:root[data-theme^="park-"][data-accent-scope="full"],
+:root[data-theme^="nord-"][data-accent-scope="full"] {
+  --accent: var(--theme-accent);
+  --accent-solid: var(--theme-accent);
+  --accent-hover: color-mix(in srgb, var(--theme-accent) 88%, var(--text-main));
+  --accent-subtle: color-mix(in srgb, var(--theme-accent) 14%, transparent);
+  --accent-subtle-hover: color-mix(in srgb, var(--theme-accent) 24%, transparent);
+  --accent-border: color-mix(in srgb, var(--theme-accent) 38%, transparent);
+  --accent-text: color-mix(in srgb, var(--theme-accent) 74%, var(--text-main));
+  --accent-fg: var(--theme-accent-fg, #ffffff);
+  --border-focus: var(--theme-accent);
+}
+
+/* Text scope (Aurora): only text, small icons and the focus ring.
+   Solid backgrounds, subtle tints and their foreground stay untouched. */
+:root[data-theme^="park-"][data-accent-scope="text"],
+:root[data-theme^="nord-"][data-accent-scope="text"] {
+  --accent: var(--theme-accent);
+  --accent-text: color-mix(in srgb, var(--theme-accent) 74%, var(--text-main));
+  --border-focus: var(--theme-accent);
 }
 
 * {

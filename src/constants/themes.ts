@@ -216,3 +216,317 @@ export function getThemeFamilyByThemeId(themeId?: AppTheme | string): ThemeFamil
     THEME_FAMILIES[0]
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/* Catppuccin accent customization                                            */
+/* -------------------------------------------------------------------------- */
+
+export type CatppuccinFlavor = "latte" | "frappe" | "macchiato" | "mocha";
+
+export type CatppuccinAccentName =
+  | "rosewater"
+  | "flamingo"
+  | "pink"
+  | "mauve"
+  | "red"
+  | "maroon"
+  | "peach"
+  | "yellow"
+  | "green"
+  | "teal"
+  | "sky"
+  | "sapphire"
+  | "blue"
+  | "lavender";
+
+/** Official Catppuccin accent palette, resolved per flavor. */
+export const CATPPUCCIN_ACCENTS: Record<
+  CatppuccinFlavor,
+  Record<CatppuccinAccentName, string>
+> = {
+  latte: {
+    rosewater: "#dc8a78",
+    flamingo: "#dd7878",
+    pink: "#ea76cb",
+    mauve: "#8839ef",
+    red: "#d20f39",
+    maroon: "#e64553",
+    peach: "#fe640b",
+    yellow: "#df8e1d",
+    green: "#40a02b",
+    teal: "#179299",
+    sky: "#04a5e5",
+    sapphire: "#209fb5",
+    blue: "#1e66f5",
+    lavender: "#7287fd",
+  },
+  frappe: {
+    rosewater: "#f2d5cf",
+    flamingo: "#eebebe",
+    pink: "#f4b8e4",
+    mauve: "#ca9ee6",
+    red: "#e78284",
+    maroon: "#ea999c",
+    peach: "#ef9f76",
+    yellow: "#e5c890",
+    green: "#a6d189",
+    teal: "#81c8be",
+    sky: "#99d1db",
+    sapphire: "#85c1dc",
+    blue: "#8caaee",
+    lavender: "#babbf1",
+  },
+  macchiato: {
+    rosewater: "#f4dbd6",
+    flamingo: "#f0c6c6",
+    pink: "#f5bde6",
+    mauve: "#c6a0f6",
+    red: "#ed8796",
+    maroon: "#ee99a0",
+    peach: "#f5a97f",
+    yellow: "#eed49f",
+    green: "#a6da95",
+    teal: "#8bd5ca",
+    sky: "#91d7e3",
+    sapphire: "#7dc4e4",
+    blue: "#8aadf4",
+    lavender: "#b7bdf8",
+  },
+  mocha: {
+    rosewater: "#f5e0dc",
+    flamingo: "#f2cdcd",
+    pink: "#f5c2e7",
+    mauve: "#cba6f7",
+    red: "#f38ba8",
+    maroon: "#eba0ac",
+    peach: "#fab387",
+    yellow: "#f9e2af",
+    green: "#a6e3a1",
+    teal: "#94e2d5",
+    sky: "#89dceb",
+    sapphire: "#74c7ec",
+    blue: "#89b4fa",
+    lavender: "#b4befe",
+  },
+};
+
+export const DEFAULT_CATPPUCCIN_ACCENT: CatppuccinAccentName = "mauve";
+
+export const CATPPUCCIN_ACCENT_LIST: {
+  name: CatppuccinAccentName;
+  label: string;
+}[] = [
+  { name: "rosewater", label: "玫瑰水" },
+  { name: "flamingo", label: "火烈鸟" },
+  { name: "pink", label: "粉" },
+  { name: "mauve", label: "紫" },
+  { name: "red", label: "红" },
+  { name: "maroon", label: "栗" },
+  { name: "peach", label: "桃" },
+  { name: "yellow", label: "黄" },
+  { name: "green", label: "绿" },
+  { name: "teal", label: "青" },
+  { name: "sky", label: "天" },
+  { name: "sapphire", label: "蓝宝石" },
+  { name: "blue", label: "蓝" },
+  { name: "lavender", label: "薰衣草" },
+];
+
+const CATPPUCCIN_ACCENT_SET = new Set<string>(
+  CATPPUCCIN_ACCENT_LIST.map((a) => a.name)
+);
+
+export function normalizeCatppuccinAccent(
+  value?: string | null
+): CatppuccinAccentName {
+  return value && CATPPUCCIN_ACCENT_SET.has(value)
+    ? (value as CatppuccinAccentName)
+    : DEFAULT_CATPPUCCIN_ACCENT;
+}
+
+export function getCatppuccinFlavor(
+  themeId?: AppTheme | string | null
+): CatppuccinFlavor | null {
+  const normalized = normalizeAppTheme(themeId);
+  if (!normalized.startsWith("catppuccin-")) return null;
+  return normalized.slice("catppuccin-".length) as CatppuccinFlavor;
+}
+
+export function getCatppuccinAccentHex(
+  themeId?: AppTheme | string | null,
+  accent: CatppuccinAccentName = DEFAULT_CATPPUCCIN_ACCENT
+): string | null {
+  const flavor = getCatppuccinFlavor(themeId);
+  return flavor ? CATPPUCCIN_ACCENTS[flavor][accent] : null;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Park / Nord accent customization                                           */
+/* -------------------------------------------------------------------------- */
+
+export type ParkAccentName =
+  | "crimson"
+  | "blue"
+  | "purple"
+  | "green"
+  | "teal"
+  | "pink";
+
+export const DEFAULT_PARK_ACCENT: ParkAccentName = "crimson";
+
+export const PARK_ACCENT_LIST: { name: ParkAccentName; label: string }[] = [
+  { name: "crimson", label: "绯红" },
+  { name: "blue", label: "蓝" },
+  { name: "purple", label: "紫" },
+  { name: "green", label: "绿" },
+  { name: "teal", label: "青" },
+  { name: "pink", label: "粉" },
+];
+
+/** Park uses slightly different tones for light vs dark. */
+export const PARK_ACCENTS: Record<
+  "light" | "dark",
+  Record<ParkAccentName, string>
+> = {
+  light: {
+    crimson: "#e93d82",
+    blue: "#0090ff",
+    purple: "#8e4ec6",
+    green: "#30a46c",
+    teal: "#12a594",
+    pink: "#d6409f",
+  },
+  dark: {
+    crimson: "#e93d82",
+    blue: "#3e63dd",
+    purple: "#9e6ade",
+    green: "#30a46c",
+    teal: "#12a594",
+    pink: "#d6409f",
+  },
+};
+
+export type NordAccentName =
+  | "default"
+  | "frost-7"
+  | "frost-8"
+  | "frost-9"
+  | "frost-10"
+  | "aurora-red"
+  | "aurora-orange"
+  | "aurora-yellow"
+  | "aurora-green"
+  | "aurora-purple";
+
+export const DEFAULT_NORD_ACCENT: NordAccentName = "default";
+
+export interface NordAccentOption {
+  name: Exclude<NordAccentName, "default">;
+  label: string;
+  hex: string;
+  /** Text color for solid accent blocks (full-scope only). */
+  fg: string;
+  group: "frost" | "aurora";
+}
+
+/** Official Nord Frost (nord7–10) and Aurora (nord11–15) accents. */
+export const NORD_ACCENT_OPTIONS: NordAccentOption[] = [
+  { name: "frost-7", label: "Frost 7", hex: "#8fbcbb", fg: "#2e3440", group: "frost" },
+  { name: "frost-8", label: "Frost 8", hex: "#88c0d0", fg: "#2e3440", group: "frost" },
+  { name: "frost-9", label: "Frost 9", hex: "#81a1c1", fg: "#2e3440", group: "frost" },
+  { name: "frost-10", label: "Frost 10", hex: "#5e81ac", fg: "#eceff4", group: "frost" },
+  { name: "aurora-red", label: "Aurora 红", hex: "#bf616a", fg: "#eceff4", group: "aurora" },
+  { name: "aurora-orange", label: "Aurora 橙", hex: "#d08770", fg: "#2e3440", group: "aurora" },
+  { name: "aurora-yellow", label: "Aurora 黄", hex: "#ebcb8b", fg: "#2e3440", group: "aurora" },
+  { name: "aurora-green", label: "Aurora 绿", hex: "#a3be8c", fg: "#2e3440", group: "aurora" },
+  { name: "aurora-purple", label: "Aurora 紫", hex: "#b48ead", fg: "#2e3440", group: "aurora" },
+];
+
+export const NORD_ACCENT_GROUPS: {
+  id: "frost" | "aurora";
+  label: string;
+  hint: string;
+  accents: NordAccentOption[];
+}[] = [
+  {
+    id: "frost",
+    label: "Frost",
+    hint: "完整强调色",
+    accents: NORD_ACCENT_OPTIONS.filter((o) => o.group === "frost"),
+  },
+  {
+    id: "aurora",
+    label: "Aurora",
+    hint: "仅文本 / 图标",
+    accents: NORD_ACCENT_OPTIONS.filter((o) => o.group === "aurora"),
+  },
+];
+
+const PARK_ACCENT_SET = new Set<string>(PARK_ACCENT_LIST.map((a) => a.name));
+const NORD_ACCENT_SET = new Set<string>([
+  "default",
+  ...NORD_ACCENT_OPTIONS.map((o) => o.name),
+]);
+
+export function normalizeParkAccent(value?: string | null): ParkAccentName {
+  return value && PARK_ACCENT_SET.has(value)
+    ? (value as ParkAccentName)
+    : DEFAULT_PARK_ACCENT;
+}
+
+export function normalizeNordAccent(value?: string | null): NordAccentName {
+  return value && NORD_ACCENT_SET.has(value)
+    ? (value as NordAccentName)
+    : DEFAULT_NORD_ACCENT;
+}
+
+export function getParkFlavor(
+  themeId?: AppTheme | string | null
+): "light" | "dark" {
+  return normalizeAppTheme(themeId) === "park-dark" ? "dark" : "light";
+}
+
+export function isAuroraAccent(accentId?: string | null): boolean {
+  return Boolean(accentId && accentId.startsWith("aurora-"));
+}
+
+export type ThemeAccentScope = "default" | "full" | "text";
+
+export interface ThemeAccentSelection {
+  id: string;
+  scope: ThemeAccentScope;
+}
+
+/**
+ * Resolve which accent id should be written to `<html data-accent>` for the
+ * active theme, plus how broadly it may be applied.
+ * - Catppuccin: full scope, per-flavor palette.
+ * - Park: full scope presets.
+ * - Nord: Frost = full scope; Aurora = text/icons only; "default" = native.
+ */
+export function resolveThemeAccent(
+  themeId: AppTheme | string | null | undefined,
+  accents: {
+    parkAccent: ParkAccentName;
+    nordAccent: NordAccentName;
+    catppuccinAccent: CatppuccinAccentName;
+  }
+): ThemeAccentSelection {
+  const theme = normalizeAppTheme(themeId);
+
+  if (theme.startsWith("catppuccin-")) {
+    return { id: accents.catppuccinAccent, scope: "full" };
+  }
+
+  if (theme.startsWith("park-")) {
+    return { id: normalizeParkAccent(accents.parkAccent), scope: "full" };
+  }
+
+  if (theme.startsWith("nord-")) {
+    const id = normalizeNordAccent(accents.nordAccent);
+    if (id === "default") return { id, scope: "default" };
+    return { id, scope: isAuroraAccent(id) ? "text" : "full" };
+  }
+
+  return { id: "default", scope: "default" };
+}
