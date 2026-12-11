@@ -85,7 +85,9 @@ export const DEFAULT_RULES_GENERATOR_PROMPT = `你是一个 Sidebery 标签页�
 可用字段说明：
 - \`matchMode\`："all"（AND，全部满足）或 "any"（OR，满足任一）
 - \`conditions[].field\`："domain" | "urlPath" | "title" | "url" | "panel" | "container"
-- \`conditions[].operator\`："contains" | "notContains" | "equals" | "regex"
+- \`conditions[].operator\`："contains"（包含） | "notContains"（不包含） | "equals"（等于） | "notEquals"（不等于） | "startsWith"（以...开头） | "notStartsWith"（不以...开头） | "regex"（正则匹配）
+- \`scope\`："all"（全局生效） | "panel"（限指定面板，需提供 targetScopeId） | "container"（限指定容器，需提供 targetScopeId）
+- \`minThreshold\`：最低命中标签数才执行动作（默认 2，小快照可设 1）
 - \`action.type\`："group"（建组） | "moveToPanel"（移入指定面板，需提供 targetPanelId） | "groupAndMove"（建组并移入 targetPanelId） | "exempt"（跳过保护）`;
 
 /**

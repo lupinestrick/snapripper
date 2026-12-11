@@ -11,6 +11,7 @@ import { flattenTabTree } from "@/services/snapshotParser";
 import {
   buildUnmatchedSnapshotContext,
   formatRuleConditionsCompact,
+  matchTabWithRule,
   mergeRuleConditions,
   previewRulesOnTabs,
   parseAIRulesFromResponse,
@@ -20,8 +21,10 @@ import {
   getProviderMeta,
   sendAIConversationRequest,
 } from "@/services/aiService";
+import { ThinkingTrace } from "@/types/ai";
 import { DEFAULT_RULES_GENERATOR_PROMPT } from "@/constants/aiPrompts";
 import { MarkdownView } from "@/components/ai/MarkdownView";
+import { ThinkingTraceView } from "@/components/ai/ThinkingTraceView";
 import { AIModelDropdown } from "@/components/ai/AIModelDropdown";
 import { RuleEditorModal } from "./RuleEditorModal";
 import { Dialog } from "@/components/ui/dialog";
@@ -46,6 +49,10 @@ import {
   Trash2,
   Check,
   GitMerge,
+  Square,
+  Eye,
+  Wrench,
+  Paperclip,
 } from "lucide-react";
 
 interface AIRulesChatModalProps {
@@ -58,6 +65,10 @@ interface ChatMessage {
   sender: "user" | "assistant";
   text: string;
   suggestedRules?: Omit<CategorizationRule, "id">[];
+  thinkingTrace?: ThinkingTrace;
+  validationErrorSummary?: string;
+  referencedRuleNames?: string[];
+  referencedRulesPayload?: string;
 }
 
 interface RuleChatSession {
@@ -142,10 +153,15 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
   const [editingTitleValue, setEditingTitleValue] = useState("");
   const [inputPrompt, setInputPrompt] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
+  const [liveTrace, setLiveTrace] = useState<ThinkingTrace | null>(null);
   const [includeSnapshotContext, setIncludeSnapshotContext] = useState(true);
+  const [includeExistingRules, setIncludeExistingRules] = useState(true);
+  const [referencedRuleIds, setReferencedRuleIds] = useState<string[]>([]);
+  const [refMenuOpen, setRefMenuOpen] = useState(false);
   const [addedRuleKeys, setAddedRuleKeys] = useState<Set<string>>(new Set());
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [mergeMenuRuleId, setMergeMenuRuleId] = useState<string | null>(null);
+  const [previewRuleId, setPreviewRuleId] = useState<string | null>(null);
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
   const [editingDraft, setEditingDraft] = useState<{
     key: string;
@@ -153,6 +169,18 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
   } | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  const referencedRules = useMemo(
+    () => rulesSettings.rules.filter((r) => referencedRuleIds.includes(r.id)),
+    [rulesSettings.rules, referencedRuleIds]
+  );
+
+  const toggleReferencedRule = (ruleId: string) => {
+    setReferencedRuleIds((prev) =>
+      prev.includes(ruleId) ? prev.filter((id) => id !== ruleId) : [...prev, ruleId]
+    );
+  };
 
   const allTabs = useMemo(
     () => (rawSnapshot ? flattenTabTree(rootNodes) : []),
@@ -175,6 +203,16 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isGenerating]);
+
+  // Abort any in-flight rule generation if the modal closes
+  useEffect(() => {
+    if (!isOpen && abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+      setLiveTrace(null);
+      setIsGenerating(false);
+    }
+  }, [isOpen]);
 
   // Ensure open "合并到" menu always closes when clicking blank space inside or outside the dialog
   useEffect(() => {
@@ -254,7 +292,15 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
   const providerMeta = getProviderMeta(aiConfig, aiConfig.provider);
   const activeModel = aiConfig.model || providerMeta.model;
 
+  const abortCurrentGeneration = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+  };
+
   const handleResetChat = () => {
+    abortCurrentGeneration();
     setActiveSessionId(null);
     setMessages([
       {
@@ -264,14 +310,19 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
     ]);
     setAddedRuleKeys(new Set());
     setExcluded(new Set());
+    setPreviewRuleId(null);
+    setReferencedRuleIds([]);
     setInputPrompt("");
   };
 
   const handleSelectSession = (session: RuleChatSession) => {
+    abortCurrentGeneration();
     setActiveSessionId(session.id);
     setMessages(session.messages.length > 0 ? session.messages : [WELCOME_MESSAGE]);
     setAddedRuleKeys(new Set(session.addedRuleKeys || []));
     setExcluded(new Set());
+    setPreviewRuleId(null);
+    setReferencedRuleIds([]);
     setHistoryMenuOpen(false);
   };
 
@@ -287,6 +338,9 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
   };
 
   const handleDeleteSession = (sessionId: string) => {
+    if (activeSessionId === sessionId) {
+      abortCurrentGeneration();
+    }
     setSessions((prev) => {
       const next = prev.filter((s) => s.id !== sessionId);
       saveRuleChatSessions(next);
@@ -314,22 +368,123 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
       return;
     }
 
-    const userMsg: ChatMessage = { id: `user_${Date.now()}`, sender: "user", text: prompt };
+    const activeRefs = referencedRules;
+    const referencedRulesPayload =
+      activeRefs.length > 0
+        ? `\n\n【用户本次点名引用的已有规则（请优先基于这些规则进行扩展、精简或合并）】:\n\`\`\`json\n${JSON.stringify(
+            activeRefs.map((r) => ({
+              id: r.id,
+              name: r.name,
+              enabled: r.enabled,
+              scope: r.scope,
+              targetScopeId: r.targetScopeId,
+              matchMode: r.matchMode,
+              conditions: r.conditions,
+              action: r.action,
+            })),
+            null,
+            2
+          )}\n\`\`\``
+        : undefined;
+
+    const userMsg: ChatMessage = {
+      id: `user_${Date.now()}`,
+      sender: "user",
+      text: prompt,
+      referencedRuleNames: activeRefs.length > 0 ? activeRefs.map((r) => r.name || r.id) : undefined,
+      referencedRulesPayload,
+    };
     const nextMessages = [...messages, userMsg];
     setMessages(nextMessages);
-    setInputPrompt("");
+    if (!textToSend) {
+      setInputPrompt("");
+    }
     setIsGenerating(true);
 
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const turnStartedAt = Date.now();
+    const modelCallStartedAt = Date.now();
+    let turnPromptTokens = 0;
+    let turnCompletionTokens = 0;
+    let streamReasoning = "";
     let usageRecorded = false;
+
+    const contextSummary = [
+      includeSnapshotContext && snapshotContext
+        ? `附带 ${snapshotContext.unmatchedCount} 个未命中标签摘要`
+        : "未附带快照摘要",
+      includeExistingRules
+        ? `附带 ${rulesSettings.rules.filter((r) => r.enabled).length} 条启用规则边界`
+        : "未附带全局规则摘要",
+      activeRefs.length > 0 ? `点名引用 ${activeRefs.length} 条完整规则` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
+    setLiveTrace({
+      modelName: activeModel,
+      providerName: providerMeta.name,
+      durationMs: 0,
+      steps: [
+        {
+          stage: "cluster",
+          title: "快照与规则上下文准备",
+          summary: contextSummary,
+          status: "done",
+        },
+        {
+          stage: "model",
+          title: `${providerMeta.name} (${activeModel})`,
+          summary: "正在连接并等待模型输出 Rule DSL…",
+          status: "running",
+        },
+        {
+          stage: "verify",
+          title: "DSL 校验与试算",
+          summary: "等待模型输出后校验语法并试算命中数",
+          status: "pending",
+        },
+      ],
+    });
+
+    const liveTimer = window.setInterval(() => {
+      const now = Date.now();
+      setLiveTrace((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          durationMs: now - turnStartedAt,
+          steps: prev.steps.map((st) =>
+            st.stage === "model" && st.status === "running"
+              ? { ...st, durationMs: now - modelCallStartedAt }
+              : st
+          ),
+        };
+      });
+    }, 200);
+
     try {
-      const existingRuleNames = rulesSettings.rules.slice(0, 30).map((r) => r.name).filter(Boolean);
+      const existingRuleSummaries = includeExistingRules
+        ? rulesSettings.rules
+            .filter((r) => r.enabled)
+            .slice(0, 25)
+            .map((r, idx) => {
+              const conds = formatRuleConditionsCompact(r).slice(0, 3).join(" & ") || "无条件";
+              const target = r.action?.targetPanelName ? ` -> ${r.action.targetPanelName}` : "";
+              return `#${idx + 1} [${r.action?.type || "group"}] ${r.name || r.id}: ${conds}${target}`;
+            })
+        : [];
+
       const baseSystemPrompt = [
         aiPrompts?.rulesGeneratorPrompt || DEFAULT_RULES_GENERATOR_PROMPT,
         `只可生成以下动作：${actions.join("、")}。`,
         limit ? `最多生成 ${limit} 条，不要凑数。` : "",
         currentOnly && includeSnapshotContext ? "参考范围不等于规则生效范围，不要仅因参考当前面板就限制规则作用域。" : "",
         "若用户在多轮对话中要求修改或补充，请基于上一轮规则草案进行增量调整，避免与已有规则重复；若需更新同名已有规则，请沿用其准确名称。",
-        existingRuleNames.length > 0 ? `当前已有规则名参考：${existingRuleNames.join("、")}` : "",
+        existingRuleSummaries.length > 0
+          ? `当前已启用的规则边界参考（按优先级排序）：\n${existingRuleSummaries.join("\n")}`
+          : "",
       ].filter(Boolean).join("\n");
       const systemPrompt =
         includeSnapshotContext && snapshotContext
@@ -347,7 +502,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
           }
           return {
             role: m.sender as "user" | "assistant",
-            content: m.text,
+            content: m.referencedRulesPayload ? `${m.text}${m.referencedRulesPayload}` : m.text,
           };
         });
 
@@ -356,20 +511,106 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
         systemPrompt,
         turns,
         {
+          stream: true,
+          signal: controller.signal,
+          onReasoningChunk: (_chunk, fullReasoning) => {
+            streamReasoning = fullReasoning;
+            setLiveTrace((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    reasoning: fullReasoning,
+                    steps: prev.steps.map((st) =>
+                      st.stage === "model"
+                        ? { ...st, summary: `实时推理中（已输出 ${fullReasoning.length} 字）` }
+                        : st
+                    ),
+                  }
+                : prev
+            );
+          },
+          onContentChunk: (_chunk, fullContent) => {
+            if (!streamReasoning) {
+              setLiveTrace((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      steps: prev.steps.map((st) =>
+                        st.stage === "model"
+                          ? { ...st, summary: `正在接收规则输出（${fullContent.length} 字）` }
+                          : st
+                      ),
+                    }
+                  : prev
+              );
+            }
+          },
+          onReasoning: (fullReasoning) => {
+            if (fullReasoning && !streamReasoning) {
+              streamReasoning = fullReasoning;
+            }
+          },
           onUsage: (u) => {
             usageRecorded = true;
+            turnPromptTokens += u.promptTokens || 0;
+            turnCompletionTokens += u.completionTokens || 0;
             recordAIUsage(u);
           },
         }
       );
+      if (controller.signal.aborted) return;
+      const modelDurationMs = Date.now() - modelCallStartedAt;
       if (!usageRecorded) {
         recordAIUsage({ promptTokens: 0, completionTokens: 0 });
       }
 
-      const { rules, cleanedText, validationIssues } = parseAIRulesFromResponse(rawResponse, getRuleValidationContext(useSnapshotStore.getState().rawSnapshot));
-      const validationErrors = validationIssues?.filter(issue => issue.severity === "error") || [];
-      const allowed = rules?.filter(rule => actions.includes(rule.action?.type ?? "group"));
+      const { rules, cleanedText, validationIssues } = parseAIRulesFromResponse(
+        rawResponse,
+        getRuleValidationContext(useSnapshotStore.getState().rawSnapshot)
+      );
+      const validationErrors = validationIssues?.filter((issue) => issue.severity === "error") || [];
+      const validationErrorSummary =
+        validationErrors.length > 0
+          ? validationErrors.map((issue) => `${issue.path}：${issue.message}`).join("\n")
+          : undefined;
+      const allowed = rules?.filter((rule) => actions.includes(rule.action?.type ?? "group"));
       const suggestedRules = limit ? allowed?.slice(0, limit) : allowed;
+
+      const finalTrace: ThinkingTrace = {
+        modelName: activeModel,
+        providerName: providerMeta.name,
+        durationMs: Date.now() - turnStartedAt,
+        promptTokens: turnPromptTokens,
+        completionTokens: turnCompletionTokens,
+        reasoning: streamReasoning || undefined,
+        steps: [
+          {
+            stage: "cluster",
+            title: "快照与规则上下文准备",
+            summary: contextSummary,
+            status: "done",
+          },
+          {
+            stage: "model",
+            title: `${providerMeta.name} (${activeModel})`,
+            summary: streamReasoning
+              ? `返回 ${streamReasoning.length} 字推理过程`
+              : "模型响应已完成",
+            durationMs: modelDurationMs,
+            status: "done",
+          },
+          {
+            stage: "verify",
+            title: "DSL 校验与试算",
+            summary: validationErrors.length
+              ? `发现 ${validationErrors.length} 处校验错误`
+              : suggestedRules?.length
+                ? `校验通过 · 生成 ${suggestedRules.length} 条可用草案`
+                : "未解析出可执行规则草案",
+            status: validationErrors.length ? "error" : "done",
+          },
+        ],
+      };
 
       setMessages((prev) => [
         ...prev,
@@ -377,16 +618,26 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
           id: `ai_${Date.now()}`,
           sender: "assistant",
           text:
-            validationErrors.length ? `规则草案校验未通过：\n${validationErrors.map(issue => `${issue.path}：${issue.message}`).join("\n")}` :
-            rules?.length === 0 ? (cleanedText || "本次没有可可靠生成的规则，未修改现有规则。") :
-            rules?.length && !suggestedRules?.length ? "本次没有符合允许动作的草案。可调整请求设置后重新生成。" : cleanedText ||
-            (suggestedRules?.length
-              ? `已为你生成 **${suggestedRules.length}** 条 Rule DSL 规则，可直接试算并添加：`
-              : "未能解析出规则 JSON，请尝试更具体地描述域名、路径或关键词条件。"),
+            validationErrors.length
+              ? `规则草案校验未通过：\n${validationErrorSummary}`
+              : rules?.length === 0
+                ? cleanedText || "本次没有可可靠生成的规则，未修改现有规则。"
+                : rules?.length && !suggestedRules?.length
+                  ? "本次没有符合允许动作的草案。可调整请求设置后重新生成。"
+                  : cleanedText ||
+                    (suggestedRules?.length
+                      ? `已为你生成 **${suggestedRules.length}** 条 Rule DSL 规则，可直接试算并添加：`
+                      : "未能解析出规则 JSON，请尝试更具体地描述域名、路径或关键词条件。"),
           suggestedRules,
+          thinkingTrace: finalTrace,
+          validationErrorSummary,
         },
       ]);
     } catch (err: any) {
+      if (controller.signal.aborted) {
+        toast.info("已停止当前规则生成");
+        return;
+      }
       setMessages((prev) => [
         ...prev,
         {
@@ -396,7 +647,12 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
         },
       ]);
     } finally {
-      setIsGenerating(false);
+      window.clearInterval(liveTimer);
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+        setLiveTrace(null);
+        setIsGenerating(false);
+      }
     }
   };
 
@@ -592,34 +848,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                           sessions.map((session) => {
                             const isActive = session.id === activeSessionId;
                             const isEditing = editingSessionId === session.id;
-                            const handleMergeDraftIntoRule = (
-    draftKey: string,
-    incoming: Omit<CategorizationRule, "id">,
-    targetRuleId: string
-  ) => {
-    const currentSettings = useConfigStore.getState().rulesSettings;
-    const targetIdx = currentSettings.rules.findIndex((r) => r.id === targetRuleId);
-    if (targetIdx === -1) return;
-    const target = currentSettings.rules[targetIdx];
-    const merged = mergeRuleConditions(target, incoming);
-    const nextRules = currentSettings.rules.map((r, i) => (i === targetIdx ? merged : r));
-    const validation = validateRules(nextRules, {
-      ...getRuleValidationContext(useSnapshotStore.getState().rawSnapshot),
-      requireIds: true,
-    });
-    if (!validation.valid) {
-      toast.warning(validation.issues.find((issue) => issue.severity === "error")?.message || "规则校验失败");
-      return;
-    }
-    useRulesUndoStore.getState().applyChange(
-      { ...currentSettings, rules: validation.rules },
-      `AI 合并规则到「${target.name}」`
-    );
-    setAddedRuleKeys((prev) => new Set([...prev, draftKey]));
-    toast.success(`已将条件合并到「${target.name}」`);
-  };
-
-  return (
+                            return (
                               <div
                                 key={session.id}
                                 onClick={() => {
@@ -838,7 +1067,54 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                         padding: isUser ? "0.55rem 0.9rem" : "0",
                       }}
                     >
+                      {isUser && msg.referencedRuleNames && msg.referencedRuleNames.length > 0 && (
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.28rem", marginBottom: "0.35rem" }}>
+                          {msg.referencedRuleNames.map((rName, idx) => (
+                            <span
+                              key={`${msg.id}_ref_${idx}`}
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "0.2rem",
+                                padding: "0.1rem 0.42rem",
+                                borderRadius: "9999px",
+                                fontSize: "0.66rem",
+                                fontWeight: 600,
+                                backgroundColor: "var(--accent-subtle)",
+                                color: "var(--accent-text)",
+                                border: "1px solid var(--accent-border)",
+                              }}
+                            >
+                              <Paperclip size={10} />
+                              <span>{rName}</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
                       <MarkdownView content={msg.text} />
+                      {!isUser && msg.thinkingTrace && (
+                        <div style={{ marginTop: "0.45rem" }}>
+                          <ThinkingTraceView trace={msg.thinkingTrace} />
+                        </div>
+                      )}
+                      {!isUser && msg.validationErrorSummary && !isGenerating && (
+                        <div style={{ marginTop: "0.45rem" }}>
+                          <Button
+                            variant="outline"
+                            size="xs"
+                            pill
+                            onClick={() =>
+                              handleSendMessage(
+                                `请修正上一轮规则草案中的以下校验错误，并重新输出完整合法的 Rule DSL JSON：\n${msg.validationErrorSummary}`
+                              )
+                            }
+                            style={{ gap: "0.3rem", fontSize: "0.72rem" }}
+                          >
+                            <Wrench size={11} />
+                            <span>让 AI 自动修正</span>
+                          </Button>
+                        </div>
+                      )}
 
                     </div>
                   </div>
@@ -893,9 +1169,32 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
               )}
 
               {isGenerating && (
-                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", paddingLeft: "2.35rem", fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                  <Loader2 size={14} className="animate-spin" />
-                  <span>正在生成 Rule DSL 规则...</span>
+                <div style={{ display: "flex", gap: "0.65rem", alignItems: "flex-start" }}>
+                  <div
+                    style={{
+                      width: "28px",
+                      height: "28px",
+                      borderRadius: "50%",
+                      backgroundColor: "var(--bg-surface)",
+                      border: "1px solid var(--border-card)",
+                      color: "var(--accent)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      flexShrink: 0,
+                    }}
+                  >
+                    <Loader2 size={14} className="animate-spin" />
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    {liveTrace ? (
+                      <ThinkingTraceView trace={liveTrace} isLive />
+                    ) : (
+                      <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.78rem", color: "var(--text-muted)", paddingTop: "0.35rem" }}>
+                        <span>正在生成 Rule DSL 规则...</span>
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
 
@@ -923,34 +1222,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                     const chips = formatRuleConditionsCompact(rule);
                     const actionLabel = ACTION_LABELS[rule.action?.type || "group"];
 
-                    const handleMergeDraftIntoRule = (
-    draftKey: string,
-    incoming: Omit<CategorizationRule, "id">,
-    targetRuleId: string
-  ) => {
-    const currentSettings = useConfigStore.getState().rulesSettings;
-    const targetIdx = currentSettings.rules.findIndex((r) => r.id === targetRuleId);
-    if (targetIdx === -1) return;
-    const target = currentSettings.rules[targetIdx];
-    const merged = mergeRuleConditions(target, incoming);
-    const nextRules = currentSettings.rules.map((r, i) => (i === targetIdx ? merged : r));
-    const validation = validateRules(nextRules, {
-      ...getRuleValidationContext(useSnapshotStore.getState().rawSnapshot),
-      requireIds: true,
-    });
-    if (!validation.valid) {
-      toast.warning(validation.issues.find((issue) => issue.severity === "error")?.message || "规则校验失败");
-      return;
-    }
-    useRulesUndoStore.getState().applyChange(
-      { ...currentSettings, rules: validation.rules },
-      `AI 合并规则到「${target.name}」`
-    );
-    setAddedRuleKeys((prev) => new Set([...prev, draftKey]));
-    toast.success(`已将条件合并到「${target.name}」`);
-  };
-
-  return (
+                    return (
                       <article
                         key={rule.id}
                         style={{
@@ -999,23 +1271,53 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                             {actionLabel}
                           </Badge>
 
-                          <Badge
-                            variant="subtle"
-                            size="sm"
+                          <button
+                            type="button"
+                            disabled={!hits || hits.potentialHits === 0}
+                            onClick={() =>
+                              setPreviewRuleId((prev) => (prev === rule.id ? null : rule.id))
+                            }
+                            title={
+                              hits && hits.potentialHits > 0
+                                ? "点击预览匹配的标签页"
+                                : undefined
+                            }
                             style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "0.25rem",
+                              padding: "0.14rem 0.5rem",
+                              borderRadius: "9999px",
+                              border: "1px solid",
+                              borderColor:
+                                previewRuleId === rule.id
+                                  ? "var(--accent-border)"
+                                  : "transparent",
                               fontSize: "0.68rem",
-                              color: hits && hits.effectiveHits > 0 ? "var(--accent-text)" : "var(--text-muted)",
-                              backgroundColor: hits && hits.effectiveHits > 0 ? "var(--accent-subtle)" : "var(--bg-card)",
+                              fontWeight: 600,
+                              color:
+                                hits && hits.effectiveHits > 0
+                                  ? "var(--accent-text)"
+                                  : "var(--text-muted)",
+                              backgroundColor:
+                                hits && hits.effectiveHits > 0
+                                  ? "var(--accent-subtle)"
+                                  : "var(--bg-card)",
+                              cursor:
+                                hits && hits.potentialHits > 0 ? "pointer" : "default",
                             }}
                           >
-                            {saved
-                              ? "已加入"
-                              : !included
-                                ? "未选中"
-                                : !hits
-                                  ? "未试算"
-                                  : `+${hits.effectiveHits} 页 (总命中 ${hits.potentialHits})`}
-                          </Badge>
+                            {hits && hits.potentialHits > 0 && <Eye size={11} />}
+                            <span>
+                              {saved
+                                ? "已加入"
+                                : !included
+                                  ? "未选中"
+                                  : !hits
+                                    ? "未试算"
+                                    : `+${hits.effectiveHits} 页 (总命中 ${hits.potentialHits})`}
+                            </span>
+                          </button>
 
                           {!saved && (
                             <div style={{ display: "flex", alignItems: "center", gap: "0.2rem" }}>
@@ -1088,11 +1390,84 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                             </span>
                           ))}
                           {!!hits?.shadowedHits && (
-                            <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
-                              （{hits.shadowedHits} 页已被更靠前规则匹配）
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap", fontSize: "0.7rem", color: "var(--warning)" }}>
+                              <span>
+                                ⚠ {hits.shadowedHits} 页已被更靠前规则优先命中
+                                {hits.shadowedBy && hits.shadowedBy.length > 0 && `：${hits.shadowedBy.map(s => `${s.ruleName} (${s.count})`).join("、")}`}
+                              </span>
+                              {!saved && hits.shadowedBy?.[0] && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleMergeDraftIntoRule(rule.id, rule, hits.shadowedBy![0].ruleId)}
+                                  style={{
+                                    background: "var(--warning-subtle)",
+                                    border: "1px solid var(--warning-border)",
+                                    color: "var(--warning)",
+                                    borderRadius: "9999px",
+                                    padding: "0.08rem 0.45rem",
+                                    fontSize: "0.66rem",
+                                    fontWeight: 600,
+                                    cursor: "pointer",
+                                  }}
+                                >
+                                  合并到「{hits.shadowedBy[0].ruleName}」
+                                </button>
+                              )}
                             </span>
                           )}
                         </div>
+
+                        {previewRuleId === rule.id && (() => {
+                          const matchedTabs = allTabs.filter((t) => matchTabWithRule(t, rule));
+                          const sample = matchedTabs.slice(0, 15);
+                          return (
+                            <div
+                              style={{
+                                marginTop: "0.2rem",
+                                padding: "0.5rem 0.65rem",
+                                borderRadius: "0.5rem",
+                                backgroundColor: "var(--bg-card)",
+                                border: "1px solid var(--border-subtle)",
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: "0.28rem",
+                                maxHeight: "170px",
+                                overflowY: "auto",
+                              }}
+                            >
+                              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "0.68rem", color: "var(--text-muted)", marginBottom: "0.1rem" }}>
+                                <span>命中标签预览（共 {matchedTabs.length} 项，展示前 {sample.length} 项）</span>
+                                <button
+                                  type="button"
+                                  onClick={() => setPreviewRuleId(null)}
+                                  style={{ background: "transparent", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: "0.68rem" }}
+                                >
+                                  收起
+                                </button>
+                              </div>
+                              {sample.map((tab) => (
+                                <div
+                                  key={tab.id}
+                                  style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "space-between",
+                                    gap: "0.5rem",
+                                    fontSize: "0.71rem",
+                                    color: "var(--text-main)",
+                                  }}
+                                >
+                                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>
+                                    {tab.title || tab.url}
+                                  </span>
+                                  <span style={{ fontSize: "0.65rem", color: "var(--text-muted)", maxWidth: "42%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flexShrink: 0 }}>
+                                    {tab.url}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        })()}
                       </article>
                     );
                   })}
@@ -1134,7 +1509,15 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                     boxShadow: "0 2px 10px rgba(0, 0, 0, 0.06)",
                   }}
                 >
-                  <span>{includeSnapshotContext && snapshotContext ? "将附带快照摘要" : "仅发送对话"}</span>
+                  <span>
+                    {[
+                      includeSnapshotContext && snapshotContext ? "附带快照摘要" : "",
+                      includeExistingRules && rulesSettings.rules.length > 0 ? "附带规则摘要" : "",
+                      referencedRules.length > 0 ? `已引用 ${referencedRules.length} 条规则` : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || "仅发送对话"}
+                  </span>
                   {hiddenSelected > 0 && <span>已选 {selected.length} 条，其中 {hiddenSelected} 条被筛选隐藏</span>}
                   {drafts.length > 0 && (
                     <Button variant="solid" size="xs" pill disabled={!selected.length || isGenerating} onClick={addSelected}>
@@ -1143,6 +1526,72 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                         : `将选中的 ${selected.length} 条加入规则库`}
                     </Button>
                   )}
+                </div>
+              )}
+
+              {referencedRules.length > 0 && (
+                <div
+                  style={{
+                    pointerEvents: "auto",
+                    display: "flex",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: "0.35rem",
+                    padding: "0.25rem 0.6rem",
+                    borderRadius: "0.75rem",
+                    backgroundColor: "var(--bg-surface)",
+                    border: "1px solid var(--border-subtle)",
+                    fontSize: "0.71rem",
+                  }}
+                >
+                  <span style={{ color: "var(--text-muted)", fontWeight: 600 }}>已引用规则:</span>
+                  {referencedRules.map((r) => (
+                    <span
+                      key={r.id}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "0.25rem",
+                        padding: "0.14rem 0.48rem",
+                        borderRadius: "9999px",
+                        backgroundColor: "var(--accent-subtle)",
+                        color: "var(--accent-text)",
+                        border: "1px solid var(--accent-border)",
+                        fontWeight: 600,
+                      }}
+                    >
+                      <span>{r.name || r.id}</span>
+                      <button
+                        type="button"
+                        onClick={() => toggleReferencedRule(r.id)}
+                        title="取消引用"
+                        style={{
+                          background: "transparent",
+                          border: "none",
+                          color: "inherit",
+                          cursor: "pointer",
+                          padding: 0,
+                          display: "inline-flex",
+                        }}
+                      >
+                        <X size={11} />
+                      </button>
+                    </span>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setReferencedRuleIds([])}
+                    style={{
+                      background: "transparent",
+                      border: "none",
+                      color: "var(--text-muted)",
+                      cursor: "pointer",
+                      fontSize: "0.68rem",
+                      marginLeft: "auto",
+                    }}
+                  >
+                    清空
+                  </button>
                 </div>
               )}
 
@@ -1155,10 +1604,140 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                   backgroundColor: "var(--bg-card)",
                   border: "1px solid var(--border-card)",
                   borderRadius: "1.5rem",
-                  padding: "0.45rem 0.55rem 0.45rem 1rem",
+                  padding: "0.45rem 0.55rem 0.45rem 0.7rem",
                   boxShadow: "0 4px 16px rgba(0, 0, 0, 0.08)",
                 }}
               >
+                {rulesSettings.rules.length > 0 && (
+                  <Popover.Root
+                    open={refMenuOpen}
+                    onOpenChange={(d) => setRefMenuOpen(d.open)}
+                    positioning={{ placement: "top-start", offset: { mainAxis: 8 } }}
+                    lazyMount
+                    unmountOnExit
+                  >
+                    <Popover.Trigger asChild>
+                      <button
+                        type="button"
+                        disabled={isGenerating}
+                        title="引用已有规则发送给 AI（用于定向扩充、精简或合并）"
+                        style={{
+                          height: "32px",
+                          padding: referencedRules.length > 0 ? "0 0.55rem" : "0 0.45rem",
+                          borderRadius: "9999px",
+                          border: "1px solid",
+                          borderColor:
+                            referencedRules.length > 0
+                              ? "var(--accent-border)"
+                              : "var(--border-subtle)",
+                          backgroundColor:
+                            referencedRules.length > 0
+                              ? "var(--accent-subtle)"
+                              : "var(--bg-surface)",
+                          color:
+                            referencedRules.length > 0
+                              ? "var(--accent-text)"
+                              : "var(--text-muted)",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "0.25rem",
+                          fontSize: "0.72rem",
+                          fontWeight: 600,
+                          cursor: isGenerating ? "not-allowed" : "pointer",
+                          flexShrink: 0,
+                        }}
+                      >
+                        <Paperclip size={13} />
+                        {referencedRules.length > 0 && <span>{referencedRules.length}</span>}
+                      </button>
+                    </Popover.Trigger>
+                    <Popover.Positioner>
+                      <Popover.Content
+                        style={{
+                          width: "300px",
+                          padding: "0.7rem",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "0.45rem",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                          <span style={{ fontSize: "0.78rem", fontWeight: 700 }}>
+                            引用已有规则 ({rulesSettings.rules.length})
+                          </span>
+                          {referencedRuleIds.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setReferencedRuleIds([])}
+                              style={{
+                                background: "transparent",
+                                border: "none",
+                                color: "var(--text-muted)",
+                                fontSize: "0.7rem",
+                                cursor: "pointer",
+                              }}
+                            >
+                              清空已选
+                            </button>
+                          )}
+                        </div>
+                        <div style={{ maxHeight: "220px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "0.25rem" }}>
+                          {rulesSettings.rules.map((r) => {
+                            const checked = referencedRuleIds.includes(r.id);
+                            return (
+                              <label
+                                key={r.id}
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: "0.45rem",
+                                  padding: "0.35rem 0.45rem",
+                                  borderRadius: "0.45rem",
+                                  backgroundColor: checked ? "var(--accent-subtle)" : "transparent",
+                                  cursor: "pointer",
+                                  fontSize: "0.74rem",
+                                }}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleReferencedRule(r.id)}
+                                  style={{ accentColor: "var(--accent)" }}
+                                />
+                                <span
+                                  style={{
+                                    width: "7px",
+                                    height: "7px",
+                                    borderRadius: "50%",
+                                    backgroundColor: r.color || "var(--accent)",
+                                    flexShrink: 0,
+                                  }}
+                                />
+                                <span
+                                  style={{
+                                    flex: 1,
+                                    overflow: "hidden",
+                                    textOverflow: "ellipsis",
+                                    whiteSpace: "nowrap",
+                                    color: "var(--text-main)",
+                                    fontWeight: checked ? 600 : 400,
+                                  }}
+                                >
+                                  {r.name || r.id}
+                                </span>
+                                {!r.enabled && (
+                                  <span style={{ fontSize: "0.65rem", color: "var(--text-muted)", flexShrink: 0 }}>
+                                    已停用
+                                  </span>
+                                )}
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </Popover.Content>
+                    </Popover.Positioner>
+                  </Popover.Root>
+                )}
                 <textarea
                   rows={1}
                   value={inputPrompt}
@@ -1186,15 +1765,41 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                   }}
                 />
                 <Button
-                  variant="solid"
+                  variant={isGenerating ? "outline" : "solid"}
                   size="sm"
                   pill
-                  disabled={isGenerating || !inputPrompt.trim()}
-                  onClick={() => handleSendMessage()}
-                  style={{ height: "34px", padding: "0 0.9rem", flexShrink: 0 }}
+                  disabled={!isGenerating && !inputPrompt.trim()}
+                  onClick={() => {
+                    if (isGenerating) {
+                      abortCurrentGeneration();
+                    } else {
+                      handleSendMessage();
+                    }
+                  }}
+                  style={{
+                    height: "34px",
+                    padding: "0 0.9rem",
+                    flexShrink: 0,
+                    ...(isGenerating
+                      ? {
+                          color: "var(--danger)",
+                          borderColor: "var(--danger-border)",
+                          backgroundColor: "var(--danger-subtle)",
+                        }
+                      : {}),
+                  }}
                 >
-                  <Send size={13} />
-                  <span>生成</span>
+                  {isGenerating ? (
+                    <>
+                      <Square size={11} fill="currentColor" />
+                      <span>停止</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send size={13} />
+                      <span>生成</span>
+                    </>
+                  )}
                 </Button>
               </div>
             </div>
@@ -1347,6 +1952,14 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                   description="仅限制本次附带的摘要，不改变规则生效范围。"
                   checked={includeSnapshotContext}
                   onChange={setIncludeSnapshotContext}
+                  fontSize="0.8rem"
+                />
+
+                <SwitchRow
+                  label="附带现有规则摘要"
+                  description="将已启用规则的边界摘要发给 AI，避免重复生成并辅助增量合并。"
+                  checked={includeExistingRules}
+                  onChange={setIncludeExistingRules}
                   fontSize="0.8rem"
                 />
 
