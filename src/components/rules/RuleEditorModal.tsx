@@ -404,6 +404,7 @@ export function RuleEditorModal({
                       { value: "regex", label: "正则" },
                       { value: "notContains", label: "不包含" },
                       { value: "notEquals", label: "不等于" },
+                      { value: "notStartsWith", label: "不以...开头" },
                     ]}
                   />
 

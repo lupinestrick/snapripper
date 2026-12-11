@@ -131,13 +131,18 @@ export function evaluateCondition(tab: SideberyTab, condition: RuleCondition): b
     .filter(Boolean);
   if (terms.length === 0) return false;
 
-  const isNegated = condition.operator === "notContains" || condition.operator === "notEquals";
+  const isNegated =
+    condition.operator === "notContains" ||
+    condition.operator === "notEquals" ||
+    condition.operator === "notStartsWith";
   const baseOp: RuleConditionOperator =
     condition.operator === "notContains"
       ? "contains"
       : condition.operator === "notEquals"
         ? "equals"
-        : condition.operator;
+        : condition.operator === "notStartsWith"
+          ? "startsWith"
+          : condition.operator;
 
   const anyMatched = terms.some(
     (term) =>
@@ -188,11 +193,18 @@ export function explainTabMatch(
   };
 }
 
+export interface RuleShadowSource {
+  ruleId: string;
+  ruleName: string;
+  count: number;
+}
+
 export interface RulePreviewStats {
   ruleId: string;
   effectiveHits: number;
   potentialHits: number;
   shadowedHits: number;
+  shadowedBy?: RuleShadowSource[];
   sampleTitles: string[];
 }
 
@@ -266,9 +278,10 @@ export function previewRulesOnTabs(
 ): Map<string, RulePreviewStats> {
   const statsMap = new Map<string, RulePreviewStats>();
   const eligibleTabs = getEligibleTabsForPreview(tabs);
-  const claimed = new Uint8Array(eligibleTabs.length);
+  const claimedByRuleIdx = new Int32Array(eligibleTabs.length).fill(-1);
 
-  for (const r of rules) {
+  for (let rIdx = 0; rIdx < rules.length; rIdx++) {
+    const r = rules[rIdx];
     const { matchedIndices, sampleTitles: cachedSamples } = getOrComputeRuleMatch(tabs, eligibleTabs, r);
 
     if (!r.enabled) {
@@ -285,11 +298,13 @@ export function previewRulesOnTabs(
     let effectiveHits = 0;
     let shadowedHits = 0;
     const sampleTitles: string[] = [];
+    const shadowCounts = new Map<number, number>();
 
     for (let k = 0; k < matchedIndices.length; k++) {
       const tabIdx = matchedIndices[k];
-      if (!claimed[tabIdx]) {
-        claimed[tabIdx] = 1;
+      const ownerIdx = claimedByRuleIdx[tabIdx];
+      if (ownerIdx === -1) {
+        claimedByRuleIdx[tabIdx] = rIdx;
         effectiveHits++;
         if (sampleTitles.length < 3) {
           const title = eligibleTabs[tabIdx]?.title;
@@ -297,14 +312,24 @@ export function previewRulesOnTabs(
         }
       } else {
         shadowedHits++;
+        shadowCounts.set(ownerIdx, (shadowCounts.get(ownerIdx) || 0) + 1);
       }
     }
+
+    const shadowedBy: RuleShadowSource[] = Array.from(shadowCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([ownerIdx, count]) => ({
+        ruleId: rules[ownerIdx].id,
+        ruleName: rules[ownerIdx].name,
+        count,
+      }));
 
     statsMap.set(r.id, {
       ruleId: r.id,
       effectiveHits,
       potentialHits: matchedIndices.length,
       shadowedHits,
+      ...(shadowedBy.length > 0 ? { shadowedBy } : {}),
       sampleTitles,
     });
   }
@@ -328,6 +353,7 @@ const OP_LABELS: Record<RuleConditionOperator, string> = {
   regex: "正则",
   notContains: "不含",
   notEquals: "≠",
+  notStartsWith: "非开头",
 };
 
 /**
@@ -639,5 +665,104 @@ export function mergeRuleConditions(
   return {
     ...normTarget,
     conditions: [...existingConds, ...additions],
+  };
+}
+
+export interface RuleTestResult {
+  winningRule: CategorizationRule | null;
+  winningIndex: number;
+  matchedRules: { rule: CategorizationRule; index: number }[];
+}
+
+/**
+ * 使用单条模拟标签（URL + 可选标题/面板/容器）按优先级顺序试跑全量规则
+ */
+export function testTabAgainstRules(
+  input: { url: string; title?: string; panelId?: string; containerId?: string },
+  rules: CategorizationRule[]
+): RuleTestResult {
+  const cleanUrl = (input.url || "").trim();
+  const cleanTitle = (input.title || "").trim();
+  if (!cleanUrl && !cleanTitle) {
+    return { winningRule: null, winningIndex: -1, matchedRules: [] };
+  }
+
+  const syntheticTab: SideberyTab = {
+    id: "__rule_test__",
+    url: cleanUrl || "https://example.com/",
+    title: cleanTitle || cleanUrl,
+    panelId: input.panelId || "main",
+    containerId: input.containerId,
+    pinned: false,
+    lvl: 0,
+    parentId: -1,
+  };
+
+  const matchedRules: { rule: CategorizationRule; index: number }[] = [];
+  for (let i = 0; i < rules.length; i++) {
+    const r = rules[i];
+    if (r.enabled && matchTabWithRule(syntheticTab, r)) {
+      matchedRules.push({ rule: r, index: i });
+    }
+  }
+
+  return {
+    winningRule: matchedRules[0]?.rule ?? null,
+    winningIndex: matchedRules[0]?.index ?? -1,
+    matchedRules,
+  };
+}
+
+/**
+ * 从选中的标签页或微簇样本提炼一条新规则草案（支持多域名聚合）
+ */
+export function buildDraftRuleFromTabs(
+  tabs: SideberyTab[],
+  suggestedName?: string
+): Omit<CategorizationRule, "id"> {
+  const validTabs = tabs.filter((t) => !isGroupTab(t) && Boolean(t.url));
+  const domainCounts = new Map<string, number>();
+
+  for (const t of validTabs) {
+    const dom = extractDomain(t.url).toLowerCase();
+    if (dom) {
+      domainCounts.set(dom, (domainCounts.get(dom) || 0) + 1);
+    }
+  }
+
+  const topDomains = Array.from(domainCounts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([dom]) => dom);
+
+  const conditions: RuleCondition[] = [];
+  if (topDomains.length > 0) {
+    conditions.push({
+      id: `cond_dom_${Date.now()}`,
+      field: "domain",
+      operator: "equals",
+      value: topDomains.join(", "),
+    });
+  } else if (validTabs[0]?.title) {
+    conditions.push({
+      id: `cond_title_${Date.now()}`,
+      field: "title",
+      operator: "contains",
+      value: validTabs[0].title.trim().slice(0, 24),
+    });
+  }
+
+  const ruleName = (suggestedName || topDomains[0] || "新建规则").trim();
+  return {
+    name: ruleName,
+    enabled: true,
+    scope: "all",
+    matchMode: "any",
+    minThreshold: 2,
+    conditions,
+    action: {
+      type: "group",
+      createGroup: true,
+    },
   };
 }

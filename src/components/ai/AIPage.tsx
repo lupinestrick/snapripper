@@ -8,6 +8,7 @@ import {
   resolveEffectiveAIChatHistoryLayout,
 } from "@/store/useConfigStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
+import { useShallow } from "zustand/react/shallow";
 import { toast } from "@/store/useFeedbackStore";
 import { flattenTabTree } from "@/services/snapshotParser";
 import { clusterSnapshotTabs, localClusterReport, scopeClusterReport } from "@/services/tabClusterEngine";
@@ -243,7 +244,33 @@ export function AIPage() {
     setActiveMergeReport,
     aiTabTags,
     setAiTabTags,
-  } = useSnapshotStore();
+  } = useSnapshotStore(
+    useShallow((s) => ({
+      rawSnapshot: s.rawSnapshot,
+      rootNodes: s.rootNodes,
+      undoStack: s.undoStack,
+      undo: s.undo,
+      aiChatMessages: s.aiChatMessages,
+      aiChatSessions: s.aiChatSessions,
+      activeChatSessionId: s.activeChatSessionId,
+      generatingAiSessions: s.generatingAiSessions,
+      addAiChatMessage: s.addAiChatMessage,
+      updateSchemeInChat: s.updateSchemeInChat,
+      startNewAiChat: s.startNewAiChat,
+      selectAiChatSession: s.selectAiChatSession,
+      renameAiChatSession: s.renameAiChatSession,
+      deleteAiChatSession: s.deleteAiChatSession,
+      beginAiGeneration: s.beginAiGeneration,
+      updateAiGeneration: s.updateAiGeneration,
+      endAiGeneration: s.endAiGeneration,
+      abortAiGeneration: s.abortAiGeneration,
+      setAiProcessedCache: s.setAiProcessedCache,
+      setIsAIDiffModalOpen: s.setIsAIDiffModalOpen,
+      setActiveMergeReport: s.setActiveMergeReport,
+      aiTabTags: s.aiTabTags,
+      setAiTabTags: s.setAiTabTags,
+    }))
+  );
 
   const [isRunningSharedTagging, setIsRunningSharedTagging] = useState(false);
   const [sharedTaggingProgress, setSharedTaggingProgress] = useState("");
@@ -593,27 +620,43 @@ export function AIPage() {
       controller
     );
 
-    const liveTimer = window.setInterval(() => {
-      const now = Date.now();
+    let streamFlushTimer: number | null = null;
+    let latestContentLen = 0;
+
+    const flushStreamTrace = () => {
+      streamFlushTimer = null;
+      if (controller.signal.aborted) return;
+      const reasoningSnapshot = streamReasoning;
+      const contentLenSnapshot = latestContentLen;
       updateAiGeneration(
         sessionKey,
         {
-          liveTrace: (prev) => {
-            if (!prev) return prev;
-            return {
-              ...prev,
-              durationMs: now - turnStartedAt,
-              steps: prev.steps.map((st) =>
-                st.stage === "model" && st.status === "running"
-                  ? { ...st, durationMs: now - modelCallStartedAt }
-                  : st
-              ),
-            };
-          },
+          liveTrace: (prev) =>
+            prev
+              ? {
+                  ...prev,
+                  ...(reasoningSnapshot ? { reasoning: reasoningSnapshot } : {}),
+                  steps: prev.steps.map((st) =>
+                    st.stage === "model"
+                      ? {
+                          ...st,
+                          summary: reasoningSnapshot
+                            ? `模式：${modeLabel} · 实时推理中（已输出 ${reasoningSnapshot.length} 字）`
+                            : `模式：${modeLabel} · 正在接收方案输出（${contentLenSnapshot} 字）`,
+                        }
+                      : st
+                  ),
+                }
+              : prev,
         },
         controller
       );
-    }, 200);
+    };
+
+    const scheduleStreamFlush = () => {
+      if (streamFlushTimer !== null) return;
+      streamFlushTimer = window.setTimeout(flushStreamTrace, 160);
+    };
 
     try {
       const historyForAI = [
@@ -638,50 +681,12 @@ export function AIPage() {
           signal: controller.signal,
           onReasoningChunk: (_chunk, fullReasoning) => {
             streamReasoning = fullReasoning;
-            updateAiGeneration(
-              sessionKey,
-              {
-                liveTrace: (prev) =>
-                  prev
-                    ? {
-                        ...prev,
-                        reasoning: fullReasoning,
-                        steps: prev.steps.map((st) =>
-                          st.stage === "model"
-                            ? {
-                                ...st,
-                                summary: `模式：${modeLabel} · 实时推理中（已输出 ${fullReasoning.length} 字）`,
-                              }
-                            : st
-                        ),
-                      }
-                    : prev,
-              },
-              controller
-            );
+            scheduleStreamFlush();
           },
           onContentChunk: (_chunk, fullContent) => {
             if (!streamReasoning) {
-              updateAiGeneration(
-                sessionKey,
-                {
-                  liveTrace: (prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          steps: prev.steps.map((st) =>
-                            st.stage === "model"
-                              ? {
-                                  ...st,
-                                  summary: `模式：${modeLabel} · 正在接收方案输出（${fullContent.length} 字）`,
-                                }
-                              : st
-                          ),
-                        }
-                      : prev,
-                },
-                controller
-              );
+              latestContentLen = fullContent.length;
+              scheduleStreamFlush();
             }
           },
           onUsage: (u) => {
@@ -878,7 +883,10 @@ export function AIPage() {
       };
       addAiChatMessage(errorReply, originSessionId);
     } finally {
-      window.clearInterval(liveTimer);
+      if (streamFlushTimer !== null) {
+        window.clearTimeout(streamFlushTimer);
+        streamFlushTimer = null;
+      }
       endAiGeneration(sessionKey, controller);
     }
   };
@@ -2282,6 +2290,7 @@ export function AIPage() {
                         display: "flex",
                         flexDirection: "column",
                         gap: "0.25rem",
+                        flexShrink: 0,
                         cursor: "pointer",
                         transition: "border-color 0.12s ease",
                       }}
@@ -2330,8 +2339,6 @@ export function AIPage() {
                         </div>
                       </div>
 
-                      {isExpanded && clu.members && <ul aria-label="摘要中的原始微簇">{clu.members.map(child =>
-                        <li key={child.id}>{child.labelHint} · {child.tabCount} 页 · {child.sourcePanelNames.join(" / ")}</li>)}</ul>}
                       {!isExpanded && clu.sampleTitles.length > 0 && (
                         <div
                           style={{

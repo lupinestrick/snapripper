@@ -13,7 +13,9 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
 import { Popover } from "@/components/ui/popover";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
+import { useConfigStore } from "@/store/useConfigStore";
 import { flattenTabTree } from "@/services/snapshotParser";
+import { buildDraftRuleFromTabs } from "@/services/ruleEngine";
 import {
   Sparkles,
   MessageSquare,
@@ -28,6 +30,7 @@ import {
   Info,
   ExternalLink,
   Scissors,
+  BookmarkPlus,
 } from "lucide-react";
 
 interface SchemeCardProps {
@@ -45,7 +48,7 @@ interface SchemeCardProps {
   isBatchSplitting?: boolean;
 }
 
-export function SchemeCard({
+export const SchemeCard = React.memo(function SchemeCard({
   scheme,
   clusterReport,
   isApplying,
@@ -909,6 +912,23 @@ export function SchemeCard({
                     size="xs"
                     variant="ghost"
                     onClick={() => {
+                      const tabIdSet = new Set(activeCluster.tabIds.map(String));
+                      const cluTabs = flattenTabTree(rootNodes).filter((t) => tabIdSet.has(String(t.id)));
+                      const draft = buildDraftRuleFromTabs(cluTabs, activeCluster.labelHint);
+                      useSnapshotStore.getState().setPendingDraftRule(draft);
+                      setActiveClusterInfo(null);
+                      useConfigStore.getState().setActivePage("rules");
+                    }}
+                    style={{ fontSize: "0.7rem", color: "var(--accent-text)", padding: "0 0.4rem", height: "22px" }}
+                    title="将此微簇沉淀为固定规则"
+                  >
+                    <BookmarkPlus size={11} />
+                    <span>存为规则</span>
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => {
                       setAllTabsClusterId(activeCluster.id);
                       setActiveClusterInfo(null);
                     }}
@@ -1166,4 +1186,4 @@ export function SchemeCard({
       )}
     </div>
   );
-}
+});

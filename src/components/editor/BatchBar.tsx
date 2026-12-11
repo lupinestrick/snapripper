@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useState } from "react";
-import { Trash2, Pin, PinOff, FolderInput, FolderPlus, Tag, Loader2, X } from "lucide-react";
+import { Trash2, Pin, PinOff, FolderInput, FolderPlus, Tag, Loader2, X, BookmarkPlus } from "lucide-react";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore, DEFAULT_AI_TAGGING_CONFIG } from "@/store/useConfigStore";
 import { flattenTabTree } from "@/services/snapshotParser";
+import { buildDraftRuleFromTabs } from "@/services/ruleEngine";
 import { runBatchTabTagging } from "@/services/aiTaggingService";
 import { checkAICallLimits } from "@/services/aiService";
 import { toast } from "@/store/useFeedbackStore";
@@ -25,6 +26,7 @@ export function BatchBar() {
     rawSnapshot,
     aiTabTags,
     setAiTabTags,
+    setPendingDraftRule,
   } = useSnapshotStore();
 
   const {
@@ -33,6 +35,7 @@ export function BatchBar() {
     aiUsageStats,
     recordAIUsage,
     aiTaggingConfig,
+    setActivePage,
   } = useConfigStore();
 
   const [groupOpen, setGroupOpen] = useState(false);
@@ -227,6 +230,22 @@ export function BatchBar() {
           <span>{isTagging ? "打标中…" : "AI 打标"}</span>
         </Button>
       )}
+
+      <Button
+        size="xs"
+        pill
+        onClick={() => {
+          const allTabs = flattenTabTree(rootNodes);
+          const picked = allTabs.filter((t) => selectedIds.has(String(t.id)));
+          const draft = buildDraftRuleFromTabs(picked);
+          setPendingDraftRule(draft);
+          setActivePage("rules");
+        }}
+        title="从当前选中标签页提炼并创建规则"
+      >
+        <BookmarkPlus size={12} />
+        <span>存为规则</span>
+      </Button>
 
       <Tooltip content="取消选择">
         <Button

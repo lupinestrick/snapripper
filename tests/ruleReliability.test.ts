@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { matchTabWithRule, parseAIRulesFromResponse, previewRulesOnTabs } from "../src/services/ruleEngine";
+import {
+  buildDraftRuleFromTabs,
+  matchTabWithRule,
+  parseAIRulesFromResponse,
+  previewRulesOnTabs,
+  testTabAgainstRules,
+} from "../src/services/ruleEngine";
 import type { CategorizationRule, RulesSettings, SideberyTab } from "../src/types/sidebery";
 
 const tab = (id: string, url: string): SideberyTab => ({ id, url, title: id, panelId: "main", parentId: -1 });
@@ -132,5 +138,29 @@ export async function runRuleReliabilityTests() {
     useConfigStore.setState({ rulesSettings: original });
     useRulesUndoStore.setState({ entry: originalUndo });
   }
+  // Option A + B enhancements: shadowedBy diagnostics, notStartsWith, testTabAgainstRules, buildDraftRuleFromTabs
+  assert.deepEqual(stats.get("shadow")?.shadowedBy, [{ ruleId: "first", ruleName: "first", count: 3 }]);
+
+  const negRule = rule("neg", {
+    matchDomain: undefined,
+    matchMode: "all",
+    conditions: [
+      { id: "c1", field: "domain", operator: "equals", value: "github.com" },
+      { id: "c2", field: "urlPath", operator: "notStartsWith", value: "/issues" },
+    ],
+  });
+  assert.equal(matchTabWithRule(tab("repo", "https://github.com/repo"), negRule), true);
+  assert.equal(matchTabWithRule(tab("issues", "https://github.com/issues"), negRule), false);
+
+  const testRes = testTabAgainstRules({ url: "https://github.com/issues", title: "Issues" }, [first, shadow]);
+  assert.equal(testRes.winningRule?.id, "first");
+  assert.equal(testRes.winningIndex, 0);
+  assert.equal(testRes.matchedRules.length, 2);
+
+  const draft = buildDraftRuleFromTabs(tabs.slice(0, 3), "GitHub 沉淀");
+  assert.equal(draft.name, "GitHub 沉淀");
+  assert.equal(draft.conditions?.[0]?.field, "domain");
+  assert.equal(draft.conditions?.[0]?.value, "github.com");
+
   console.log("Rule validation, import modes, safe batch actions, priority changes and undo tests passed.");
 }

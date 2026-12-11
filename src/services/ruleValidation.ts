@@ -26,7 +26,7 @@ export interface RuleImportResult {
 }
 
 const fields = ["domain", "urlPath", "title", "url", "panel", "container"];
-const operators = ["contains", "equals", "startsWith", "regex", "notContains", "notEquals"];
+const operators = ["contains", "equals", "startsWith", "regex", "notContains", "notEquals", "notStartsWith"];
 const scopes = ["all", "panel", "container"];
 const actions = ["group", "moveToPanel", "groupAndMove", "exempt"];
 const isRecord = (value: unknown): value is Record<string, unknown> =>

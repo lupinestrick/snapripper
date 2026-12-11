@@ -29,13 +29,31 @@ function formatDuration(ms?: number): string {
 /**
  * AI 架构师三段式思考与决策链路视图（历史消息默认折叠，生成期间实时展开）
  */
-export function ThinkingTraceView({ trace, isLive = false }: ThinkingTraceViewProps) {
+export const ThinkingTraceView = React.memo(function ThinkingTraceView({
+  trace,
+  isLive = false,
+}: ThinkingTraceViewProps) {
   const [expanded, setExpanded] = useState(isLive);
+  const [liveElapsedMs, setLiveElapsedMs] = useState(trace.durationMs || 0);
   const reasoningScrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (isLive) setExpanded(true);
   }, [isLive]);
+
+  useEffect(() => {
+    if (!isLive) {
+      setLiveElapsedMs(trace.durationMs || 0);
+      return;
+    }
+    const baseMs = trace.durationMs || 0;
+    const startedAt = Date.now();
+    setLiveElapsedMs(baseMs);
+    const id = window.setInterval(() => {
+      setLiveElapsedMs(baseMs + (Date.now() - startedAt));
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [isLive, trace.durationMs]);
 
   useEffect(() => {
     if (isLive && reasoningScrollRef.current) {
@@ -44,7 +62,7 @@ export function ThinkingTraceView({ trace, isLive = false }: ThinkingTraceViewPr
   }, [isLive, trace.reasoning]);
 
   const totalTokens = (trace.promptTokens || 0) + (trace.completionTokens || 0);
-  const durationLabel = formatDuration(trace.durationMs);
+  const durationLabel = formatDuration(isLive ? liveElapsedMs : trace.durationMs);
   const reasoningChars = trace.reasoning ? trace.reasoning.length : 0;
 
   return (
@@ -214,7 +232,22 @@ export function ThinkingTraceView({ trace, isLive = false }: ThinkingTraceViewPr
                         fontSize: "0.75rem",
                       }}
                     >
-                      <MarkdownView content={trace.reasoning} />
+                      {isLive ? (
+                        <div
+                          style={{
+                            whiteSpace: "pre-wrap",
+                            wordBreak: "break-word",
+                            lineHeight: 1.55,
+                            color: "var(--text-main)",
+                          }}
+                        >
+                          {trace.reasoning.length > 8000
+                            ? `…（已省略前文 ${trace.reasoning.length - 8000} 字，完成后完整展示）\n\n${trace.reasoning.slice(-8000)}`
+                            : trace.reasoning}
+                        </div>
+                      ) : (
+                        <MarkdownView content={trace.reasoning} />
+                      )}
                     </div>
                   )}
                 </div>
@@ -225,4 +258,4 @@ export function ThinkingTraceView({ trace, isLive = false }: ThinkingTraceViewPr
       )}
     </div>
   );
-}
+});

@@ -149,7 +149,7 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
 /**
  * 轻量级无外部依赖的 Markdown 格式化渲染组件
  */
-export function MarkdownView({ content }: MarkdownViewProps) {
+export const MarkdownView = React.memo(function MarkdownView({ content }: MarkdownViewProps) {
   const lines = content.split("\n");
 
   const elements: React.ReactNode[] = [];
@@ -429,4 +429,4 @@ export function MarkdownView({ content }: MarkdownViewProps) {
   flushList();
 
   return <div style={{ wordBreak: "break-word" }}>{elements}</div>;
-}
+});

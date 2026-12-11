@@ -77,7 +77,8 @@ export type RuleConditionOperator =
   | "startsWith"
   | "regex"
   | "notContains"
-  | "notEquals";
+  | "notEquals"
+  | "notStartsWith";
 
 export type RuleMatchMode = "all" | "any";
 

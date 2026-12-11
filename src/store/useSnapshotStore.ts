@@ -2,7 +2,49 @@ import { create } from "zustand";
 import { persist, createJSONStorage, StateStorage } from "zustand/middleware";
 import { get as idbGet, set as idbSet, del as idbDel } from "idb-keyval";
 import { SideberySnapshot, SideberyTab, TabTreeNode, CategorizationRule } from "@/types/sidebery";
-import { ProportionReport, AIProcessedCache, CategoryProportion, AIChatMessage, AIChatSession, AIMergeReport, ThinkingTrace } from "@/types/ai";
+import { ProportionReport, AIProcessedCache, CategoryProportion, AIChatMessage, AIChatSession, AIMergeReport, ThinkingTrace, ClusterCompressionReport } from "@/types/ai";
+
+const MAX_PERSISTED_AI_SESSIONS = 12;
+const MAX_ARCHIVED_REASONING_CHARS = 12000;
+
+function compactClusterReportForStorage(report?: ClusterCompressionReport): ClusterCompressionReport | undefined {
+  if (!report) return undefined;
+  return {
+    ...report,
+    clusters: report.clusters.map((c) => {
+      if (!c.members || c.members.length === 0) return c;
+      const { members: _dropped, ...rest } = c;
+      return rest;
+    }),
+  };
+}
+
+function compactMessagesForStorage(messages: AIChatMessage[]): AIChatMessage[] {
+  return messages.slice(-20).map((m) => {
+    const hasHeavyReport = Boolean(m.clusterReport || m.schemeReports);
+    const longReasoning = m.thinkingTrace?.reasoning && m.thinkingTrace.reasoning.length > MAX_ARCHIVED_REASONING_CHARS;
+    if (!hasHeavyReport && !longReasoning) return m;
+    return {
+      ...m,
+      ...(m.clusterReport ? { clusterReport: compactClusterReportForStorage(m.clusterReport) } : {}),
+      ...(m.schemeReports
+        ? {
+            schemeReports: Object.fromEntries(
+              Object.entries(m.schemeReports).map(([k, r]) => [k, compactClusterReportForStorage(r)!])
+            ),
+          }
+        : {}),
+      ...(longReasoning && m.thinkingTrace
+        ? {
+            thinkingTrace: {
+              ...m.thinkingTrace,
+              reasoning: `${m.thinkingTrace.reasoning!.slice(0, MAX_ARCHIVED_REASONING_CHARS)}\n\n…（历史推理已截断以节省内存）`,
+            },
+          }
+        : {}),
+    };
+  });
+}
 
 export interface ActiveAIGenerationState {
   liveTrace: ThinkingTrace | null;
@@ -138,6 +180,7 @@ interface SnapshotStoreState {
   isAIDiffModalOpen: boolean;
   activeMergeReport: AIMergeReport | null;
   isOverviewHopupOpen: boolean;
+  pendingDraftRule: Omit<CategorizationRule, "id"> | null;
 
   undoStack: SideberySnapshot[];
   redoStack: SideberySnapshot[];
@@ -214,6 +257,7 @@ interface SnapshotStoreState {
   setIsAIDiffModalOpen: (open: boolean) => void;
   setActiveMergeReport: (report: AIMergeReport | null) => void;
   setIsOverviewHopupOpen: (open: boolean) => void;
+  setPendingDraftRule: (rule: Omit<CategorizationRule, "id"> | null) => void;
   updateProcessedTreeTarget: (
     targetMode: "tree" | "panel",
     targetPanelId?: string,
@@ -356,6 +400,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
   isAIDiffModalOpen: false,
   activeMergeReport: null,
   isOverviewHopupOpen: false,
+  pendingDraftRule: null,
 
   undoStack: [],
   redoStack: [],
@@ -1043,7 +1088,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
       return {
         aiChatMessages: nextMessages,
         activeChatSessionId: sessionId,
-        aiChatSessions: nextSessions,
+        aiChatSessions: nextSessions.slice(0, MAX_PERSISTED_AI_SESSIONS),
       };
     }),
   updateSchemeInChat: (messageId, updatedScheme, report) =>
@@ -1156,6 +1201,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
   setIsAIDiffModalOpen: (open) => set({ isAIDiffModalOpen: open }),
   setActiveMergeReport: (report: AIMergeReport | null) => set({ activeMergeReport: report }),
   setIsOverviewHopupOpen: (open) => set({ isOverviewHopupOpen: open }),
+  setPendingDraftRule: (rule) => set({ pendingDraftRule: rule }),
 
   updateProcessedTreeTarget: (targetMode, targetPanelId, options) => {
     const { aiProcessedCache } = get();
@@ -1249,8 +1295,10 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
         activePanelId: state.activePanelId,
         proportionReport: state.proportionReport,
         aiTabTags: state.aiTabTags,
-        aiChatMessages: state.aiChatMessages.slice(-20),
-        aiChatSessions: (state.aiChatSessions || []).slice(0, 25),
+        aiChatMessages: compactMessagesForStorage(state.aiChatMessages),
+        aiChatSessions: (state.aiChatSessions || [])
+          .slice(0, MAX_PERSISTED_AI_SESSIONS)
+          .map((s) => ({ ...s, messages: compactMessagesForStorage(s.messages || []) })),
         activeChatSessionId: state.activeChatSessionId,
         undoStack: state.undoStack.slice(-5),
         redoStack: state.redoStack.slice(-5),

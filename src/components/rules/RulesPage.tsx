@@ -4,7 +4,7 @@ import { RuleImportModal } from "./RuleImportModal";
 import { RuleUndoButton } from "./RuleUndoButton";
 import { getRuleValidationContext } from "@/services/ruleValidation";
 
-import React, { useState, useRef, useMemo, useDeferredValue, useCallback } from "react";
+import React, { useState, useRef, useMemo, useDeferredValue, useCallback, useEffect } from "react";
 import { useConfigStore } from "@/store/useConfigStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { toast } from "@/store/useFeedbackStore";
@@ -16,6 +16,7 @@ import {
   normalizeRuleToDSL,
   previewRulesOnTabs,
   RulePreviewStats,
+  testTabAgainstRules,
 } from "@/services/ruleEngine";
 import { AIRulesChatModal } from "./AIRulesChatModal";
 import { RuleEditorModal } from "./RuleEditorModal";
@@ -42,6 +43,8 @@ import {
   ArrowDown,
   Settings,
   GripVertical,
+  Search,
+  FlaskConical,
 } from "lucide-react";
 
 const ACTION_LABELS: Record<RuleActionType, string> = {
@@ -63,6 +66,7 @@ interface RuleGridCardProps {
   onToggle: (id: string) => void;
   onPreview: (rule: CategorizationRule) => void;
   onEdit: (rule: CategorizationRule) => void;
+  onDuplicate: (rule: CategorizationRule) => void;
   onDelete: (id: string) => void;
   onJumpToWorkbench: (ruleId: string) => void;
   onDragReadyChange: (idx: number | null) => void;
@@ -84,6 +88,7 @@ const RuleGridCard = React.memo(function RuleGridCard({
   onToggle,
   onPreview,
   onEdit,
+  onDuplicate,
   onDelete,
   onJumpToWorkbench,
   onDragReadyChange,
@@ -188,7 +193,18 @@ const RuleGridCard = React.memo(function RuleGridCard({
                     }
                   : undefined
               }
-              title={displayHits > 0 ? "在工作台筛选命中标签页" : undefined}
+              title={
+                [
+                  displayHits > 0 ? "点击在工作台筛选命中标签页" : "",
+                  rule.enabled && stats.shadowedBy && stats.shadowedBy.length > 0
+                    ? `被高优先级规则抢占：${stats.shadowedBy
+                        .map((s) => `${s.ruleName} (${s.count})`)
+                        .join("、")}`
+                    : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || undefined
+              }
               style={{
                 fontSize: "0.64rem",
                 cursor: displayHits > 0 ? "pointer" : undefined,
@@ -305,6 +321,16 @@ const RuleGridCard = React.memo(function RuleGridCard({
             variant="ghost"
             size="xs"
             pill
+            onClick={() => onDuplicate(rule)}
+            style={{ padding: "0.25rem" }}
+            title="复制规则"
+          >
+            <Copy size={13} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="xs"
+            pill
             onClick={() => onEdit(rule)}
             style={{ padding: "0.25rem" }}
             title="编辑"
@@ -340,7 +366,7 @@ export function RulesPage() {
     setActivePage,
   } = useConfigStore();
 
-  const { rawSnapshot, rootNodes, setRuleFilter } = useSnapshotStore();
+  const { rawSnapshot, rootNodes, setRuleFilter, pendingDraftRule, setPendingDraftRule } = useSnapshotStore();
   const panels = rawSnapshot?.panels || {};
   const containers = rawSnapshot?.containers || {};
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -350,6 +376,11 @@ export function RulesPage() {
   const [previewingRule, setPreviewingRule] = useState<CategorizationRule | null>(null);
   const [previewSearch, setPreviewSearch] = useState("");
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [ruleSearch, setRuleSearch] = useState("");
+  const [ruleFilterMode, setRuleFilterMode] = useState<"all" | "zeroHits" | "shadowed">("all");
+  const [isTesterOpen, setIsTesterOpen] = useState(false);
+  const [testUrl, setTestUrl] = useState("");
+  const [testTitle, setTestTitle] = useState("");
   const [draggedRuleIdx, setDraggedRuleIdx] = useState<number | null>(null);
   const [dragOverRuleIdx, setDragOverRuleIdx] = useState<number | null>(null);
   const [dragReadyIdx, setDragReadyIdx] = useState<number | null>(null);
@@ -377,6 +408,28 @@ export function RulesPage() {
     },
     []
   );
+
+  const handleDuplicateRule = useCallback(
+    (rule: CategorizationRule) => {
+      const { id: _id, ...rest } = normalizeRuleToDSL(rule);
+      addRule({
+        ...rest,
+        name: `${rule.name} (副本)`,
+      });
+      toast.success(`已复制规则「${rule.name}」`);
+    },
+    [addRule]
+  );
+
+  useEffect(() => {
+    if (!pendingDraftRule) return;
+    setEditorState({
+      isOpen: true,
+      isNew: true,
+      rule: pendingDraftRule,
+    });
+    setPendingDraftRule(null);
+  }, [pendingDraftRule, setPendingDraftRule]);
 
   const handleJumpToWorkbench = useCallback(
     (ruleId: string) => {
@@ -481,17 +534,40 @@ export function RulesPage() {
   const showSampleTitles = Boolean(uiSettings?.rulesShowSampleTitles);
 
   const visibleRulesWithIndex = useMemo(() => {
+    const q = ruleSearch.trim().toLowerCase();
     return rulesSettings.rules
       .map((rawRule, originalIndex) => ({ rawRule, originalIndex }))
       .filter(({ rawRule }) => {
         if (hideDisabled && !rawRule.enabled) return false;
-        if (onlyWithHits && allTabs.length > 0) {
-          const hits = previewStats.get(rawRule.id)?.effectiveHits || 0;
-          if (hits === 0) return false;
+        const stats = previewStats.get(rawRule.id);
+        if (onlyWithHits && allTabs.length > 0 && (stats?.effectiveHits || 0) === 0) {
+          return false;
+        }
+        if (ruleFilterMode === "zeroHits" && allTabs.length > 0 && (stats?.effectiveHits || 0) !== 0) {
+          return false;
+        }
+        if (ruleFilterMode === "shadowed" && (!rawRule.enabled || (stats?.shadowedHits || 0) === 0)) {
+          return false;
+        }
+        if (q) {
+          const condMatch = (rawRule.conditions || []).some((c) =>
+            (c.value || "").toLowerCase().includes(q)
+          );
+          const nameMatch = (rawRule.name || "").toLowerCase().includes(q);
+          const groupMatch = (rawRule.action?.targetPanelName || "").toLowerCase().includes(q);
+          const legacyMatch =
+            (rawRule.matchDomain || "").toLowerCase().includes(q) ||
+            (rawRule.matchKeyword || "").toLowerCase().includes(q);
+          if (!condMatch && !nameMatch && !groupMatch && !legacyMatch) return false;
         }
         return true;
       });
-  }, [rulesSettings.rules, hideDisabled, onlyWithHits, allTabs.length, previewStats]);
+  }, [rulesSettings.rules, hideDisabled, onlyWithHits, allTabs.length, previewStats, ruleSearch, ruleFilterMode]);
+
+  const ruleTestResult = useMemo(() => {
+    if (!isTesterOpen || (!testUrl.trim() && !testTitle.trim())) return null;
+    return testTabAgainstRules({ url: testUrl, title: testTitle }, rulesSettings.rules);
+  }, [isTesterOpen, testUrl, testTitle, rulesSettings.rules]);
 
   return (
     <div
@@ -536,6 +612,16 @@ export function RulesPage() {
 
         <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
           <RuleUndoButton />
+          <Button
+            variant={isTesterOpen ? "subtle" : "outline"}
+            size="xs"
+            pill
+            onClick={() => setIsTesterOpen((v) => !v)}
+            title="单条 URL / 标题规则测试"
+          >
+            <FlaskConical size={12} />
+            <span>测试</span>
+          </Button>
           <Button variant="subtle" size="xs" pill onClick={() => setIsAIChatOpen(true)}>
             <Sparkles size={12} />
             <span>AI 生成</span>
@@ -580,6 +666,129 @@ export function RulesPage() {
             margin: "0 auto",
           }}
         >
+      {/* Search, Filter & Rule Tester Bar */}
+      {rulesSettings.rules.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem", marginBottom: "0.85rem" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
+            <div style={{ position: "relative", flex: "1 1 220px", maxWidth: "340px" }}>
+              <Search
+                size={13}
+                style={{
+                  position: "absolute",
+                  left: "0.65rem",
+                  top: "50%",
+                  transform: "translateY(-50%)",
+                  color: "var(--text-muted)",
+                  pointerEvents: "none",
+                }}
+              />
+              <Input
+                type="text"
+                value={ruleSearch}
+                onChange={(e) => setRuleSearch(e.target.value)}
+                placeholder="搜索规则名称、域名或关键词..."
+                style={{ paddingLeft: "1.9rem", fontSize: "0.76rem", height: "30px" }}
+              />
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
+              {[
+                { key: "all", label: "全部" },
+                { key: "zeroHits", label: "0 命中" },
+                { key: "shadowed", label: "有冲突" },
+              ].map((item) => {
+                const active = ruleFilterMode === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setRuleFilterMode(item.key as typeof ruleFilterMode)}
+                    style={{
+                      padding: "0.24rem 0.65rem",
+                      borderRadius: "9999px",
+                      fontSize: "0.72rem",
+                      fontWeight: active ? 600 : 500,
+                      border: `1px solid ${active ? "var(--accent-border)" : "var(--border-subtle)"}`,
+                      backgroundColor: active ? "var(--accent-subtle)" : "var(--bg-surface)",
+                      color: active ? "var(--accent-text)" : "var(--text-muted)",
+                      cursor: "pointer",
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {isTesterOpen && (
+            <div
+              style={{
+                padding: "0.75rem 0.9rem",
+                borderRadius: "0.75rem",
+                backgroundColor: "var(--bg-card)",
+                border: "1px solid var(--accent-border)",
+                display: "flex",
+                flexDirection: "column",
+                gap: "0.55rem",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
+                <span style={{ fontSize: "0.76rem", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+                  <FlaskConical size={13} style={{ color: "var(--accent)" }} />
+                  单条 URL 规则测试（按优先级顺序求值）
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsTesterOpen(false)}
+                  style={{ background: "transparent", border: "none", color: "var(--text-muted)", cursor: "pointer", padding: "2px" }}
+                >
+                  <X size={13} />
+                </button>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "minmax(220px, 2fr) minmax(160px, 1fr)", gap: "0.5rem" }}>
+                <Input
+                  type="text"
+                  value={testUrl}
+                  onChange={(e) => setTestUrl(e.target.value)}
+                  placeholder="粘贴测试 URL，例如 https://github.com/vercel/next.js/issues"
+                  style={{ fontSize: "0.75rem", height: "30px" }}
+                />
+                <Input
+                  type="text"
+                  value={testTitle}
+                  onChange={(e) => setTestTitle(e.target.value)}
+                  placeholder="可选：测试标题"
+                  style={{ fontSize: "0.75rem", height: "30px" }}
+                />
+              </div>
+              {ruleTestResult && (
+                <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.4rem", fontSize: "0.73rem" }}>
+                  {ruleTestResult.winningRule ? (
+                    <>
+                      <Badge variant="subtle" size="sm" style={{ backgroundColor: "var(--accent-subtle)", color: "var(--accent-text)" }}>
+                        优先命中：#{ruleTestResult.winningIndex + 1} {ruleTestResult.winningRule.name}（
+                        {ACTION_LABELS[ruleTestResult.winningRule.action?.type || "group"]}）
+                      </Badge>
+                      {ruleTestResult.matchedRules.length > 1 && (
+                        <span style={{ color: "var(--text-muted)" }}>
+                          同时匹配但被抢占：
+                          {ruleTestResult.matchedRules
+                            .slice(1)
+                            .map((m) => `#${m.index + 1} ${m.rule.name}`)
+                            .join("、")}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span style={{ color: "var(--text-muted)" }}>未命中任何已启用规则</span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Rules List or Grid */}
       {visibleRulesWithIndex.length === 0 ? (
@@ -606,6 +815,7 @@ export function RulesPage() {
               onToggle={toggleRule}
               onPreview={setPreviewingRule}
               onEdit={handleOpenEdit}
+              onDuplicate={handleDuplicateRule}
               onDelete={deleteRule}
               onJumpToWorkbench={handleJumpToWorkbench}
               onDragReadyChange={setDragReadyIdx}
@@ -747,9 +957,18 @@ export function RulesPage() {
                               : undefined
                           }
                           title={
-                            (rule.enabled ? stats.effectiveHits : stats.potentialHits) > 0
-                              ? "在工作台筛选命中标签页"
-                              : undefined
+                            [
+                              (rule.enabled ? stats.effectiveHits : stats.potentialHits) > 0
+                                ? "点击在工作台筛选命中标签页"
+                                : "",
+                              rule.enabled && stats.shadowedBy && stats.shadowedBy.length > 0
+                                ? `被高优先级规则抢占：${stats.shadowedBy
+                                    .map((s) => `${s.ruleName} (${s.count})`)
+                                    .join("、")}`
+                                : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" · ") || undefined
                           }
                           style={{
                             fontSize: "0.66rem",
@@ -846,6 +1065,16 @@ export function RulesPage() {
                     title="查看命中标签"
                   >
                     <Eye size={14} />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    pill
+                    onClick={() => handleDuplicateRule(rule)}
+                    style={{ padding: "0.35rem" }}
+                    title="复制规则"
+                  >
+                    <Copy size={14} />
                   </Button>
                   <Button
                     variant="ghost"
