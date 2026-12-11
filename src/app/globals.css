@@ -1613,23 +1613,42 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
 :root[data-theme^="park-"][data-accent="green"] { --theme-accent: var(--acc-green); --theme-accent-fg: #ffffff; }
 :root[data-theme^="park-"][data-accent="teal"] { --theme-accent: var(--acc-teal); --theme-accent-fg: #ffffff; }
 :root[data-theme^="park-"][data-accent="pink"] { --theme-accent: var(--acc-pink); --theme-accent-fg: #ffffff; }
+/* Custom accent: --theme-accent and --theme-accent-fg are set inline on <html> */
+:root[data-theme^="park-"][data-accent="custom"] { --theme-accent-fg: #ffffff; }
 
-/* Nord Frost (full scope) */
-:root[data-theme^="nord-"][data-accent="frost-7"] { --theme-accent: var(--acc-frost-7); --theme-accent-fg: var(--acc-frost-7-fg); }
-:root[data-theme^="nord-"][data-accent="frost-8"] { --theme-accent: var(--acc-frost-8); --theme-accent-fg: var(--acc-frost-8-fg); }
-:root[data-theme^="nord-"][data-accent="frost-9"] { --theme-accent: var(--acc-frost-9); --theme-accent-fg: var(--acc-frost-9-fg); }
-:root[data-theme^="nord-"][data-accent="frost-10"] { --theme-accent: var(--acc-frost-10); --theme-accent-fg: var(--acc-frost-10-fg); }
+/* Nord Frost (full scope — independent layer, may coexist with Aurora text layer) */
+:root[data-theme^="nord-"][data-nord-frost="frost-7"] { --nord-frost-accent: var(--acc-frost-7); --nord-frost-fg: var(--acc-frost-7-fg); }
+:root[data-theme^="nord-"][data-nord-frost="frost-8"] { --nord-frost-accent: var(--acc-frost-8); --nord-frost-fg: var(--acc-frost-8-fg); }
+:root[data-theme^="nord-"][data-nord-frost="frost-9"] { --nord-frost-accent: var(--acc-frost-9); --nord-frost-fg: var(--acc-frost-9-fg); }
+:root[data-theme^="nord-"][data-nord-frost="frost-10"] { --nord-frost-accent: var(--acc-frost-10); --nord-frost-fg: var(--acc-frost-10-fg); }
 
-/* Nord Aurora (text / icon scope only) */
-:root[data-theme^="nord-"][data-accent="aurora-red"] { --theme-accent: var(--acc-aurora-red); }
-:root[data-theme^="nord-"][data-accent="aurora-orange"] { --theme-accent: var(--acc-aurora-orange); }
-:root[data-theme^="nord-"][data-accent="aurora-yellow"] { --theme-accent: var(--acc-aurora-yellow); }
-:root[data-theme^="nord-"][data-accent="aurora-green"] { --theme-accent: var(--acc-aurora-green); }
-:root[data-theme^="nord-"][data-accent="aurora-purple"] { --theme-accent: var(--acc-aurora-purple); }
+:root[data-theme^="nord-"][data-nord-frost^="frost-"] {
+  --accent: var(--nord-frost-accent);
+  --accent-solid: var(--nord-frost-accent);
+  --accent-hover: color-mix(in srgb, var(--nord-frost-accent) 88%, var(--text-main));
+  --accent-subtle: color-mix(in srgb, var(--nord-frost-accent) 14%, transparent);
+  --accent-subtle-hover: color-mix(in srgb, var(--nord-frost-accent) 24%, transparent);
+  --accent-border: color-mix(in srgb, var(--nord-frost-accent) 38%, transparent);
+  --accent-text: color-mix(in srgb, var(--nord-frost-accent) 74%, var(--text-main));
+  --accent-fg: var(--nord-frost-fg, #ffffff);
+  --border-focus: var(--nord-frost-accent);
+}
 
-/* Full scope: derive every accent token from the chosen color */
-:root[data-theme^="park-"][data-accent-scope="full"],
-:root[data-theme^="nord-"][data-accent-scope="full"] {
+/* Nord Aurora (text / icon scope only — layers cleanly over Frost or theme default) */
+:root[data-theme^="nord-"][data-nord-aurora="aurora-red"] { --nord-aurora-accent: var(--acc-aurora-red); }
+:root[data-theme^="nord-"][data-nord-aurora="aurora-orange"] { --nord-aurora-accent: var(--acc-aurora-orange); }
+:root[data-theme^="nord-"][data-nord-aurora="aurora-yellow"] { --nord-aurora-accent: var(--acc-aurora-yellow); }
+:root[data-theme^="nord-"][data-nord-aurora="aurora-green"] { --nord-aurora-accent: var(--acc-aurora-green); }
+:root[data-theme^="nord-"][data-nord-aurora="aurora-purple"] { --nord-aurora-accent: var(--acc-aurora-purple); }
+
+:root[data-theme^="nord-"][data-nord-aurora^="aurora-"] {
+  --accent: var(--nord-aurora-accent);
+  --accent-text: color-mix(in srgb, var(--nord-aurora-accent) 74%, var(--text-main));
+  --border-focus: var(--nord-aurora-accent);
+}
+
+/* Full scope (Park): derive every accent token from the chosen color */
+:root[data-theme^="park-"][data-accent-scope="full"] {
   --accent: var(--theme-accent);
   --accent-solid: var(--theme-accent);
   --accent-hover: color-mix(in srgb, var(--theme-accent) 88%, var(--text-main));
@@ -1641,10 +1660,8 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --border-focus: var(--theme-accent);
 }
 
-/* Text scope (Aurora): only text, small icons and the focus ring.
-   Solid backgrounds, subtle tints and their foreground stay untouched. */
-:root[data-theme^="park-"][data-accent-scope="text"],
-:root[data-theme^="nord-"][data-accent-scope="text"] {
+/* Text scope (Park if needed): only text, small icons and the focus ring. */
+:root[data-theme^="park-"][data-accent-scope="text"] {
   --accent: var(--theme-accent);
   --accent-text: color-mix(in srgb, var(--theme-accent) 74%, var(--text-main));
   --border-focus: var(--theme-accent);

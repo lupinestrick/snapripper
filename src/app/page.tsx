@@ -15,7 +15,7 @@ import { toast } from "@/store/useFeedbackStore";
 import { Button } from "@/components/ui/button";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
-import { isLightTheme, normalizeAppTheme, resolveThemeAccent } from "@/constants/themes";
+import { isLightTheme, normalizeAppTheme, resolveThemeAccent, getContrastFg } from "@/constants/themes";
 import { Loader2 } from "lucide-react";
 
 export default function WorkbenchPage() {
@@ -29,8 +29,15 @@ export default function WorkbenchPage() {
     isOverviewHopupOpen,
     setIsOverviewHopupOpen,
   } = useSnapshotStore();
-  const { activePage, theme, catppuccinAccent, parkAccent, nordAccent } =
-    useConfigStore();
+  const {
+    activePage,
+    theme,
+    catppuccinAccent,
+    parkAccent,
+    parkCustomAccent,
+    nordFrostAccent,
+    nordAuroraAccent,
+  } = useConfigStore();
 
   const [isDragOver, setIsDragOver] = useState(false);
 
@@ -41,11 +48,26 @@ export default function WorkbenchPage() {
     const accent = resolveThemeAccent(activeTheme, {
       catppuccinAccent,
       parkAccent,
-      nordAccent,
+      nordFrostAccent,
+      nordAuroraAccent,
     });
     root.setAttribute("data-theme", activeTheme);
     root.setAttribute("data-accent", accent.id);
     root.setAttribute("data-accent-scope", accent.scope);
+    if (activeTheme.startsWith("nord-")) {
+      root.setAttribute("data-nord-frost", nordFrostAccent || "default");
+      root.setAttribute("data-nord-aurora", nordAuroraAccent || "none");
+    } else {
+      root.removeAttribute("data-nord-frost");
+      root.removeAttribute("data-nord-aurora");
+    }
+    if (accent.id === "custom") {
+      root.style.setProperty("--theme-accent", parkCustomAccent);
+      root.style.setProperty("--theme-accent-fg", getContrastFg(parkCustomAccent));
+    } else {
+      root.style.removeProperty("--theme-accent");
+      root.style.removeProperty("--theme-accent-fg");
+    }
     const isLight = isLightTheme(activeTheme);
     if (isLight) {
       root.classList.remove("dark");
@@ -54,7 +76,7 @@ export default function WorkbenchPage() {
       root.classList.remove("light");
       root.classList.add("dark");
     }
-  }, [theme, catppuccinAccent, parkAccent, nordAccent]);
+  }, [theme, catppuccinAccent, parkAccent, parkCustomAccent, nordFrostAccent, nordAuroraAccent]);
 
   const isFileDrag = (e: React.DragEvent) =>
     Array.from(e.dataTransfer?.types || []).includes("Files");

@@ -12,14 +12,19 @@ import {
   AppTheme,
   CatppuccinAccentName,
   DEFAULT_CATPPUCCIN_ACCENT,
-  DEFAULT_NORD_ACCENT,
+  DEFAULT_NORD_AURORA_ACCENT,
+  DEFAULT_NORD_FROST_ACCENT,
   DEFAULT_PARK_ACCENT,
-  NordAccentName,
+  DEFAULT_PARK_CUSTOM_ACCENT,
+  NordAuroraAccentName,
+  NordFrostAccentName,
   ParkAccentName,
   normalizeAppTheme,
   normalizeCatppuccinAccent,
-  normalizeNordAccent,
+  normalizeNordAuroraAccent,
+  normalizeNordFrostAccent,
   normalizeParkAccent,
+  normalizeParkCustomAccent,
 } from "@/constants/themes";
 
 export type { AppTheme };
@@ -201,7 +206,9 @@ interface ConfigState {
   theme: AppTheme;
   catppuccinAccent: CatppuccinAccentName;
   parkAccent: ParkAccentName;
-  nordAccent: NordAccentName;
+  parkCustomAccent: string;
+  nordFrostAccent: NordFrostAccentName;
+  nordAuroraAccent: NordAuroraAccentName;
   aiConfig: AIConfig;
   rulesSettings: RulesSettings;
   exemptPinned: boolean;
@@ -245,7 +252,9 @@ interface ConfigState {
   setTheme: (theme: AppTheme) => void;
   setCatppuccinAccent: (accent: CatppuccinAccentName) => void;
   setParkAccent: (accent: ParkAccentName) => void;
-  setNordAccent: (accent: NordAccentName) => void;
+  setParkCustomAccent: (hex: string) => void;
+  setNordFrostAccent: (accent: NordFrostAccentName) => void;
+  setNordAuroraAccent: (accent: NordAuroraAccentName) => void;
   setAIConfig: (config: Partial<AIConfig>) => void;
   setRulesSettings: (settings: Partial<RulesSettings>) => void;
   addRule: (rule: Omit<CategorizationRule, "id">) => void;
@@ -282,7 +291,9 @@ export const useConfigStore = create<ConfigState>()(
       theme: "park-light",
       catppuccinAccent: DEFAULT_CATPPUCCIN_ACCENT,
       parkAccent: DEFAULT_PARK_ACCENT,
-      nordAccent: DEFAULT_NORD_ACCENT,
+      parkCustomAccent: DEFAULT_PARK_CUSTOM_ACCENT,
+      nordFrostAccent: DEFAULT_NORD_FROST_ACCENT,
+      nordAuroraAccent: DEFAULT_NORD_AURORA_ACCENT,
       aiConfig: {
         provider: "deepseek",
         baseURL: AI_PROVIDERS.deepseek.baseUrl,
@@ -570,8 +581,12 @@ export const useConfigStore = create<ConfigState>()(
         set({ catppuccinAccent: normalizeCatppuccinAccent(accent) }),
       setParkAccent: (accent) =>
         set({ parkAccent: normalizeParkAccent(accent) }),
-      setNordAccent: (accent) =>
-        set({ nordAccent: normalizeNordAccent(accent) }),
+      setParkCustomAccent: (hex) =>
+        set({ parkCustomAccent: normalizeParkCustomAccent(hex) }),
+      setNordFrostAccent: (accent) =>
+        set({ nordFrostAccent: normalizeNordFrostAccent(accent) }),
+      setNordAuroraAccent: (accent) =>
+        set({ nordAuroraAccent: normalizeNordAuroraAccent(accent) }),
 
       setAIConfig: (config) =>
         set((state) => ({
@@ -778,7 +793,21 @@ export const useConfigStore = create<ConfigState>()(
             persistedState?.catppuccinAccent
           ),
           parkAccent: normalizeParkAccent(persistedState?.parkAccent),
-          nordAccent: normalizeNordAccent(persistedState?.nordAccent),
+          parkCustomAccent: normalizeParkCustomAccent(persistedState?.parkCustomAccent),
+          nordFrostAccent: normalizeNordFrostAccent(
+            persistedState?.nordFrostAccent ??
+              (typeof persistedState?.nordAccent === "string" &&
+              persistedState.nordAccent.startsWith("frost-")
+                ? persistedState.nordAccent
+                : undefined)
+          ),
+          nordAuroraAccent: normalizeNordAuroraAccent(
+            persistedState?.nordAuroraAccent ??
+              (typeof persistedState?.nordAccent === "string" &&
+              persistedState.nordAccent.startsWith("aurora-")
+                ? persistedState.nordAccent
+                : undefined)
+          ),
           aiGenerateRulesFirst: persistedState?.aiGenerateRulesFirst ?? true,
           aiTaggingConfig: {
             ...DEFAULT_AI_TAGGING_CONFIG,

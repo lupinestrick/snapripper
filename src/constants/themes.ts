@@ -126,14 +126,14 @@ export const THEME_DEFINITIONS: ThemeDefinition[] = [
     name: "Nord Snow Storm",
     isLight: true,
     previewDot: "#5e81ac",
-    colors: ["#f4f7fa", "#e8eef5", "#5e81ac", "#2e3440"],
+    colors: ["#d8dee9", "#eceff4", "#5e81ac", "#2e3440"],
   },
   {
     id: "nord-dark",
     name: "Nord Polar Night",
     isLight: false,
     previewDot: "#88c0d0",
-    colors: ["#20252e", "#343b49", "#88c0d0", "#81a1c1"],
+    colors: ["#2e3440", "#3b4252", "#88c0d0", "#eceff4"],
   },
 ];
 
@@ -176,8 +176,8 @@ export const THEME_FAMILIES: ThemeFamily[] = [
     name: "Nord",
     subtitle: "Snow Storm / Polar Night",
     variants: [
-      { id: "nord-snow-storm", label: "Snow Storm", isLight: true, colors: ["#f4f7fa", "#e8eef5", "#5e81ac", "#2e3440"] },
-      { id: "nord-dark", label: "Polar Night", isLight: false, colors: ["#20252e", "#343b49", "#88c0d0", "#81a1c1"] },
+      { id: "nord-snow-storm", label: "Snow Storm", isLight: true, colors: ["#d8dee9", "#eceff4", "#5e81ac", "#2e3440"] },
+      { id: "nord-dark", label: "Polar Night", isLight: false, colors: ["#2e3440", "#3b4252", "#88c0d0", "#eceff4"] },
     ],
   },
 ];
@@ -370,7 +370,8 @@ export type ParkAccentName =
   | "purple"
   | "green"
   | "teal"
-  | "pink";
+  | "pink"
+  | "custom";
 
 export const DEFAULT_PARK_ACCENT: ParkAccentName = "crimson";
 
@@ -381,12 +382,44 @@ export const PARK_ACCENT_LIST: { name: ParkAccentName; label: string }[] = [
   { name: "green", label: "绿" },
   { name: "teal", label: "青" },
   { name: "pink", label: "粉" },
+  { name: "custom", label: "自定义" },
 ];
+
+export const DEFAULT_PARK_CUSTOM_ACCENT = "#e93d82";
+
+/** Validate a hex color string (#rgb or #rrggbb). */
+export function normalizeParkCustomAccent(value?: string | null): string {
+  if (!value) return DEFAULT_PARK_CUSTOM_ACCENT;
+  const v = value.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase();
+  if (/^#[0-9a-fA-F]{3}$/.test(v)) {
+    return ("#" + v[1] + v[1] + v[2] + v[2] + v[3] + v[3]).toLowerCase();
+  }
+  return DEFAULT_PARK_CUSTOM_ACCENT;
+}
+
+/** Mix two hex colors: `a` at `ratio` (0–1) blended with `b`. */
+export function mixHex(a: string, b: string, ratio: number): string {
+  const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16));
+  const pb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
+  const mixed = pa.map((v, i) => Math.round(v * ratio + pb[i] * (1 - ratio)));
+  return "#" + mixed.map((v) => v.toString(16).padStart(2, "0")).join("");
+}
+
+/** Pick white or dark foreground based on relative luminance (WCAG). */
+export function getContrastFg(hex: string): string {
+  const r = parseInt(hex.slice(1, 3), 16) / 255;
+  const g = parseInt(hex.slice(3, 5), 16) / 255;
+  const b = parseInt(hex.slice(5, 7), 16) / 255;
+  const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  return L > 0.35 ? "#1a1a2e" : "#ffffff";
+}
 
 /** Park uses slightly different tones for light vs dark. */
 export const PARK_ACCENTS: Record<
   "light" | "dark",
-  Record<ParkAccentName, string>
+  Record<Exclude<ParkAccentName, "custom">, string>
 > = {
   light: {
     crimson: "#e93d82",
@@ -406,19 +439,25 @@ export const PARK_ACCENTS: Record<
   },
 };
 
-export type NordAccentName =
+export type NordFrostAccentName =
   | "default"
   | "frost-7"
   | "frost-8"
   | "frost-9"
-  | "frost-10"
+  | "frost-10";
+
+export type NordAuroraAccentName =
+  | "none"
   | "aurora-red"
   | "aurora-orange"
   | "aurora-yellow"
   | "aurora-green"
   | "aurora-purple";
 
-export const DEFAULT_NORD_ACCENT: NordAccentName = "default";
+export type NordAccentName = NordFrostAccentName | Exclude<NordAuroraAccentName, "none">;
+
+export const DEFAULT_NORD_FROST_ACCENT: NordFrostAccentName = "default";
+export const DEFAULT_NORD_AURORA_ACCENT: NordAuroraAccentName = "none";
 
 export interface NordAccentOption {
   name: Exclude<NordAccentName, "default">;
@@ -463,9 +502,21 @@ export const NORD_ACCENT_GROUPS: {
 ];
 
 const PARK_ACCENT_SET = new Set<string>(PARK_ACCENT_LIST.map((a) => a.name));
-const NORD_ACCENT_SET = new Set<string>([
+const NORD_FROST_SET = new Set<string>([
   "default",
-  ...NORD_ACCENT_OPTIONS.map((o) => o.name),
+  "frost-7",
+  "frost-8",
+  "frost-9",
+  "frost-10",
+]);
+
+const NORD_AURORA_SET = new Set<string>([
+  "none",
+  "aurora-red",
+  "aurora-orange",
+  "aurora-yellow",
+  "aurora-green",
+  "aurora-purple",
 ]);
 
 export function normalizeParkAccent(value?: string | null): ParkAccentName {
@@ -474,10 +525,16 @@ export function normalizeParkAccent(value?: string | null): ParkAccentName {
     : DEFAULT_PARK_ACCENT;
 }
 
-export function normalizeNordAccent(value?: string | null): NordAccentName {
-  return value && NORD_ACCENT_SET.has(value)
-    ? (value as NordAccentName)
-    : DEFAULT_NORD_ACCENT;
+export function normalizeNordFrostAccent(value?: string | null): NordFrostAccentName {
+  return value && NORD_FROST_SET.has(value)
+    ? (value as NordFrostAccentName)
+    : DEFAULT_NORD_FROST_ACCENT;
+}
+
+export function normalizeNordAuroraAccent(value?: string | null): NordAuroraAccentName {
+  return value && NORD_AURORA_SET.has(value)
+    ? (value as NordAuroraAccentName)
+    : DEFAULT_NORD_AURORA_ACCENT;
 }
 
 export function getParkFlavor(
@@ -508,7 +565,8 @@ export function resolveThemeAccent(
   themeId: AppTheme | string | null | undefined,
   accents: {
     parkAccent: ParkAccentName;
-    nordAccent: NordAccentName;
+    nordFrostAccent: NordFrostAccentName;
+    nordAuroraAccent: NordAuroraAccentName;
     catppuccinAccent: CatppuccinAccentName;
   }
 ): ThemeAccentSelection {
@@ -523,9 +581,15 @@ export function resolveThemeAccent(
   }
 
   if (theme.startsWith("nord-")) {
-    const id = normalizeNordAccent(accents.nordAccent);
-    if (id === "default") return { id, scope: "default" };
-    return { id, scope: isAuroraAccent(id) ? "text" : "full" };
+    const frost = normalizeNordFrostAccent(accents.nordFrostAccent);
+    const aurora = normalizeNordAuroraAccent(accents.nordAuroraAccent);
+    if (aurora !== "none") {
+      return { id: aurora, scope: "text" };
+    }
+    if (frost !== "default") {
+      return { id: frost, scope: "full" };
+    }
+    return { id: "default", scope: "default" };
   }
 
   return { id: "default", scope: "default" };

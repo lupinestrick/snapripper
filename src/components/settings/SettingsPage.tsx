@@ -16,7 +16,9 @@ import {
   getCatppuccinFlavor,
   getParkFlavor,
   getThemeFamilyByThemeId,
+  mixHex,
   normalizeAppTheme,
+  normalizeParkCustomAccent,
 } from "@/constants/themes";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { testAIConnection, fetchAvailableModels, getAPIKeySlot, getOrderedModelsForSlot, getProviderMeta } from "@/services/aiService";
@@ -153,8 +155,12 @@ export function SettingsPage() {
     setCatppuccinAccent,
     parkAccent,
     setParkAccent,
-    nordAccent,
-    setNordAccent,
+    parkCustomAccent,
+    setParkCustomAccent,
+    nordFrostAccent,
+    setNordFrostAccent,
+    nordAuroraAccent,
+    setNordAuroraAccent,
     aiConfig,
     setAIConfig,
     togglePinnedModel,
@@ -365,11 +371,20 @@ export function SettingsPage() {
       );
     }
     if (activeFamily.id === "park") {
+      if (parkAccent === "custom") return "自定义";
       return PARK_ACCENT_LIST.find((a) => a.name === parkAccent)?.label || "绯红";
     }
     if (activeFamily.id === "nord") {
-      if (nordAccent === "default") return "默认";
-      return NORD_ACCENT_OPTIONS.find((o) => o.name === nordAccent)?.label || "默认";
+      const parts: string[] = [];
+      if (nordFrostAccent !== "default") {
+        const f = NORD_ACCENT_OPTIONS.find((o) => o.name === nordFrostAccent);
+        if (f) parts.push(f.label);
+      }
+      if (nordAuroraAccent !== "none") {
+        const a = NORD_ACCENT_OPTIONS.find((o) => o.name === nordAuroraAccent);
+        if (a) parts.push(a.label);
+      }
+      return parts.length > 0 ? parts.join(" · ") : "默认";
     }
     return "";
   })();
@@ -510,36 +525,88 @@ export function SettingsPage() {
                   </div>
                 </div>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
-                  {activeFamily.variants.map((v) => {
-                    const selected = v.id === effectiveTheme;
-                    return (
-                      <button
-                        key={v.id}
-                        type="button"
-                        onClick={() => setTheme(v.id)}
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          gap: "0.55rem",
-                          padding: "0.42rem 0.6rem",
-                          borderRadius: "var(--radius-control, 6px)",
-                          fontSize: "0.76rem",
-                          fontWeight: selected ? 600 : 500,
-                          border: "1px solid",
-                          borderColor: selected ? "var(--accent-border)" : "var(--border-subtle)",
-                          backgroundColor: selected ? "var(--accent-subtle)" : "var(--bg-subtle)",
-                          color: selected ? "var(--accent-text)" : "var(--text-main)",
-                          cursor: "pointer",
-                        }}
-                      >
-                        <span>{v.label}</span>
-                        {selected && <Check size={13} />}
-                      </button>
-                    );
-                  })}
-                </div>
+                {activeFamily.id === "everforest" ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
+                    {[
+                      { label: "Light", variants: activeFamily.variants.filter((v) => v.isLight) },
+                      { label: "Dark", variants: activeFamily.variants.filter((v) => !v.isLight) },
+                    ].map((group) => (
+                      <div key={group.label}>
+                        <div
+                          style={{
+                            marginBottom: "0.25rem",
+                            fontSize: "0.68rem",
+                            fontWeight: 600,
+                            color: "var(--text-muted)",
+                          }}
+                        >
+                          {group.label}
+                        </div>
+                        <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+                          {group.variants.map((v) => {
+                            const selected = v.id === effectiveTheme;
+                            return (
+                              <button
+                                key={v.id}
+                                type="button"
+                                onClick={() => setTheme(v.id)}
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  gap: "0.55rem",
+                                  padding: "0.42rem 0.6rem",
+                                  borderRadius: "var(--radius-control, 6px)",
+                                  fontSize: "0.76rem",
+                                  fontWeight: selected ? 600 : 500,
+                                  border: "1px solid",
+                                  borderColor: selected ? "var(--accent-border)" : "var(--border-subtle)",
+                                  backgroundColor: selected ? "var(--accent-subtle)" : "var(--bg-subtle)",
+                                  color: selected ? "var(--accent-text)" : "var(--text-main)",
+                                  cursor: "pointer",
+                                }}
+                              >
+                                <span>{v.label}</span>
+                                {selected && <Check size={13} />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
+                    {activeFamily.variants.map((v) => {
+                      const selected = v.id === effectiveTheme;
+                      return (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() => setTheme(v.id)}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: "0.55rem",
+                            padding: "0.42rem 0.6rem",
+                            borderRadius: "var(--radius-control, 6px)",
+                            fontSize: "0.76rem",
+                            fontWeight: selected ? 600 : 500,
+                            border: "1px solid",
+                            borderColor: selected ? "var(--accent-border)" : "var(--border-subtle)",
+                            backgroundColor: selected ? "var(--accent-subtle)" : "var(--bg-subtle)",
+                            color: selected ? "var(--accent-text)" : "var(--text-main)",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <span>{v.label}</span>
+                          {selected && <Check size={13} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {(activeFamily.id === "catppuccin" ||
                   activeFamily.id === "park" ||
@@ -585,91 +652,164 @@ export function SettingsPage() {
                     )}
 
                     {activeFamily.id === "park" && (
-                      <div
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns: "repeat(6, 1fr)",
-                          gap: "0.4rem",
-                        }}
-                      >
-                        {PARK_ACCENT_LIST.map(({ name, label }) => (
-                          <AccentSwatch
-                            key={name}
-                            hex={PARK_ACCENTS[parkFlavor][name]}
-                            label={label}
-                            selected={parkAccent === name}
-                            onClick={() => setParkAccent(name)}
+                      <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
+                        <div
+                          style={{
+                            display: "grid",
+                            gridTemplateColumns: "repeat(7, 1fr)",
+                            gap: "0.4rem",
+                          }}
+                        >
+                          {PARK_ACCENT_LIST.filter((a) => a.name !== "custom").map(({ name, label }) => (
+                            <AccentSwatch
+                              key={name}
+                              hex={PARK_ACCENTS[parkFlavor][name as Exclude<typeof name, "custom">]}
+                              label={label}
+                              selected={parkAccent === name}
+                              onClick={() => setParkAccent(name)}
+                            />
+                          ))}
+                          <button
+                            type="button"
+                            title="自定义"
+                            aria-label="自定义强调色"
+                            aria-pressed={parkAccent === "custom"}
+                            onClick={() => setParkAccent("custom")}
+                            style={{
+                              width: "100%",
+                              aspectRatio: "1 / 1",
+                              borderRadius: "9999px",
+                              background: "conic-gradient(#e93d82, #f59e0b, #30a46c, #0090ff, #8e4ec6, #e93d82)",
+                              border: "none",
+                              padding: 0,
+                              cursor: "pointer",
+                              boxShadow: parkAccent === "custom"
+                                ? "0 0 0 2px var(--bg-card), 0 0 0 4px var(--accent)"
+                                : "inset 0 0 0 1px rgba(0, 0, 0, 0.14)",
+                              transition: "box-shadow 0.15s ease",
+                            }}
                           />
-                        ))}
+                        </div>
+
+                        {parkAccent === "custom" && (
+                          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                            <input
+                              type="color"
+                              value={parkCustomAccent}
+                              onChange={(e) => setParkCustomAccent(e.target.value)}
+                              style={{
+                                width: "32px",
+                                height: "32px",
+                                border: "1px solid var(--border-subtle)",
+                                borderRadius: "6px",
+                                padding: "2px",
+                                cursor: "pointer",
+                                backgroundColor: "transparent",
+                              }}
+                            />
+                            <input
+                              type="text"
+                              value={parkCustomAccent}
+                              onChange={(e) => setParkCustomAccent(e.target.value)}
+                              onBlur={(e) => setParkCustomAccent(normalizeParkCustomAccent(e.target.value))}
+                              placeholder="#e93d82"
+                              maxLength={7}
+                              style={{
+                                flex: 1,
+                                padding: "0.3rem 0.5rem",
+                                borderRadius: "var(--radius-btn, 6px)",
+                                border: "1px solid var(--border-subtle)",
+                                backgroundColor: "var(--bg-subtle)",
+                                color: "var(--text-main)",
+                                fontSize: "0.78rem",
+                                fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+                                outline: "none",
+                              }}
+                            />
+                          </div>
+                        )}
                       </div>
                     )}
 
                     {activeFamily.id === "nord" && (
-                      <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-                        {NORD_ACCENT_GROUPS.map((group) => (
-                          <div key={group.id}>
-                            <div
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "space-between",
-                                gap: "0.5rem",
-                                marginBottom: "0.25rem",
-                                fontSize: "0.68rem",
-                                color: "var(--text-muted)",
-                              }}
-                            >
-                              <span style={{ fontWeight: 600 }}>{group.label}</span>
-                              <span>{group.hint}</span>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
+                        {NORD_ACCENT_GROUPS.map((group) => {
+                          const isFrost = group.id === "frost";
+                          const currentVal = isFrost ? nordFrostAccent : nordAuroraAccent;
+                          const defaultVal = isFrost ? "default" : "none";
+                          const isDefault = currentVal === defaultVal;
+                          return (
+                            <div key={group.id}>
+                              <div
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  gap: "0.5rem",
+                                  marginBottom: "0.25rem",
+                                  fontSize: "0.68rem",
+                                  color: "var(--text-muted)",
+                                }}
+                              >
+                                <span style={{ fontWeight: 600 }}>
+                                  {group.label} · <span style={{ fontWeight: 400 }}>{group.hint}</span>
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    isFrost
+                                      ? setNordFrostAccent("default")
+                                      : setNordAuroraAccent("none")
+                                  }
+                                  style={{
+                                    padding: "1px 6px",
+                                    borderRadius: "9999px",
+                                    fontSize: "0.64rem",
+                                    fontWeight: isDefault ? 600 : 500,
+                                    border: `1px solid ${
+                                      isDefault ? "var(--accent-border)" : "var(--border-subtle)"
+                                    }`,
+                                    backgroundColor: isDefault ? "var(--accent-subtle)" : "transparent",
+                                    color: isDefault ? "var(--accent-text)" : "var(--text-muted)",
+                                    cursor: "pointer",
+                                  }}
+                                >
+                                  {isFrost ? "默认" : "关闭"}
+                                </button>
+                              </div>
+                              <div
+                                style={{
+                                  display: "grid",
+                                  gridTemplateColumns: `repeat(${group.accents.length}, 1fr)`,
+                                  gap: "0.4rem",
+                                }}
+                              >
+                                {group.accents.map((opt) => {
+                                  const selected = currentVal === opt.name;
+                                  return (
+                                    <AccentSwatch
+                                      key={opt.name}
+                                      hex={opt.hex}
+                                      label={opt.label}
+                                      selected={selected}
+                                      onClick={() => {
+                                        if (isFrost) {
+                                          setNordFrostAccent(
+                                            selected ? "default" : (opt.name as typeof nordFrostAccent)
+                                          );
+                                        } else {
+                                          setNordAuroraAccent(
+                                            selected ? "none" : (opt.name as typeof nordAuroraAccent)
+                                          );
+                                        }
+                                      }}
+                                    />
+                                  );
+                                })}
+                              </div>
                             </div>
-                            <div
-                              style={{
-                                display: "grid",
-                                gridTemplateColumns: `repeat(${group.accents.length}, 1fr)`,
-                                gap: "0.4rem",
-                              }}
-                            >
-                              {group.accents.map((opt) => (
-                                <AccentSwatch
-                                  key={opt.name}
-                                  hex={opt.hex}
-                                  label={opt.label}
-                                  selected={nordAccent === opt.name}
-                                  onClick={() => setNordAccent(opt.name)}
-                                />
-                              ))}
-                            </div>
-                          </div>
-                        ))}
-
-                        <button
-                          type="button"
-                          onClick={() => setNordAccent("default")}
-                          aria-pressed={nordAccent === "default"}
-                          style={{
-                            alignSelf: "flex-start",
-                            padding: "0.2rem 0.6rem",
-                            borderRadius: "9999px",
-                            fontSize: "0.68rem",
-                            fontWeight: nordAccent === "default" ? 600 : 500,
-                            border: `1px solid ${
-                              nordAccent === "default"
-                                ? "var(--accent-border)"
-                                : "var(--border-subtle)"
-                            }`,
-                            backgroundColor:
-                              nordAccent === "default"
-                                ? "var(--accent-subtle)"
-                                : "transparent",
-                            color:
-                              nordAccent === "default"
-                                ? "var(--accent-text)"
-                                : "var(--text-muted)",
-                            cursor: "pointer",
-                          }}
-                        >
-                          使用主题默认
-                        </button>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
@@ -706,37 +846,43 @@ export function SettingsPage() {
 
               if (family.id === "park") {
                 const hex =
-                  PARK_ACCENTS[getParkFlavor(previewVariant.id)][parkAccent];
+                  parkAccent === "custom"
+                    ? parkCustomAccent
+                    : PARK_ACCENTS[getParkFlavor(previewVariant.id)][parkAccent as Exclude<typeof parkAccent, "custom">];
+                const textMain = previewVariant.isLight ? "#202020" : "#eeeeee";
+                const accentText = mixHex(hex, textMain, 0.74);
                 return {
-                  colors: baseColors.map((c, i) => (i === 2 ? hex : c)),
+                  colors: baseColors.map((c, i) =>
+                    i === 2 ? hex : i === 3 ? accentText : c
+                  ),
                   labels,
                 };
               }
 
               if (family.id === "nord") {
-                const opt = NORD_ACCENT_OPTIONS.find(
-                  (o) => o.name === nordAccent
-                );
-                if (!opt) {
-                  return { colors: baseColors, labels };
-                }
-                if (opt.group === "aurora") {
-                  // Aurora never changes solid blocks: keep the native Frost
-                  // accent in the strip and show Aurora as a text-accent line.
-                  return {
-                    colors: baseColors,
-                    labels: labels.map((l, i) =>
-                      i === 2 ? "强调色块（Frost）" : l
-                    ),
-                    textAccent: {
-                      color: opt.hex,
-                      label: `文本强调 · ${opt.label}`,
-                    },
-                  };
-                }
+                const frostOpt =
+                  nordFrostAccent !== "default"
+                    ? NORD_ACCENT_OPTIONS.find((o) => o.name === nordFrostAccent)
+                    : undefined;
+                const auroraOpt =
+                  nordAuroraAccent !== "none"
+                    ? NORD_ACCENT_OPTIONS.find((o) => o.name === nordAuroraAccent)
+                    : undefined;
                 return {
-                  colors: baseColors.map((c, i) => (i === 2 ? opt.hex : c)),
-                  labels,
+                  colors: frostOpt
+                    ? baseColors.map((c, i) => (i === 2 ? frostOpt.hex : c))
+                    : baseColors,
+                  labels: auroraOpt
+                    ? labels.map((l, i) => (i === 2 ? "强调色块（Frost）" : l))
+                    : labels,
+                  ...(auroraOpt
+                    ? {
+                        textAccent: {
+                          color: auroraOpt.hex,
+                          label: `文本强调 · ${auroraOpt.label}`,
+                        },
+                      }
+                    : {}),
                 };
               }
 
