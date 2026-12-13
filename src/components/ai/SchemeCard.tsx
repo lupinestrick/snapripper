@@ -971,57 +971,76 @@ export const SchemeCard = React.memo(function SchemeCard({
                 </div>
               )}
 
-              {/* Scrollable Sample Preview List */}
-              {activeCluster.sampleTitles.length > 0 && (
-                <div
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.28rem",
-                    padding: "0.45rem 0.6rem",
-                    borderRadius: "0.5rem",
-                    backgroundColor: "var(--bg-subtle)",
-                    border: "1px solid var(--border-subtle)",
-                    maxHeight: "108px",
-                    overflowY: "auto",
-                  }}
-                >
-                  {activeCluster.sampleTitles.map((title, idx) => (
-                    <div
-                      key={idx}
-                      title={title}
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "0.38rem",
-                        fontSize: "0.72rem",
-                        color: "var(--text-muted)",
-                        minWidth: 0,
-                      }}
-                    >
-                      <span
+              {/* Scrollable Tab Preview List */}
+              {(() => {
+                const tabIdSet = new Set(activeCluster.tabIds.map(String));
+                const realTabs = flattenTabTree(rootNodes).filter((t) =>
+                  tabIdSet.has(String(t.id))
+                );
+                const previewItems =
+                  realTabs.length > 0
+                    ? realTabs.map((t) => ({
+                        key: String(t.id),
+                        title: t.title || t.url,
+                      }))
+                    : activeCluster.sampleTitles.map((title, idx) => ({
+                        key: `sample_${idx}`,
+                        title,
+                      }));
+                if (previewItems.length === 0) return null;
+                return (
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "0.28rem",
+                      padding: "0.45rem 0.6rem",
+                      borderRadius: "0.5rem",
+                      backgroundColor: "var(--bg-subtle)",
+                      border: "1px solid var(--border-subtle)",
+                      maxHeight: "112px",
+                      overflowY: "auto",
+                      flexShrink: 0,
+                    }}
+                  >
+                    {previewItems.map((item) => (
+                      <div
+                        key={item.key}
+                        title={item.title}
                         style={{
-                          width: "4px",
-                          height: "4px",
-                          borderRadius: "50%",
-                          backgroundColor: "var(--border-card)",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "0.38rem",
+                          fontSize: "0.72rem",
+                          color: "var(--text-muted)",
+                          minWidth: 0,
                           flexShrink: 0,
                         }}
-                      />
-                      <span
-                        style={{
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                          flex: 1,
-                        }}
                       >
-                        {title}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
+                        <span
+                          style={{
+                            width: "4px",
+                            height: "4px",
+                            borderRadius: "50%",
+                            backgroundColor: "var(--border-card)",
+                            flexShrink: 0,
+                          }}
+                        />
+                        <span
+                          style={{
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                            flex: 1,
+                          }}
+                        >
+                          {item.title}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
 
               {/* Unified Action Bar */}
               <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.38rem" }}>
