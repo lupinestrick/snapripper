@@ -73,12 +73,18 @@ export const SchemeCard = React.memo(function SchemeCard({
   } | null>(null);
 
   const [issuesExpanded, setIssuesExpanded] = useState(false);
+  const [moveTargetsExpanded, setMoveTargetsExpanded] = useState(false);
 
   useEffect(() => {
     setIssuesExpanded(false);
+    setMoveTargetsExpanded(false);
     setActiveClusterInfo(null);
     setAllTabsClusterId(null);
   }, [scheme.id]);
+
+  useEffect(() => {
+    setMoveTargetsExpanded(false);
+  }, [activeClusterInfo?.clusterId]);
 
   // Keep floating cluster popover synced with its anchor chip on scroll, and auto-close if scrolled out of view
   useEffect(() => {
@@ -179,10 +185,10 @@ export const SchemeCard = React.memo(function SchemeCard({
   const errorCount = quality?.issues.filter((issue) => issue.severity === "error").length ?? 0;
   const hasErrors = errorCount > 0;
   const localEvaluable = quality ? quality.localEvaluable : true;
-  const visibleIssues = quality
-    ? issuesExpanded
-      ? quality.issues
-      : quality.issues.slice(0, 2)
+  const displayIssues = quality
+    ? quality.issues.filter(
+        (issue) => issue.code !== "low_coverage" && issue.code !== "rule_based_scheme"
+      )
     : [];
 
   const excludedSet = useMemo(
@@ -335,14 +341,15 @@ export const SchemeCard = React.memo(function SchemeCard({
         transition: "border-color 0.15s, box-shadow 0.15s",
       }}
     >
-      {/* Header */}
+      {/* Unified Header: Metrics + Coverage Bar + Issues Popover + Action Buttons */}
       <div
         className="sr-scheme-header"
         style={{
-          padding: "0.75rem 1rem",
+          padding: "0.7rem 1rem",
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
+          flexWrap: "wrap",
           gap: "0.65rem",
           borderBottom: "1px solid var(--border-subtle)",
         }}
@@ -351,30 +358,163 @@ export const SchemeCard = React.memo(function SchemeCard({
           style={{
             display: "flex",
             alignItems: "center",
-            gap: "0.45rem",
+            flexWrap: "wrap",
+            gap: "0.6rem",
             minWidth: 0,
             flex: 1,
           }}
         >
-          <h4
-            title={scheme.name}
-            style={{
-              fontSize: "0.925rem",
-              fontWeight: 700,
-              color: "var(--text-main)",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-              margin: 0,
-              minWidth: 0,
-              flex: 1,
-            }}
-          >
-            {scheme.name}
-          </h4>
+          <span style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--text-main)" }}>
+            {scheme.categories.length} 个分类
+          </span>
+
+          {clusterReport && quality?.localEvaluable !== false && (
+            <div
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "0.45rem",
+                fontSize: "0.74rem",
+                color: "var(--text-muted)",
+              }}
+              title={`已覆盖 ${coverage.coveredTabs} 项，未覆盖 ${Math.max(0, coverage.totalNonExemptTabs - coverage.coveredTabs)} 项`}
+            >
+              <div
+                style={{
+                  width: "54px",
+                  height: "5px",
+                  borderRadius: "9999px",
+                  backgroundColor: "var(--border-subtle)",
+                  overflow: "hidden",
+                  flexShrink: 0,
+                }}
+              >
+                <div
+                  style={{
+                    width: `${Math.min(100, Math.max(0, coverage.coveragePct))}%`,
+                    height: "100%",
+                    borderRadius: "9999px",
+                    backgroundColor: "var(--accent-solid)",
+                    transition: "width 240ms ease",
+                  }}
+                />
+              </div>
+              <span>
+                覆盖 <strong style={{ color: "var(--text-main)" }}>{coverage.coveragePct}%</strong> ({coverage.coveredTabs}/{coverage.totalNonExemptTabs})
+              </span>
+            </div>
+          )}
+
+          {quality?.localEvaluable === false && (
+            <span style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>
+              按规则匹配 · 应用时计算覆盖
+            </span>
+          )}
+
+          {displayIssues.length > 0 && (
+            <Popover.Root
+              open={issuesExpanded}
+              onOpenChange={(d) => setIssuesExpanded(d.open)}
+              positioning={{ placement: "bottom-start", offset: { mainAxis: 6 } }}
+              lazyMount
+              unmountOnExit
+            >
+              <Popover.Trigger asChild>
+                <button
+                  type="button"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "0.28rem",
+                    padding: "0.16rem 0.55rem",
+                    borderRadius: "9999px",
+                    border: "1px solid",
+                    borderColor: hasErrors
+                      ? "var(--danger-border)"
+                      : "var(--warning-border)",
+                    backgroundColor: hasErrors
+                      ? "var(--danger-subtle)"
+                      : "var(--warning-subtle)",
+                    color: hasErrors
+                      ? "var(--danger)"
+                      : "var(--accent-secondary, var(--warning))",
+                    fontSize: "0.7rem",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  <AlertTriangle size={11} />
+                  <span>{hasErrors ? `${errorCount} 项错误` : `${displayIssues.length} 项提示`}</span>
+                </button>
+              </Popover.Trigger>
+              <Popover.Positioner style={{ zIndex: 1300 }}>
+                <Popover.Content
+                  style={{
+                    width: "min(360px, 88vw)",
+                    padding: "0.75rem 0.85rem",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "0.45rem",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                    <span style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--text-main)" }}>
+                      方案诊断详情 ({displayIssues.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setIssuesExpanded(false)}
+                      style={{
+                        background: "transparent",
+                        border: "none",
+                        color: "var(--text-muted)",
+                        cursor: "pointer",
+                        padding: "2px",
+                        display: "inline-flex",
+                      }}
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem", maxHeight: "220px", overflowY: "auto" }}>
+                    {displayIssues.map((issue, idx) => {
+                      const color =
+                        issue.severity === "error"
+                          ? "var(--danger)"
+                          : issue.severity === "warning"
+                            ? "var(--accent-secondary, var(--warning))"
+                            : "var(--text-muted)";
+                      return (
+                        <div
+                          key={`${issue.code}_${idx}`}
+                          style={{
+                            display: "flex",
+                            alignItems: "flex-start",
+                            gap: "0.35rem",
+                            fontSize: "0.73rem",
+                            color,
+                            padding: "0.32rem 0.45rem",
+                            borderRadius: "0.45rem",
+                            backgroundColor: "var(--bg-subtle)",
+                          }}
+                        >
+                          {issue.severity === "info" ? (
+                            <Info size={12} style={{ flexShrink: 0, marginTop: 2 }} />
+                          ) : (
+                            <AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 2 }} />
+                          )}
+                          <span style={{ lineHeight: 1.45 }}>{issue.message}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </Popover.Content>
+              </Popover.Positioner>
+            </Popover.Root>
+          )}
         </div>
 
-        <div className="sr-scheme-actions" style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexShrink: 0 }}>
+        <div className="sr-scheme-actions" style={{ display: "flex", alignItems: "center", gap: "0.38rem", flexShrink: 0 }}>
           {onBatchSplitLargeClusters &&
             clusterReport?.clusters.some(
               (c) =>
@@ -412,12 +552,12 @@ export const SchemeCard = React.memo(function SchemeCard({
           )}
 
           <Button
-            variant="ghost"
+            variant="outline"
             size="xs"
             pill
             onClick={() => onTweak(scheme)}
             title="以此方案为基础在聊天中调整"
-            style={{ color: "var(--text-muted)", fontSize: "0.72rem" }}
+            style={{ fontSize: "0.72rem" }}
           >
             <MessageSquare size={12} />
             <span>AI 微调</span>
@@ -429,10 +569,10 @@ export const SchemeCard = React.memo(function SchemeCard({
             pill
             onClick={() => onApply(scheme)}
             disabled={isApplying || hasErrors}
-            title={hasErrors ? "方案存在结构错误，请先修正再预览" : "生成差分预览"}
+            title={hasErrors ? "方案存在结构错误，请先修正再预览" : "生成差分预览（确认后才会修改快照）"}
             style={{
               backgroundColor: "var(--accent-solid)",
-              color: "#fff",
+              color: "var(--accent-fg, #fff)",
               fontWeight: 600,
               fontSize: "0.72rem",
             }}
@@ -444,114 +584,20 @@ export const SchemeCard = React.memo(function SchemeCard({
         </div>
       </div>
 
-      <div className="sr-result-strip">
-        <strong style={{ color: "var(--text-main)" }}>{scheme.categories.length} 个分类</strong>
-        {clusterReport && quality?.localEvaluable !== false && <>
-          <span>覆盖 {coverage.coveredTabs} / {coverage.totalNonExemptTabs} 项 · {coverage.coveragePct}%</span>
-          <span>未覆盖 {Math.max(0, coverage.totalNonExemptTabs - coverage.coveredTabs)} 项</span>
-        </>}
-        {quality?.localEvaluable === false && <span>按规则匹配 · 应用时计算覆盖</span>}
-        {quality && quality.issues.length > 0 && (
-          <span
-            style={{
-              color: hasErrors ? "var(--danger)" : "var(--warning)",
-              fontWeight: 600,
-            }}
-          >
-            {hasErrors ? `${errorCount} 项结构错误` : `${quality.issues.length} 项提示`}
-          </span>
-        )}
-        <span style={{ marginLeft: "auto" }}>
-          {hasErrors ? "需先修正结构错误才能预览" : "预览后确认，不会立即修改快照"}
-        </span>
-      </div>
-
-      {quality && quality.issues.length > 0 && (
-        <div
-          style={{
-            padding: "0.45rem 1rem",
-            display: "flex",
-            flexDirection: "column",
-            gap: "0.25rem",
-            borderBottom: "1px solid var(--border-subtle)",
-            borderLeft: `3px solid ${hasErrors ? "var(--danger)" : "var(--warning)"}`,
-            backgroundColor: "var(--bg-subtle)",
-          }}
-        >
-          {visibleIssues.map((issue, idx) => {
-            const color =
-              issue.severity === "error"
-                ? "var(--danger)"
-                : issue.severity === "warning"
-                  ? "var(--warning)"
-                  : "var(--text-muted)";
-            return (
-              <div
-                key={`${issue.code}_${idx}`}
-                style={{
-                  display: "flex",
-                  alignItems: "flex-start",
-                  gap: "0.3rem",
-                  fontSize: "var(--font-caption)",
-                  color,
-                }}
-              >
-                {issue.severity === "info" ? (
-                  <Info size={11} style={{ flexShrink: 0, marginTop: 2 }} />
-                ) : (
-                  <AlertTriangle size={11} style={{ flexShrink: 0, marginTop: 2 }} />
-                )}
-                <span style={{ lineHeight: 1.45 }}>{issue.message}</span>
-              </div>
-            );
-          })}
-          {quality.issues.length > 2 && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={() => setIssuesExpanded((prev) => !prev)}
-              style={{
-                alignSelf: "flex-start",
-                color: "var(--accent-text)",
-                fontSize: "var(--font-caption)",
-                padding: "0 0.25rem",
-                minHeight: "22px",
-              }}
-            >
-              {issuesExpanded ? "收起" : `展开其余 ${quality.issues.length - 2} 项`}
-            </Button>
-          )}
-        </div>
-      )}
-
-      {/* Body: Strategy + Interactive Categories Grid */}
+      {/* Body: Optional distinct strategy + Interactive Categories Grid */}
       <div style={{ padding: "0.75rem 1rem" }}>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: "0.5rem",
-            marginBottom: "0.65rem",
-          }}
-        >
-          <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", lineHeight: 1.4, margin: 0 }}>
-            {scheme.strategy}
-          </p>
-          {clusterReport && onChangeScheme && localEvaluable && (
-            <span
-              style={{
-                fontSize: "var(--font-caption)",
-                color: "var(--text-muted)",
-                whiteSpace: "nowrap",
-                flexShrink: 0,
-              }}
-            >
-              点击微簇芯片可 0 Token 调整归属
-            </span>
-          )}
-        </div>
+        {(() => {
+          const cleanStrategy = (scheme.strategy || "").trim();
+          const hasDistinctStrategy =
+            Boolean(cleanStrategy) &&
+            !scheme.name.toLowerCase().includes(cleanStrategy.toLowerCase());
+          if (!hasDistinctStrategy) return null;
+          return (
+            <p style={{ fontSize: "0.76rem", color: "var(--text-muted)", lineHeight: 1.4, margin: "0 0 0.55rem" }}>
+              {cleanStrategy}
+            </p>
+          );
+        })()}
 
         {/* Categories Grid */}
         <div
@@ -842,151 +888,320 @@ export const SchemeCard = React.memo(function SchemeCard({
           <Popover.Positioner>
             <Popover.Content
               style={{
-                width: "min(360px, calc(100vw - 24px))",
-                padding: "0.75rem 0.9rem",
+                width: "min(372px, calc(100vw - 24px))",
+                maxHeight: "min(460px, 82vh)",
+                overflowY: "auto",
+                padding: "0.8rem 0.9rem",
                 display: "flex",
                 flexDirection: "column",
-                gap: "0.5rem",
+                gap: "0.6rem",
               }}
             >
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.76rem", fontWeight: 600, minWidth: 0 }}>
-                <Layers size={13} style={{ color: "var(--accent)", flexShrink: 0 }} />
-                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  [{activeCluster.id}] {activeCluster.labelHint} · {activeCluster.tabCount} 标签
-                </span>
+              {/* Header */}
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", minWidth: 0, flex: 1 }}>
+                  <Layers size={13} style={{ color: "var(--accent)", flexShrink: 0 }} />
+                  <span
+                    style={{
+                      fontSize: "0.78rem",
+                      fontWeight: 700,
+                      color: "var(--text-main)",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    [{activeCluster.id}] {activeCluster.labelHint}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: "0.66rem",
+                      fontWeight: 600,
+                      padding: "0.1rem 0.42rem",
+                      borderRadius: "9999px",
+                      backgroundColor: "var(--bg-subtle)",
+                      color: "var(--text-muted)",
+                      flexShrink: 0,
+                    }}
+                  >
+                    {activeCluster.tabCount} 标签
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveClusterInfo(null)}
+                  title="关闭"
+                  style={{
+                    background: "transparent",
+                    border: "none",
+                    color: "var(--text-muted)",
+                    cursor: "pointer",
+                    padding: "2px",
+                    display: "inline-flex",
+                    flexShrink: 0,
+                  }}
+                >
+                  <X size={13} />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setActiveClusterInfo(null)}
-                style={{
-                  background: "transparent",
-                  border: "none",
-                  color: "var(--text-muted)",
-                  cursor: "pointer",
-                  padding: "2px",
-                  flexShrink: 0,
-                }}
-              >
-                <X size={13} />
-              </button>
-            </div>
 
-            {activeCluster.domains.length > 0 && (
-              <div style={{ fontSize: "var(--font-caption)", color: "var(--accent-text)" }}>
-                域名：{activeCluster.domains.slice(0, 3).join(" · ")}
-              </div>
-            )}
+              {/* Domain Pills */}
+              {activeCluster.domains.length > 0 && (
+                <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.3rem" }}>
+                  {activeCluster.domains.slice(0, 3).map((dom) => (
+                    <span
+                      key={dom}
+                      style={{
+                        fontSize: "0.68rem",
+                        padding: "0.12rem 0.45rem",
+                        borderRadius: "0.38rem",
+                        backgroundColor: "var(--accent-subtle)",
+                        color: "var(--accent-text)",
+                        border: "1px solid var(--accent-border)",
+                      }}
+                    >
+                      {dom}
+                    </span>
+                  ))}
+                  {activeCluster.domains.length > 3 && (
+                    <span style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
+                      +{activeCluster.domains.length - 3}
+                    </span>
+                  )}
+                </div>
+              )}
 
-            {(activeCluster.sampleTitles.length > 0 || activeCluster.members?.length > 0) && (
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
+              {/* Scrollable Sample Preview List */}
+              {activeCluster.sampleTitles.length > 0 && (
                 <div
                   style={{
-                    fontSize: "var(--font-caption)",
-                    color: "var(--text-muted)",
-                    lineHeight: 1.4,
-                    maxHeight: "64px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "0.28rem",
+                    padding: "0.45rem 0.6rem",
+                    borderRadius: "0.5rem",
+                    backgroundColor: "var(--bg-subtle)",
+                    border: "1px solid var(--border-subtle)",
+                    maxHeight: "108px",
                     overflowY: "auto",
                   }}
                 >
-                  样本：{activeCluster.sampleTitles.join(" · ")}
-                </div>
-                <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.35rem" }}>
-                  {onSplitCluster && (activeCluster.tabCount >= 2 || activeCluster.members?.length > 0) && (
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      disabled={splittingClusterId === activeCluster.id}
-                      onClick={() => onSplitCluster(scheme, activeCluster)}
-                      style={{ fontSize: "0.7rem", color: "var(--accent-text)", padding: "0 0.45rem", height: "22px" }}
+                  {activeCluster.sampleTitles.map((title, idx) => (
+                    <div
+                      key={idx}
+                      title={title}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "0.38rem",
+                        fontSize: "0.72rem",
+                        color: "var(--text-muted)",
+                        minWidth: 0,
+                      }}
                     >
-                      {splittingClusterId === activeCluster.id ? (
-                        <Loader2 size={11} className="animate-spin" />
-                      ) : (
-                        <Sparkles size={11} />
-                      )}
-                      <span>{splittingClusterId === activeCluster.id ? "拆分中..." : activeCluster.members?.length ? "展开原始微簇（本地）" : "AI 拆簇重分"}</span>
-                    </Button>
-                  )}
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    onClick={() => {
-                      const tabIdSet = new Set(activeCluster.tabIds.map(String));
-                      const cluTabs = flattenTabTree(rootNodes).filter((t) => tabIdSet.has(String(t.id)));
-                      const draft = buildDraftRuleFromTabs(cluTabs, activeCluster.labelHint);
-                      useSnapshotStore.getState().setPendingDraftRule(draft);
-                      setActiveClusterInfo(null);
-                      useConfigStore.getState().setActivePage("rules");
-                    }}
-                    style={{ fontSize: "0.7rem", color: "var(--accent-text)", padding: "0 0.4rem", height: "22px" }}
-                    title="将此微簇沉淀为固定规则"
-                  >
-                    <BookmarkPlus size={11} />
-                    <span>存为规则</span>
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    onClick={() => {
-                      setAllTabsClusterId(activeCluster.id);
-                      setActiveClusterInfo(null);
-                    }}
-                    style={{ fontSize: "0.7rem", color: "var(--accent-text)", padding: "0 0.4rem", height: "22px" }}
-                  >
-                    查看全部 ({activeCluster.tabCount})
-                  </Button>
+                      <span
+                        style={{
+                          width: "4px",
+                          height: "4px",
+                          borderRadius: "50%",
+                          backgroundColor: "var(--border-card)",
+                          flexShrink: 0,
+                        }}
+                      />
+                      <span
+                        style={{
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                          flex: 1,
+                        }}
+                      >
+                        {title}
+                      </span>
+                    </div>
+                  ))}
                 </div>
-              </div>
-            )}
+              )}
 
-            <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.3rem", paddingTop: "0.2rem", borderTop: "1px solid var(--border-subtle)" }}>
-              <span style={{ fontSize: "var(--font-caption)", color: "var(--text-muted)", display: "inline-flex", alignItems: "center", gap: "0.2rem" }}>
-                <ArrowRightLeft size={11} />
-                移至：
-              </span>
-
-              {scheme.categories.map((targetCat, tIdx) => {
-                const isCurrent = activeClusterInfo.categoryIndex === tIdx;
-                return (
+              {/* Unified Action Bar */}
+              <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.38rem" }}>
+                {onSplitCluster && (activeCluster.tabCount >= 2 || activeCluster.members?.length > 0) && (
                   <Button
-                    key={tIdx}
-                    variant={isCurrent ? "subtle" : "outline"}
+                    size="xs"
+                    variant="outline"
+                    pill
+                    disabled={splittingClusterId === activeCluster.id}
+                    onClick={() => onSplitCluster(scheme, activeCluster)}
+                    style={{ fontSize: "0.7rem" }}
+                  >
+                    {splittingClusterId === activeCluster.id ? (
+                      <Loader2 size={11} className="animate-spin" />
+                    ) : (
+                      <Sparkles size={11} />
+                    )}
+                    <span>
+                      {splittingClusterId === activeCluster.id
+                        ? "拆分中..."
+                        : activeCluster.members?.length
+                          ? "展开原始微簇"
+                          : "AI 拆簇重分"}
+                    </span>
+                  </Button>
+                )}
+                <Button
+                  size="xs"
+                  variant="outline"
+                  pill
+                  onClick={() => {
+                    const tabIdSet = new Set(activeCluster.tabIds.map(String));
+                    const cluTabs = flattenTabTree(rootNodes).filter((t) => tabIdSet.has(String(t.id)));
+                    const draft = buildDraftRuleFromTabs(cluTabs, activeCluster.labelHint);
+                    useSnapshotStore.getState().setPendingDraftRule(draft);
+                    setActiveClusterInfo(null);
+                    useConfigStore.getState().setActivePage("rules");
+                  }}
+                  style={{ fontSize: "0.7rem" }}
+                  title="将此微簇沉淀为固定规则"
+                >
+                  <BookmarkPlus size={11} />
+                  <span>存为规则</span>
+                </Button>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  pill
+                  onClick={() => {
+                    setAllTabsClusterId(activeCluster.id);
+                    setActiveClusterInfo(null);
+                  }}
+                  style={{ fontSize: "0.7rem" }}
+                >
+                  查看全部 ({activeCluster.tabCount})
+                </Button>
+              </div>
+
+              {/* Target Categories Grid (Collapsible) */}
+              {(() => {
+                const otherTargets = scheme.categories
+                  .map((targetCat, tIdx) => ({ targetCat, tIdx }))
+                  .filter(({ tIdx }) => activeClusterInfo.categoryIndex !== tIdx);
+                if (otherTargets.length === 0) return null;
+                const COLLAPSE_LIMIT = 3;
+                const canCollapse = otherTargets.length > COLLAPSE_LIMIT;
+                const visibleTargets =
+                  canCollapse && !moveTargetsExpanded
+                    ? otherTargets.slice(0, COLLAPSE_LIMIT)
+                    : otherTargets;
+                return (
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "0.35rem",
+                      paddingTop: "0.5rem",
+                      borderTop: "1px solid var(--border-subtle)",
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                      <span
+                        style={{
+                          fontSize: "0.69rem",
+                          fontWeight: 600,
+                          color: "var(--text-muted)",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "0.25rem",
+                        }}
+                      >
+                        <ArrowRightLeft size={11} />
+                        <span>移至其他分类</span>
+                      </span>
+                      {canCollapse && (
+                        <button
+                          type="button"
+                          onClick={() => setMoveTargetsExpanded((prev) => !prev)}
+                          style={{
+                            background: "transparent",
+                            border: "none",
+                            color: "var(--accent-text)",
+                            fontSize: "0.68rem",
+                            fontWeight: 600,
+                            cursor: "pointer",
+                            padding: "0 2px",
+                          }}
+                        >
+                          {moveTargetsExpanded
+                            ? "收起"
+                            : `展开全部 (${otherTargets.length})`}
+                        </button>
+                      )}
+                    </div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.32rem" }}>
+                      {visibleTargets.map(({ targetCat, tIdx }) => (
+                        <Button
+                          key={tIdx}
+                          variant="outline"
+                          size="xs"
+                          pill
+                          onClick={() => handleMoveCluster(activeCluster.id, tIdx)}
+                          style={{ fontSize: "0.69rem", padding: "0.18rem 0.55rem" }}
+                        >
+                          {targetCat.name}
+                        </Button>
+                      ))}
+                      {canCollapse && !moveTargetsExpanded && (
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          pill
+                          onClick={() => setMoveTargetsExpanded(true)}
+                          style={{
+                            fontSize: "0.68rem",
+                            color: "var(--text-muted)",
+                            padding: "0.18rem 0.45rem",
+                          }}
+                        >
+                          +{otherTargets.length - COLLAPSE_LIMIT}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Footer: Exclude / Restore */}
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "flex-end",
+                  paddingTop: "0.4rem",
+                  borderTop: "1px solid var(--border-subtle)",
+                }}
+              >
+                {!excludedSet.has(activeCluster.id) ? (
+                  <Button
+                    variant="ghost"
                     size="xs"
                     pill
-                    disabled={isCurrent}
-                    onClick={() => handleMoveCluster(activeCluster.id, tIdx)}
-                    style={{ fontSize: "0.67rem", padding: "0.14rem 0.5rem" }}
+                    onClick={() => handleExcludeCluster(activeCluster.id)}
+                    style={{ fontSize: "0.69rem", color: "var(--danger)", padding: "0.14rem 0.5rem" }}
                   >
-                    {targetCat.name}
+                    <X size={11} />
+                    <span>暂不整理此微簇</span>
                   </Button>
-                );
-              })}
-
-              {!excludedSet.has(activeCluster.id) ? (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  pill
-                  onClick={() => handleExcludeCluster(activeCluster.id)}
-                  style={{ fontSize: "0.67rem", color: "var(--danger)", padding: "0.14rem 0.5rem" }}
-                >
-                  <X size={11} />
-                  <span>暂不整理</span>
-                </Button>
-              ) : (
-                <Button
-                  variant="subtle"
-                  size="xs"
-                  pill
-                  onClick={() => handleRestoreCluster(activeCluster.id)}
-                  style={{ fontSize: "0.67rem", padding: "0.14rem 0.5rem" }}
-                >
-                  <RotateCcw size={11} />
-                  <span>恢复纳入</span>
-                </Button>
-              )}
-            </div>
+                ) : (
+                  <Button
+                    variant="subtle"
+                    size="xs"
+                    pill
+                    onClick={() => handleRestoreCluster(activeCluster.id)}
+                    style={{ fontSize: "0.69rem", padding: "0.14rem 0.5rem" }}
+                  >
+                    <RotateCcw size={11} />
+                    <span>恢复纳入整理</span>
+                  </Button>
+                )}
+              </div>
             </Popover.Content>
           </Popover.Positioner>
         </Popover.Root>

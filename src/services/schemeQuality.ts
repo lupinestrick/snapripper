@@ -340,11 +340,18 @@ export function scoreScheme(
   // 7. 健康度：覆盖率 45% + 结构完整性 30% + 命名 15% + 分布均衡 10%
   const coverageScore = localEvaluable ? clampPct(coverage.coveragePct) : 100;
 
+  const megaBucketPenalty =
+    nonEmptyCategories.length >= 2 && maxCategoryShare >= 0.7 ? 10 : 0;
+  const singletonPenalty =
+    singletonCount >= 2 ? Math.min(20, (singletonCount - 1) * 5) : 0;
+
   const integrityPenalty =
     unknownClusterIds.length * 12 +
     duplicateClusterIds.length * 15 +
     emptyCategoryStats.length * 20 +
-    (categories.length === 0 ? 40 : 0);
+    (categories.length === 0 ? 40 : 0) +
+    megaBucketPenalty +
+    singletonPenalty;
   const integrityScore = clampPct(100 - integrityPenalty);
 
   const namingPenalty = duplicateNames.length * 15 + blankNames * 20;
@@ -364,7 +371,10 @@ export function scoreScheme(
       const p = count / sum;
       return acc - p * Math.log(p);
     }, 0);
-    balanceScore = clampPct((entropy / Math.log(counts.length)) * 100);
+    const rawBalance = (entropy / Math.log(counts.length)) * 100;
+    const sharePenalty =
+      maxCategoryShare > 0.55 ? Math.round((maxCategoryShare - 0.55) * 60) : 0;
+    balanceScore = clampPct(rawBalance - sharePenalty);
   }
 
   const healthScore = Math.round(
@@ -403,4 +413,48 @@ export function validateScheme(
     warnings: issues.filter((issue) => issue.severity === "warning"),
     info: issues.filter((issue) => issue.severity === "info"),
   };
+}
+
+/**
+ * 从候选方案列表中选出最值得默认推荐的方案索引：
+ * 1. 无结构性阻断错误（ok: true）优先；
+ * 2. healthScore 降序（非微簇纯规则方案按 75 基线参与比较）；
+ * 3. coveragePct 降序，同分保留靠前方案。
+ */
+export function pickRecommendedSchemeIndex(
+  schemes: ReorganizationScheme[],
+  getReport: (scheme: ReorganizationScheme) => ClusterCompressionReport | undefined
+): number {
+  if (!schemes || schemes.length <= 1) return 0;
+
+  let bestIdx = 0;
+  let bestKey: [number, number, number] | null = null;
+
+  for (let idx = 0; idx < schemes.length; idx++) {
+    const scheme = schemes[idx];
+    const report = getReport(scheme);
+    if (!report) continue;
+
+    const quality = scoreScheme(scheme, report);
+    const hasErrors = quality.issues.some((i) => i.severity === "error");
+    const candidateKey: [number, number, number] = [
+      hasErrors ? 0 : 1,
+      quality.localEvaluable ? quality.healthScore : 75,
+      quality.coveragePct,
+    ];
+
+    if (
+      !bestKey ||
+      candidateKey[0] > bestKey[0] ||
+      (candidateKey[0] === bestKey[0] && candidateKey[1] > bestKey[1]) ||
+      (candidateKey[0] === bestKey[0] &&
+        candidateKey[1] === bestKey[1] &&
+        candidateKey[2] > bestKey[2])
+    ) {
+      bestKey = candidateKey;
+      bestIdx = idx;
+    }
+  }
+
+  return bestIdx;
 }

@@ -5,7 +5,11 @@ import type {
   ReorganizationScheme,
   TabMicroCluster,
 } from "../src/types/ai";
-import { scoreScheme, validateScheme } from "../src/services/schemeQuality";
+import {
+  pickRecommendedSchemeIndex,
+  scoreScheme,
+  validateScheme,
+} from "../src/services/schemeQuality";
 import { buildSchemeRepairRequest } from "../src/services/schemeRepairService";
 import { applySchemeToSnapshot, normalizeSchemes } from "../src/services/aiArchitectEngine";
 
@@ -193,6 +197,42 @@ export function runSchemeQualityTests() {
   assert.deepEqual(payload.errors[0].clusterIds, ["c99"]);
   assert.deepEqual(payload.schemes[0].categories[0].clusterIds, ["c1", "c99"]);
   assert.ok(!repairRequest.content.includes("low_coverage"));
+
+  // 13. 反巨无霸兜底组与碎片惩罚 + 推荐方案自动择优
+  const skewedReport: ClusterCompressionReport = {
+    ...report,
+    totalTabs: 12,
+    nonExemptCount: 12,
+    clusters: [
+      cluster("c1", ["1", "2", "3", "4", "5", "6", "7", "8", "9"]),
+      cluster("c2", ["10"]),
+      cluster("c3", ["11"]),
+      cluster("c4", ["12"]),
+    ],
+  };
+  const megaBucketScheme = scheme(
+    [cat("大杂烩", ["c1"]), cat("碎1", ["c2"]), cat("碎2", ["c3"]), cat("碎3", ["c4"])],
+    { id: "mega", name: "巨无霸方案" }
+  );
+  const megaScore = scoreScheme(megaBucketScheme, skewedReport);
+  assert.ok(
+    megaScore.healthScore < 90,
+    `Mega catch-all + singleton fragmentation should not score >= 90 (got ${megaScore.healthScore})`
+  );
+
+  const brokenHighCov = scheme([cat("A", ["c1", "c2", "c3", "c4", "c99"])], {
+    id: "broken",
+    name: "报错方案",
+  });
+  const balancedValid = scheme(
+    [cat("A", ["c1", "c2"]), cat("B", ["c3", "c4", "c5"])],
+    { id: "best", name: "最佳方案" }
+  );
+  assert.equal(
+    pickRecommendedSchemeIndex([brokenHighCov, balancedValid], () => report),
+    1,
+    "pickRecommendedSchemeIndex should skip scheme with errors and pick highest valid score"
+  );
 
   console.log("Scheme quality scoring, validation and repair request tests passed.");
 }

@@ -650,7 +650,7 @@ export function AppSidebar() {
                       {[
                         { key: "grouped", count: composition.groupedCount, color: "var(--accent-solid)" },
                         { key: "loose", count: composition.looseCount, color: "var(--border-card)" },
-                        { key: "duplicate", count: composition.duplicateTabCount, color: "var(--warning)" },
+                        { key: "duplicate", count: composition.duplicateTabCount, color: "var(--accent-secondary)" },
                         { key: "exempt", count: composition.exemptCount, color: "var(--success)" },
                       ]
                         .filter((seg) => seg.count > 0)
@@ -685,7 +685,7 @@ export function AppSidebar() {
                       <span
                         style={{
                           fontWeight: 500,
-                          color: duplicateCount > 0 ? "#d97706" : "#059669",
+                          color: duplicateCount > 0 ? "var(--accent-secondary)" : "var(--success)",
                           whiteSpace: "nowrap",
                         }}
                       >
@@ -841,7 +841,7 @@ export function AppSidebar() {
                     width: "5px",
                     height: "5px",
                     borderRadius: "50%",
-                    backgroundColor: duplicateCount > 0 ? "#d97706" : "#3b9b74",
+                    backgroundColor: duplicateCount > 0 ? "var(--accent-secondary)" : "var(--success)",
                   }}
                 />
               )}

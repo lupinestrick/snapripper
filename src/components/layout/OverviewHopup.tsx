@@ -406,7 +406,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                         fontSize: "1.15rem",
                         fontWeight: 700,
                         marginTop: "0.15rem",
-                        color: analytics.duplicateTabCount > 0 ? "var(--warning)" : "var(--text-main)",
+                        color: analytics.duplicateTabCount > 0 ? "var(--accent-secondary, var(--warning))" : "var(--text-main)",
                       }}
                     >
                       {analytics.duplicateTabCount}

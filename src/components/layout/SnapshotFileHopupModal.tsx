@@ -856,7 +856,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                             fontSize: "0.86rem",
                             fontWeight: 700,
                             marginTop: "0.05rem",
-                            color: health.duplicateTabCount > 0 ? "var(--warning)" : "var(--text-main)",
+                            color: health.duplicateTabCount > 0 ? "var(--accent-secondary, var(--warning))" : "var(--text-main)",
                           }}
                         >
                           {health.duplicateTabCount} 个
@@ -950,7 +950,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                           pill
                           onClick={handleRestoreInitial}
                           style={{
-                            color: "var(--warning)",
+                            color: "var(--accent-secondary, var(--warning))",
                             borderColor: "var(--warning-border)",
                           }}
                         >

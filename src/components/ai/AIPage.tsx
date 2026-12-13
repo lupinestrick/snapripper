@@ -28,6 +28,7 @@ import { repairSchemesIfNeeded } from "@/services/schemeRepairService";
 import {
   SCHEME_GRADE_LABELS,
   type SchemeGrade,
+  pickRecommendedSchemeIndex,
   scoreScheme,
   validateScheme,
 } from "@/services/schemeQuality";
@@ -120,8 +121,12 @@ function SchemeTabsGroup({
   onBatchSplitLargeClusters?: (scheme: ReorganizationScheme) => Promise<void>;
   batchSplittingSchemeId?: string | null;
 }) {
-  const [selectedIdx, setSelectedIdx] = useState(0);
-  const safeIdx = selectedIdx < schemes.length ? selectedIdx : 0;
+  const recommendedIdx = useMemo(
+    () => pickRecommendedSchemeIndex(schemes, (s) => getReport(s.id)),
+    [schemes, getReport]
+  );
+  const [selectedIdx, setSelectedIdx] = useState<number>(() => recommendedIdx);
+  const safeIdx = selectedIdx < schemes.length ? selectedIdx : recommendedIdx;
   const activeScheme = schemes[safeIdx];
 
   if (!activeScheme) return null;
@@ -164,6 +169,17 @@ function SchemeTabsGroup({
                       >
                         {quality.localEvaluable ? `${quality.healthScore}` : "规则"}
                       </Badge>
+                    )}
+                    {idx === recommendedIdx && schemes.length > 1 && (
+                      <span
+                        style={{
+                          fontSize: "0.62rem",
+                          fontWeight: 600,
+                          color: "var(--accent-text)",
+                        }}
+                      >
+                        推荐
+                      </span>
                     )}
                     {tabErrorCount > 0 && (
                       <span
@@ -788,7 +804,9 @@ export function AIPage() {
         }
       }
 
-      const topScore = resolvedSchemes[0] ? scoreScheme(resolvedSchemes[0], resultReport) : null;
+      const bestIdx = pickRecommendedSchemeIndex(resolvedSchemes, () => resultReport);
+      const bestScheme = resolvedSchemes[bestIdx];
+      const topScore = bestScheme ? scoreScheme(bestScheme, resultReport) : null;
       const thinkingTrace: ThinkingTrace = {
         modelName: activeModelName,
         providerName: currentProviderDef.name,
@@ -815,7 +833,9 @@ export function AIPage() {
             stage: "verify",
             title: "质量评估与结构校验",
             summary: verifySummary,
-            detail: topScore ? `首选方案评分：${topScore.healthScore}/100（${SCHEME_GRADE_LABELS[topScore.grade]}）` : undefined,
+            detail: topScore
+              ? `推荐「${bestScheme.name}」评分：${topScore.healthScore}/100（${SCHEME_GRADE_LABELS[topScore.grade]}）`
+              : undefined,
           },
         ],
       };

@@ -17,6 +17,7 @@
   --danger-hover: #dc3e42;
   --success: #30a46c;
   --warning: #f1a10d;
+  --accent-secondary: var(--warning);
   --shadow-sm: 0 1px 2px color-mix(in srgb, var(--text-main) 6%, transparent);
   --shadow-popover: 0 8px 24px -4px color-mix(in srgb, var(--text-main) 14%, transparent), 0 0 0 1px var(--border-subtle);
   --shadow-dialog: 0 20px 44px -12px color-mix(in srgb, var(--text-main) 22%, transparent), 0 0 0 1px color-mix(in srgb, var(--text-main) 6%, transparent);
@@ -762,7 +763,8 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --danger: #e5484d;
   --danger-hover: #dc3e42;
   --success: #30a46c;
-  --warning: #f1a10d;
+  --warning: #d97706;
+  --accent-secondary: #b45309;
 
   /* Buttons */
   --radius-btn: 6px;
@@ -814,7 +816,8 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --danger: #e5484d;
   --danger-hover: #f2555a;
   --success: #30a46c;
-  --warning: #f1a10d;
+  --warning: #f59e0b;
+  --accent-secondary: #e2a03f;
 
   /* Buttons */
   --radius-btn: 6px;
@@ -867,6 +870,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --danger-hover: #b03a44;
   --success: #2f855a;
   --warning: #b7791f;
+  --accent-secondary: #b46d58;
 
   /* Buttons */
   --radius-btn: 6px;
@@ -914,10 +918,11 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --accent-fg: #ffffff;
 
   /* System Feedback */
-  --danger: #f85552;
-  --danger-hover: #e0423f;
+  --danger: #d9534f;
+  --danger-hover: #c5403c;
   --success: #8da101;
-  --warning: #dfa000;
+  --warning: #b57614;
+  --accent-secondary: #c57d26;
 
   /* Buttons */
   --btn-outline-bg: #fffdf5;
@@ -965,10 +970,11 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --accent-fg: #ffffff;
 
   /* System Feedback */
-  --danger: #e6504d;
-  --danger-hover: #cf3d3a;
+  --danger: #d9534f;
+  --danger-hover: #c5403c;
   --success: #6f8f1e;
-  --warning: #cf8f00;
+  --warning: #b57614;
+  --accent-secondary: #c57d26;
 
   /* Buttons */
   --radius-btn: 6px;
@@ -1016,10 +1022,11 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --accent-fg: #ffffff;
 
   /* System Feedback */
-  --danger: #f85552;
-  --danger-hover: #e0423f;
+  --danger: #d9534f;
+  --danger-hover: #c5403c;
   --success: #8da101;
-  --warning: #dfa000;
+  --warning: #b57614;
+  --accent-secondary: #c57d26;
 
   /* Buttons */
   --btn-outline-bg: #f7f0dc;
@@ -1070,6 +1077,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --danger-hover: #ed9496;
   --success: #a7c080;
   --warning: #dbbc7f;
+  --accent-secondary: #e69875;
 
   /* Buttons */
   --btn-outline-bg: #272e33;
@@ -1120,6 +1128,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --danger-hover: #ed9496;
   --success: #a7c080;
   --warning: #dbbc7f;
+  --accent-secondary: #e69875;
 
   /* Buttons */
   --btn-outline-bg: #2d353b;
@@ -1170,6 +1179,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --danger-hover: #ed9496;
   --success: #a7c080;
   --warning: #dbbc7f;
+  --accent-secondary: #e69875;
 
   /* Buttons */
   --btn-outline-bg: #333c43;
@@ -1221,6 +1231,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --danger-hover: #a54e56;
   --success: #a3be8c;
   --warning: #ebcb8b;
+  --accent-secondary: #d08770;
 
   /* Buttons */
   --radius-btn: 6px;
@@ -1290,6 +1301,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --danger-hover: #b80c31;
   --success: #40a02b;
   --warning: #df8e1d;
+  --accent-secondary: #d96b38;
 
   /* Buttons */
   --btn-outline-bg: #ffffff;
@@ -1358,6 +1370,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --danger-hover: #ea999c;
   --success: #a6d189;
   --warning: #e5c890;
+  --accent-secondary: #ef9f76;
 
   /* Buttons */
   --btn-outline-bg: #303446;
@@ -1426,6 +1439,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --danger-hover: #ee99a0;
   --success: #a6da95;
   --warning: #eed49f;
+  --accent-secondary: #f5a97f;
 
   /* Buttons */
   --btn-outline-bg: #24273a;
@@ -1495,6 +1509,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --danger-hover: #eba0ac;
   --success: #a6e3a1;
   --warning: #f9e2af;
+  --accent-secondary: #fab387;
 
   /* Buttons */
   --radius-btn: 6px;

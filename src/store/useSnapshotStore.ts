@@ -299,6 +299,44 @@ function scheduleRowFlashClear(setFn: (partial: Partial<SnapshotStoreState>) => 
 const SNAPSHOT_STORAGE_KEY = "snapripper-snapshot-storage";
 
 /**
+ * Transient UI/AI state that must never leak across snapshot loads or resets.
+ * Kept in one helper so loadSnapshot, resetToInitialSnapshot and clearAllCache
+ * cannot drift apart again (previously loadSnapshot missed containerFilter,
+ * AI sessions, draft rules and progress flags).
+ */
+function buildTransientReset(): Partial<SnapshotStoreState> {
+  return {
+    activePanelId: null,
+    panelFilter: null,
+    containerFilter: null,
+    selectedIds: new Set<string>(),
+    expandedIds: new Set<string>(),
+    searchQuery: "",
+    onlyDuplicates: false,
+    onlyPinned: false,
+    ruleFilter: null,
+    onlyUnmatchedByRules: false,
+    aiTabTags: {},
+    aiTagFilter: null,
+    lastChangedIds: new Set<string>(),
+    proportionReport: null,
+    isAnalyzing: false,
+    isClassifying: false,
+    progressStatus: "",
+    classificationProgress: { current: 0, total: 0 },
+    aiProcessedCache: null,
+    aiChatMessages: [],
+    aiChatSessions: [],
+    activeChatSessionId: null,
+    generatingAiSessions: {},
+    isAIDiffModalOpen: false,
+    activeMergeReport: null,
+    isOverviewHopupOpen: false,
+    pendingDraftRule: null,
+  };
+}
+
+/**
  * IndexedDB storage adapter for large tab snapshots & undo stacks,
  * with transparent one-time migration from legacy localStorage and error-safe writes.
  */

@@ -48,7 +48,7 @@ function highlightJSON(code: string): React.ReactNode[] {
     } else if (/^(true|false|null)$/.test(token)) {
       color = "#c084fc";
     } else if (/^-?\d/.test(token)) {
-      color = "#f59e0b";
+      color = "var(--accent-secondary, var(--warning))";
     } else if (/^[{}\[\],:]$/.test(token)) {
       color = "var(--text-muted)";
     }

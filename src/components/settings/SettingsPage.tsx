@@ -1465,7 +1465,7 @@ export function SettingsPage() {
                   <span
                     style={{
                       fontSize: "0.72rem",
-                      color: fetchModelsStatus.success ? "#34d399" : "#f87171",
+                      color: fetchModelsStatus.success ? "var(--success)" : "var(--danger)",
                       display: "flex",
                       alignItems: "center",
                       gap: "0.2rem",
@@ -1904,7 +1904,7 @@ export function SettingsPage() {
               <span
                 style={{
                   fontSize: "0.8rem",
-                  color: testResult.success ? "#34d399" : "#f87171",
+                  color: testResult.success ? "var(--success)" : "var(--danger)",
                   display: "flex",
                   alignItems: "center",
                   gap: "0.3rem",
