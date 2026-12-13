@@ -10,8 +10,10 @@ import { toast } from "@/store/useFeedbackStore";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { UnifiedSelect } from "@/components/ui/select";
+import { SegmentGroup } from "@/components/ui/segment-group";
 import {
   X,
   FileCheck2,
@@ -654,36 +656,40 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
                   </Button>
                 )}
 
-                <label style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.73rem", cursor: "pointer" }}>
-                  <input
-                    type="checkbox"
-                    checked={onlyMoved}
-                    onChange={(e) => setOnlyMoved(e.target.checked)}
-                    style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
-                  />
-                  <span>仅看跨面板</span>
-                </label>
+                <Checkbox
+                  checked={onlyMoved}
+                  onChange={setOnlyMoved}
+                  label={<span>仅看跨面板</span>}
+                  ariaLabel="仅看跨面板"
+                  style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.73rem" }}
+                />
 
-                <div style={{ display: "inline-flex", gap: "0.25rem" }}>
-                  <Button
-                    variant={viewMode === "grouped" ? "solid" : "outline"}
-                    size="xs"
-                    pill
-                    onClick={() => setViewMode("grouped")}
-                  >
-                    <Layers size={12} />
-                    <span>按分类折叠</span>
-                  </Button>
-                  <Button
-                    variant={viewMode === "flat" ? "solid" : "outline"}
-                    size="xs"
-                    pill
-                    onClick={() => setViewMode("flat")}
-                  >
-                    <List size={12} />
-                    <span>全部明细</span>
-                  </Button>
-                </div>
+                <SegmentGroup
+                  value={viewMode}
+                  onChange={setViewMode}
+                  options={[
+                    {
+                      value: "grouped" as const,
+                      label: (
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+                          <Layers size={12} />
+                          <span>按分类折叠</span>
+                        </span>
+                      ),
+                    },
+                    {
+                      value: "flat" as const,
+                      label: (
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+                          <List size={12} />
+                          <span>全部明细</span>
+                        </span>
+                      ),
+                    },
+                  ]}
+                  size="sm"
+                  ariaLabel="合并报告视图"
+                />
               </div>
 
               {/* Grouped Collapsible View vs Flat View */}

@@ -166,7 +166,7 @@ export function TabTreeView() {
   }
 
   return (
-    <div aria-label="标签树" data-row-actions={rowActionsMode} style={{ "--tree-row-height": density === "comfortable" ? "40px" : "32px", padding: "0.5rem 0.75rem 5rem 0.75rem", overflowY: "auto", flex: 1 } as React.CSSProperties}>
+    <div role="tree" aria-label="标签树" data-row-actions={rowActionsMode} style={{ "--tree-row-height": density === "comfortable" ? "40px" : "32px", padding: "0.5rem 0.75rem 5rem 0.75rem", overflowY: "auto", flex: 1 } as React.CSSProperties}>
       {filteredTree.map((node) => (
         <TreeNodeRow
           key={node.id}
@@ -258,9 +258,27 @@ function TreeNodeRow({
   return (
     <div>
       <div
+        role="treeitem"
+        aria-selected={isSelected}
+        aria-expanded={hasChildren ? isExpanded : undefined}
+        aria-level={depth + 1}
+        tabIndex={0}
         className={`sr-tree-row${isRecentlyChanged && showChangedRowHighlight ? " sr-row-flash" : ""}`}
         onClick={(e) => {
           selectTab(node.id, e.ctrlKey || e.metaKey || e.shiftKey);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            selectTab(node.id, e.ctrlKey || e.metaKey || e.shiftKey);
+          } else if (
+            (e.key === "ArrowRight" || e.key === "ArrowLeft") &&
+            hasChildren
+          ) {
+            e.preventDefault();
+            const next = e.key === "ArrowRight";
+            if (next !== isExpanded) toggleExpand(node.id);
+          }
         }}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}

@@ -26,6 +26,7 @@ import { AI_PROVIDERS, AIProviderKey, AIProtocolType, BUILTIN_PROVIDER_KEYS } fr
 import { AddProviderModal } from "@/components/ai/AddProviderModal";
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input, Textarea } from "@/components/ui/input";
 import { UnifiedSelect } from "@/components/ui/select";
 import { SwitchRow } from "@/components/ui/switch";
@@ -426,12 +427,10 @@ export function SettingsPage() {
         <div style={{ padding: "1.25rem 2.25rem 70px", maxWidth: "1360px", width: "100%", margin: "0 auto" }}>
 
       {/* Theme Section */}
-      <div
+      <Card.Root
         style={{
           padding: "1.15rem 1.25rem",
           borderRadius: "var(--radius-btn, 8px)",
-          backgroundColor: "var(--bg-card)",
-          border: "1px solid var(--border-card)",
           marginBottom: "1.25rem",
         }}
       >
@@ -448,15 +447,10 @@ export function SettingsPage() {
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
             <Palette size={18} style={{ color: "var(--accent)" }} />
             <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>界面主题</h2>
-            <span
-              style={{
-                fontSize: "0.72rem",
-                padding: "0.14rem 0.5rem",
-                borderRadius: "9999px",
-                backgroundColor: "var(--accent-subtle)",
-                color: "var(--accent-text)",
-                fontWeight: 600,
-              }}
+            <Badge
+              variant="subtle"
+              size="sm"
+              style={{ border: "none", fontSize: "0.72rem", fontWeight: 600 }}
             >
               {activeFamily.name} · {activeVariant.label}
               {activeFamily.id === "catppuccin" ||
@@ -464,7 +458,7 @@ export function SettingsPage() {
               activeFamily.id === "nord"
                 ? ` · ${activeAccentLabel}`
                 : ""}
-            </span>
+            </Badge>
           </div>
 
           <Popover.Root
@@ -504,24 +498,17 @@ export function SettingsPage() {
                     <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
                       {activeVariant.label}
                     </span>
-                    <button
-                      type="button"
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      pill
                       onClick={() => setThemeTuneOpen(false)}
                       title="关闭"
-                      style={{
-                        background: "transparent",
-                        border: "none",
-                        color: "var(--text-muted)",
-                        cursor: "pointer",
-                        padding: "2px",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        borderRadius: "4px",
-                      }}
+                      aria-label="关闭"
+                      style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)" }}
                     >
                       <X size={13} />
-                    </button>
+                    </Button>
                   </div>
                 </div>
 
@@ -574,52 +561,18 @@ export function SettingsPage() {
                       </div>
 
                       {/* Bottom: Hard / Medium / Soft horizontal bar switch */}
-                      <div
-                        role="radiogroup"
-                        aria-label="Everforest 对比度"
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns: "repeat(3, 1fr)",
-                          gap: "2px",
-                          padding: "3px",
-                          borderRadius: "9999px",
-                          backgroundColor: "var(--bg-subtle)",
-                          border: "1px solid var(--border-subtle)",
-                        }}
-                      >
-                        {(
-                          [
-                            { key: "hard", label: "Hard" },
-                            { key: "medium", label: "Medium" },
-                            { key: "soft", label: "Soft" },
-                          ] as const
-                        ).map((item) => {
-                          const selected = efContrast === item.key;
-                          return (
-                            <button
-                              key={item.key}
-                              type="button"
-                              role="radio"
-                              aria-checked={selected}
-                              onClick={() => setTheme(resolveEfTheme(isEfLight, item.key))}
-                              style={{
-                                padding: "0.3rem 0.45rem",
-                                borderRadius: "9999px",
-                                border: "none",
-                                fontSize: "0.73rem",
-                                fontWeight: selected ? 600 : 500,
-                                backgroundColor: selected ? "var(--bg-card)" : "transparent",
-                                color: selected ? "var(--accent-text)" : "var(--text-muted)",
-                                boxShadow: selected ? "var(--shadow-sm)" : "none",
-                                cursor: "pointer",
-                                transition: "all 0.15s ease",
-                              }}
-                            >
-                              {item.label}
-                            </button>
-                          );
-                        })}
-                      </div>
+                      <SegmentGroup
+                        value={efContrast}
+                        onChange={(next) => setTheme(resolveEfTheme(isEfLight, next))}
+                        options={[
+                          { value: "hard" as const, label: "Hard" },
+                          { value: "medium" as const, label: "Medium" },
+                          { value: "soft" as const, label: "Soft" },
+                        ]}
+                        size="sm"
+                        fullWidth
+                        ariaLabel="Everforest 对比度"
+                      />
                     </div>
                   );
                 })() : activeFamily.id === "park" || activeFamily.id === "nord" ? (
@@ -824,7 +777,7 @@ export function SettingsPage() {
                               />
                             </label>
 
-                            <input
+                            <Input
                               type="text"
                               value={parkCustomAccent}
                               onChange={(e) => setParkCustomAccent(e.target.value)}
@@ -838,36 +791,24 @@ export function SettingsPage() {
                                 padding: "0.2rem 0.35rem",
                                 border: "none",
                                 backgroundColor: "transparent",
-                                color: "var(--text-main)",
                                 fontSize: "0.78rem",
                                 fontWeight: 600,
                                 fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
                                 textTransform: "uppercase",
-                                outline: "none",
                               }}
                             />
 
-                            <button
-                              type="button"
+                            <Button
+                              variant="outline"
+                              size="xs"
+                              pill
                               onClick={() => setParkAccent("crimson")}
                               title="恢复默认 Crimson"
-                              style={{
-                                display: "inline-flex",
-                                alignItems: "center",
-                                gap: "0.2rem",
-                                padding: "0.2rem 0.45rem",
-                                borderRadius: "9999px",
-                                border: "1px solid var(--border-subtle)",
-                                backgroundColor: "var(--bg-card)",
-                                color: "var(--text-muted)",
-                                fontSize: "0.68rem",
-                                cursor: "pointer",
-                                flexShrink: 0,
-                              }}
+                              style={{ fontSize: "0.68rem", padding: "0.2rem 0.45rem", minHeight: "auto", flexShrink: 0 }}
                             >
                               <RotateCcw size={10} />
                               <span>重置</span>
-                            </button>
+                            </Button>
                           </div>
                         )}
                       </div>
@@ -896,28 +837,19 @@ export function SettingsPage() {
                                 <span style={{ fontWeight: 600 }}>
                                   {group.label} · <span style={{ fontWeight: 400 }}>{group.hint}</span>
                                 </span>
-                                <button
-                                  type="button"
+                                <Button
+                                  variant={isDefault ? "subtle" : "outline"}
+                                  size="xs"
+                                  pill
                                   onClick={() =>
                                     isFrost
                                       ? setNordFrostAccent("default")
                                       : setNordAuroraAccent("none")
                                   }
-                                  style={{
-                                    padding: "1px 6px",
-                                    borderRadius: "9999px",
-                                    fontSize: "0.64rem",
-                                    fontWeight: isDefault ? 600 : 500,
-                                    border: `1px solid ${
-                                      isDefault ? "var(--accent-border)" : "var(--border-subtle)"
-                                    }`,
-                                    backgroundColor: isDefault ? "var(--accent-subtle)" : "transparent",
-                                    color: isDefault ? "var(--accent-text)" : "var(--text-muted)",
-                                    cursor: "pointer",
-                                  }}
+                                  style={{ padding: "1px 6px", fontSize: "0.64rem", minHeight: "auto" }}
                                 >
                                   {isFrost ? "默认" : "关闭"}
-                                </button>
+                                </Button>
                               </div>
                               <div
                                 style={{
@@ -1130,7 +1062,7 @@ export function SettingsPage() {
             );
           })}
         </div>
-      </div>
+      </Card.Root>
 
       {/* Section: UI Settings */}
       <Card.Root style={{ marginBottom: "1.25rem" }}>
@@ -1201,25 +1133,15 @@ export function SettingsPage() {
           <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.4rem" }}>
               <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 500 }}>Toast 显示位置</span>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="xs"
                 onClick={() => toast.warning("测试通知：当前位置与通知级别已生效")}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "0.25rem",
-                  border: "none",
-                  background: "transparent",
-                  color: "var(--accent-text)",
-                  fontSize: "0.72rem",
-                  fontWeight: 500,
-                  cursor: "pointer",
-                  padding: 0,
-                }}
+                style={{ fontSize: "0.72rem", padding: 0, minHeight: "auto", color: "var(--accent-text)" }}
               >
                 <Bell size={11} />
                 <span>发送测试通知</span>
-              </button>
+              </Button>
             </div>
             <SegmentGroup
               fullWidth
@@ -1806,81 +1728,69 @@ export function SettingsPage() {
                   {pinnedList.map((pm) => {
                     const isActive = curModel === pm;
                     return (
-                      <span
+                      <Badge
                         key={pm}
+                        variant={isActive ? "subtle" : "outline"}
+                        size="sm"
                         style={{
                           display: "inline-flex",
                           alignItems: "center",
                           gap: "0.25rem",
                           padding: "1px 7px",
-                          borderRadius: "9999px",
                           fontSize: "0.7rem",
-                          border: "1px solid",
-                          borderColor: isActive ? "var(--accent-border)" : "var(--border-subtle)",
-                          backgroundColor: isActive ? "var(--accent-subtle)" : "var(--bg-subtle)",
-                          color: isActive ? "var(--accent-text)" : "var(--text-main)",
+                          ...(isActive
+                            ? {}
+                            : { backgroundColor: "var(--bg-subtle)", color: "var(--text-main)" }),
                           fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
                         }}
                       >
-                        <button
-                          type="button"
+                        <Button
+                          variant="ghost"
+                          size="xs"
                           onClick={() =>
                             setAIConfig({
                               model: pm,
                               models: { ...(aiConfig.models || {}), [slot]: pm },
                             })
                           }
-                          style={{
-                            background: "transparent",
-                            border: "none",
-                            color: "inherit",
-                            cursor: "pointer",
-                            padding: 0,
-                            fontSize: "inherit",
-                            fontFamily: "inherit",
-                          }}
+                          aria-label={`切换到模型 ${pm}`}
+                          style={{ padding: 0, minHeight: "auto", color: "inherit", fontSize: "inherit", fontFamily: "inherit" }}
                         >
                           {pm}
-                        </button>
-                        <button
-                          type="button"
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="xs"
                           onClick={() => togglePinnedModel(slot, pm)}
                           title="取消置顶"
-                          style={{
-                            background: "transparent",
-                            border: "none",
-                            color: "var(--text-muted)",
-                            cursor: "pointer",
-                            padding: 0,
-                            fontSize: "0.75rem",
-                            lineHeight: 1,
-                          }}
+                          aria-label={`取消置顶模型 ${pm}`}
+                          style={{ padding: 0, minHeight: "auto", color: "var(--text-muted)", fontSize: "0.75rem", lineHeight: 1 }}
                         >
                           ×
-                        </button>
-                      </span>
+                        </Button>
+                      </Badge>
                     );
                   })}
                   {canPinCurrent && (
-                    <button
-                      type="button"
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      pill
                       onClick={() => togglePinnedModel(slot, curModel)}
                       style={{
-                        display: "inline-flex",
-                        alignItems: "center",
                         gap: "0.2rem",
                         padding: "1px 7px",
-                        borderRadius: "9999px",
                         fontSize: "0.68rem",
-                        border: "1px dashed var(--border-card)",
+                        minHeight: "auto",
+                        borderStyle: "dashed",
+                        borderColor: "var(--border-card)",
                         backgroundColor: "transparent",
                         color: "var(--text-muted)",
-                        cursor: "pointer",
                       }}
                     >
                       <Pin size={10} />
                       <span>置顶当前</span>
-                    </button>
+                    </Button>
                   )}
                 </div>
               );
@@ -2088,8 +1998,9 @@ export function SettingsPage() {
                   }}
                 />
 
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="xs"
                   onClick={() => setFullscreenPromptKey(item.key)}
                   title="全屏编辑"
                   aria-label="全屏编辑"
@@ -2099,18 +2010,16 @@ export function SettingsPage() {
                     bottom: "8px",
                     width: "26px",
                     height: "26px",
+                    minWidth: "26px",
+                    padding: 0,
                     borderRadius: "6px",
                     border: "1px solid var(--border-subtle)",
                     backgroundColor: "var(--bg-subtle)",
                     color: "var(--text-muted)",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    cursor: "pointer",
                   }}
                 >
                   <Maximize2 size={13} />
-                </button>
+                </Button>
               </div>
             </div>
           ))}
@@ -2132,18 +2041,9 @@ export function SettingsPage() {
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
             <Tag size={18} style={{ color: "var(--accent)" }} />
             <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>AI 标签页打标</h2>
-            <span
-              style={{
-                fontSize: "0.68rem",
-                padding: "1px 7px",
-                borderRadius: "9999px",
-                backgroundColor: "var(--bg-subtle)",
-                color: "var(--text-muted)",
-                border: "1px solid var(--border-subtle)",
-              }}
-            >
+            <Badge variant="outline" size="sm" style={{ fontSize: "0.68rem" }}>
               逐页分批 · 词表约束
-            </span>
+            </Badge>
           </div>
 
           <SwitchRow
@@ -2255,42 +2155,35 @@ export function SettingsPage() {
 
             <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
               {taggingConfig.vocabulary.map((tag) => (
-                <span
+                <Badge
                   key={tag}
+                  variant="outline"
+                  size="sm"
                   style={{
                     display: "inline-flex",
                     alignItems: "center",
                     gap: "0.3rem",
                     padding: "0.2rem 0.55rem",
-                    borderRadius: "9999px",
                     backgroundColor: "var(--bg-card)",
-                    border: "1px solid var(--border-subtle)",
                     fontSize: "0.74rem",
                     color: "var(--text-main)",
                   }}
                 >
                   <span>#{tag}</span>
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
+                    size="xs"
                     aria-label={`删除标签 ${tag}`}
                     onClick={() =>
                       setAITaggingConfig({
                         vocabulary: taggingConfig.vocabulary.filter((t) => t !== tag),
                       })
                     }
-                    style={{
-                      background: "transparent",
-                      border: "none",
-                      color: "var(--text-muted)",
-                      cursor: "pointer",
-                      padding: 0,
-                      display: "inline-flex",
-                      alignItems: "center",
-                    }}
+                    style={{ padding: 0, minHeight: "auto", color: "var(--text-muted)" }}
                   >
                     <X size={11} />
-                  </button>
-                </span>
+                  </Button>
+                </Badge>
               ))}
             </div>
 
@@ -2404,19 +2297,19 @@ export function SettingsPage() {
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
             <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>本地缓存</h2>
             {fileName && (
-              <span
+              <Badge
+                variant="subtle"
+                size="sm"
                 style={{
                   fontSize: "0.72rem",
-                  padding: "2px 8px",
-                  borderRadius: "9999px",
-                  backgroundColor: "rgba(16, 185, 129, 0.12)",
-                  color: "var(--success, #10b981)",
-                  border: "1px solid rgba(16, 185, 129, 0.25)",
                   fontWeight: 500,
+                  backgroundColor: "var(--success-subtle, rgba(16, 185, 129, 0.12))",
+                  color: "var(--success)",
+                  borderColor: "var(--success-border, rgba(16, 185, 129, 0.25))",
                 }}
               >
                 {fileName}
-              </span>
+              </Badge>
             )}
           </div>
 
@@ -2528,19 +2421,9 @@ export function SettingsPage() {
                     <Dialog.Title style={{ fontSize: "0.95rem", fontWeight: 600 }}>
                       {activeFullscreenPrompt.title}
                     </Dialog.Title>
-                    <span
-                      style={{
-                        fontSize: "0.72rem",
-                        color: "var(--text-muted)",
-                        padding: "0.12rem 0.5rem",
-                        borderRadius: "999px",
-                        backgroundColor: "var(--bg-subtle)",
-                        border: "1px solid var(--border-subtle)",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
+                    <Badge variant="outline" size="sm" style={{ fontSize: "0.72rem", whiteSpace: "nowrap" }}>
                       {activeFullscreenValue ? activeFullscreenValue.split("\n").length : 0} 行 · {activeFullscreenValue.length} 字符
-                    </span>
+                    </Badge>
                   </div>
 
                   <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>

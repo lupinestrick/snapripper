@@ -73,21 +73,20 @@ export function FeedbackHost() {
                 {TOAST_ICON[t.type]}
                 <span style={{ wordBreak: "break-word" }}>{t.message}</span>
               </div>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="xs"
                 onClick={() => dismissToast(t.id)}
+                aria-label="关闭通知"
                 style={{
-                  background: "transparent",
-                  border: "none",
-                  color: "var(--text-muted)",
-                  cursor: "pointer",
                   padding: "2px",
-                  display: "flex",
+                  minHeight: "auto",
+                  color: "var(--text-muted)",
                   flexShrink: 0,
                 }}
               >
                 <X size={13} />
-              </button>
+              </Button>
             </div>
           ))}
         </div>

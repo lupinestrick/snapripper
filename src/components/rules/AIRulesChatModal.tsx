@@ -30,6 +30,7 @@ import { RuleEditorModal } from "./RuleEditorModal";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Menu } from "@/components/ui/menu";
 import { Popover } from "@/components/ui/popover";
 import { UnifiedSelect } from "@/components/ui/select";
@@ -1238,34 +1239,36 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                         }}
                       >
                         <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
-                          <label style={{ flex: 1, minWidth: "160px", display: "inline-flex", alignItems: "center", gap: "0.45rem", cursor: saved ? "default" : "pointer", fontSize: "0.82rem", fontWeight: 600, color: "var(--text-main)" }}>
-                            <input
-                              type="checkbox"
-                              checked={included}
-                              disabled={saved || isGenerating}
-                              style={{ accentColor: "var(--accent)" }}
-                              onChange={() =>
-                                setExcluded((prev) => {
-                                  const next = new Set(prev);
-                                  if (next.has(rule.id)) next.delete(rule.id);
-                                  else next.add(rule.id);
-                                  return next;
-                                })
-                              }
-                            />
-                            <span
-                              style={{
-                                width: 8,
-                                height: 8,
-                                borderRadius: "50%",
-                                backgroundColor: rule.color || "var(--accent)",
-                                flexShrink: 0,
-                              }}
-                            />
-                            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                              {rule.name}
-                            </span>
-                          </label>
+                          <Checkbox
+                            checked={included}
+                            disabled={saved || isGenerating}
+                            onChange={() =>
+                              setExcluded((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(rule.id)) next.delete(rule.id);
+                                else next.add(rule.id);
+                                return next;
+                              })
+                            }
+                            label={
+                              <span style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", minWidth: 0 }}>
+                                <span
+                                  style={{
+                                    width: 8,
+                                    height: 8,
+                                    borderRadius: "50%",
+                                    backgroundColor: rule.color || "var(--accent)",
+                                    flexShrink: 0,
+                                  }}
+                                />
+                                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                  {rule.name}
+                                </span>
+                              </span>
+                            }
+                            ariaLabel={`包含规则 ${rule.name}`}
+                            style={{ flex: 1, minWidth: "160px", display: "inline-flex", alignItems: "center", gap: "0.45rem", cursor: saved ? "default" : "pointer", fontSize: "0.82rem", fontWeight: 600, color: "var(--text-main)" }}
+                          />
 
                           <Badge variant="subtle" size="sm" style={{ fontSize: "0.68rem" }}>
                             {actionLabel}
@@ -1685,52 +1688,43 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                           {rulesSettings.rules.map((r) => {
                             const checked = referencedRuleIds.includes(r.id);
                             return (
-                              <label
+                              <Checkbox
                                 key={r.id}
-                                style={{
-                                  display: "flex",
-                                  alignItems: "center",
-                                  gap: "0.45rem",
-                                  padding: "0.35rem 0.45rem",
-                                  borderRadius: "0.45rem",
-                                  backgroundColor: checked ? "var(--accent-subtle)" : "transparent",
-                                  cursor: "pointer",
-                                  fontSize: "0.74rem",
-                                }}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  onChange={() => toggleReferencedRule(r.id)}
-                                  style={{ accentColor: "var(--accent)" }}
-                                />
-                                <span
-                                  style={{
-                                    width: "7px",
-                                    height: "7px",
-                                    borderRadius: "50%",
-                                    backgroundColor: r.color || "var(--accent)",
-                                    flexShrink: 0,
-                                  }}
-                                />
-                                <span
-                                  style={{
-                                    flex: 1,
-                                    overflow: "hidden",
-                                    textOverflow: "ellipsis",
-                                    whiteSpace: "nowrap",
-                                    color: "var(--text-main)",
-                                    fontWeight: checked ? 600 : 400,
-                                  }}
-                                >
-                                  {r.name || r.id}
-                                </span>
-                                {!r.enabled && (
-                                  <span style={{ fontSize: "0.65rem", color: "var(--text-muted)", flexShrink: 0 }}>
-                                    已停用
+                                checked={checked}
+                                onChange={() => toggleReferencedRule(r.id)}
+                                label={
+                                  <span style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", minWidth: 0, flex: 1 }}>
+                                    <span
+                                      style={{
+                                        width: "7px",
+                                        height: "7px",
+                                        borderRadius: "50%",
+                                        backgroundColor: r.color || "var(--accent)",
+                                        flexShrink: 0,
+                                      }}
+                                    />
+                                    <span
+                                      style={{
+                                        flex: 1,
+                                        overflow: "hidden",
+                                        textOverflow: "ellipsis",
+                                        whiteSpace: "nowrap",
+                                        color: "var(--text-main)",
+                                        fontWeight: checked ? 600 : 400,
+                                      }}
+                                    >
+                                      {r.name || r.id}
+                                    </span>
+                                    {!r.enabled && (
+                                      <span style={{ fontSize: "0.65rem", color: "var(--text-muted)", flexShrink: 0 }}>
+                                        已停用
+                                      </span>
+                                    )}
                                   </span>
-                                )}
-                              </label>
+                                }
+                                ariaLabel={`引用规则 ${r.name || r.id}`}
+                                style={{ display: "flex", alignItems: "center", gap: "0.45rem", padding: "0.35rem 0.45rem", borderRadius: "0.45rem", backgroundColor: checked ? "var(--accent-subtle)" : "transparent", cursor: "pointer", fontSize: "0.74rem" }}
+                              />
                             );
                           })}
                         </div>
@@ -2005,59 +1999,22 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                     onChange: (checked: boolean) => setUISettings({ ruleAssistantOnlyNewHits: checked }),
                   },
                 ].map((item) => (
-                  <label
+                  <SwitchRow
                     key={item.label}
+                    label={item.label}
+                    description={item.desc}
+                    checked={item.checked}
+                    disabled={item.disabled}
+                    onChange={item.onChange}
+                    fontSize="0.8rem"
                     style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: "1rem",
                       padding: "0.75rem 0.9rem",
                       borderRadius: "0.75rem",
                       border: "1px solid var(--border-subtle)",
                       backgroundColor: "var(--bg-surface)",
-                      cursor: item.disabled ? "not-allowed" : "pointer",
                       opacity: item.disabled ? 0.6 : 1,
                     }}
-                  >
-                    <div style={{ display: "flex", flexDirection: "column", gap: "0.15rem" }}>
-                      <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--text-main)" }}>{item.label}</span>
-                      <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{item.desc}</span>
-                    </div>
-                    <input
-                      type="checkbox"
-                      disabled={item.disabled}
-                      checked={item.checked}
-                      onChange={(e) => item.onChange(e.target.checked)}
-                      style={{ position: "absolute", opacity: 0, width: 0, height: 0 }}
-                    />
-                    <span
-                      aria-hidden="true"
-                      style={{
-                        width: 36,
-                        height: 20,
-                        borderRadius: 999,
-                        padding: 2,
-                        flexShrink: 0,
-                        display: "inline-flex",
-                        alignItems: "center",
-                        backgroundColor: item.checked ? "var(--accent)" : "var(--border-card)",
-                        transition: "background-color 0.15s ease",
-                      }}
-                    >
-                      <span
-                        style={{
-                          width: 16,
-                          height: 16,
-                          borderRadius: "50%",
-                          backgroundColor: "#fff",
-                          boxShadow: "0 1px 3px rgba(0, 0, 0, 0.2)",
-                          transform: item.checked ? "translateX(16px)" : "translateX(0)",
-                          transition: "transform 0.15s ease",
-                        }}
-                      />
-                    </span>
-                  </label>
+                  />
                 ))}
               </div>
             </div>

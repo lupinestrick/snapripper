@@ -8,9 +8,11 @@ import { buildAIMergeReport } from "@/services/aiArchitectEngine";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { UnifiedSelect } from "@/components/ui/select";
 import { MasonryColumns } from "@/components/ui/MasonryColumns";
+import { SegmentGroup } from "@/components/ui/segment-group";
 import { buildTabTree } from "@/services/snapshotParser";
 import { isSyntheticHeaderId, isSyntheticHeaderTab } from "@/services/treeOperations";
 import { TabTreeNode, SideberyTab } from "@/types/sidebery";
@@ -334,37 +336,41 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
             {/* Row 1: Fixed Strategy Controls + View Mode Switcher */}
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.65rem", flexWrap: "wrap" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
-                <div
-                  style={{
-                    display: "inline-flex",
-                    backgroundColor: "var(--bg-card)",
-                    borderRadius: "9999px",
-                    padding: "2px",
-                    border: "1px solid var(--border-subtle)",
-                  }}
-                >
-                  {(
-                    [
-                      { id: "keep" as const, label: "原地建组", icon: <FolderTree size={12} />, title: "不跨面板，仅在各原面板内按分类建组" },
-                      { id: "merge" as const, label: "跨面板归并", icon: <Folder size={12} />, title: "在现有面板中按类智能归并或集中至指定面板" },
-                      { id: "panel" as const, label: "新建面板", icon: <PanelsTopLeft size={12} />, title: "抛弃旧面板划分，按每个分类新建顶层面板" },
-                    ]
-                  ).map((opt) => (
-                    <Button
-                      key={opt.id}
-                      type="button"
-                      variant={strategy === opt.id ? "solid" : "ghost"}
-                      size="xs"
-                      pill
-                      onClick={() => handleStrategyChange(opt.id)}
-                      title={opt.title}
-                      style={{ fontSize: "0.71rem" }}
-                    >
-                      {opt.icon}
-                      <span>{opt.label}</span>
-                    </Button>
-                  ))}
-                </div>
+                <SegmentGroup
+                  value={strategy}
+                  onChange={handleStrategyChange}
+                  options={[
+                    {
+                      value: "keep" as const,
+                      label: (
+                        <span title="不跨面板，仅在各原面板内按分类建组" style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+                          <FolderTree size={12} />
+                          <span>原地建组</span>
+                        </span>
+                      ),
+                    },
+                    {
+                      value: "merge" as const,
+                      label: (
+                        <span title="在现有面板中按类智能归并或集中至指定面板" style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+                          <Folder size={12} />
+                          <span>跨面板归并</span>
+                        </span>
+                      ),
+                    },
+                    {
+                      value: "panel" as const,
+                      label: (
+                        <span title="抛弃旧面板划分，按每个分类新建顶层面板" style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+                          <PanelsTopLeft size={12} />
+                          <span>新建面板</span>
+                        </span>
+                      ),
+                    },
+                  ]}
+                  size="sm"
+                  ariaLabel="重构策略"
+                />
 
                 {strategy === "merge" && (
                   <UnifiedSelect
@@ -382,28 +388,32 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
                 )}
               </div>
 
-              <div style={{ display: "flex", alignItems: "center", gap: "0.3rem" }}>
-                <Button
-                  type="button"
-                  variant={viewMode === "changes" ? "solid" : "outline"}
-                  size="xs"
-                  pill
-                  onClick={() => setViewMode("changes")}
-                >
-                  <GitCommit size={13} />
-                  <span>变更摘要</span>
-                </Button>
-                <Button
-                  type="button"
-                  variant={viewMode === "tree" ? "solid" : "outline"}
-                  size="xs"
-                  pill
-                  onClick={() => setViewMode("tree")}
-                >
-                  <ListTree size={13} />
-                  <span>左右树对比</span>
-                </Button>
-              </div>
+              <SegmentGroup
+                value={viewMode}
+                onChange={setViewMode}
+                options={[
+                  {
+                    value: "changes" as const,
+                    label: (
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+                        <GitCommit size={13} />
+                        <span>变更摘要</span>
+                      </span>
+                    ),
+                  },
+                  {
+                    value: "tree" as const,
+                    label: (
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+                        <ListTree size={13} />
+                        <span>左右树对比</span>
+                      </span>
+                    ),
+                  },
+                ]}
+                size="sm"
+                ariaLabel="视图模式"
+              />
             </div>
 
             {/* Row 2: Dedicated Panel Strip (hidden in New-Panel Summary mode where global waterfall shows all new panels at once) */}
@@ -498,15 +508,13 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
               </div>
 
               {(strategy !== "panel" || viewMode === "tree") && changedPanelsCount > 0 && (
-                <label style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.73rem", cursor: "pointer", color: "var(--text-muted)" }}>
-                  <input
-                    type="checkbox"
-                    checked={onlyChangedPanels}
-                    onChange={(e) => setOnlyChangedPanels(e.target.checked)}
-                    style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
-                  />
-                  <span>仅看有变更面板</span>
-                </label>
+                <Checkbox
+                  checked={onlyChangedPanels}
+                  onChange={setOnlyChangedPanels}
+                  label={<span>仅看有变更面板</span>}
+                  ariaLabel="仅看有变更面板"
+                  style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.73rem", color: "var(--text-muted)" }}
+                />
               )}
 
               {viewMode === "tree" && (
@@ -807,6 +815,8 @@ function PanelModeGlobalSummaryView({
               >
                 <button
                   type="button"
+                  aria-expanded={isExpanded}
+                  aria-label={`${isExpanded ? "折叠" : "展开"}面板 ${panel.name}`}
                   onClick={() => togglePanelCard(panel.id)}
                   style={{
                     width: "100%",
@@ -969,6 +979,8 @@ function ChangesSummaryView({
                 >
                   <button
                     type="button"
+                    aria-expanded={isExpanded}
+                    aria-label={`${isExpanded ? "折叠" : "展开"}${group.tab.title || "未命名分组"}`}
                     onClick={() => toggleGroup(group.id)}
                     style={{
                       width: "100%",

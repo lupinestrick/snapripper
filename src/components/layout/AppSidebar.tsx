@@ -8,6 +8,8 @@ import { computeSnapshotComposition } from "@/services/snapshotDataService";
 import { extractDomain } from "@/utils/urlHelper";
 import { SnapshotFileHopupModal } from "./SnapshotFileHopupModal";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   Layers,
   Sparkles,
@@ -293,22 +295,22 @@ export function AppSidebar() {
                   }}
                 >
                   {!rawSnapshot || panelEntries.length === 0 ? (
-                    <div
-                      style={{
-                        padding: "0.65rem 0.5rem",
-                        fontSize: "0.74rem",
-                        color: "var(--text-muted)",
-                        textAlign: "center",
-                      }}
-                    >
-                      暂无已加载面板
-                    </div>
+                    <EmptyState
+                      title="暂无已加载面板"
+                      minHeight="72px"
+                      style={{ padding: "0.65rem 0.5rem" }}
+                    />
                   ) : (
                     <>
-                      <div
+                      <Button
+                        variant="ghost"
+                        size="xs"
                         className="sr-sidebar-subitem"
                         data-active={panelFilter === null ? "true" : "false"}
+                        aria-current={panelFilter === null ? "true" : undefined}
+                        aria-pressed={panelFilter === null}
                         onClick={() => handleSelectSidebarPanel(null)}
+                        style={{ minHeight: 30, padding: "0.38rem 0.55rem", width: "100%", justifyContent: "space-between", textAlign: "left" }}
                       >
                         <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           全部标签
@@ -316,17 +318,22 @@ export function AppSidebar() {
                         <span style={{ fontSize: "0.7rem", color: panelFilter === null ? "var(--accent-text)" : "var(--text-muted)", flexShrink: 0 }}>
                           {allTabs.length}
                         </span>
-                      </div>
+                      </Button>
 
                       {panelEntries.map((panel) => {
                         const isActive = panelFilter === panel.id;
                         return (
-                          <div
+                          <Button
                             key={panel.id}
+                            variant="ghost"
+                            size="xs"
                             className="sr-sidebar-subitem"
                             data-active={isActive ? "true" : "false"}
+                            aria-current={isActive ? "true" : undefined}
+                            aria-pressed={isActive}
                             onClick={() => handleSelectSidebarPanel(panel.id)}
                             title={`${panel.name} (${panel.count})`}
+                            style={{ minHeight: 30, padding: "0.38rem 0.55rem", width: "100%", justifyContent: "space-between", textAlign: "left" }}
                           >
                             <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                               {panel.name}
@@ -334,7 +341,7 @@ export function AppSidebar() {
                             <span style={{ fontSize: "0.7rem", color: isActive ? "var(--accent-text)" : "var(--text-muted)", flexShrink: 0 }}>
                               {panel.count}
                             </span>
-                          </div>
+                          </Button>
                         );
                       })}
                     </>
@@ -385,37 +392,43 @@ export function AppSidebar() {
                   }}
                 >
                   {!aiChatSessions || aiChatSessions.length === 0 ? (
-                    <div
-                      style={{
-                        padding: "0.65rem 0.5rem",
-                        fontSize: "0.74rem",
-                        color: "var(--text-muted)",
-                        textAlign: "center",
-                      }}
-                    >
-                      暂无历史对话
-                    </div>
+                    <EmptyState
+                      title="暂无历史对话"
+                      minHeight="72px"
+                      style={{ padding: "0.65rem 0.5rem" }}
+                    />
                   ) : (
                     aiChatSessions.map((session) => {
                       const isActive = session.id === activeChatSessionId;
                       const isSessionGenerating = Boolean(generatingAiSessions[session.id]);
                       const isEditing = editingSessionId === session.id;
                       return (
-                        <div
+                        <Button
                           key={session.id}
+                          variant="ghost"
+                          size="xs"
                           className="sr-sidebar-subitem"
                           data-active={isActive ? "true" : "false"}
+                          aria-current={isActive && !isEditing ? "true" : undefined}
+                          aria-pressed={isActive}
+                          aria-label={isEditing ? undefined : session.title}
+                          disabled={isEditing}
                           onClick={() => {
                             if (!isEditing) {
                               selectAiChatSession(session.id);
                             }
                           }}
                           style={{
+                            minHeight: 30,
+                            padding: "0.38rem 0.55rem",
+                            width: "100%",
+                            justifyContent: "space-between",
+                            textAlign: "left",
                             cursor: isEditing ? "default" : "pointer",
                           }}
                         >
                           {isEditing ? (
-                            <input
+                            <Input
                               type="text"
                               autoFocus
                               value={editingTitleValue}
@@ -429,6 +442,7 @@ export function AppSidebar() {
                                   setEditingSessionId(null);
                                 }
                               }}
+                              aria-label="对话名称"
                               style={{
                                 flex: 1,
                                 minWidth: 0,
@@ -436,9 +450,7 @@ export function AppSidebar() {
                                 borderRadius: "4px",
                                 border: "1px solid var(--accent-border)",
                                 backgroundColor: "var(--bg-card)",
-                                color: "var(--text-main)",
                                 fontSize: "0.74rem",
-                                outline: "none",
                               }}
                             />
                           ) : (
@@ -474,64 +486,52 @@ export function AppSidebar() {
                             </span>
                           )}
 
-                          <div
+                          <span
                             style={{ display: "flex", alignItems: "center", gap: "0.1rem", flexShrink: 0 }}
                             onClick={(e) => e.stopPropagation()}
                           >
                             {isEditing ? (
-                              <button
-                                type="button"
+                              <Button
+                                variant="ghost"
+                                size="xs"
                                 onClick={() => {
                                   renameAiChatSession(session.id, editingTitleValue);
                                   setEditingSessionId(null);
                                 }}
                                 title="保存名称"
-                                style={{
-                                  background: "transparent",
-                                  border: "none",
-                                  color: "var(--success)",
-                                  cursor: "pointer",
-                                  padding: "2px",
-                                }}
+                                aria-label="保存名称"
+                                style={{ padding: "2px", minHeight: "auto", color: "var(--success)" }}
                               >
                                 <Check size={12} />
-                              </button>
+                              </Button>
                             ) : (
-                              <button
-                                type="button"
+                              <Button
+                                variant="ghost"
+                                size="xs"
                                 onClick={() => {
                                   setEditingSessionId(session.id);
                                   setEditingTitleValue(session.title);
                                 }}
                                 title="编辑名称"
-                                style={{
-                                  background: "transparent",
-                                  border: "none",
-                                  color: "var(--text-muted)",
-                                  cursor: "pointer",
-                                  padding: "2px",
-                                }}
+                                aria-label="编辑名称"
+                                style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)" }}
                               >
                                 <Edit3 size={11} />
-                              </button>
+                              </Button>
                             )}
 
-                            <button
-                              type="button"
+                            <Button
+                              variant="ghost"
+                              size="xs"
                               onClick={() => deleteAiChatSession(session.id)}
                               title={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
-                              style={{
-                                background: "transparent",
-                                border: "none",
-                                color: "var(--text-muted)",
-                                cursor: "pointer",
-                                padding: "2px",
-                              }}
+                              aria-label={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
+                              style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)" }}
                             >
                               <Trash2 size={11} />
-                            </button>
-                          </div>
-                        </div>
+                            </Button>
+                          </span>
+                        </Button>
                       );
                     })
                   )}

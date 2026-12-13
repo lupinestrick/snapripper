@@ -383,20 +383,25 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                     </div>
                   </div>
 
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="xs"
+                    disabled={analytics.duplicateTabCount === 0}
                     onClick={() =>
                       analytics.duplicateTabCount > 0 && jumpToWorkbench({ onlyDup: true })
                     }
                     style={{
                       padding: "0.7rem 0.85rem",
+                      minHeight: "auto",
                       borderRadius: "0.65rem",
                       backgroundColor: "var(--bg-surface)",
-                      border: "1px solid",
                       borderColor: analytics.duplicateTabCount > 0 ? "var(--warning-border)" : "var(--border-subtle)",
                       textAlign: "left",
-                      cursor: analytics.duplicateTabCount > 0 ? "pointer" : "default",
                       color: "var(--text-main)",
+                      display: "block",
+                      width: "100%",
+                      justifyContent: "flex-start",
                     }}
                     title={analytics.duplicateTabCount > 0 ? "点击前往工作台筛选重复标签" : undefined}
                   >
@@ -411,7 +416,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                     >
                       {analytics.duplicateTabCount}
                     </div>
-                  </button>
+                  </Button>
 
                   <div
                     style={{
@@ -551,9 +556,10 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                   ) : (
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "0.4rem" }}>
                       {analytics.topDomains.map((d) => (
-                        <button
+                        <Button
                           key={d.domain}
-                          type="button"
+                          variant="outline"
+                          size="xs"
                           onClick={() => jumpToWorkbench({ query: d.domain })}
                           style={{
                             display: "flex",
@@ -561,13 +567,14 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                             justifyContent: "space-between",
                             gap: "0.5rem",
                             padding: "0.45rem 0.65rem",
+                            minHeight: "auto",
                             borderRadius: "0.55rem",
                             border: "1px solid var(--border-subtle)",
                             backgroundColor: "var(--bg-surface)",
                             color: "var(--text-main)",
                             fontSize: "0.75rem",
-                            cursor: "pointer",
                             textAlign: "left",
+                            width: "100%",
                           }}
                         >
                           <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 500 }}>
@@ -576,7 +583,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                           <span style={{ color: "var(--accent-text)", fontWeight: 600, flexShrink: 0 }}>
                             {d.count} <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>({d.pct}%)</span>
                           </span>
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   )}
@@ -663,21 +670,19 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                     {/* Legend Pills */}
                     <div style={{ flex: 1, minWidth: "200px", display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
                       {analytics.containerRows.map((c) => (
-                        <button
+                        <Button
                           key={c.id}
-                          type="button"
+                          variant="outline"
+                          size="xs"
+                          pill
                           onClick={() => jumpToWorkbench({ container: c.id })}
                           style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "0.4rem",
                             padding: "0.35rem 0.7rem",
-                            borderRadius: "9999px",
+                            minHeight: "auto",
                             border: "1px solid var(--border-subtle)",
                             backgroundColor: "var(--bg-card)",
                             color: "var(--text-main)",
                             fontSize: "0.74rem",
-                            cursor: "pointer",
                           }}
                         >
                           <span
@@ -693,7 +698,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                           <span style={{ color: "var(--text-muted)", fontWeight: 600 }}>
                             {c.count} ({c.pct}%)
                           </span>
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   </div>
@@ -735,9 +740,10 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                     </div>
                     <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
                       {analytics.topSubtrees.map((item) => (
-                        <button
+                        <Button
                           key={item.id}
-                          type="button"
+                          variant="outline"
+                          size="xs"
                           onClick={() => jumpToWorkbench({ panelId: item.panelId, query: item.title })}
                           style={{
                             display: "flex",
@@ -745,13 +751,14 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                             justifyContent: "space-between",
                             gap: "0.6rem",
                             padding: "0.45rem 0.7rem",
+                            minHeight: "auto",
                             borderRadius: "0.55rem",
                             border: "1px solid var(--border-subtle)",
                             backgroundColor: "var(--bg-surface)",
                             color: "var(--text-main)",
                             fontSize: "0.75rem",
-                            cursor: "pointer",
                             textAlign: "left",
+                            width: "100%",
                           }}
                         >
                           <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 500 }}>
@@ -763,7 +770,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                               +{item.descendantCount} 子标签
                             </Badge>
                           </span>
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   </div>
@@ -860,22 +867,23 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                   {analytics.aiTagSummary.length > 0 && (
                     <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
                       {analytics.aiTagSummary.slice(0, 16).map((item) => (
-                        <button
+                        <Button
                           key={item.tag}
-                          type="button"
+                          variant="outline"
+                          size="xs"
+                          pill
                           onClick={() => jumpToWorkbench({ aiTag: item.tag })}
                           style={{
                             fontSize: "0.72rem",
                             padding: "0.22rem 0.6rem",
-                            borderRadius: "9999px",
+                            minHeight: "auto",
                             backgroundColor: "var(--bg-card)",
                             border: "1px solid var(--border-subtle)",
                             color: "var(--text-main)",
-                            cursor: "pointer",
                           }}
                         >
                           #{item.tag} <span style={{ color: "var(--accent-text)", fontWeight: 600 }}>({item.count})</span>
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   )}

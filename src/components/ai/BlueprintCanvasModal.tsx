@@ -10,6 +10,7 @@ import {
 import { computeSchemeCoverage } from "@/services/aiArchitectEngine";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { SegmentGroup } from "@/components/ui/segment-group";
 import { Badge } from "@/components/ui/badge";
 import {
   X,
@@ -989,41 +990,22 @@ export function BlueprintCanvasModal({
                 gap: "0.35rem",
               }}
             >
-              <div
+              <SegmentGroup
+                value={String(zoom)}
+                onChange={(val) => setZoom(Number(val))}
+                options={[
+                  { value: "0.5", label: "50%" },
+                  { value: "0.75", label: "75%" },
+                  { value: "1", label: "100%" },
+                ]}
+                size="sm"
+                ariaLabel="画布缩放"
                 style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  padding: "2px",
-                  borderRadius: "9999px",
                   backgroundColor: "var(--bg-card)",
                   border: "1px solid var(--border-subtle)",
                   boxShadow: "var(--shadow-popover)",
-                  gap: "2px",
                 }}
-              >
-                {[0.5, 0.75, 1].map((z) => {
-                  const active = zoom === z;
-                  return (
-                    <button
-                      key={z}
-                      type="button"
-                      onClick={() => setZoom(z)}
-                      style={{
-                        padding: "0.2rem 0.5rem",
-                        borderRadius: "9999px",
-                        border: "none",
-                        cursor: "pointer",
-                        fontSize: "0.7rem",
-                        fontWeight: active ? 600 : 500,
-                        backgroundColor: active ? "var(--accent-subtle)" : "transparent",
-                        color: active ? "var(--accent-text)" : "var(--text-muted)",
-                      }}
-                    >
-                      {Math.round(z * 100)}%
-                    </button>
-                  );
-                })}
-              </div>
+              />
 
               {(pan.x !== 0 || pan.y !== 0 || zoom !== 1) && (
                 <Button

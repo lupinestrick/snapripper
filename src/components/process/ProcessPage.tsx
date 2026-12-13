@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { SwitchRow } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { EmptyState } from "@/components/ui/empty-state";
+import { SegmentGroup } from "@/components/ui/segment-group";
 import {
   Trash2,
   FolderPlus,
@@ -617,33 +618,16 @@ export function ProcessPage() {
         </Badge>
       ),
       extraControl: (
-        <div
-          onClick={(e) => e.stopPropagation()}
-          style={{ display: "inline-flex", alignItems: "center", gap: "2px" }}
-        >
-          {(["coarse", "balanced", "fine"] as ClusterGranularity[]).map((g) => (
-            <button
-              key={g}
-              type="button"
-              onClick={() => setClusterGranularity(g)}
-              aria-pressed={clusterGranularity === g}
-              style={{
-                padding: "1px 6px",
-                borderRadius: "9999px",
-                fontSize: "var(--font-caption)",
-                border: "1px solid",
-                borderColor:
-                  clusterGranularity === g ? "var(--accent-border)" : "var(--border-subtle)",
-                backgroundColor:
-                  clusterGranularity === g ? "var(--accent-subtle)" : "transparent",
-                color:
-                  clusterGranularity === g ? "var(--accent-text)" : "var(--text-muted)",
-                cursor: "pointer",
-              }}
-            >
-              {GRANULARITY_LABELS[g]}
-            </button>
-          ))}
+        <div onClick={(e) => e.stopPropagation()}>
+          <SegmentGroup
+            value={clusterGranularity}
+            onChange={setClusterGranularity}
+            options={(["coarse", "balanced", "fine"] as ClusterGranularity[]).map(
+              (g) => ({ value: g, label: GRANULARITY_LABELS[g] })
+            )}
+            size="sm"
+            ariaLabel="本地微簇粒度"
+          />
         </div>
       ),
     },
@@ -1135,24 +1119,15 @@ export function ProcessPage() {
                       }}
                     >
                       <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", minWidth: 0, flexWrap: "wrap" }}>
-                        <span
-                          style={{
-                            width: "18px",
-                            height: "18px",
-                            borderRadius: "5px",
-                            border: "1px solid",
-                            borderColor: isChecked ? "var(--accent-solid)" : "var(--border-card)",
-                            backgroundColor: isChecked ? "var(--accent-solid)" : "transparent",
-                            color: "#fff",
-                            display: "inline-flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            flexShrink: 0,
-                            transition: "background-color 0.15s ease, border-color 0.15s ease",
-                          }}
-                        >
-                          {isChecked && <Check size={12} strokeWidth={3} />}
-                        </span>
+                        <Checkbox
+                          checked={isChecked}
+                          disabled={row.disabled}
+                          onChange={() => toggleStep(row.key)}
+                          ariaLabel={`${row.key === "enableLocalCluster" ? "微簇处理" : row.title}已${isChecked ? "选中" : "取消"}`}
+                          size="md"
+                          onClick={(e) => e.stopPropagation()}
+                          style={{ flexShrink: 0 }}
+                        />
 
                         <span
                           style={{

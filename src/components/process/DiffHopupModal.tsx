@@ -7,6 +7,7 @@ import { ClusterGranularity } from "@/types/ai";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { UnifiedSelect } from "@/components/ui/select";
 import { MasonryColumns } from "@/components/ui/MasonryColumns";
@@ -370,33 +371,28 @@ export function DiffHopupModal({
               </div>
 
               {changedPanelsCount > 0 && (
-                <label style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.73rem", cursor: "pointer", color: "var(--text-muted)" }}>
-                  <input
-                    type="checkbox"
-                    checked={onlyChangedPanels}
-                    onChange={(e) => setOnlyChangedPanels(e.target.checked)}
-                    style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
-                  />
-                  <span>仅看有变更面板</span>
-                </label>
+                <Checkbox
+                  checked={onlyChangedPanels}
+                  onChange={setOnlyChangedPanels}
+                  label={<span>仅看有变更面板</span>}
+                  ariaLabel="仅看有变更面板"
+                  style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.73rem", color: "var(--text-muted)" }}
+                />
               )}
 
               {onRecomputeDiff && (
-                <label
-                  title="开启后将跨面板检测并移除重复 URL；关闭则仅在各自面板内去重"
-                  style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.73rem", cursor: "pointer", color: "var(--text-muted)" }}
-                >
-                  <input
-                    type="checkbox"
+                <span title="开启后将跨面板检测并移除重复 URL；关闭则仅在各自面板内去重">
+                  <Checkbox
                     checked={crossPanelMerge}
-                    onChange={(e) => {
-                      setCrossPanelMerge(e.target.checked);
+                    onChange={(checked) => {
+                      setCrossPanelMerge(checked);
                       setTimeout(() => onRecomputeDiff(), 0);
                     }}
-                    style={{ accentColor: "var(--accent-solid)", cursor: "pointer" }}
+                    label={<span>跨面板去重</span>}
+                    ariaLabel="跨面板去重"
+                    style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.73rem", color: "var(--text-muted)" }}
                   />
-                  <span>跨面板去重</span>
-                </label>
+                </span>
               )}
 
               {clusterGranularity && onChangeClusterGranularity && (
@@ -684,6 +680,8 @@ function ChangesSummaryView({
                 >
                   <button
                     type="button"
+                    aria-expanded={isExpanded}
+                    aria-label={`${isExpanded ? "折叠" : "展开"}${group.tab.title || "未命名分组"}`}
                     onClick={() => toggleGroup(group.id)}
                     style={{
                       width: "100%",

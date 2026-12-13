@@ -12,6 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
 import { Popover } from "@/components/ui/popover";
+import { ProgressBar } from "@/components/ui/progress";
+import { Tooltip } from "@/components/ui/tooltip";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
 import { flattenTabTree } from "@/services/snapshotParser";
@@ -379,26 +381,12 @@ export const SchemeCard = React.memo(function SchemeCard({
               }}
               title={`已覆盖 ${coverage.coveredTabs} 项，未覆盖 ${Math.max(0, coverage.totalNonExemptTabs - coverage.coveredTabs)} 项`}
             >
-              <div
-                style={{
-                  width: "54px",
-                  height: "5px",
-                  borderRadius: "9999px",
-                  backgroundColor: "var(--border-subtle)",
-                  overflow: "hidden",
-                  flexShrink: 0,
-                }}
-              >
-                <div
-                  style={{
-                    width: `${Math.min(100, Math.max(0, coverage.coveragePct))}%`,
-                    height: "100%",
-                    borderRadius: "9999px",
-                    backgroundColor: "var(--accent-solid)",
-                    transition: "width 240ms ease",
-                  }}
-                />
-              </div>
+              <ProgressBar
+                value={Math.min(100, Math.max(0, coverage.coveragePct))}
+                max={100}
+                height="5px"
+                style={{ width: "54px", flexShrink: 0 }}
+              />
               <span>
                 覆盖 <strong style={{ color: "var(--text-main)" }}>{coverage.coveragePct}%</strong> ({coverage.coveredTabs}/{coverage.totalNonExemptTabs})
               </span>
@@ -420,15 +408,14 @@ export const SchemeCard = React.memo(function SchemeCard({
               unmountOnExit
             >
               <Popover.Trigger asChild>
-                <button
-                  type="button"
+                <Button
+                  variant="outline"
+                  size="xs"
+                  pill
                   style={{
-                    display: "inline-flex",
-                    alignItems: "center",
                     gap: "0.28rem",
                     padding: "0.16rem 0.55rem",
-                    borderRadius: "9999px",
-                    border: "1px solid",
+                    minHeight: "auto",
                     borderColor: hasErrors
                       ? "var(--danger-border)"
                       : "var(--warning-border)",
@@ -440,12 +427,11 @@ export const SchemeCard = React.memo(function SchemeCard({
                       : "var(--accent-secondary, var(--warning))",
                     fontSize: "0.7rem",
                     fontWeight: 600,
-                    cursor: "pointer",
                   }}
                 >
                   <AlertTriangle size={11} />
                   <span>{hasErrors ? `${errorCount} 项错误` : `${displayIssues.length} 项提示`}</span>
-                </button>
+                </Button>
               </Popover.Trigger>
               <Popover.Positioner style={{ zIndex: 1300 }}>
                 <Popover.Content
@@ -461,20 +447,15 @@ export const SchemeCard = React.memo(function SchemeCard({
                     <span style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--text-main)" }}>
                       方案诊断详情 ({displayIssues.length})
                     </span>
-                    <button
-                      type="button"
+                    <Button
+                      variant="ghost"
+                      size="xs"
                       onClick={() => setIssuesExpanded(false)}
-                      style={{
-                        background: "transparent",
-                        border: "none",
-                        color: "var(--text-muted)",
-                        cursor: "pointer",
-                        padding: "2px",
-                        display: "inline-flex",
-                      }}
+                      aria-label="关闭方案诊断详情"
+                      style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)" }}
                     >
                       <X size={13} />
-                    </button>
+                    </Button>
                   </div>
                   <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem", maxHeight: "220px", overflowY: "auto" }}>
                     {displayIssues.map((issue, idx) => {
@@ -690,12 +671,14 @@ export const SchemeCard = React.memo(function SchemeCard({
                       if (!clu) return null;
                       const isSelected = activeClusterInfo?.clusterId === cid;
                       return (
+                        <Tooltip content={`${clu.labelHint} (${clu.tabCount} 标签)
+样本: ${clu.sampleTitles.join(" | ")}`}>
                         <button
                           key={cid}
                           type="button"
+                          aria-pressed={isSelected}
                           onPointerDown={() => handleClusterChipPointerDown(cid)}
                           onClick={(e) => handleClusterChipClick(e, cid, idx)}
-                          title={`${clu.labelHint} (${clu.tabCount} 标签)\n样本: ${clu.sampleTitles.join(" | ")}`}
                           style={{
                             display: "inline-flex",
                             alignItems: "center",
@@ -735,6 +718,7 @@ export const SchemeCard = React.memo(function SchemeCard({
                             ({clu.tabCount})
                           </span>
                         </button>
+                        </Tooltip>
                       );
                     })}
                   </div>
@@ -927,22 +911,17 @@ export const SchemeCard = React.memo(function SchemeCard({
                     {activeCluster.tabCount} 标签
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveClusterInfo(null)}
-                  title="关闭"
-                  style={{
-                    background: "transparent",
-                    border: "none",
-                    color: "var(--text-muted)",
-                    cursor: "pointer",
-                    padding: "2px",
-                    display: "inline-flex",
-                    flexShrink: 0,
-                  }}
-                >
-                  <X size={13} />
-                </button>
+                <Tooltip content="关闭微簇详情">
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => setActiveClusterInfo(null)}
+                    aria-label="关闭微簇详情"
+                    style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)", flexShrink: 0 }}
+                  >
+                    <X size={13} />
+                  </Button>
+                </Tooltip>
               </div>
 
               {/* Domain Pills */}
@@ -1136,23 +1115,17 @@ export const SchemeCard = React.memo(function SchemeCard({
                         <span>移至其他分类</span>
                       </span>
                       {canCollapse && (
-                        <button
-                          type="button"
+                        <Button
+                          variant="ghost"
+                          size="xs"
                           onClick={() => setMoveTargetsExpanded((prev) => !prev)}
-                          style={{
-                            background: "transparent",
-                            border: "none",
-                            color: "var(--accent-text)",
-                            fontSize: "0.68rem",
-                            fontWeight: 600,
-                            cursor: "pointer",
-                            padding: "0 2px",
-                          }}
+                          aria-expanded={moveTargetsExpanded}
+                          style={{ padding: "0 2px", minHeight: "auto", color: "var(--accent-text)", fontSize: "0.68rem", fontWeight: 600 }}
                         >
                           {moveTargetsExpanded
                             ? "收起"
                             : `展开全部 (${otherTargets.length})`}
-                        </button>
+                        </Button>
                       )}
                     </div>
                     <div style={{ display: "flex", flexWrap: "wrap", gap: "0.32rem" }}>
@@ -1245,24 +1218,17 @@ export const SchemeCard = React.memo(function SchemeCard({
               快捷微调：
             </span>
             {followUpChips.map((chip) => (
-              <button
+              <Button
                 key={chip.label}
-                type="button"
+                variant="outline"
+                size="xs"
+                pill
                 title={`${chip.prompt}（点击直接发送，Shift+点击填入输入框）`}
                 onClick={(e) => onQuickRefine(scheme, chip.prompt, e.shiftKey)}
-                style={{
-                  fontSize: "0.7rem",
-                  padding: "0.2rem 0.55rem",
-                  borderRadius: "9999px",
-                  border: "1px solid var(--border-subtle)",
-                  backgroundColor: "var(--bg-card)",
-                  color: "var(--text-main)",
-                  cursor: "pointer",
-                  transition: "border-color 0.12s ease, background-color 0.12s ease",
-                }}
+                style={{ fontSize: "0.7rem", padding: "0.2rem 0.55rem", minHeight: "auto" }}
               >
                 {chip.label}
-              </button>
+              </Button>
             ))}
           </div>
         );

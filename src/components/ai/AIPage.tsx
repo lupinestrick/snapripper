@@ -1166,21 +1166,17 @@ export function AIPage() {
           />
 
           {clusterReport && (
-            <button
-              type="button"
+            <Button
+              variant="subtle"
+              size="xs"
+              pill
               onClick={() => setClusterInspectorOpen(true)}
               style={{
-                display: "inline-flex",
-                alignItems: "center",
                 gap: "0.3rem",
                 fontSize: "0.7rem",
                 padding: "2px 9px",
-                borderRadius: "9999px",
-                backgroundColor: "var(--accent-subtle)",
-                color: "var(--accent-text)",
-                border: "1px solid var(--accent-border)",
+                minHeight: "auto",
                 fontWeight: 500,
-                cursor: "pointer",
                 whiteSpace: "nowrap",
               }}
               title="点击查看本地预聚类微簇明细"
@@ -1189,7 +1185,7 @@ export function AIPage() {
               <span>
                 {clusterReport.clusters.length} 微簇 · {clusterReport.compressionRatio}%
               </span>
-            </button>
+            </Button>
           )}
         </div>
 
@@ -1240,19 +1236,21 @@ export function AIPage() {
               unmountOnExit
             >
               <Popover.Trigger asChild>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  pill
-                  title="对话历史"
-                  style={{
-                    color: historyMenuOpen ? "var(--accent)" : "var(--text-muted)",
-                    padding: "0.3rem 0.4rem",
-                  }}
-                >
-                  <History size={14} />
-                  <ChevronDown size={11} />
-                </Button>
+                <Tooltip content="对话历史">
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    pill
+                    aria-label="对话历史"
+                    style={{
+                      color: historyMenuOpen ? "var(--accent)" : "var(--text-muted)",
+                      padding: "0.3rem 0.4rem",
+                    }}
+                  >
+                    <History size={14} />
+                    <ChevronDown size={11} />
+                  </Button>
+                </Tooltip>
               </Popover.Trigger>
 
               <Popover.Positioner>
@@ -1389,57 +1387,45 @@ export function AIPage() {
                             onClick={(e) => e.stopPropagation()}
                           >
                             {isEditing ? (
-                              <button
-                                type="button"
+                              <Button
+                                variant="ghost"
+                                size="xs"
                                 onClick={() => {
                                   renameAiChatSession(session.id, editingTitleValue);
                                   setEditingSessionId(null);
                                 }}
                                 title="保存名称"
-                                style={{
-                                  background: "transparent",
-                                  border: "none",
-                                  color: "var(--success)",
-                                  cursor: "pointer",
-                                  padding: "2px",
-                                }}
+                                aria-label="保存名称"
+                                style={{ padding: "2px", minHeight: "auto", color: "var(--success)" }}
                               >
                                 <Check size={13} />
-                              </button>
+                              </Button>
                             ) : (
-                              <button
-                                type="button"
+                              <Button
+                                variant="ghost"
+                                size="xs"
                                 onClick={() => {
                                   setEditingSessionId(session.id);
                                   setEditingTitleValue(session.title);
                                 }}
                                 title="编辑名称"
-                                style={{
-                                  background: "transparent",
-                                  border: "none",
-                                  color: "var(--text-muted)",
-                                  cursor: "pointer",
-                                  padding: "2px",
-                                }}
+                                aria-label="编辑名称"
+                                style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)" }}
                               >
                                 <Edit3 size={12} />
-                              </button>
+                              </Button>
                             )}
 
-                            <button
-                              type="button"
+                            <Button
+                              variant="ghost"
+                              size="xs"
                               onClick={() => deleteAiChatSession(session.id)}
                               title={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
-                              style={{
-                                background: "transparent",
-                                border: "none",
-                                color: "var(--text-muted)",
-                                cursor: "pointer",
-                                padding: "2px",
-                              }}
+                              aria-label={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
+                              style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)" }}
                             >
                               <Trash2 size={12} />
-                            </button>
+                            </Button>
                           </div>
                         </div>
                       );
@@ -1751,30 +1737,26 @@ export function AIPage() {
                             {clusterReport.activePanels.map((p) => {
                               const isLocked = excludedPanelIds.includes(p.id);
                               return (
-                                <button
+                                <Button
                                   key={p.id}
-                                  type="button"
+                                  variant={isLocked ? "outline" : "subtle"}
+                                  size="xs"
+                                  pill
+                                  aria-pressed={isLocked}
                                   onClick={() => toggleExcludedPanel(p.id)}
                                   style={{
-                                    display: "inline-flex",
-                                    alignItems: "center",
                                     gap: "0.3rem",
                                     padding: "0.24rem 0.6rem",
-                                    borderRadius: "9999px",
-                                    border: "1px solid",
-                                    borderColor: isLocked ? "var(--border-subtle)" : "var(--accent-border)",
-                                    backgroundColor: isLocked ? "var(--bg-card)" : "var(--accent-subtle)",
-                                    color: isLocked ? "var(--text-muted)" : "var(--accent-text)",
+                                    minHeight: "auto",
                                     fontSize: "0.72rem",
                                     textDecoration: isLocked ? "line-through" : "none",
-                                    cursor: "pointer",
                                   }}
                                   title={isLocked ? "点击解锁纳入整理" : "点击锁定不参与本次整理"}
                                 >
                                   {isLocked ? <Lock size={10} /> : <Unlock size={10} />}
                                   <span>{p.name}</span>
                                   <span style={{ opacity: 0.75 }}>{p.count}</span>
-                                </button>
+                                </Button>
                               );
                             })}
                           </div>
@@ -1810,24 +1792,26 @@ export function AIPage() {
                     </div>
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(165px, 1fr))", gap: "0.45rem" }}>
                       {DEFAULT_ARCHITECT_DIRECTION_CHIPS.map((chip) => (
-                        <button
+                        <Button
                           key={chip.id}
-                          type="button"
+                          variant="outline"
+                          size="sm"
                           disabled={isGenerating}
                           onClick={() => handleSendMessage(chip.prompt, `按「${chip.label}」方向生成重构方案`)}
                           style={{
                             display: "flex",
                             flexDirection: "column",
                             alignItems: "flex-start",
+                            justifyContent: "flex-start",
                             gap: "0.15rem",
                             padding: "0.5rem 0.65rem",
+                            minHeight: "auto",
                             borderRadius: "0.6rem",
                             border: "1px solid var(--border-subtle)",
                             backgroundColor: "var(--bg-card)",
                             color: "var(--text-main)",
-                            cursor: isGenerating ? "not-allowed" : "pointer",
                             textAlign: "left",
-                            transition: "border-color 0.12s ease",
+                            height: "auto",
                           }}
                         >
                           <span style={{ fontSize: "0.76rem", fontWeight: 600 }}>{chip.label}</span>
@@ -1836,7 +1820,7 @@ export function AIPage() {
                               {chip.description}
                             </span>
                           )}
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   </div>
@@ -2187,8 +2171,11 @@ export function AIPage() {
               }}
             />
 
-            <button
+            <Button
               type="button"
+              variant={isGenerating ? "outline" : inputPrompt.trim() ? "solid" : "ghost"}
+              size="sm"
+              pill
               onClick={() => {
                 if (isGenerating) {
                   if (activeChatSessionId) {
@@ -2200,9 +2187,12 @@ export function AIPage() {
               }}
               disabled={!isGenerating && (!rawSnapshot || !inputPrompt.trim())}
               title={isGenerating ? "停止生成" : "发送"}
+              aria-label={isGenerating ? "停止生成" : "发送"}
               style={{
                 width: "32px",
                 height: "32px",
+                minWidth: "32px",
+                padding: 0,
                 borderRadius: "50%",
                 backgroundColor: isGenerating
                   ? "var(--danger-subtle)"
@@ -2215,16 +2205,11 @@ export function AIPage() {
                     ? "#fff"
                     : "var(--text-muted)",
                 border: isGenerating ? "1px solid var(--danger-border)" : "none",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                cursor: isGenerating || inputPrompt.trim() ? "pointer" : "default",
-                transition: "all 0.15s ease",
                 flexShrink: 0,
               }}
             >
               {isGenerating ? <Square size={12} fill="currentColor" /> : <ArrowUp size={16} />}
-            </button>
+            </Button>
           </div>
         </div>
       </div>

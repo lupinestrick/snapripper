@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { Copy, Check } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 interface MarkdownViewProps {
   content: string;
@@ -108,24 +109,20 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
         <span style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontWeight: 600 }}>
           {normalizedLang || (isJson ? "json" : "code")}
         </span>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="xs"
           onClick={handleCopy}
           style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "0.25rem",
-            background: "transparent",
-            border: "none",
             color: copied ? "var(--success, #10b981)" : "var(--text-muted)",
             fontSize: "0.7rem",
-            cursor: "pointer",
             padding: "2px 4px",
+            minHeight: "auto",
           }}
         >
           {copied ? <Check size={12} /> : <Copy size={12} />}
           <span>{copied ? "已复制" : "复制"}</span>
-        </button>
+        </Button>
       </div>
       <pre
         style={{

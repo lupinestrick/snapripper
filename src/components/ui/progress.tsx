@@ -10,6 +10,10 @@ export interface ProgressBarProps {
   label?: React.ReactNode;
   valueText?: React.ReactNode;
   size?: "sm" | "md";
+  /** Semantic color for the bar; defaults to the accent color. */
+  tone?: "accent" | "warning" | "danger";
+  /** Optional track height override (e.g. "5px"). */
+  height?: number | string;
   className?: string;
   style?: React.CSSProperties;
 }
@@ -23,10 +27,18 @@ export function ProgressBar({
   label,
   valueText,
   size = "sm",
+  tone = "accent",
+  height,
   className,
   style,
 }: ProgressBarProps) {
   const classes = progressRecipe({ size });
+  const rangeStyle =
+    tone === "danger"
+      ? { backgroundColor: "var(--danger)" }
+      : tone === "warning"
+        ? { backgroundColor: "var(--warning)" }
+        : undefined;
 
   return (
     <ArkProgress.Root
@@ -47,8 +59,11 @@ export function ProgressBar({
           )}
         </div>
       )}
-      <ArkProgress.Track className={classes.track}>
-        <ArkProgress.Range className={classes.range} />
+      <ArkProgress.Track
+        className={classes.track}
+        style={height !== undefined ? { height } : undefined}
+      >
+        <ArkProgress.Range className={classes.range} style={rangeStyle} />
       </ArkProgress.Track>
     </ArkProgress.Root>
   );

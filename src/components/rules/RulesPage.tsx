@@ -27,7 +27,9 @@ import { matchTabWithRule } from "@/services/ruleEngine";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { EmptyState } from "@/components/ui/empty-state";
+import { SegmentGroup } from "@/components/ui/segment-group";
 import {
   Plus,
   Trash2,
@@ -182,17 +184,15 @@ const RuleGridCard = React.memo(function RuleGridCard({
             {rule.matchMode === "all" ? "AND" : "OR"}
           </Badge>
           {hasTabs && stats && (
-            <Badge
-              variant="subtle"
-              size="sm"
-              onClick={
-                displayHits > 0
-                  ? (e) => {
-                      e.stopPropagation();
-                      onJumpToWorkbench(rule.id);
-                    }
-                  : undefined
-              }
+            <Button
+              variant={rule.enabled && displayHits > 0 ? "subtle" : "outline"}
+              size="xs"
+              pill
+              disabled={displayHits === 0}
+              onClick={(e) => {
+                e.stopPropagation();
+                onJumpToWorkbench(rule.id);
+              }}
               title={
                 [
                   displayHits > 0 ? "点击在工作台筛选命中标签页" : "",
@@ -207,17 +207,14 @@ const RuleGridCard = React.memo(function RuleGridCard({
               }
               style={{
                 fontSize: "0.64rem",
-                cursor: displayHits > 0 ? "pointer" : undefined,
-                backgroundColor:
-                  rule.enabled && displayHits > 0 ? "var(--accent-subtle)" : "var(--bg-subtle)",
-                color:
-                  rule.enabled && displayHits > 0 ? "var(--accent-text)" : "var(--text-muted)",
+                minHeight: "auto",
+                padding: "0.14rem 0.5rem",
                 opacity: rule.enabled ? 1 : 0.75,
               }}
             >
               命中 {displayHits}
               {rule.enabled && stats.shadowedHits > 0 ? ` (冲突 ${stats.shadowedHits})` : ""}
-            </Badge>
+            </Button>
           )}
         </div>
 
@@ -691,34 +688,17 @@ export function RulesPage() {
               />
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
-              {[
-                { key: "all", label: "全部" },
-                { key: "zeroHits", label: "0 命中" },
-                { key: "shadowed", label: "有冲突" },
-              ].map((item) => {
-                const active = ruleFilterMode === item.key;
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => setRuleFilterMode(item.key as typeof ruleFilterMode)}
-                    style={{
-                      padding: "0.24rem 0.65rem",
-                      borderRadius: "9999px",
-                      fontSize: "0.72rem",
-                      fontWeight: active ? 600 : 500,
-                      border: `1px solid ${active ? "var(--accent-border)" : "var(--border-subtle)"}`,
-                      backgroundColor: active ? "var(--accent-subtle)" : "var(--bg-surface)",
-                      color: active ? "var(--accent-text)" : "var(--text-muted)",
-                      cursor: "pointer",
-                    }}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
+            <SegmentGroup
+              value={ruleFilterMode}
+              onChange={setRuleFilterMode}
+              options={[
+                { value: "all", label: "全部" },
+                { value: "zeroHits", label: "0 命中" },
+                { value: "shadowed", label: "有冲突" },
+              ]}
+              size="sm"
+              ariaLabel="规则筛选"
+            />
           </div>
 
           {isTesterOpen && (
@@ -916,11 +896,13 @@ export function RulesPage() {
                     <GripVertical size={15} />
                   </span>
 
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={rule.enabled}
                     onChange={() => toggleRule(rule.id)}
-                    style={{ cursor: "pointer", width: 15, height: 15, accentColor: "var(--accent-solid)", flexShrink: 0 }}
+                    size="sm"
+                    ariaLabel={`启用规则 ${rule.name}`}
+                    onClick={(e) => e.stopPropagation()}
+                    style={{ flexShrink: 0 }}
                   />
 
                   <span
@@ -948,14 +930,15 @@ export function RulesPage() {
                       </Badge>
 
                       {allTabs.length > 0 && stats && (
-                        <Badge
-                          variant="subtle"
-                          size="sm"
-                          onClick={
-                            (rule.enabled ? stats.effectiveHits : stats.potentialHits) > 0
-                              ? () => handleJumpToWorkbench(rule.id)
-                              : undefined
-                          }
+                        <Button
+                          variant={rule.enabled && stats.effectiveHits > 0 ? "subtle" : "outline"}
+                          size="xs"
+                          pill
+                          disabled={(rule.enabled ? stats.effectiveHits : stats.potentialHits) === 0}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleJumpToWorkbench(rule.id);
+                          }}
                           title={
                             [
                               (rule.enabled ? stats.effectiveHits : stats.potentialHits) > 0
@@ -972,24 +955,14 @@ export function RulesPage() {
                           }
                           style={{
                             fontSize: "0.66rem",
-                            cursor:
-                              (rule.enabled ? stats.effectiveHits : stats.potentialHits) > 0
-                                ? "pointer"
-                                : undefined,
-                            backgroundColor:
-                              rule.enabled && stats.effectiveHits > 0
-                                ? "var(--accent-subtle)"
-                                : "var(--bg-subtle)",
-                            color:
-                              rule.enabled && stats.effectiveHits > 0
-                                ? "var(--accent-text)"
-                                : "var(--text-muted)",
+                            minHeight: "auto",
+                            padding: "0.14rem 0.5rem",
                             opacity: rule.enabled ? 1 : 0.75,
                           }}
                         >
                           命中 {rule.enabled ? stats.effectiveHits : stats.potentialHits}
                           {rule.enabled && stats.shadowedHits > 0 ? ` (冲突 ${stats.shadowedHits})` : ""}
-                        </Badge>
+                        </Button>
                       )}
                     </div>
 

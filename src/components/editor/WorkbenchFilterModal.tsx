@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useMemo } from "react";
-import { createListCollection, Select as ArkSelect } from "@ark-ui/react/select";
+import { createListCollection } from "@ark-ui/react/select";
 import { Dialog } from "@/components/ui/dialog";
+import { UnifiedSelect } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { SwitchRow } from "@/components/ui/switch";
 import { useConfigStore } from "@/store/useConfigStore";
@@ -10,7 +11,7 @@ import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { flattenTabTree } from "@/services/snapshotParser";
 import { isTabUnmatchedByRules } from "@/services/ruleEngine";
 import { summarizeTabTags } from "@/services/aiTaggingService";
-import { X, Filter, ChevronDown, Check, RotateCcw } from "lucide-react";
+import { X, Filter, RotateCcw } from "lucide-react";
 
 interface WorkbenchFilterModalProps {
   isOpen: boolean;
@@ -180,134 +181,76 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
             {/* Body */}
             <div style={{ padding: "1.1rem", display: "flex", flexDirection: "column", gap: "0.85rem" }}>
               {/* Rule Filter */}
-              <ArkSelect.Root
-                className="sr-container-select"
-                collection={ruleOptions}
-                value={[ruleFilter ? `rule:${ruleFilter}` : "all"]}
-                onValueChange={({ value: [selection] }) =>
-                  setRuleFilter(selection?.startsWith("rule:") ? selection.slice("rule:".length) : null)
+              <UnifiedSelect
+                label="按规则筛选"
+                value={ruleFilter ? `rule:${ruleFilter}` : "all"}
+                options={ruleOptions.items}
+                onChange={(selection) =>
+                  setRuleFilter(
+                    selection.startsWith("rule:")
+                      ? selection.slice("rule:".length)
+                      : null
+                  )
                 }
-                positioning={{ placement: "bottom-end", sameWidth: true, gutter: 6, strategy: "fixed" }}
-                lazyMount
-                unmountOnExit
-              >
-                <ArkSelect.Label>按规则筛选</ArkSelect.Label>
-                <ArkSelect.Control>
-                  <ArkSelect.Trigger type="button">
-                    <ArkSelect.ValueText placeholder="全部规则（不限）" />
-                    <ArkSelect.Indicator>
-                      <ChevronDown size={14} aria-hidden="true" />
-                    </ArkSelect.Indicator>
-                  </ArkSelect.Trigger>
-                </ArkSelect.Control>
-                <ArkSelect.Positioner style={{ zIndex: 1300 }}>
-                  <ArkSelect.Content style={{ maxHeight: "220px", overflowY: "auto" }}>
-                    {ruleOptions.items.map((item) => (
-                      <ArkSelect.Item key={item.value} item={item}>
-                        <ArkSelect.ItemText>{item.label}</ArkSelect.ItemText>
-                        <ArkSelect.ItemIndicator>
-                          <Check size={14} aria-hidden="true" />
-                        </ArkSelect.ItemIndicator>
-                      </ArkSelect.Item>
-                    ))}
-                  </ArkSelect.Content>
-                </ArkSelect.Positioner>
-              </ArkSelect.Root>
+                placeholder="全部规则（不限）"
+                contentMaxHeight="220px"
+              />
 
               {/* AI Tag Filter (Option A) */}
               {(aiTaggingConfig?.enabled || aiTagSummaries.length > 0) && (
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-                  <ArkSelect.Root
-                    className="sr-container-select"
-                    collection={aiTagOptions}
-                    value={[aiTagFilter ? `tag:${aiTagFilter}` : "all"]}
-                    onValueChange={({ value: [selection] }) =>
-                      setAiTagFilter(selection?.startsWith("tag:") ? selection.slice("tag:".length) : null)
-                    }
-                    positioning={{ placement: "bottom-end", sameWidth: true, gutter: 6, strategy: "fixed" }}
-                    lazyMount
-                    unmountOnExit
-                  >
-                    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "0.15rem" }}>
-                      <ArkSelect.Label>按 AI 标签筛选</ArkSelect.Label>
-                      {aiTagSummaries.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={clearAiTabTags}
-                          style={{
-                            background: "transparent",
-                            border: "none",
-                            color: "var(--accent-text)",
-                            fontSize: "0.68rem",
-                            cursor: "pointer",
-                            padding: 0,
-                          }}
-                        >
-                          清空打标 ({Object.keys(aiTabTags || {}).length})
-                        </button>
-                      )}
-                    </div>
-                    <ArkSelect.Control>
-                      <ArkSelect.Trigger type="button" disabled={aiTagSummaries.length === 0}>
-                        <ArkSelect.ValueText placeholder={aiTagSummaries.length > 0 ? "全部 AI 标签" : "尚未执行 AI 打标"} />
-                        <ArkSelect.Indicator>
-                          <ChevronDown size={14} aria-hidden="true" />
-                        </ArkSelect.Indicator>
-                      </ArkSelect.Trigger>
-                    </ArkSelect.Control>
-                    <ArkSelect.Positioner style={{ zIndex: 1300 }}>
-                      <ArkSelect.Content style={{ maxHeight: "220px", overflowY: "auto" }}>
-                        {aiTagOptions.items.map((item) => (
-                          <ArkSelect.Item key={item.value} item={item}>
-                            <ArkSelect.ItemText>{item.label}</ArkSelect.ItemText>
-                            <ArkSelect.ItemIndicator>
-                              <Check size={14} aria-hidden="true" />
-                            </ArkSelect.ItemIndicator>
-                          </ArkSelect.Item>
-                        ))}
-                      </ArkSelect.Content>
-                    </ArkSelect.Positioner>
-                  </ArkSelect.Root>
-                </div>
+                <UnifiedSelect
+                  label="按 AI 标签筛选"
+                  labelAction={
+                    aiTagSummaries.length > 0 ? (
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        onClick={clearAiTabTags}
+                        style={{
+                          fontSize: "0.68rem",
+                          color: "var(--accent-text)",
+                          padding: 0,
+                          minHeight: "auto",
+                        }}
+                      >
+                        清空打标 ({Object.keys(aiTabTags || {}).length})
+                      </Button>
+                    ) : undefined
+                  }
+                  value={aiTagFilter ? `tag:${aiTagFilter}` : "all"}
+                  options={aiTagOptions.items}
+                  onChange={(selection) =>
+                    setAiTagFilter(
+                      selection.startsWith("tag:")
+                        ? selection.slice("tag:".length)
+                        : null
+                    )
+                  }
+                  placeholder={
+                    aiTagSummaries.length > 0
+                      ? "全部 AI 标签"
+                      : "尚未执行 AI 打标"
+                  }
+                  disabled={aiTagSummaries.length === 0}
+                  contentMaxHeight="220px"
+                />
               )}
 
               {/* Container Filter */}
               {containerOptions.items.length > 1 && (
-                <ArkSelect.Root
-                  className="sr-container-select"
-                  collection={containerOptions}
-                  value={[containerFilter ? `container:${containerFilter}` : "all"]}
-                  onValueChange={({ value: [selection] }) =>
+                <UnifiedSelect
+                  label="容器筛选"
+                  value={containerFilter ? `container:${containerFilter}` : "all"}
+                  options={containerOptions.items}
+                  onChange={(selection) =>
                     setContainerFilter(
-                      selection?.startsWith("container:") ? selection.slice("container:".length) : null
+                      selection.startsWith("container:")
+                        ? selection.slice("container:".length)
+                        : null
                     )
                   }
-                  positioning={{ placement: "bottom-end", sameWidth: true, gutter: 6, strategy: "fixed" }}
-                  lazyMount
-                  unmountOnExit
-                >
-                  <ArkSelect.Label>容器筛选</ArkSelect.Label>
-                  <ArkSelect.Control>
-                    <ArkSelect.Trigger type="button">
-                      <ArkSelect.ValueText placeholder="全部容器" />
-                      <ArkSelect.Indicator>
-                        <ChevronDown size={14} aria-hidden="true" />
-                      </ArkSelect.Indicator>
-                    </ArkSelect.Trigger>
-                  </ArkSelect.Control>
-                  <ArkSelect.Positioner style={{ zIndex: 1300 }}>
-                    <ArkSelect.Content>
-                      {containerOptions.items.map((item) => (
-                        <ArkSelect.Item key={item.value} item={item}>
-                          <ArkSelect.ItemText>{item.label}</ArkSelect.ItemText>
-                          <ArkSelect.ItemIndicator>
-                            <Check size={14} aria-hidden="true" />
-                          </ArkSelect.ItemIndicator>
-                        </ArkSelect.Item>
-                      ))}
-                    </ArkSelect.Content>
-                  </ArkSelect.Positioner>
-                </ArkSelect.Root>
+                  placeholder="全部容器"
+                />
               )}
 
               <div

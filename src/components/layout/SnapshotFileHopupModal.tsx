@@ -1037,23 +1037,17 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                           {health.panelStats.map((p) => {
                             const active = selectedPanelIds.includes(p.id);
                             return (
-                              <button
+                              <Button
                                 key={p.id}
-                                type="button"
+                                variant={active ? "subtle" : "outline"}
+                                size="xs"
+                                pill
+                                aria-pressed={active}
                                 onClick={() => toggleExportPanel(p.id)}
-                                style={{
-                                  padding: "2px 8px",
-                                  borderRadius: "9999px",
-                                  fontSize: "0.7rem",
-                                  border: "1px solid",
-                                  borderColor: active ? "var(--accent-border)" : "var(--border-subtle)",
-                                  backgroundColor: active ? "var(--accent-subtle)" : "var(--bg-card)",
-                                  color: active ? "var(--accent-text)" : "var(--text-muted)",
-                                  cursor: "pointer",
-                                }}
+                                style={{ padding: "2px 8px", fontSize: "0.7rem", minHeight: "auto" }}
                               >
                                 {p.name} ({p.count})
-                              </button>
+                              </Button>
                             );
                           })}
                         </div>
@@ -1062,22 +1056,13 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
 
                     {/* Export Processing Toggles */}
                     <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
-                      <button
-                        type="button"
+                      <Button
+                        variant={dedupOnExport ? "subtle" : "outline"}
+                        size="xs"
+                        pill
+                        aria-pressed={dedupOnExport}
                         onClick={() => setDedupOnExport((prev) => !prev)}
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "0.3rem",
-                          padding: "3px 9px",
-                          borderRadius: "9999px",
-                          fontSize: "0.71rem",
-                          border: "1px solid",
-                          borderColor: dedupOnExport ? "var(--accent-border)" : "var(--border-subtle)",
-                          backgroundColor: dedupOnExport ? "var(--accent-subtle)" : "var(--bg-card)",
-                          color: dedupOnExport ? "var(--accent-text)" : "var(--text-muted)",
-                          cursor: "pointer",
-                        }}
+                        style={{ padding: "3px 9px", fontSize: "0.71rem", minHeight: "auto" }}
                       >
                         <Check size={11} style={{ opacity: dedupOnExport ? 1 : 0.3 }} />
                         <span>
@@ -1086,70 +1071,43 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                             ? ` (-${exportPreview.removedDuplicateCount})`
                             : ""}
                         </span>
-                      </button>
+                      </Button>
 
-                      <button
-                        type="button"
+                      <Button
+                        variant={compactJson ? "subtle" : "outline"}
+                        size="xs"
+                        pill
+                        aria-pressed={compactJson}
                         onClick={() => setCompactJson((prev) => !prev)}
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "0.3rem",
-                          padding: "3px 9px",
-                          borderRadius: "9999px",
-                          fontSize: "0.71rem",
-                          border: "1px solid",
-                          borderColor: compactJson ? "var(--accent-border)" : "var(--border-subtle)",
-                          backgroundColor: compactJson ? "var(--accent-subtle)" : "var(--bg-card)",
-                          color: compactJson ? "var(--accent-text)" : "var(--text-muted)",
-                          cursor: "pointer",
-                        }}
+                        style={{ padding: "3px 9px", fontSize: "0.71rem", minHeight: "auto" }}
                       >
                         <Check size={11} style={{ opacity: compactJson ? 1 : 0.3 }} />
                         <span>JSON 紧凑压缩</span>
-                      </button>
+                      </Button>
 
-                      <button
-                        type="button"
+                      <Button
+                        variant={resetSnapshotIdOnExport ? "subtle" : "outline"}
+                        size="xs"
+                        pill
+                        aria-pressed={resetSnapshotIdOnExport}
                         onClick={() => setUISettings({ resetSnapshotIdOnExport: !resetSnapshotIdOnExport })}
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "0.3rem",
-                          padding: "3px 9px",
-                          borderRadius: "9999px",
-                          fontSize: "0.71rem",
-                          border: "1px solid",
-                          borderColor: resetSnapshotIdOnExport ? "var(--accent-border)" : "var(--border-subtle)",
-                          backgroundColor: resetSnapshotIdOnExport ? "var(--accent-subtle)" : "var(--bg-card)",
-                          color: resetSnapshotIdOnExport ? "var(--accent-text)" : "var(--text-muted)",
-                          cursor: "pointer",
-                        }}
+                        style={{ padding: "3px 9px", fontSize: "0.71rem", minHeight: "auto" }}
                       >
                         <Check size={11} style={{ opacity: resetSnapshotIdOnExport ? 1 : 0.3 }} />
                         <span>重置快照 ID</span>
-                      </button>
+                      </Button>
 
-                      <button
-                        type="button"
+                      <Button
+                        variant={resetSnapshotTimeOnExport ? "subtle" : "outline"}
+                        size="xs"
+                        pill
+                        aria-pressed={resetSnapshotTimeOnExport}
                         onClick={() => setUISettings({ resetSnapshotTimeOnExport: !resetSnapshotTimeOnExport })}
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "0.3rem",
-                          padding: "3px 9px",
-                          borderRadius: "9999px",
-                          fontSize: "0.71rem",
-                          border: "1px solid",
-                          borderColor: resetSnapshotTimeOnExport ? "var(--accent-border)" : "var(--border-subtle)",
-                          backgroundColor: resetSnapshotTimeOnExport ? "var(--accent-subtle)" : "var(--bg-card)",
-                          color: resetSnapshotTimeOnExport ? "var(--accent-text)" : "var(--text-muted)",
-                          cursor: "pointer",
-                        }}
+                        style={{ padding: "3px 9px", fontSize: "0.71rem", minHeight: "auto" }}
                       >
                         <Check size={11} style={{ opacity: resetSnapshotTimeOnExport ? 1 : 0.3 }} />
                         <span>更新时间戳</span>
-                      </button>
+                      </Button>
                     </div>
 
                     {/* Filename Input */}

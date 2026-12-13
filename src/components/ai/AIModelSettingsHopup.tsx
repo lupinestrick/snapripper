@@ -29,6 +29,8 @@ import { Input } from "@/components/ui/input";
 import { SwitchRow } from "@/components/ui/switch";
 import { UnifiedTabs } from "@/components/ui/tabs";
 import { SegmentGroup } from "@/components/ui/segment-group";
+import { ProgressBar } from "@/components/ui/progress";
+import { CollapsibleSection } from "@/components/ui/collapsible";
 import {
   X,
   SlidersHorizontal,
@@ -42,8 +44,6 @@ import {
   ChevronDownSquare,
   LayoutList,
   PanelTop,
-  ChevronDown,
-  ChevronRight,
   RotateCcw,
   ArrowLeft,
   AlertTriangle,
@@ -1107,18 +1107,14 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
 
                           {callCfg.dailyCallLimit > 0 && (() => {
                             const ratio = Math.min(1, usage.callsToday / callCfg.dailyCallLimit);
-                            const barColor = ratio >= 1 ? "var(--danger)" : ratio >= 0.8 ? "var(--warning)" : "var(--accent-solid)";
+                            const tone = ratio >= 1 ? "danger" : ratio >= 0.8 ? "warning" : "accent";
                             return (
-                              <div style={{ width: "100%", height: 5, borderRadius: 9999, backgroundColor: "var(--bg-card)", overflow: "hidden" }}>
-                                <div
-                                  style={{
-                                    width: `${Math.round(ratio * 100)}%`,
-                                    height: "100%",
-                                    backgroundColor: barColor,
-                                    transition: "width 180ms ease",
-                                  }}
-                                />
-                              </div>
+                              <ProgressBar
+                                value={Math.round(ratio * 100)}
+                                max={100}
+                                tone={tone}
+                                height="5px"
+                              />
                             );
                           })()}
                         </div>
@@ -1187,45 +1183,27 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                         )}
 
                         {/* 3. Collapsible Advanced Parameters & Guardrails */}
-                        <div
+                        <CollapsibleSection
+                          open={advancedLimitsOpen}
+                          onOpenChange={setAdvancedLimitsOpen}
+                          trigger={<span>高级参数与调用限制</span>}
+                          showChevron
+                          chevronPosition="right"
                           style={{
                             borderRadius: "0.65rem",
                             border: "1px solid var(--border-subtle)",
                             backgroundColor: "var(--bg-surface)",
                             overflow: "hidden",
                           }}
+                          headerStyle={{ padding: "0.6rem 0.75rem" }}
+                          contentStyle={{
+                            padding: "0.75rem",
+                            borderTop: "1px solid var(--border-subtle)",
+                            display: "grid",
+                            gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+                            gap: "0.7rem",
+                          }}
                         >
-                          <button
-                            type="button"
-                            onClick={() => setAdvancedLimitsOpen((prev) => !prev)}
-                            style={{
-                              width: "100%",
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "space-between",
-                              padding: "0.6rem 0.75rem",
-                              backgroundColor: "transparent",
-                              border: "none",
-                              color: "var(--text-main)",
-                              fontSize: "0.78rem",
-                              fontWeight: 600,
-                              cursor: "pointer",
-                            }}
-                          >
-                            <span>高级参数与调用限制</span>
-                            {advancedLimitsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                          </button>
-
-                          {advancedLimitsOpen && (
-                            <div
-                              style={{
-                                padding: "0.75rem",
-                                borderTop: "1px solid var(--border-subtle)",
-                                display: "grid",
-                                gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
-                                gap: "0.7rem",
-                              }}
-                            >
                               {/* Temperature */}
                               <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.72rem" }}>
                                 <span style={{ color: "var(--text-muted)" }}>Temperature (0 ~ 1.5)</span>
@@ -1332,9 +1310,7 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                                   style={{ fontSize: "0.76rem", padding: "0.3rem 0.5rem" }}
                                 />
                               </label>
-                            </div>
-                          )}
-                        </div>
+                        </CollapsibleSection>
                       </div>
                     );
                   })()}

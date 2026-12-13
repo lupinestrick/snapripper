@@ -1,36 +1,6 @@
 import React, { useMemo } from "react";
 import { createListCollection, Select as ArkSelect } from "@ark-ui/react/select";
 import { Check, ChevronDown } from "lucide-react";
-import { input } from "@/../styled-system/recipes";
-
-export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
-  pill?: boolean;
-}
-
-export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
-  ({ pill = true, className = "", style, ...props }, ref) => {
-    const classes = input({ size: "sm" });
-    return (
-      <select
-        ref={ref}
-        className={`${classes} ${className}`}
-        style={{
-          borderRadius: pill ? "9999px" : "var(--radius-btn, 6px)",
-          backgroundColor: "var(--bg-card)",
-          border: "1px solid var(--border-subtle)",
-          color: "var(--text-main)",
-          padding: "0.35rem 0.85rem",
-          outline: "none",
-          fontSize: "0.8rem",
-          cursor: "pointer",
-          ...style,
-        }}
-        {...props}
-      />
-    );
-  }
-);
-Select.displayName = "Select";
 
 export interface UnifiedSelectOption {
   label: string;
@@ -46,6 +16,10 @@ interface UnifiedSelectProps {
   disabled?: boolean;
   controlWidth?: string;
   stackVertical?: boolean;
+  /** Optional action rendered under the label (e.g. "clear tags"). */
+  labelAction?: React.ReactNode;
+  /** Max height for the dropdown content. */
+  contentMaxHeight?: string;
 }
 
 /**
@@ -60,6 +34,8 @@ export function UnifiedSelect({
   disabled,
   controlWidth,
   stackVertical,
+  labelAction,
+  contentMaxHeight,
 }: UnifiedSelectProps) {
   const collection = useMemo(() => createListCollection({ items: options }), [options]);
 
@@ -81,7 +57,14 @@ export function UnifiedSelect({
           : undefined
       }
     >
-      {label && <ArkSelect.Label>{label}</ArkSelect.Label>}
+      {labelAction ? (
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "0.15rem" }}>
+          {label && <ArkSelect.Label>{label}</ArkSelect.Label>}
+          {labelAction}
+        </div>
+      ) : (
+        label && <ArkSelect.Label>{label}</ArkSelect.Label>
+      )}
       <ArkSelect.Control style={stackVertical ? { width: "100%" } : controlWidth ? { width: controlWidth } : undefined}>
         <ArkSelect.Trigger type="button" disabled={disabled}>
           <ArkSelect.ValueText placeholder={placeholder || label} />
@@ -91,7 +74,13 @@ export function UnifiedSelect({
         </ArkSelect.Trigger>
       </ArkSelect.Control>
       <ArkSelect.Positioner style={{ zIndex: 1300 }}>
-        <ArkSelect.Content>
+        <ArkSelect.Content
+          style={
+            contentMaxHeight
+              ? { maxHeight: contentMaxHeight, overflowY: "auto" }
+              : undefined
+          }
+        >
           {collection.items.map((item) => (
             <ArkSelect.Item key={item.value} item={item}>
               <ArkSelect.ItemText>{item.label}</ArkSelect.ItemText>

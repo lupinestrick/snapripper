@@ -10,6 +10,7 @@ import { runBatchTabTagging } from "@/services/aiTaggingService";
 import { checkAICallLimits } from "@/services/aiService";
 import { toast } from "@/store/useFeedbackStore";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Menu } from "@/components/ui/menu";
 import { Popover } from "@/components/ui/popover";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -187,7 +188,7 @@ export function BatchBar() {
               分组名称
             </div>
             <div style={{ display: "flex", gap: "0.35rem" }}>
-              <input
+              <Input
                 type="text"
                 value={groupTitle}
                 onChange={(e) => setGroupTitle(e.target.value)}
@@ -198,16 +199,13 @@ export function BatchBar() {
                   }
                 }}
                 placeholder="输入分组名…"
+                aria-label="分组名称"
                 style={{
                   flex: 1,
                   minWidth: 0,
                   padding: "0.28rem 0.5rem",
                   borderRadius: "0.4rem",
-                  border: "1px solid var(--border-subtle)",
-                  backgroundColor: "var(--bg-subtle)",
-                  color: "var(--text-main)",
                   fontSize: "0.75rem",
-                  outline: "none",
                 }}
               />
               <Button size="xs" variant="solid" onClick={handleConfirmGroup}>
