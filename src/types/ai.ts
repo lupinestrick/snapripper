@@ -71,11 +71,14 @@ export const AI_PROVIDERS: Record<string, AIProviderPreset> = {
 };
 
 export type AICallPreset = "eco" | "balanced" | "deep" | "custom";
+export type AIReasoningEffort = "off" | "auto" | "low" | "medium" | "high";
 
 export interface AICallSettings {
   preset: AICallPreset;
   temperature: number;
   maxTokens?: number;
+  maxContextTokens?: number;
+  reasoningEffort?: AIReasoningEffort;
   timeoutSeconds: number;
   maxHistoryTurns: number;
   minIntervalSeconds: number;

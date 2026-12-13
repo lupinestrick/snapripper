@@ -523,9 +523,11 @@ const DEFAULT_RESOLVED_CALL_SETTINGS: AICallSettings = {
   preset: "balanced",
   temperature: 0.2,
   maxTokens: undefined,
-  timeoutSeconds: 90,
+  maxContextTokens: 131072,
+  reasoningEffort: "auto",
+  timeoutSeconds: 120,
   maxHistoryTurns: 6,
-  minIntervalSeconds: 2,
+  minIntervalSeconds: 1,
   dailyCallLimit: 0,
 };
 
@@ -534,12 +536,30 @@ export function resolveCallSettings(config?: AIConfig): AICallSettings {
   return {
     preset: cs?.preset ?? DEFAULT_RESOLVED_CALL_SETTINGS.preset,
     temperature: cs?.temperature ?? config?.temperature ?? DEFAULT_RESOLVED_CALL_SETTINGS.temperature,
-    maxTokens: cs?.maxTokens && cs.maxTokens > 0 ? cs.maxTokens : undefined,
-    timeoutSeconds: Math.min(Math.max(Number(cs?.timeoutSeconds) || 90, 10), 180),
+    maxTokens:
+      cs?.maxTokens && cs.maxTokens > 0
+        ? Math.min(Math.max(Number(cs.maxTokens), 128), 65536)
+        : undefined,
+    maxContextTokens:
+      cs?.maxContextTokens && cs.maxContextTokens > 0
+        ? Math.min(Math.max(Number(cs.maxContextTokens), 8192), 2097152)
+        : DEFAULT_RESOLVED_CALL_SETTINGS.maxContextTokens,
+    reasoningEffort: cs?.reasoningEffort ?? DEFAULT_RESOLVED_CALL_SETTINGS.reasoningEffort,
+    timeoutSeconds: Math.min(Math.max(Number(cs?.timeoutSeconds) || 120, 10), 300),
     maxHistoryTurns: Math.min(Math.max(Number(cs?.maxHistoryTurns ?? 6), 0), 30),
-    minIntervalSeconds: Math.min(Math.max(Number(cs?.minIntervalSeconds ?? 2), 0), 60),
+    minIntervalSeconds: Math.min(Math.max(Number(cs?.minIntervalSeconds ?? 1), 0), 60),
     dailyCallLimit: Math.max(Number(cs?.dailyCallLimit ?? 0), 0),
   };
+}
+
+function isReasoningBudgetError(errText: string): boolean {
+  const lower = errText.toLowerCase();
+  return (
+    lower.includes("budget on reasoning") ||
+    lower.includes("reasoning tokens count toward max_tokens") ||
+    ((lower.includes("max_tokens") || lower.includes("maxoutputtokens")) &&
+      (lower.includes("reasoning") || lower.includes("thinking") || lower.includes("no answer")))
+  );
 }
 
 export function checkAICallLimits(
@@ -576,18 +596,38 @@ export function checkAICallLimits(
   return { ok: true };
 }
 
+function estimateApproxTokens(text: string): number {
+  if (!text) return 0;
+  return Math.ceil(text.length / 2.5);
+}
+
 /**
- * 按最大保留轮数裁剪对话历史，始终保留最后一条当前用户输入
+ * 按最大保留轮数与上下文 Token 上限裁剪对话历史，始终保留最后一条当前用户输入
  */
-export function truncateChatTurns(turns: AIChatTurn[], maxHistoryTurns: number): AIChatTurn[] {
+export function truncateChatTurns(
+  turns: AIChatTurn[],
+  maxHistoryTurns: number,
+  maxContextTokens?: number,
+  systemPrompt?: string
+): AIChatTurn[] {
   if (turns.length <= 1) return turns;
   if (maxHistoryTurns <= 0) {
     return [turns[turns.length - 1]];
   }
   // 每轮约 2 条消息（user + assistant），始终保留末尾当前轮
   const maxMessages = maxHistoryTurns * 2 + 1;
-  if (turns.length <= maxMessages) return turns;
-  const sliced = turns.slice(turns.length - maxMessages);
+  let sliced = turns.length <= maxMessages ? [...turns] : turns.slice(turns.length - maxMessages);
+
+  if (maxContextTokens && maxContextTokens > 0) {
+    const sysTokens = estimateApproxTokens(systemPrompt || "");
+    const budget = Math.max(2048, maxContextTokens - sysTokens);
+    const totalTokens = () =>
+      sliced.reduce((sum, t) => sum + estimateApproxTokens(t.content), 0);
+    while (sliced.length > 1 && totalTokens() > budget) {
+      sliced.shift();
+    }
+  }
+
   // 确保首条是 user，符合 Anthropic / Gemini 对话规范
   while (sliced.length > 1 && sliced[0].role !== "user") {
     sliced.shift();
@@ -611,7 +651,12 @@ export async function sendAIConversationRequest(
   const baseUrl = resolveBaseURL(config);
   const callCfg = resolveCallSettings(config);
   const normalizedTurns = normalizeMultiTurnMessages(messages);
-  const turns = truncateChatTurns(normalizedTurns, callCfg.maxHistoryTurns);
+  const turns = truncateChatTurns(
+    normalizedTurns,
+    callCfg.maxHistoryTurns,
+    callCfg.maxContextTokens,
+    effectiveSystemPrompt
+  );
 
   const controller = new AbortController();
   const timeoutMs = callCfg.timeoutSeconds * 1000;
@@ -649,21 +694,40 @@ export async function sendAIConversationRequest(
         }
       }
 
-      const isThinking = model.includes("3-7") || model.includes("thinking");
+      const isThinking =
+        model.includes("3-7") ||
+        model.includes("sonnet-4") ||
+        model.includes("opus-4") ||
+        model.includes("thinking");
+      const effortBudgetMap = { low: 1024, medium: 4096, high: 8192 } as const;
+      const thinkingOff = callCfg.reasoningEffort === "off";
+      const thinkingBudget =
+        !thinkingOff && callCfg.reasoningEffort && callCfg.reasoningEffort !== "auto" && isThinking
+          ? effortBudgetMap[callCfg.reasoningEffort]
+          : undefined;
+      const baseMaxTokens = callCfg.maxTokens ?? 16384;
+      const resolvedMaxTokens = thinkingBudget
+        ? Math.max(baseMaxTokens, thinkingBudget + 4096)
+        : baseMaxTokens;
       const requestBody: Record<string, any> = {
         model,
-        max_tokens: callCfg.maxTokens ?? 4096,
+        max_tokens: resolvedMaxTokens,
         system: effectiveSystemPrompt,
         messages: turns.map((t) => ({ role: t.role, content: t.content })),
       };
       if (wantsStream) {
         requestBody.stream = true;
       }
-      if (!isThinking && callCfg.temperature !== undefined) {
+      if ((!isThinking || thinkingOff) && callCfg.temperature !== undefined) {
         requestBody.temperature = callCfg.temperature;
       }
+      if (thinkingOff && isThinking) {
+        requestBody.thinking = { type: "disabled" };
+      } else if (thinkingBudget) {
+        requestBody.thinking = { type: "enabled", budget_tokens: thinkingBudget };
+      }
 
-      const res = await smartFetch(endpoint, {
+      let res = await smartFetch(endpoint, {
         method: "POST",
         headers,
         body: JSON.stringify(requestBody),
@@ -674,7 +738,27 @@ export async function sendAIConversationRequest(
 
       if (!res.ok) {
         const errText = await res.text().catch(() => "");
-        throw new Error(`Anthropic 接口错误 (${extractReadableAIError(res.status, errText)})`);
+        if (isReasoningBudgetError(errText)) {
+          const retryBody: Record<string, any> = {
+            ...requestBody,
+            max_tokens: Math.max(resolvedMaxTokens * 2, 32768),
+            ...(thinkingBudget ? { thinking: { type: "enabled", budget_tokens: 1024 } } : {}),
+          };
+          res = await smartFetch(endpoint, {
+            method: "POST",
+            headers,
+            body: JSON.stringify(retryBody),
+            signal: controller.signal,
+            timeoutMs,
+            stream: wantsStream,
+          });
+          if (!res.ok) {
+            const retryErrText = await res.text().catch(() => "");
+            throw new Error(`Anthropic 接口错误 (${extractReadableAIError(res.status, retryErrText)})`);
+          }
+        } else {
+          throw new Error(`Anthropic 接口错误 (${extractReadableAIError(res.status, errText)})`);
+        }
       }
 
       if (wantsStream && res.body && res.headers.get("content-type")?.toLowerCase().includes("text/event-stream")) {
@@ -724,11 +808,24 @@ export async function sendAIConversationRequest(
       const generationConfig: Record<string, any> = {
         temperature: callCfg.temperature ?? 0.2,
       };
+      const lowerGeminiModel = model.toLowerCase();
+      const supportsGeminiThinking =
+        lowerGeminiModel.includes("2.5") ||
+        lowerGeminiModel.includes("3.") ||
+        lowerGeminiModel.includes("thinking");
+      if (callCfg.reasoningEffort && callCfg.reasoningEffort !== "auto" && supportsGeminiThinking) {
+        const geminiBudgets = { off: 0, low: 1024, medium: 4096, high: 8192 } as const;
+        generationConfig.thinkingConfig = {
+          thinkingBudget: geminiBudgets[callCfg.reasoningEffort],
+        };
+      }
       if (callCfg.maxTokens) {
-        generationConfig.maxOutputTokens = callCfg.maxTokens;
+        generationConfig.maxOutputTokens = generationConfig.thinkingConfig
+          ? Math.max(callCfg.maxTokens, generationConfig.thinkingConfig.thinkingBudget + 4096)
+          : callCfg.maxTokens;
       }
 
-      const res = await smartFetch(endpoint, {
+      let res = await smartFetch(endpoint, {
         method: "POST",
         headers,
         body: JSON.stringify({
@@ -746,7 +843,34 @@ export async function sendAIConversationRequest(
 
       if (!res.ok) {
         const errText = await res.text().catch(() => "");
-        throw new Error(`Gemini 接口错误 (${extractReadableAIError(res.status, errText)})`);
+        if (isReasoningBudgetError(errText)) {
+          const retryConfig: Record<string, any> = {
+            temperature: generationConfig.temperature,
+            maxOutputTokens: Math.max((callCfg.maxTokens ?? 8192) * 2, 32768),
+            ...(supportsGeminiThinking ? { thinkingConfig: { thinkingBudget: 1024 } } : {}),
+          };
+          res = await smartFetch(endpoint, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: effectiveSystemPrompt }] },
+              contents: turns.map((t) => ({
+                role: t.role === "assistant" ? "model" : "user",
+                parts: [{ text: t.content }],
+              })),
+              generationConfig: retryConfig,
+            }),
+            signal: controller.signal,
+            timeoutMs,
+            stream: wantsStream,
+          });
+          if (!res.ok) {
+            const retryErrText = await res.text().catch(() => "");
+            throw new Error(`Gemini 接口错误 (${extractReadableAIError(res.status, retryErrText)})`);
+          }
+        } else {
+          throw new Error(`Gemini 接口错误 (${extractReadableAIError(res.status, errText)})`);
+        }
       }
 
       if (wantsStream && res.body && res.headers.get("content-type")?.toLowerCase().includes("text/event-stream")) {
@@ -792,7 +916,11 @@ export async function sendAIConversationRequest(
       lowerModel.startsWith("o3") ||
       lowerModel.includes("qwq") ||
       lowerModel.includes("thinking") ||
-      lowerModel.includes("-z1");
+      lowerModel.includes("-z1") ||
+      lowerModel.includes("gpt-5") ||
+      lowerModel.includes("qwen3") ||
+      lowerModel.includes("qwq") ||
+      lowerModel.includes("thinking");
 
     const openAiMessages =
       lowerModel.startsWith("o1-mini") || lowerModel.startsWith("o1-preview")
@@ -809,12 +937,16 @@ export async function sendAIConversationRequest(
       requestBody.stream = true;
     }
 
-    // 若用户显式设置了 maxTokens 且非推理模型，则透传；默认不强制传递以避免部分国内模型 400
+    // 若用户显式设置了 maxTokens 且非推理模型，则透传；默认不强制传递以避免部分国内模型或推理模型预算耗尽
     if (!isReasoningModel && callCfg.temperature !== undefined) {
       requestBody.temperature = callCfg.temperature;
     }
     if (!isReasoningModel && callCfg.maxTokens) {
       requestBody.max_tokens = callCfg.maxTokens;
+    }
+    if (callCfg.reasoningEffort && callCfg.reasoningEffort !== "auto") {
+      requestBody.reasoning_effort =
+        callCfg.reasoningEffort === "off" ? "none" : callCfg.reasoningEffort;
     }
 
     let res = await smartFetch(endpoint, {
@@ -826,14 +958,34 @@ export async function sendAIConversationRequest(
       stream: wantsStream,
     });
 
-    // 参数兼容性自愈重试：部分模型不接受 temperature 或 system 角色时，降级精简参数重试一次
-    if (res.status === 400) {
+    // 参数兼容性与推理预算自愈重试：
+    // 1) 推理模型/代理因 max_tokens 被思考耗尽时，移除 max_tokens 并降低 reasoning_effort 重试；
+    // 2) 部分模型不接受 temperature / reasoning_effort / system 角色时，降级精简参数重试。
+    if (!res.ok) {
       const firstErrText = await res.text().catch(() => "");
       const errLower = firstErrText.toLowerCase();
-      if (
-        errLower.includes("temperature") ||
-        errLower.includes("max_tokens") ||
-        errLower.includes("system")
+      if (isReasoningBudgetError(firstErrText)) {
+        const retryBody: Record<string, any> = {
+          model,
+          messages: openAiMessages,
+          ...(wantsStream ? { stream: true } : {}),
+          ...(requestBody.temperature !== undefined ? { temperature: requestBody.temperature } : {}),
+          ...(callCfg.reasoningEffort !== "auto" || isReasoningModel ? { reasoning_effort: "low" } : {}),
+        };
+        res = await smartFetch(endpoint, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(retryBody),
+          signal: controller.signal,
+          timeoutMs,
+          stream: wantsStream,
+        });
+      } else if (
+        res.status === 400 &&
+        (errLower.includes("temperature") ||
+          errLower.includes("max_tokens") ||
+          errLower.includes("reasoning") ||
+          errLower.includes("system"))
       ) {
         const minimalMessages = turns.map((t, idx) =>
           idx === 0

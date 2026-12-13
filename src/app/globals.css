@@ -548,10 +548,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   cursor: not-allowed;
 }
 
-/* Park UI / Ark UI Collapsible */
-.sr-collapsible [data-part="content"][data-state="open"] {
-  animation: sr-fade-in 150ms ease-out;
-}
+/* Park UI / Ark UI Collapsible (handled via smooth grid-template-rows transition) */
 
 /* Park UI Horizontal Sub-nav Strip (Workbench Panels & AI Chat History - Line Tabs) */
 .sr-hstrip {

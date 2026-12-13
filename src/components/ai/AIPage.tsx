@@ -1236,21 +1236,20 @@ export function AIPage() {
               unmountOnExit
             >
               <Popover.Trigger asChild>
-                <Tooltip content="对话历史">
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    pill
-                    aria-label="对话历史"
-                    style={{
-                      color: historyMenuOpen ? "var(--accent)" : "var(--text-muted)",
-                      padding: "0.3rem 0.4rem",
-                    }}
-                  >
-                    <History size={14} />
-                    <ChevronDown size={11} />
-                  </Button>
-                </Tooltip>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  pill
+                  title="对话历史"
+                  aria-label="对话历史"
+                  style={{
+                    color: historyMenuOpen ? "var(--accent)" : "var(--text-muted)",
+                    padding: "0.3rem 0.4rem",
+                  }}
+                >
+                  <History size={14} />
+                  <ChevronDown size={11} />
+                </Button>
               </Popover.Trigger>
 
               <Popover.Positioner>

@@ -10,7 +10,7 @@ import {
   AI_CALL_PRESET_CONFIGS,
   AIChatHistoryLayout,
 } from "@/store/useConfigStore";
-import { BUILTIN_PROVIDER_KEYS, AIProtocolType, AICallPreset, ClusterGranularity } from "@/types/ai";
+import { BUILTIN_PROVIDER_KEYS, AIProtocolType, AICallPreset, AIReasoningEffort, ClusterGranularity } from "@/types/ai";
 import {
   getAPIKeySlot,
   fetchAvailableModels,
@@ -26,6 +26,7 @@ import { AddProviderForm } from "./AddProviderModal";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { UnifiedSelect } from "@/components/ui/select";
 import { SwitchRow } from "@/components/ui/switch";
 import { UnifiedTabs } from "@/components/ui/tabs";
 import { SegmentGroup } from "@/components/ui/segment-group";
@@ -529,9 +530,28 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                         gap: "0.5rem",
                       }}
                     >
-                      <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>
-                        置顶模型（{activeMeta.name}）
-                      </span>
+                      <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>
+                        <span style={{ fontSize: "0.78rem", fontWeight: 600, flexShrink: 0 }}>
+                          置顶模型
+                        </span>
+                        <UnifiedSelect
+                          value={aiConfig.provider}
+                          controlWidth="170px"
+                          onChange={(val) => {
+                            switchAIProvider(val);
+                            setFetchStatus(null);
+                          }}
+                          options={allProviderIds
+                            .filter((pKey) => !onlyConfiguredProviders || isProviderConfigured(pKey) || pKey === aiConfig.provider)
+                            .map((pKey) => {
+                              const meta = getProviderMeta(aiConfig, pKey);
+                              return {
+                                value: pKey,
+                                label: meta.name,
+                              };
+                            })}
+                        />
+                      </div>
                       <Button
                         type="button"
                         variant="outline"
@@ -997,9 +1017,9 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                       title: string;
                       summary: string;
                     }[] = [
-                      { id: "eco", title: "省流快速", summary: "低温 0.1 · 2 轮 · 3s 冷却 · 50次/日" },
-                      { id: "balanced", title: "均衡默认", summary: "低温 0.2 · 6 轮 · 90s 超时" },
-                      { id: "deep", title: "深度架构", summary: "8192 输出 · 12 轮 · 150s 超时" },
+                      { id: "eco", title: "省流快速", summary: "低温 0.1 · 低推理 · 3 轮 · 1s 冷却" },
+                      { id: "balanced", title: "均衡默认", summary: "低温 0.2 · 自动推理 · 6 轮 · 120s" },
+                      { id: "deep", title: "深度架构", summary: "16K 输出 · 高推理 · 12 轮 · 240s" },
                     ];
 
                     return (
@@ -1182,7 +1202,7 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                           </div>
                         )}
 
-                        {/* 3. Collapsible Advanced Parameters & Guardrails */}
+                        {/* 3. Collapsible Advanced Parameters & Guardrails (Option C grouped) */}
                         <CollapsibleSection
                           open={advancedLimitsOpen}
                           onOpenChange={setAdvancedLimitsOpen}
@@ -1195,15 +1215,95 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                             backgroundColor: "var(--bg-surface)",
                             overflow: "hidden",
                           }}
-                          headerStyle={{ padding: "0.6rem 0.75rem" }}
+                          headerStyle={{
+                            padding: "0.6rem 0.75rem",
+                            borderBottom: advancedLimitsOpen ? "1px solid var(--border-subtle)" : "none",
+                          }}
                           contentStyle={{
                             padding: "0.75rem",
-                            borderTop: "1px solid var(--border-subtle)",
-                            display: "grid",
-                            gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
-                            gap: "0.7rem",
                           }}
                         >
+                          <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+                          {/* Group 1: Generation Quality & Reasoning Budget */}
+                          <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
+                            <span style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--text-main)" }}>
+                              生成质量与推理预算
+                            </span>
+
+                            <div style={{ display: "flex", flexDirection: "column", gap: "0.3rem", fontSize: "0.72rem" }}>
+                              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
+                                <span style={{ color: "var(--text-muted)" }}>推理强度 (Reasoning Effort)</span>
+                                <span style={{ fontSize: "0.67rem", color: "var(--text-muted)" }}>
+                                  遇 max_tokens 耗尽时可调低
+                                </span>
+                              </div>
+                              <SegmentGroup
+                                size="sm"
+                                ariaLabel="推理强度"
+                                value={callCfg.reasoningEffort || "auto"}
+                                onChange={(val) =>
+                                  setAICallSettings({ reasoningEffort: val as AIReasoningEffort })
+                                }
+                                options={[
+                                  { value: "off", label: "关闭" },
+                                  { value: "auto", label: "自动" },
+                                  { value: "low", label: "极低" },
+                                  { value: "medium", label: "均衡" },
+                                  { value: "high", label: "深度" },
+                                ]}
+                              />
+                            </div>
+
+                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "0.7rem" }}>
+                              {/* Max Tokens with quick preset pills */}
+                              <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.72rem" }}>
+                                <span style={{ color: "var(--text-muted)" }}>最大输出 Token (含推理预算)</span>
+                                <DeferredNumberInput
+                                  integer
+                                  allowEmpty
+                                  min={128}
+                                  max={65536}
+                                  step={512}
+                                  placeholder="不限制 (推荐)"
+                                  value={callCfg.maxTokens}
+                                  onCommit={(next) => setAICallSettings({ maxTokens: next })}
+                                  style={{ fontSize: "0.76rem", padding: "0.3rem 0.5rem" }}
+                                />
+                                <div style={{ display: "flex", alignItems: "center", gap: "0.3rem", flexWrap: "wrap", marginTop: "0.1rem" }}>
+                                  {[
+                                    { label: "不限", val: undefined },
+                                    { label: "8K", val: 8192 },
+                                    { label: "16K", val: 16384 },
+                                    { label: "32K", val: 32768 },
+                                  ].map((opt) => {
+                                    const active =
+                                      opt.val === undefined
+                                        ? !callCfg.maxTokens
+                                        : callCfg.maxTokens === opt.val;
+                                    return (
+                                      <button
+                                        key={opt.label}
+                                        type="button"
+                                        onClick={() => setAICallSettings({ maxTokens: opt.val })}
+                                        style={{
+                                          padding: "0.18rem 0.5rem",
+                                          borderRadius: "9999px",
+                                          border: "1px solid",
+                                          borderColor: active ? "var(--accent-border)" : "var(--border-subtle)",
+                                          backgroundColor: active ? "var(--accent-subtle)" : "var(--bg-card)",
+                                          color: active ? "var(--accent-text)" : "var(--text-muted)",
+                                          fontSize: "0.68rem",
+                                          fontWeight: active ? 600 : 500,
+                                          cursor: "pointer",
+                                        }}
+                                      >
+                                        {opt.label}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
                               {/* Temperature */}
                               <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.72rem" }}>
                                 <span style={{ color: "var(--text-muted)" }}>Temperature (0 ~ 1.5)</span>
@@ -1221,30 +1321,31 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                                   style={{ fontSize: "0.76rem", padding: "0.3rem 0.5rem" }}
                                 />
                               </label>
+                            </div>
+                          </div>
 
-                              {/* Max Tokens */}
-                              <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.72rem" }}>
-                                <span style={{ color: "var(--text-muted)" }}>最大输出 Token (留空不限，最小 128)</span>
-                                <DeferredNumberInput
-                                  integer
-                                  allowEmpty
-                                  min={128}
-                                  max={32768}
-                                  step={128}
-                                  placeholder="不限制"
-                                  value={callCfg.maxTokens}
-                                  onCommit={(next) => setAICallSettings({ maxTokens: next })}
-                                  style={{ fontSize: "0.76rem", padding: "0.3rem 0.5rem" }}
-                                />
-                              </label>
+                          {/* Group 2: Context & Guardrails */}
+                          <div
+                            style={{
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "0.65rem",
+                              paddingTop: "0.7rem",
+                              borderTop: "1px solid var(--border-subtle)",
+                            }}
+                          >
+                            <span style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--text-main)" }}>
+                              上下文与安全限流
+                            </span>
 
+                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "0.7rem" }}>
                               {/* Timeout */}
                               <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.72rem" }}>
-                                <span style={{ color: "var(--text-muted)" }}>请求超时 (10 ~ 180 秒)</span>
+                                <span style={{ color: "var(--text-muted)" }}>请求超时 (10 ~ 300 秒)</span>
                                 <DeferredNumberInput
                                   integer
                                   min={10}
-                                  max={180}
+                                  max={300}
                                   step={10}
                                   fallbackValue={DEFAULT_AI_CALL_SETTINGS.timeoutSeconds}
                                   value={callCfg.timeoutSeconds}
@@ -1293,23 +1394,58 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                                 />
                               </label>
 
-                              {/* Daily Call Limit */}
-                              <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.72rem" }}>
-                                <span style={{ color: "var(--text-muted)" }}>每日调用上限 (0 = 不限)</span>
+                              {/* Context Window Limit (default 128K) */}
+                              <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.72rem" }}>
+                                <span style={{ color: "var(--text-muted)" }}>上下文上限 (K · 默认 128K)</span>
                                 <DeferredNumberInput
                                   integer
-                                  min={0}
-                                  max={1000}
-                                  fallbackValue={DEFAULT_AI_CALL_SETTINGS.dailyCallLimit}
-                                  value={callCfg.dailyCallLimit}
+                                  min={8}
+                                  max={2048}
+                                  step={16}
+                                  fallbackValue={128}
+                                  value={Math.round((callCfg.maxContextTokens || 131072) / 1024)}
                                   onCommit={(next) =>
                                     setAICallSettings({
-                                      dailyCallLimit: next ?? DEFAULT_AI_CALL_SETTINGS.dailyCallLimit,
+                                      maxContextTokens: (next ?? 128) * 1024,
                                     })
                                   }
                                   style={{ fontSize: "0.76rem", padding: "0.3rem 0.5rem" }}
                                 />
-                              </label>
+                                <div style={{ display: "flex", alignItems: "center", gap: "0.3rem", flexWrap: "wrap", marginTop: "0.1rem" }}>
+                                  {[
+                                    { label: "64K", k: 64 },
+                                    { label: "128K", k: 128 },
+                                    { label: "256K", k: 256 },
+                                    { label: "512K", k: 512 },
+                                  ].map((opt) => {
+                                    const currentK = Math.round((callCfg.maxContextTokens || 131072) / 1024);
+                                    const active = currentK === opt.k;
+                                    return (
+                                      <button
+                                        key={opt.label}
+                                        type="button"
+                                        onClick={() => setAICallSettings({ maxContextTokens: opt.k * 1024 })}
+                                        style={{
+                                          padding: "0.18rem 0.5rem",
+                                          borderRadius: "9999px",
+                                          border: "1px solid",
+                                          borderColor: active ? "var(--accent-border)" : "var(--border-subtle)",
+                                          backgroundColor: active ? "var(--accent-subtle)" : "var(--bg-card)",
+                                          color: active ? "var(--accent-text)" : "var(--text-muted)",
+                                          fontSize: "0.68rem",
+                                          fontWeight: active ? 600 : 500,
+                                          cursor: "pointer",
+                                        }}
+                                      >
+                                        {opt.label}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                          </div>
                         </CollapsibleSection>
                       </div>
                     );

@@ -53,7 +53,7 @@ export function CollapsibleSection({
       className={[classes.root, "sr-collapsible", className]
         .filter(Boolean)
         .join(" ")}
-      style={style}
+      style={{ flexShrink: 0, ...style }}
     >
       <div
         style={{
@@ -98,9 +98,24 @@ export function CollapsibleSection({
         </ArkCollapsible.Trigger>
         {headerActions}
       </div>
-      <ArkCollapsible.Content className={classes.content} style={contentStyle}>
-        {children}
-      </ArkCollapsible.Content>
+      <div
+        aria-hidden={!open}
+        style={{
+          display: "grid",
+          gridTemplateRows: open ? "1fr" : "0fr",
+          opacity: open ? 1 : 0,
+          visibility: open ? "visible" : "hidden",
+          transition:
+            "grid-template-rows 180ms ease-out, opacity 140ms ease-out, visibility 180ms",
+          pointerEvents: open ? "auto" : "none",
+        }}
+      >
+        <div style={{ overflow: "hidden", minHeight: 0 }}>
+          <div style={contentStyle}>
+            {children}
+          </div>
+        </div>
+      </div>
     </ArkCollapsible.Root>
   );
 }
