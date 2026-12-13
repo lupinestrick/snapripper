@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { UnifiedSelect } from "@/components/ui/select";
 import { MasonryColumns } from "@/components/ui/MasonryColumns";
 import { buildTabTree } from "@/services/snapshotParser";
+import { isSyntheticHeaderId, isSyntheticHeaderTab } from "@/services/treeOperations";
 import { TabTreeNode, SideberyTab } from "@/types/sidebery";
 import {
   Sparkles,
@@ -136,15 +137,10 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
       const beforeIds = new Set(beforeTabs.map((t) => t.id));
       const removedTabs = beforeTabs.filter((t) => !afterIds.has(t.id));
       const movedInTabs = afterTabs.filter(
-        (t) => !beforeIds.has(t.id) && !String(t.id).startsWith("group_") && !String(t.id).startsWith("cat_header_")
+        (t) => !beforeIds.has(t.id) && !isSyntheticHeaderTab(t)
       );
       const newGroups = afterTree.filter(
-        (n) =>
-          !beforeIds.has(n.tab.id) &&
-          (n.isGroup ||
-            (n.tab.url || "").startsWith("about:blank#category=") ||
-            String(n.id).startsWith("group_") ||
-            String(n.id).startsWith("cat_header_"))
+        (n) => !beforeIds.has(n.tab.id) && isSyntheticHeaderTab(n.tab)
       );
       const changeCount = removedTabs.length + movedInTabs.length + newGroups.length;
 
@@ -1199,7 +1195,7 @@ function DiffNodeItem({
 
   const isGroup = node.isGroup || Boolean((node as any).categoryName);
   const isNewlyAddedGroup =
-    !isBefore && (node.id.startsWith("group_") || node.id.startsWith("cat_header_") || Boolean((node as any).categoryName));
+    !isBefore && (isSyntheticHeaderId(node.id) || Boolean((node as any).categoryName));
   const isRemoved = isBefore && Boolean(removedIds?.has(node.tab.id));
   const isMovedIn = !isBefore && Boolean(movedInIds?.has(node.tab.id));
 
@@ -1255,7 +1251,7 @@ function DiffNodeItem({
         )}
         {isGroup && (
           <span style={{ padding: "0 5px", borderRadius: "9999px", backgroundColor: "var(--bg-card)", border: "1px solid var(--border-subtle)", fontSize: "0.62rem", color: "var(--text-muted)", flexShrink: 0 }}>
-            {node.id.startsWith("cat_header_") ? "分类" : "Group"}
+            {String(node.id).startsWith("cat_") || Boolean((node as any).categoryName) ? "分类" : "Group"}
           </span>
         )}
         {isRemoved && <span style={{ fontWeight: 700, flexShrink: 0 }}>−</span>}

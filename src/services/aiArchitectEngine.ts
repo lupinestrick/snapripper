@@ -28,6 +28,7 @@ import {
 import {
   reorganizeTreeIntoCategories,
   reorganizeTabsIntoPanels,
+  isSyntheticHeaderTab,
 } from "./treeOperations";
 import { buildTabTree, flattenTabTree } from "./snapshotParser";
 import {
@@ -717,6 +718,24 @@ export function applySchemeToSnapshot(
     color: c.color || CATEGORY_PALETTE[i % CATEGORY_PALETTE.length],
   }));
 
+  // Per-category overrides for the tree path (panel target / color / group).
+  const panelIdByName = new Map(
+    Object.values(rawSnapshot.panels || {}).map((p) => [p.name, p.id])
+  );
+  const categoryMeta = new Map<
+    string,
+    { targetPanelId?: string; color?: string; createGroup?: boolean }
+  >();
+  scheme.categories.forEach((c, i) => {
+    categoryMeta.set(c.name, {
+      targetPanelId:
+        c.targetPanelId ||
+        (c.targetPanelName ? panelIdByName.get(c.targetPanelName) : undefined),
+      color: categoriesDef[i]?.color || c.color,
+      createGroup: c.createGroup,
+    });
+  });
+
   // 1. 构建微簇查找表（支持传入或按同粒度即时重建）
   const hasClusterIds = scheme.categories.some((c) => (c.clusterIds?.length || 0) > 0);
   const report =
@@ -743,6 +762,15 @@ export function applySchemeToSnapshot(
   // 用户单独移出微簇的标签同样保留原位，且不参与 Pass A / Pass B 归类
   for (const tabId of scheme.excludedTabIds || []) {
     excludedTabIds.add(String(tabId));
+  }
+
+  // Excluded tabs and every tab in a locked panel must stay exactly in place;
+  // reorganizeTreeIntoCategories must not push them into an "uncategorized" group.
+  const preserveTabIds = new Set<string>(excludedTabIds);
+  for (const t of tabs) {
+    if (lockedPanels.has(t.panelId || "main")) {
+      preserveTabIds.add(String(t.id));
+    }
   }
 
   // Pass A: Option B 微簇精准映射（记录来自 tail_misc 的标签，允许 Pass B 二次打捞）
@@ -833,6 +861,8 @@ export function applySchemeToSnapshot(
         crossPanelMerge,
         createGroupTab,
         extensionBaseUrl,
+        preserveTabIds,
+        categoryMeta,
       }
     );
     const updatedTabs = flattenTabTree(processedTree);
@@ -1090,6 +1120,42 @@ export function buildAIMergeReport(cache: AIProcessedCache): AIMergeReport {
   let movedAcrossPanelsCount = 0;
   let categorizedCount = 0;
 
+  const isUncategorizedHeader = (tab: SideberyTab): boolean =>
+    (tab.url || "").startsWith("about:blank#category=uncategorized") ||
+    (tab.title || "").startsWith("📁 [未分类]");
+
+  const cleanHeaderTitle = (tab: SideberyTab): string => {
+    const title = (tab.title || "").trim();
+    const match = title.match(/^📁\s*\[(.*?)\](?:\s*\(\d+\))?$/);
+    return (match?.[1] || title).trim();
+  };
+
+  const isCategoryHeaderTab = (tab: SideberyTab): boolean =>
+    (tab.url || "").startsWith("about:blank#category=") ||
+    (!tab.isGroup && (tab.title || "").startsWith("📁 [")) ||
+    (Boolean(tab.isGroup) && cache.categoryNames.includes(cleanHeaderTitle(tab)));
+
+  const resolveCategoryName = (
+    tab: SideberyTab,
+    tabById: Map<string, SideberyTab>
+  ): string => {
+    let cursor: SideberyTab | undefined = tab;
+    const visited = new Set<string>();
+    while (cursor) {
+      const id = String(cursor.id);
+      if (visited.has(id)) break;
+      visited.add(id);
+
+      if (isUncategorizedHeader(cursor)) return "未分类";
+      if (isCategoryHeaderTab(cursor)) return cleanHeaderTitle(cursor);
+
+      const pid = cursor.parentId;
+      if (pid === undefined || pid === -1 || pid === "-1") break;
+      cursor = tabById.get(String(pid));
+    }
+    return "保持原位";
+  };
+
   for (const win of Object.values(cache.processedSnapshot.windows || {})) {
     const tabs = win.tabs || [];
     const tabById = new Map<string, SideberyTab>();
@@ -1099,24 +1165,19 @@ export function buildAIMergeReport(cache: AIProcessedCache): AIMergeReport {
 
     for (const tab of tabs) {
       const idStr = String(tab.id);
-      // 跳过新合成的分类/Group 占位标题节点
-      if (idStr.startsWith("group_") || idStr.startsWith("cat_header_")) continue;
+      // Skip every synthetic header (group headers and non-group category
+      // headers) regardless of the ID scheme used to create it.
+      if (isSyntheticHeaderTab(tab)) continue;
 
       const fromPanelId = origTabPanelMap.get(idStr) || tab.panelId || "main";
       const toPanelId = tab.panelId || "main";
       const fromPanelName = getPanelName(fromPanelId, origPanels);
       const toPanelName = getPanelName(toPanelId, procPanels);
 
-      let toCategoryName = cache.classificationMap[idStr] || "";
-      if (!toCategoryName && tab.parentId !== undefined && tab.parentId !== -1) {
-        const parent = tabById.get(String(tab.parentId));
-        if (parent && (parent.isGroup || String(parent.id).startsWith("cat_header_"))) {
-          toCategoryName = parent.title || "";
-        }
-      }
-      if (!toCategoryName) {
-        toCategoryName = "保持原位";
-      } else {
+      let toCategoryName =
+        cache.classificationMap[idStr] || resolveCategoryName(tab, tabById);
+      if (!toCategoryName) toCategoryName = "保持原位";
+      if (toCategoryName !== "保持原位" && toCategoryName !== "未分类") {
         categorizedCount++;
       }
 

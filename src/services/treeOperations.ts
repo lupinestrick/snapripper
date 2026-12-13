@@ -1,41 +1,120 @@
 import { SideberyTab, TabTreeNode, SideberyPanel, SideberyContainer } from "@/types/sidebery";
 import { cleanUrlForAI, isExemptUrl } from "@/utils/urlHelper";
+import { createIdAllocator } from "@/utils/idAllocator";
+
+function collectTreeIds(nodes: TabTreeNode[]): string[] {
+  const ids: string[] = [];
+  const walk = (list: TabTreeNode[]) => {
+    for (const node of list) {
+      ids.push(node.id);
+      if (node.children.length > 0) walk(node.children);
+    }
+  };
+  walk(nodes);
+  return ids;
+}
+
+const SYNTHETIC_HEADER_PREFIXES = [
+  "group_",
+  "cat_header_",
+  "cat_uncat_",
+  "cat_rule_",
+  "cat_cluster_",
+] as const;
+
+/** Identify synthetic group/category header IDs regardless of which engine created them. */
+export function isSyntheticHeaderId(id: string | number | undefined): boolean {
+  if (id === undefined || id === null) return false;
+  const s = String(id);
+  return SYNTHETIC_HEADER_PREFIXES.some((prefix) => s.startsWith(prefix));
+}
+
+/** Identify synthetic group/category header tabs across Diff & Merge reports. */
+export function isSyntheticHeaderTab(
+  tab: Pick<SideberyTab, "id" | "isGroup" | "url">
+): boolean {
+  if (tab.isGroup) return true;
+  if (isSyntheticHeaderId(tab.id)) return true;
+  const url = tab.url || "";
+  return (
+    url.includes("/sidebery/group.html") ||
+    url.startsWith("about:blank#category=") ||
+    url.startsWith("about:blank#cluster=") ||
+    url.startsWith("group:")
+  );
+}
+
+function reparentSubtree(
+  node: TabTreeNode,
+  panelId: string,
+  parentId: string | number,
+  depth: number
+): TabTreeNode {
+  return {
+    ...node,
+    depth,
+    tab: {
+      ...node.tab,
+      panelId,
+      parentId,
+      lvl: depth,
+    },
+    children: (node.children || []).map((child) =>
+      reparentSubtree(child, panelId, node.id, depth + 1)
+    ),
+  };
+}
+
+export interface TreeFilterOptions {
+  containerId?: string;
+  panelId?: string;
+  showOnlyDuplicates?: boolean;
+  duplicateUrls?: Set<string>;
+  showOnlyPinned?: boolean;
+  tabPredicate?: (tab: SideberyTab) => boolean;
+}
+
+/**
+ * Single source of truth for "does this tab satisfy the active workbench
+ * filters?". Used by both filterTree (visible subtrees) and selectAll
+ * (which must only collect self-matching tabs, never ancestors kept for
+ * structure).
+ */
+export function buildTreeFilterPredicate(
+  query: string,
+  options?: TreeFilterOptions
+): (tab: SideberyTab) => boolean {
+  const q = query.trim().toLowerCase();
+
+  return (tab: SideberyTab): boolean => {
+    if (options?.containerId && tab.containerId !== options.containerId) return false;
+    if (options?.panelId && tab.panelId !== options.panelId) return false;
+    if (options?.showOnlyPinned && !tab.pinned) return false;
+    if (options?.showOnlyDuplicates && options.duplicateUrls) {
+      if (!options.duplicateUrls.has(tab.url)) return false;
+    }
+    if (options?.tabPredicate && !options.tabPredicate(tab)) return false;
+
+    if (!q) return true;
+    const titleMatch = tab.title?.toLowerCase().includes(q);
+    const urlMatch = tab.url?.toLowerCase().includes(q);
+    return !!(titleMatch || urlMatch);
+  };
+}
 
 export function filterTree(
   nodes: TabTreeNode[],
   query: string,
-  options?: {
-    containerId?: string;
-    panelId?: string;
-    showOnlyDuplicates?: boolean;
-    duplicateUrls?: Set<string>;
-    showOnlyPinned?: boolean;
-    tabPredicate?: (tab: SideberyTab) => boolean;
-  }
+  options?: TreeFilterOptions
 ): TabTreeNode[] {
-  const q = query.trim().toLowerCase();
-
-  function matchNode(node: TabTreeNode): boolean {
-    if (options?.containerId && node.tab.containerId !== options.containerId) return false;
-    if (options?.panelId && node.tab.panelId !== options.panelId) return false;
-    if (options?.showOnlyPinned && !node.tab.pinned) return false;
-    if (options?.showOnlyDuplicates && options.duplicateUrls) {
-      if (!options.duplicateUrls.has(node.tab.url)) return false;
-    }
-    if (options?.tabPredicate && !options.tabPredicate(node.tab)) return false;
-
-    if (!q) return true;
-    const titleMatch = node.tab.title?.toLowerCase().includes(q);
-    const urlMatch = node.tab.url?.toLowerCase().includes(q);
-    return !!(titleMatch || urlMatch);
-  }
+  const matches = buildTreeFilterPredicate(query, options);
 
   function filterRecursive(nodeList: TabTreeNode[]): TabTreeNode[] {
     const filtered: TabTreeNode[] = [];
 
     for (const node of nodeList) {
       const filteredChildren = filterRecursive(node.children);
-      const isSelfMatch = matchNode(node);
+      const isSelfMatch = matches(node.tab);
 
       if (isSelfMatch || filteredChildren.length > 0) {
         filtered.push({
@@ -157,29 +236,67 @@ export function reorganizeTreeIntoCategories(
   options?: {
     categoryLabels?: ReadonlyMap<string, string>;
     allocateHeaderId?: () => string;
+    allocateId?: (prefix: string) => string;
     crossPanelMerge?: boolean;
     createGroupTab?: boolean;
     extensionBaseUrl?: string;
     targetPanelId?: string;
+    /** Tabs (and their whole subtree) that must stay in place. */
+    preserveTabIds?: ReadonlySet<string>;
+    /** Per-category target panel / color / createGroup overrides. */
+    categoryMeta?: ReadonlyMap<
+      string,
+      { targetPanelId?: string; color?: string; createGroup?: boolean }
+    >;
   }
 ): TabTreeNode[] {
   const isGroup = options?.createGroupTab ?? true;
   const extensionBaseUrl = options?.extensionBaseUrl || "moz-extension://sidebery-placeholder";
   const crossPanelMerge = options?.crossPanelMerge ?? true;
+  const allocateId =
+    options?.allocateId ?? createIdAllocator(collectTreeIds(rootNodes));
+  const allocateHeader = (prefix: string, group: boolean) =>
+    options?.allocateHeaderId?.() ??
+    (group ? allocateId("group_cat") : allocateId(prefix));
 
-  const exemptNodes: TabTreeNode[] = [];
+  const preservedNodes: TabTreeNode[] = [];
   const categorizedBuckets = new Map<string, TabTreeNode[]>();
 
   categoryNames.forEach((cat) => categorizedBuckets.set(cat, []));
   const uncategorizedBucket: TabTreeNode[] = [];
 
   for (const node of rootNodes) {
-    if (node.isExempt || node.isPinned) {
-      exemptNodes.push(node);
+    const subtreeIds = collectTreeIds([node]);
+    const isPreserved =
+      node.isPinned ||
+      (node.isExempt && !node.isGroup && !node.isCategoryHeader) ||
+      subtreeIds.some((id) => options?.preserveTabIds?.has(id));
+
+    if (isPreserved) {
+      preservedNodes.push(node);
       continue;
     }
 
-    const assignedCategory = classificationMap.get(node.id);
+    let assignedCategory = classificationMap.get(node.id);
+
+    // A group / subtree root may not carry its own classification entry even
+    // though its children do (common for group_subtree micro-clusters). If all
+    // classified descendants agree on a single category, treat the whole unit
+    // as that category.
+    if (
+      !assignedCategory &&
+      (node.isGroup || node.isCategoryHeader || node.children.length > 0)
+    ) {
+      const descendantCategories = subtreeIds
+        .filter((id) => id !== node.id)
+        .map((id) => classificationMap.get(id))
+        .filter((cat): cat is string => Boolean(cat));
+      const unique = new Set(descendantCategories);
+      if (unique.size === 1) {
+        assignedCategory = [...unique][0];
+      }
+    }
+
     if (assignedCategory && categorizedBuckets.has(assignedCategory)) {
       categorizedBuckets.get(assignedCategory)!.push(node);
     } else {
@@ -187,100 +304,68 @@ export function reorganizeTreeIntoCategories(
     }
   }
 
-  const finalTree: TabTreeNode[] = [...exemptNodes];
-  let virtualIdCounter = 900000;
+  const finalTree: TabTreeNode[] = [...preservedNodes];
+
+  const buildCategoryHeader = (
+    catName: string,
+    panelId: string,
+    children: TabTreeNode[],
+    group: boolean,
+    color?: string
+  ): TabTreeNode => {
+    const headerId = allocateHeader("cat_header", group);
+    const headerUrl = group
+      ? `${extensionBaseUrl}/sidebery/group.html#${encodeURIComponent(catName)}`
+      : `about:blank#category=${encodeURIComponent(catName)}`;
+    const headerTitle = group ? catName : `📁 [${catName}] (${children.length})`;
+
+    const headerTab: SideberyTab = {
+      id: headerId,
+      panelId,
+      parentId: -1,
+      lvl: 0,
+      title: headerTitle,
+      url: headerUrl,
+      folded: true,
+      isGroup: group,
+      customTitle: group ? null : `📁 [${catName}]`,
+      customColor: color ?? null,
+    };
+
+    return {
+      id: headerId,
+      tab: headerTab,
+      depth: 0,
+      isCategoryHeader: true,
+      isGroup: group,
+      categoryName: catName,
+      children: children.map((child) => reparentSubtree(child, panelId, headerId, 1)),
+    };
+  };
 
   for (const key of categoryNames) {
     const catName = options?.categoryLabels?.get(key) ?? key;
     const bucket = categorizedBuckets.get(key) || [];
     if (bucket.length === 0) continue;
 
-    if (options?.targetPanelId) {
-      // 显式指定目标面板
-      const targetPanel = options.targetPanelId;
-      const headerId = isGroup ? `group_cat_${++virtualIdCounter}_${Date.now()}` : String(++virtualIdCounter);
-      const headerUrl = isGroup
-        ? `${extensionBaseUrl}/sidebery/group.html#${encodeURIComponent(catName)}`
-        : `about:blank#category=${encodeURIComponent(catName)}`;
-      const headerTitle = isGroup ? catName : `📁 [${catName}] (${bucket.length})`;
+    const meta = options?.categoryMeta?.get(key);
+    const group = meta?.createGroup ?? isGroup;
+    const explicitTarget = meta?.targetPanelId ?? options?.targetPanelId;
 
-      const headerTab: SideberyTab = {
-        id: headerId,
-        panelId: targetPanel,
-        parentId: -1,
-        lvl: 0,
-        title: headerTitle,
-        url: headerUrl,
-        folded: true,
-        isGroup,
-        customTitle: isGroup ? null : `📁 [${catName}]`,
-      };
-
-      const headerNode: TabTreeNode = {
-        id: headerId,
-        tab: headerTab,
-        depth: 0,
-        isCategoryHeader: true,
-        isGroup,
-        categoryName: catName,
-        children: bucket.map((child) => ({
-          ...child,
-          depth: 1,
-          tab: {
-            ...child.tab,
-            panelId: targetPanel,
-            parentId: headerId,
-            lvl: 1,
-          },
-        })),
-      };
-
-      finalTree.push(headerNode);
+    if (explicitTarget) {
+      // Explicit target panel (global or per-category override)
+      finalTree.push(
+        buildCategoryHeader(catName, explicitTarget, bucket, group, meta?.color)
+      );
     } else if (crossPanelMerge) {
       // 跨面板合并：默认合并到此类标签最多的面板
       const targetPanel = determineTargetPanelForCategory(
         bucket.map((n) => n.tab),
         bucket[0]?.tab.panelId || "main"
       );
-
-      const headerId = isGroup ? `group_cat_${++virtualIdCounter}_${Date.now()}` : String(++virtualIdCounter);
-      const headerUrl = isGroup
-        ? `${extensionBaseUrl}/sidebery/group.html#${encodeURIComponent(catName)}`
-        : `about:blank#category=${encodeURIComponent(catName)}`;
-      const headerTitle = isGroup ? catName : `📁 [${catName}] (${bucket.length})`;
-
-      const headerTab: SideberyTab = {
-        id: headerId,
-        panelId: targetPanel,
-        parentId: -1,
-        lvl: 0,
-        title: headerTitle,
-        url: headerUrl,
-        folded: true,
-        isGroup,
-        customTitle: isGroup ? null : `📁 [${catName}]`,
-      };
-
-      const headerNode: TabTreeNode = {
-        id: headerId,
-        tab: headerTab,
-        depth: 0,
-        isCategoryHeader: true,
-        isGroup,
-        categoryName: catName,
-        children: bucket.map((child) => ({
-          ...child,
-          depth: 1,
-          tab: {
-            ...child.tab,
-            panelId: targetPanel,
-            parentId: headerId,
-            lvl: 1,
-          },
-        })),
-      };
-
-      finalTree.push(headerNode);
+      finalTree.push(
+        buildCategoryHeader(catName, targetPanel, bucket, group, meta?.color)
+      );
     } else {
       // 不跨面板合并：保持在各自原始面板中，分别形成该面板的组
       const panelSubBuckets = new Map<string, TabTreeNode[]>();
@@ -293,50 +378,15 @@ export function reorganizeTreeIntoCategories(
       }
 
       for (const [panelId, subBucket] of panelSubBuckets.entries()) {
-        const headerId = options?.allocateHeaderId?.() ?? (isGroup ? `group_cat_${++virtualIdCounter}_${Date.now()}` : String(++virtualIdCounter));
-        const headerUrl = isGroup
-          ? `${extensionBaseUrl}/sidebery/group.html#${encodeURIComponent(catName)}`
-          : `about:blank#category=${encodeURIComponent(catName)}`;
-        const headerTitle = isGroup ? catName : `📁 [${catName}] (${subBucket.length})`;
-
-        const headerTab: SideberyTab = {
-          id: headerId,
-          panelId,
-          parentId: -1,
-          lvl: 0,
-          title: headerTitle,
-          url: headerUrl,
-          folded: true,
-          isGroup,
-          customTitle: isGroup ? null : `📁 [${catName}]`,
-        };
-
-        const headerNode: TabTreeNode = {
-          id: headerId,
-          tab: headerTab,
-          depth: 0,
-          isCategoryHeader: true,
-          isGroup,
-          categoryName: catName,
-          children: subBucket.map((child) => ({
-            ...child,
-            depth: 1,
-            tab: {
-              ...child.tab,
-              panelId,
-              parentId: headerId,
-              lvl: 1,
-            },
-          })),
-        };
-
-        finalTree.push(headerNode);
+        finalTree.push(
+          buildCategoryHeader(catName, panelId, subBucket, group, meta?.color)
+        );
       }
     }
   }
 
   if (uncategorizedBucket.length > 0) {
-    const headerId = String(++virtualIdCounter);
+    const headerId = allocateHeader("cat_uncat", false);
     const uncatPanelId = options?.targetPanelId || uncategorizedBucket[0]?.tab.panelId || "main";
     finalTree.push({
       id: headerId,

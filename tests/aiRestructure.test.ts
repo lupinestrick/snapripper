@@ -1212,6 +1212,89 @@ Based on your tabs, here is the distribution:
     "buildAIMergeReport tracks before/after panels and category destination accurately"
   );
 
+  // Headers must not be counted; excluded tabs stay "保持原位"; tabs under an
+  // original group nested in a category resolve via the parent chain.
+  const mergeReport2 = buildAIMergeReport({
+    originalSnapshot: {
+      windows: {
+        "1": {
+          id: "1",
+          tabs: [
+            { id: 20, title: "Excluded", url: "https://ex.com", panelId: "p1", lvl: 0 },
+            { id: 21, title: "Kept", url: "https://keep.com", panelId: "p1", lvl: 0 },
+            { id: 22, title: "Uncategorized", url: "https://uncat.com", panelId: "p1", lvl: 0 },
+            { id: 23, title: "Nested", url: "https://nested.com", panelId: "p1", lvl: 0 },
+          ],
+        },
+      },
+      panels: { p1: { id: "p1", name: "Main" } },
+    } as any,
+    processedSnapshot: {
+      windows: {
+        "1": {
+          id: "1",
+          tabs: [
+            { id: 20, title: "Excluded", url: "https://ex.com", panelId: "p1", lvl: 0 },
+            {
+              id: "group_cat_x",
+              parentId: -1,
+              title: "CatA",
+              url: "moz-extension://x/sidebery/group.html#CatA",
+              isGroup: true,
+              panelId: "p1",
+              lvl: 0,
+            },
+            { id: 21, title: "Kept", url: "https://keep.com", panelId: "p1", parentId: "group_cat_x", lvl: 1 },
+            {
+              id: "group_user_1",
+              parentId: "group_cat_x",
+              title: "我的组",
+              url: "moz-extension://x/sidebery/group.html#My%20Group",
+              isGroup: true,
+              panelId: "p1",
+              lvl: 1,
+            },
+            { id: 23, title: "Nested", url: "https://nested.com", panelId: "p1", parentId: "group_user_1", lvl: 2 },
+            {
+              id: "cat_uncat_y",
+              parentId: -1,
+              title: "📁 [未分类] (1)",
+              url: "about:blank#category=uncategorized",
+              panelId: "p1",
+              lvl: 0,
+            },
+            { id: 22, title: "Uncategorized", url: "https://uncat.com", panelId: "p1", parentId: "cat_uncat_y", lvl: 1 },
+          ],
+        },
+      },
+      panels: { p1: { id: "p1", name: "Main" } },
+    } as any,
+    timestamp: Date.now(),
+    categoryNames: ["CatA"],
+    classificationMap: { "21": "CatA" },
+    summary: { total: 4, categorizedCount: 2, uncategorizedCount: 1, categoryCounts: { CatA: 2 } },
+    targetMode: "tree",
+  });
+  const itemOf = (id: number | string) =>
+    mergeReport2.items.find((i) => String(i.tabId) === String(id));
+  assert(
+    mergeReport2.totalTabs === 4,
+    "buildAIMergeReport excludes synthetic headers from totalTabs"
+  );
+  assert(
+    itemOf(21)?.toCategoryName === "CatA" &&
+      itemOf(23)?.toCategoryName === "CatA",
+    "buildAIMergeReport resolves nested original groups via the parent chain"
+  );
+  assert(
+    itemOf(20)?.toCategoryName === "保持原位",
+    "buildAIMergeReport reports excluded tabs as 保持原位"
+  );
+  assert(
+    itemOf(22)?.toCategoryName === "未分类" && mergeReport2.categorizedCount === 2,
+    "buildAIMergeReport reports uncategorized tabs separately and excludes them from categorizedCount"
+  );
+
   // --- Test Set 15: Option D Prompt Signals, Robust JSON Extraction & Refinement State Digest ---
   const promptDigestRaw = formatClusterReportForPrompt({
     totalTabs: 12,

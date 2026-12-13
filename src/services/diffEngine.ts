@@ -17,6 +17,7 @@ import {
 import { reorganizeTreeIntoCategories, determineTargetPanelForCategory } from "./treeOperations";
 import { localMicroClusters, clusterSnapshotTabs } from "./tabClusterEngine";
 import { isExemptUrl } from "@/utils/urlHelper";
+import { createIdAllocator, collectIdsFromNodes } from "@/utils/idAllocator";
 
 export type ProcessScope = "current" | "all" | "selected";
 
@@ -134,7 +135,7 @@ function applyLocalClusterToTreeNodes(
     }
   }
 
-  let virtualCounter = 850000;
+  const allocateId = createIdAllocator(collectIdsFromNodes(nodes));
   const clusterHeaderNodes: TabTreeNode[] = [];
   let groupsCreated = 0;
 
@@ -147,8 +148,8 @@ function applyLocalClusterToTreeNodes(
 
     const targetPanel = bucket[0]?.tab.panelId || panelIdFallback;
     const headerId = createGroupTab
-      ? `group_clu_${++virtualCounter}_${Date.now()}`
-      : String(++virtualCounter);
+      ? allocateId("group_clu")
+      : allocateId("cat_cluster");
     const headerUrl = createGroupTab
       ? `${extensionBaseUrl}/sidebery/group.html#${encodeURIComponent(label)}`
       : `about:blank#cluster=${encodeURIComponent(label)}`;

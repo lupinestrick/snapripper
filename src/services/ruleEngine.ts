@@ -10,6 +10,7 @@ import {
 } from "@/types/sidebery";
 import { extractDomain, isExemptUrl } from "@/utils/urlHelper";
 import { isGroupTab } from "./snapshotParser";
+import { createIdAllocator, collectIdsFromNodes } from "@/utils/idAllocator";
 
 export {
   DEFAULT_RULES,
@@ -384,6 +385,8 @@ export function applyRulesToTreeNodes(
     return { newNodes: nodes, matchedCount: 0, groupsCreated: 0 };
   }
 
+  const allocateId = createIdAllocator(collectIdsFromNodes(nodes));
+
   const ruleBuckets = new Map<string, { rule: CategorizationRule; nodes: TabTreeNode[] }>();
   for (const rule of activeRules) {
     ruleBuckets.set(rule.id, { rule, nodes: [] });
@@ -429,7 +432,6 @@ export function applyRulesToTreeNodes(
 
   const resultNodes: TabTreeNode[] = [];
   let groupsCreated = 0;
-  let virtualCounter = 0;
 
   for (const [, { rule, nodes: matchedNodes }] of ruleBuckets.entries()) {
     const action = rule.action || { type: "group", createGroup: true };
@@ -455,11 +457,10 @@ export function applyRulesToTreeNodes(
           : matchedNodes[0]?.tab.panelId || "main";
 
       groupsCreated += 1;
-      virtualCounter += 1;
 
       const groupId = shouldCreateGroup
-        ? `group_rule_${rule.id}_${virtualCounter}_${Date.now()}`
-        : `cat_rule_${rule.id}_${virtualCounter}_${Date.now()}`;
+        ? allocateId(`group_rule_${rule.id}`)
+        : allocateId(`cat_rule_${rule.id}`);
       const groupTabUrl = shouldCreateGroup
         ? `${extensionBaseUrl}/sidebery/group.html#${encodeURIComponent(rule.name)}`
         : `about:blank#category=${encodeURIComponent(rule.name)}`;

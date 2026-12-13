@@ -59,7 +59,7 @@ import {
   batchUpdatePanel,
   batchUpdatePinned,
   getDuplicateUrlSet,
-  filterTree,
+  buildTreeFilterPredicate,
   reorganizeTreeIntoCategories,
   reorganizeTabsIntoPanels,
 } from "@/services/treeOperations";
@@ -536,47 +536,27 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
             (!aiTagFilter || (aiTabTags[String(tab.id)] || []).includes(aiTagFilter))
         : undefined;
 
-    const hasFilter =
-      searchQuery.trim() !== "" ||
-      !!panelFilter ||
-      !!containerFilter ||
-      onlyDuplicates ||
-      onlyPinned ||
-      !!ruleFilter ||
-      onlyUnmatchedByRules ||
-      !!aiTagFilter;
+    // Use the same predicate as filterTree, but only collect tabs that match
+    // on their own merits. Ancestors kept solely for structure must not be
+    // selected, otherwise batch actions can touch tabs outside the filter.
+    const matchesFilters = buildTreeFilterPredicate(searchQuery, {
+      panelId: panelFilter || undefined,
+      containerId: containerFilter || undefined,
+      showOnlyDuplicates: onlyDuplicates,
+      duplicateUrls,
+      showOnlyPinned: onlyPinned,
+      tabPredicate: combinedPredicate,
+    });
 
-    if (hasFilter) {
-      const filtered = filterTree(rootNodes, searchQuery, {
-        panelId: panelFilter || undefined,
-        containerId: containerFilter || undefined,
-        showOnlyDuplicates: onlyDuplicates,
-        duplicateUrls,
-        showOnlyPinned: onlyPinned,
-        tabPredicate: combinedPredicate,
-      });
-
-      function collectMatching(nodes: TabTreeNode[]) {
-        for (const n of nodes) {
-          const matchesDuplicate = !onlyDuplicates || duplicateUrls.has(n.tab.url);
-          const matchesPinned = !onlyPinned || !!n.tab.pinned;
-          const matchesCombined = !combinedPredicate || combinedPredicate(n.tab);
-          if (matchesDuplicate && matchesPinned && matchesCombined) {
-            all.add(n.id);
-          }
-          if (n.children) collectMatching(n.children);
-        }
-      }
-      collectMatching(filtered);
-    } else {
-      function collect(nodes: TabTreeNode[]) {
-        for (const n of nodes) {
+    function collectMatching(nodes: TabTreeNode[]) {
+      for (const n of nodes) {
+        if (matchesFilters(n.tab)) {
           all.add(n.id);
-          if (n.children) collect(n.children);
         }
+        if (n.children && n.children.length > 0) collectMatching(n.children);
       }
-      collect(rootNodes);
     }
+    collectMatching(rootNodes);
 
     set({ selectedIds: all });
   },

@@ -525,55 +525,133 @@ export function SettingsPage() {
                   </div>
                 </div>
 
-                {activeFamily.id === "everforest" ? (
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
-                    {[
-                      { label: "Light", variants: activeFamily.variants.filter((v) => v.isLight) },
-                      { label: "Dark", variants: activeFamily.variants.filter((v) => !v.isLight) },
-                    ].map((group) => (
-                      <div key={group.label}>
-                        <div
+                {activeFamily.id === "everforest" ? (() => {
+                  const isEfLight = activeVariant.isLight;
+                  const efContrast: "hard" | "medium" | "soft" = effectiveTheme.endsWith("-hard")
+                    ? "hard"
+                    : effectiveTheme.endsWith("-soft")
+                      ? "soft"
+                      : "medium";
+                  const resolveEfTheme = (light: boolean, contrast: "hard" | "medium" | "soft") => {
+                    const base = light ? "everforest-light" : "everforest-dark";
+                    return (contrast === "medium" ? base : `${base}-${contrast}`) as typeof effectiveTheme;
+                  };
+                  return (
+                    <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+                      {/* Top: Light / Dark */}
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.4rem" }}>
+                        {[
+                          { label: "Light", light: true, icon: <Sun size={12} /> },
+                          { label: "Dark", light: false, icon: <Moon size={12} /> },
+                        ].map((mode) => {
+                          const selected = isEfLight === mode.light;
+                          return (
+                            <button
+                              key={mode.label}
+                              type="button"
+                              onClick={() => setTheme(resolveEfTheme(mode.light, efContrast))}
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                gap: "0.35rem",
+                                padding: "0.42rem 0.6rem",
+                                borderRadius: "var(--radius-control, 6px)",
+                                fontSize: "0.76rem",
+                                fontWeight: selected ? 600 : 500,
+                                border: "1px solid",
+                                borderColor: selected ? "var(--accent-border)" : "var(--border-subtle)",
+                                backgroundColor: selected ? "var(--accent-subtle)" : "var(--bg-subtle)",
+                                color: selected ? "var(--accent-text)" : "var(--text-main)",
+                                cursor: "pointer",
+                              }}
+                            >
+                              {mode.icon}
+                              <span>{mode.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Bottom: Hard / Medium / Soft horizontal bar switch */}
+                      <div
+                        role="radiogroup"
+                        aria-label="Everforest 对比度"
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "repeat(3, 1fr)",
+                          gap: "2px",
+                          padding: "3px",
+                          borderRadius: "9999px",
+                          backgroundColor: "var(--bg-subtle)",
+                          border: "1px solid var(--border-subtle)",
+                        }}
+                      >
+                        {(
+                          [
+                            { key: "hard", label: "Hard" },
+                            { key: "medium", label: "Medium" },
+                            { key: "soft", label: "Soft" },
+                          ] as const
+                        ).map((item) => {
+                          const selected = efContrast === item.key;
+                          return (
+                            <button
+                              key={item.key}
+                              type="button"
+                              role="radio"
+                              aria-checked={selected}
+                              onClick={() => setTheme(resolveEfTheme(isEfLight, item.key))}
+                              style={{
+                                padding: "0.3rem 0.45rem",
+                                borderRadius: "9999px",
+                                border: "none",
+                                fontSize: "0.73rem",
+                                fontWeight: selected ? 600 : 500,
+                                backgroundColor: selected ? "var(--bg-card)" : "transparent",
+                                color: selected ? "var(--accent-text)" : "var(--text-muted)",
+                                boxShadow: selected ? "var(--shadow-sm)" : "none",
+                                cursor: "pointer",
+                                transition: "all 0.15s ease",
+                              }}
+                            >
+                              {item.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })() : activeFamily.id === "park" || activeFamily.id === "nord" ? (
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.4rem" }}>
+                    {activeFamily.variants.map((v) => {
+                      const selected = v.id === effectiveTheme;
+                      return (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() => setTheme(v.id)}
                           style={{
-                            marginBottom: "0.25rem",
-                            fontSize: "0.68rem",
-                            fontWeight: 600,
-                            color: "var(--text-muted)",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: "0.35rem",
+                            padding: "0.42rem 0.6rem",
+                            borderRadius: "var(--radius-control, 6px)",
+                            fontSize: "0.76rem",
+                            fontWeight: selected ? 600 : 500,
+                            border: "1px solid",
+                            borderColor: selected ? "var(--accent-border)" : "var(--border-subtle)",
+                            backgroundColor: selected ? "var(--accent-subtle)" : "var(--bg-subtle)",
+                            color: selected ? "var(--accent-text)" : "var(--text-main)",
+                            cursor: "pointer",
                           }}
                         >
-                          {group.label}
-                        </div>
-                        <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-                          {group.variants.map((v) => {
-                            const selected = v.id === effectiveTheme;
-                            return (
-                              <button
-                                key={v.id}
-                                type="button"
-                                onClick={() => setTheme(v.id)}
-                                style={{
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "space-between",
-                                  gap: "0.55rem",
-                                  padding: "0.42rem 0.6rem",
-                                  borderRadius: "var(--radius-control, 6px)",
-                                  fontSize: "0.76rem",
-                                  fontWeight: selected ? 600 : 500,
-                                  border: "1px solid",
-                                  borderColor: selected ? "var(--accent-border)" : "var(--border-subtle)",
-                                  backgroundColor: selected ? "var(--accent-subtle)" : "var(--bg-subtle)",
-                                  color: selected ? "var(--accent-text)" : "var(--text-main)",
-                                  cursor: "pointer",
-                                }}
-                              >
-                                <span>{v.label}</span>
-                                {selected && <Check size={13} />}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
+                          {v.isLight ? <Sun size={12} /> : <Moon size={12} />}
+                          <span>{v.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>

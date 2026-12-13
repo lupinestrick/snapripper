@@ -1,5 +1,6 @@
 import { SideberyTab, TabTreeNode } from "@/types/sidebery";
 import { isExemptUrl } from "@/utils/urlHelper";
+import { createIdAllocator, collectIdsFromNodes } from "@/utils/idAllocator";
 
 export type DomainMatchMode = "full" | "suffix" | "keyword" | "custom";
 
@@ -130,6 +131,7 @@ export function applyDomainMergeToTreeNodes(
 } {
   const extensionBaseUrl = options.extensionBaseUrl || "moz-extension://sidebery-placeholder";
   const minThreshold = Math.max(1, config.minThreshold || 2);
+  const allocateId = createIdAllocator(collectIdsFromNodes(nodes));
 
   // Group candidates by domain
   const domainBuckets = new Map<string, TabTreeNode[]>();
@@ -203,7 +205,9 @@ export function applyDomainMergeToTreeNodes(
       groupsCreated += 1;
 
       const bucketNodes = domainBuckets.get(domainKey)!;
-      const groupId = `group_domain_${domainKey.replace(/[^a-zA-Z0-9_-]/g, "_")}_${Date.now()}_${groupsCreated}`;
+      const groupId = allocateId(
+        `group_domain_${domainKey.replace(/[^a-zA-Z0-9_-]/g, "_")}`
+      );
       const groupTabUrl = `${extensionBaseUrl}/sidebery/group.html#${encodeURIComponent(domainKey)}`;
 
       const groupTab: SideberyTab = {
