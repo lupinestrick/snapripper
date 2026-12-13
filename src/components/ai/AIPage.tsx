@@ -259,7 +259,7 @@ export function AIPage() {
     setIsAIDiffModalOpen,
     setActiveMergeReport,
     aiTabTags,
-    setAiTabTags,
+    mergeAiTabTags,
   } = useSnapshotStore(
     useShallow((s) => ({
       rawSnapshot: s.rawSnapshot,
@@ -284,7 +284,7 @@ export function AIPage() {
       setIsAIDiffModalOpen: s.setIsAIDiffModalOpen,
       setActiveMergeReport: s.setActiveMergeReport,
       aiTabTags: s.aiTabTags,
-      setAiTabTags: s.setAiTabTags,
+      mergeAiTabTags: s.mergeAiTabTags,
     }))
   );
 
@@ -390,12 +390,18 @@ export function AIPage() {
             setSharedTaggingPct(
               p.totalBatches > 0 ? Math.round((p.currentBatch / p.totalBatches) * 100) : null
             );
-            setAiTabTags(p.tagsMap);
+            mergeAiTabTags(p.tagsMap);
           },
         }
       );
-      setAiTabTags(result.tabTags);
-      toast.success(`已更新 ${result.taggedCount} 个标签页的共享 AI 标签`);
+      mergeAiTabTags(result.tabTags);
+      if (result.failedBatches > 0 || result.uncoveredTabs > 0) {
+        toast.warning(
+          `已更新 ${result.taggedCount} 个标签页（${result.failedBatches} 批失败 / ${result.uncoveredTabs} 页未覆盖）`
+        );
+      } else {
+        toast.success(`已更新 ${result.taggedCount} 个标签页的共享 AI 标签`);
+      }
     } catch (err: any) {
       if (err?.name === "AbortError") {
         toast.info("已中止 AI 打标");

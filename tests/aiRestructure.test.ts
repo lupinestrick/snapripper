@@ -265,6 +265,61 @@ Based on your tabs, here is the distribution:
   const uncatTab = panelTabs.find((t) => t.id === 4);
   assert(uncatTab?.panelId === "main", "Uncategorized tab stayed in original main panel");
 
+  // Test 2b: preserveTabIds keeps excluded tabs in place when re-deriving a
+  // preview (e.g. switching target mode in the diff modal).
+  const preserveSnapshot = {
+    id: "preserve-test",
+    time: 1,
+    panels: { p1: { id: "p1", name: "Main" } },
+    windows: {
+      "1": {
+        tabs: [
+          { id: "ex", panelId: "p1", parentId: -1, lvl: 0, title: "Excluded", url: "https://ex.test" },
+          { id: "inc", panelId: "p1", parentId: -1, lvl: 0, title: "Included", url: "https://inc.test" },
+        ],
+      },
+    },
+  } as any;
+  const preserveMap = new Map<string, string>([
+    ["ex", "Cat"],
+    ["inc", "Cat"],
+  ]);
+  const preserveCategories = [{ id: "c1", name: "Cat" }];
+
+  const preservedTreeResult = buildProcessedSnapshot(
+    preserveSnapshot,
+    preserveMap,
+    preserveCategories,
+    "tree",
+    undefined,
+    { preserveTabIds: new Set(["ex"]) }
+  );
+  const preservedTreeTabs = preservedTreeResult.processedSnapshot.windows["1"].tabs;
+  const exTreeTab = preservedTreeTabs.find((t) => String(t.id) === "ex");
+  const incTreeTab = preservedTreeTabs.find((t) => String(t.id) === "inc");
+  assert(
+    !!exTreeTab && exTreeTab.panelId === "p1" && exTreeTab.parentId === -1,
+    "preserveTabIds keeps excluded tabs at their original tree position"
+  );
+  assert(
+    !!incTreeTab && incTreeTab.parentId !== -1,
+    "non-preserved tabs are still categorized when preserveTabIds is used"
+  );
+
+  const preservedPanelResult = buildProcessedSnapshot(
+    preserveSnapshot,
+    preserveMap,
+    preserveCategories,
+    "panel",
+    undefined,
+    { preserveTabIds: new Set(["ex"]) }
+  );
+  const preservedPanelTabs = preservedPanelResult.processedSnapshot.windows["1"].tabs;
+  assert(
+    preservedPanelTabs.find((t) => String(t.id) === "ex")?.panelId === "p1",
+    "preserveTabIds keeps excluded tabs in their original panel in panel mode"
+  );
+
   // Test 3: Rule matching
   const devRule = {
     id: "r1",

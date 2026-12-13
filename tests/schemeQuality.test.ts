@@ -234,5 +234,36 @@ export function runSchemeQualityTests() {
     "pickRecommendedSchemeIndex should skip scheme with errors and pick highest valid score"
   );
 
+  // Rule-based schemes are not locally evaluable: neutral baseline, no
+  // empty-category penalty, and never rated "excellent".
+  const ruleBasedScheme = scheme([
+    { name: "规则", matchDomains: ["example.test"] },
+  ]);
+  const ruleQuality = scoreScheme(ruleBasedScheme, report);
+  assert.equal(ruleQuality.localEvaluable, false);
+  assert.ok(
+    ruleQuality.healthScore < 90 && ruleQuality.grade !== "excellent",
+    "rule-based schemes do not get a perfect/excellent score"
+  );
+  assert.ok(
+    !ruleQuality.issues.some((i) => i.code === "empty_category"),
+    "empty-category penalty is not applied to non-evaluable schemes"
+  );
+  assert.ok(ruleQuality.issues.some((i) => i.code === "rule_based_scheme"));
+
+  // A single category covering everything is structurally a mega bucket.
+  const singleCategoryScheme = scheme([
+    cat("全部", ["c1", "c2", "c3", "c4", "c5"]),
+  ]);
+  const singleQuality = scoreScheme(singleCategoryScheme, report);
+  assert.ok(
+    singleQuality.issues.some((i) => i.code === "single_category"),
+    "single-category schemes emit a warning"
+  );
+  assert.ok(
+    singleQuality.healthScore < 90 && singleQuality.grade !== "excellent",
+    "single-category schemes are not rated excellent"
+  );
+
   console.log("Scheme quality scoring, validation and repair request tests passed.");
 }

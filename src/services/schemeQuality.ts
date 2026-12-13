@@ -23,6 +23,7 @@ export type SchemeIssueCode =
   | "singleton_category"
   | "low_coverage"
   | "imbalanced"
+  | "single_category"
   | "rule_based_scheme";
 
 export interface SchemeIssue {
@@ -335,23 +336,42 @@ export function scoreScheme(
     });
   }
 
+  if (localEvaluable && nonEmptyCategories.length === 1 && totalNonExemptTabs >= 3) {
+    issues.push({
+      code: "single_category",
+      severity: "warning",
+      message:
+        "方案只包含一个分类，所有标签会进入同一个容器；建议拆分为多个主题，否则整理收益有限",
+      categoryNames: [nonEmptyCategories[0].name],
+    });
+  }
+
   issues.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
 
   // 7. 健康度：覆盖率 45% + 结构完整性 30% + 命名 15% + 分布均衡 10%
-  const coverageScore = localEvaluable ? clampPct(coverage.coveragePct) : 100;
+  // Rule-based schemes cannot be evaluated locally; use the documented 75
+  // baseline instead of a misleading "perfect" 100.
+  const coverageScore = localEvaluable ? clampPct(coverage.coveragePct) : 75;
 
   const megaBucketPenalty =
     nonEmptyCategories.length >= 2 && maxCategoryShare >= 0.7 ? 10 : 0;
   const singletonPenalty =
     singletonCount >= 2 ? Math.min(20, (singletonCount - 1) * 5) : 0;
+  // A single category is structurally equivalent to a mega bucket: all tabs
+  // end up in one container and the scheme provides almost no organization.
+  const singleCategoryPenalty =
+    localEvaluable && nonEmptyCategories.length === 1 && totalNonExemptTabs >= 3
+      ? 25
+      : 0;
 
   const integrityPenalty =
     unknownClusterIds.length * 12 +
     duplicateClusterIds.length * 15 +
-    emptyCategoryStats.length * 20 +
+    (localEvaluable ? emptyCategoryStats.length * 20 : 0) +
     (categories.length === 0 ? 40 : 0) +
     megaBucketPenalty +
-    singletonPenalty;
+    singletonPenalty +
+    singleCategoryPenalty;
   const integrityScore = clampPct(100 - integrityPenalty);
 
   const namingPenalty = duplicateNames.length * 15 + blankNames * 20;
@@ -359,7 +379,7 @@ export function scoreScheme(
 
   let balanceScore = 100;
   if (!localEvaluable) {
-    balanceScore = 100;
+    balanceScore = 75;
   } else if (nonEmptyCategories.length === 0) {
     balanceScore = 0;
   } else if (nonEmptyCategories.length === 1) {
@@ -440,7 +460,7 @@ export function pickRecommendedSchemeIndex(
     const candidateKey: [number, number, number] = [
       hasErrors ? 0 : 1,
       quality.localEvaluable ? quality.healthScore : 75,
-      quality.coveragePct,
+      quality.localEvaluable ? quality.coveragePct : 75,
     ];
 
     if (

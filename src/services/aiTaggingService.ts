@@ -8,9 +8,14 @@ import { sendAIConversationRequest, extractAndParseJSON, AICallOptions } from ".
 export interface TabTaggingProgress {
   currentBatch: number;
   totalBatches: number;
+  /** Tabs successfully covered by the model (not merely attempted). */
   completedTabs: number;
   totalTabs: number;
   tagsMap: Record<string, string[]>;
+  failedBatches: number;
+  failedTabs: number;
+  /** Pages missing from otherwise-successful batches. */
+  uncoveredTabs: number;
 }
 
 export interface TabTaggingResult {
@@ -18,7 +23,12 @@ export interface TabTaggingResult {
   vocabularyUsed: string[];
   taggedCount: number;
   totalEligible: number;
+  /** Tabs successfully covered by the model (not merely attempted). */
+  completedTabs: number;
   failedBatches: number;
+  failedTabs: number;
+  /** Pages missing from otherwise-successful batches. */
+  uncoveredTabs: number;
 }
 
 /**
@@ -109,32 +119,54 @@ ${vocabRule}
   return { systemPrompt, userPrompt };
 }
 
+export interface TaggingBatchParseResult {
+  tags: Record<string, string[]>;
+  /** Every valid tabId the model actually returned (even with empty tags). */
+  coveredTabIds: Set<string>;
+}
+
 /**
- * 解析并校验单批 AI 打标结果，强制执行词表约束与数量上限
+ * 解析并校验单批 AI 打标结果，强制执行词表约束与数量上限。
+ * Returns coverage separately so callers can tell "returned no tags" apart
+ * from "omitted the page entirely".
  */
-export function parseTaggingBatchResponse(
+export function parseTaggingBatchResponseDetailed(
   raw: string,
   validTabIds: Set<string>,
   config: AITaggingConfig
-): Record<string, string[]> {
+): TaggingBatchParseResult {
   const parsed = extractAndParseJSON(raw);
   const items: any[] = Array.isArray(parsed)
     ? parsed
     : Array.isArray((parsed as any)?.items)
       ? (parsed as any).items
-      : [];
+      : parsed &&
+          typeof parsed === "object" &&
+          ("tabId" in (parsed as any) ||
+            "tab_id" in (parsed as any) ||
+            "id" in (parsed as any))
+        ? [parsed]
+        : parsed && typeof parsed === "object"
+          ? Object.entries(parsed as Record<string, unknown>).map(
+              ([tabId, tags]) => ({ tabId, tags })
+            )
+          : [];
 
   const maxTags = Math.max(1, Math.min(3, Math.round(config.maxTagsPerTab || 2)));
   const vocab = normalizeTagVocabulary(config.vocabulary);
   const vocabSet = new Set(vocab);
-  const result: Record<string, string[]> = {};
+  const tags: Record<string, string[]> = {};
+  const coveredTabIds = new Set<string>();
 
   for (const item of items) {
-    const tabId = String(item?.tabId ?? item?.id ?? "").trim();
+    const tabId = String(
+      item?.tabId ?? item?.tab_id ?? item?.id ?? ""
+    ).trim();
     if (!tabId || !validTabIds.has(tabId)) continue;
+    coveredTabIds.add(tabId);
 
     const rawTags: string[] = Array.isArray(item?.tags)
-      ? item.tags.map(String)
+      ? item.tags.filter((tag: unknown) => typeof tag === "string")
       : typeof item?.tag === "string"
         ? [item.tag]
         : [];
@@ -153,11 +185,22 @@ export function parseTaggingBatchResponse(
     }
 
     if (cleanedTags.length > 0) {
-      result[tabId] = cleanedTags;
+      tags[tabId] = cleanedTags;
     }
   }
 
-  return result;
+  return { tags, coveredTabIds };
+}
+
+/**
+ * 解析并校验单批 AI 打标结果（向后兼容：只返回标签）。
+ */
+export function parseTaggingBatchResponse(
+  raw: string,
+  validTabIds: Set<string>,
+  config: AITaggingConfig
+): Record<string, string[]> {
+  return parseTaggingBatchResponseDetailed(raw, validTabIds, config).tags;
 }
 
 /**
@@ -179,6 +222,8 @@ export async function runBatchTabTagging(
   const dynamicVocabSet = new Set(dynamicVocab);
   let completedTabs = 0;
   let failedBatches = 0;
+  let failedTabs = 0;
+  let uncoveredTabs = 0;
 
   for (let idx = 0; idx < batches.length; idx++) {
     if (options?.signal?.aborted) {
@@ -199,33 +244,51 @@ export async function runBatchTabTagging(
         [{ role: "user", content: userPrompt }],
         options
       );
-      const batchMap = parseTaggingBatchResponse(raw, validIds, {
+      const parsedBatch = parseTaggingBatchResponseDetailed(raw, validIds, {
         ...taggingConfig,
         vocabulary: dynamicVocab,
       });
-      for (const [tid, tags] of Object.entries(batchMap)) {
-        mergedTags[tid] = tags;
-        if (!taggingConfig.strictVocabulary) {
-          for (const tag of tags) {
-            if (!dynamicVocabSet.has(tag)) {
-              dynamicVocabSet.add(tag);
-              dynamicVocab.push(tag);
+      const covered = parsedBatch.coveredTabIds.size;
+
+      if (covered === 0) {
+        // The model returned no usable tabId for this batch: treat it as a
+        // failed batch instead of silently counting it as completed.
+        failedBatches++;
+        failedTabs += batch.length;
+      } else {
+        if (covered < batch.length) {
+          uncoveredTabs += batch.length - covered;
+        }
+        for (const [tid, tags] of Object.entries(parsedBatch.tags)) {
+          mergedTags[tid] = tags;
+          if (!taggingConfig.strictVocabulary) {
+            for (const tag of tags) {
+              if (!dynamicVocabSet.has(tag)) {
+                dynamicVocabSet.add(tag);
+                dynamicVocab.push(tag);
+              }
             }
           }
         }
+        completedTabs += covered;
       }
     } catch (err: any) {
-      if (err?.name === "AbortError") throw err;
+      // A user cancel must propagate immediately, not be counted as a failed
+      // batch and silently continue.
+      if (err?.name === "AbortError" || options?.signal?.aborted) throw err;
       failedBatches++;
+      failedTabs += batch.length;
     }
 
-    completedTabs += batch.length;
     options?.onProgress?.({
       currentBatch: idx + 1,
       totalBatches: batches.length,
       completedTabs,
       totalTabs,
       tagsMap: { ...mergedTags },
+      failedBatches,
+      failedTabs,
+      uncoveredTabs,
     });
   }
 
@@ -234,7 +297,10 @@ export async function runBatchTabTagging(
     vocabularyUsed: dynamicVocab,
     taggedCount: Object.keys(mergedTags).length,
     totalEligible: totalTabs,
+    completedTabs,
     failedBatches,
+    failedTabs,
+    uncoveredTabs,
   };
 }
 

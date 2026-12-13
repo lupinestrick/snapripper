@@ -25,7 +25,7 @@ export function BatchBar() {
     rootNodes,
     rawSnapshot,
     aiTabTags,
-    setAiTabTags,
+    mergeAiTabTags,
     setPendingDraftRule,
   } = useSnapshotStore();
 
@@ -74,7 +74,7 @@ export function BatchBar() {
           onUsage: (u) => recordAIUsage(u),
         }
       );
-      setAiTabTags({ ...aiTabTags, ...result.tabTags });
+      mergeAiTabTags(result.tabTags);
       if (result.failedBatches > 0) {
         toast.warning(`已为 ${result.taggedCount}/${result.totalEligible} 个选中标签页打标（部分失败）`);
       } else {

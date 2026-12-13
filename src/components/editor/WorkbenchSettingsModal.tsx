@@ -45,7 +45,7 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
     recordAIUsage,
   } = useConfigStore();
 
-  const { rawSnapshot, rootNodes, aiTabTags, setAiTabTags, clearAiTabTags } = useSnapshotStore();
+  const { rawSnapshot, rootNodes, aiTabTags, mergeAiTabTags, clearAiTabTags } = useSnapshotStore();
   const [isTagging, setIsTagging] = useState(false);
   const [taggingProgressText, setTaggingProgressText] = useState("");
   const [taggingProgressPct, setTaggingProgressPct] = useState<number | null>(null);
@@ -94,13 +94,15 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
             setTaggingProgressPct(
               p.totalBatches > 0 ? Math.round((p.currentBatch / p.totalBatches) * 100) : null
             );
-            setAiTabTags(p.tagsMap);
+            mergeAiTabTags(p.tagsMap);
           },
         }
       );
-      setAiTabTags(result.tabTags);
-      if (result.failedBatches > 0) {
-        toast.warning(`已完成 ${result.taggedCount}/${result.totalEligible} 个标签页打标（${result.failedBatches} 批失败）`);
+      mergeAiTabTags(result.tabTags);
+      if (result.failedBatches > 0 || result.uncoveredTabs > 0) {
+        toast.warning(
+          `已完成 ${result.taggedCount}/${result.totalEligible} 个标签页打标（${result.failedBatches} 批失败 / ${result.uncoveredTabs} 页未覆盖）`
+        );
       } else {
         toast.success(`已完成 ${result.taggedCount} 个标签页的 AI 打标`);
       }

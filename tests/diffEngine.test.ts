@@ -112,6 +112,30 @@ export function runDiffEngineTests(): boolean {
     ...settings, rules: [rule("under-threshold", "group"), rule("fallback-move", "moveToPanel", "b")],
   });
   assert(insufficient.newSnapshot.windows["1"].tabs[0].panelId === "a" && insufficient.totalGroupsCreated === 0, "A first match below threshold is not reassigned to a later rule");
+
+  // Two domain_path clusters can share the same labelHint. They must remain
+  // separate groups and must never duplicate tab ids.
+  const sameLabelTabs: SideberyTab[] = [
+    { id: "sl-a1", panelId: "a", url: "https://github.com/openwrt/build", title: "openwrt firmware build", parentId: -1, lvl: 0 },
+    { id: "sl-a2", panelId: "a", url: "https://github.com/openwrt/release", title: "openwrt firmware build", parentId: -1, lvl: 0 },
+    { id: "sl-b1", panelId: "a", url: "https://github.com/foo/build", title: "openwrt firmware build", parentId: -1, lvl: 0 },
+    { id: "sl-b2", panelId: "a", url: "https://github.com/foo/release", title: "openwrt firmware build", parentId: -1, lvl: 0 },
+  ];
+  const sameLabelResult = computeSnapshotDiff(
+    snapshot(sameLabelTabs),
+    { ...base, enableDomainMerge: false, enableLocalCluster: true, clusterGranularity: "balanced" },
+    settings
+  );
+  const sameLabelIds = sameLabelResult.newSnapshot.windows["1"].tabs.map((t) => String(t.id));
+  assert(
+    new Set(sameLabelIds).size === sameLabelIds.length,
+    "Same-label local clusters do not duplicate tab ids"
+  );
+  assert(
+    sameLabelResult.newSnapshot.windows["1"].tabs.filter((t) => t.isGroup).length >= 2,
+    "Same-label local clusters remain separate groups"
+  );
+
   console.log(`Diff Engine Tests Completed: ${passed} passed, ${failed} failed.\n`);
   return failed === 0;
 }

@@ -202,15 +202,23 @@ function computeTopKeywords(units: AtomicClusterUnit[], limit = 5): string[] {
     .map(([k]) => k);
 }
 
-function computeCosineSimilarity(a: string[], b: string[]): number {
-  if (a.length === 0 || b.length === 0) return 0;
-  const setA = new Set(a);
-  const setB = new Set(b);
+function computeCosineSimilarity(
+  a: ReadonlySet<string>,
+  b: ReadonlySet<string>
+): number {
+  if (a.size === 0 || b.size === 0) return 0;
   let intersect = 0;
-  for (const item of setA) {
-    if (setB.has(item)) intersect++;
+  for (const item of a) {
+    if (b.has(item)) intersect++;
   }
-  return intersect / Math.sqrt(setA.size * setB.size);
+  return intersect / Math.sqrt(a.size * b.size);
+}
+
+/** Stable identity for ordering clusters with equal tab counts. */
+function stableClusterKey(cluster: {
+  tabIds: Array<string | number>;
+}): string {
+  return [...cluster.tabIds].map(String).sort().join("|");
 }
 
 function buildClusterLabel(
@@ -489,19 +497,40 @@ export function clusterSnapshotTabs(
 
   const simThreshold = granularity === "coarse" ? 0.2 : granularity === "fine" ? 0.35 : 0.25;
   // The same loose pages should form the same groups after a sidebar reorder.
-  smallCandidates.sort((a, b) => a.tabIds[0] < b.tabIds[0] ? -1 : a.tabIds[0] > b.tabIds[0] ? 1 : 0);
+  smallCandidates.sort((a, b) =>
+    stableClusterKey(a).localeCompare(stableClusterKey(b))
+  );
   const visited = new Array<boolean>(smallCandidates.length).fill(false);
+  // Precompute token sets once; comparing raw arrays rebuilt two Sets per pair.
+  const candidateTokenSets = smallCandidates.map((unit) => new Set(unit.tokens));
+  // Inverted index: only candidates sharing a token with the anchor can reach
+  // the threshold, so skip the rest of the O(m²) pair space.
+  const tokenIndex = new Map<string, number[]>();
+  candidateTokenSets.forEach((tokens, idx) => {
+    for (const token of tokens) {
+      const list = tokenIndex.get(token);
+      if (list) list.push(idx);
+      else tokenIndex.set(token, [idx]);
+    }
+  });
 
   for (let i = 0; i < smallCandidates.length; i++) {
     if (visited[i]) continue;
     visited[i] = true;
     const group: AtomicClusterUnit[] = [smallCandidates[i]];
-    const anchorTokens = smallCandidates[i].tokens;
+    const anchorTokens = candidateTokenSets[i];
     let shared = new Set(anchorTokens);
 
-    for (let j = i + 1; j < smallCandidates.length; j++) {
+    const candidateIndices = new Set<number>();
+    for (const token of anchorTokens) {
+      for (const idx of tokenIndex.get(token) || []) {
+        if (idx > i) candidateIndices.add(idx);
+      }
+    }
+
+    for (const j of Array.from(candidateIndices).sort((a, b) => a - b)) {
       if (visited[j]) continue;
-      const sim = computeCosineSimilarity(anchorTokens, smallCandidates[j].tokens);
+      const sim = computeCosineSimilarity(anchorTokens, candidateTokenSets[j]);
       if (sim >= simThreshold && smallCandidates[j].tokens.some(t => shared.has(t))) {
         visited[j] = true;
         group.push(smallCandidates[j]);
@@ -522,8 +551,13 @@ export function clusterSnapshotTabs(
     ...workingGroups.map((g) => mergeUnitsToCluster(g.units, g.reason)),
   ];
 
-  // 按标签数量降序排序
-  rawClusters.sort((a, b) => b.tabCount - a.tabCount);
+  // 按标签数量降序排序；数量相同时用稳定内容键打破平局，避免根节点顺序
+  // 变化导致同一批标签得到不同的 cN id 与摘要。
+  rawClusters.sort(
+    (a, b) =>
+      b.tabCount - a.tabCount ||
+      stableClusterKey(a).localeCompare(stableClusterKey(b))
+  );
 
   let finalRawClusters = rawClusters;
   if (rawClusters.length > maxClusters) {
@@ -576,7 +610,9 @@ export function clusterSnapshotTabs(
       summaries.push(summarize(overflow, '长尾聚合 · 多个本地簇 (' + overflow.length + ')', 'tail_misc'));
     }
     finalRawClusters = [...keepHead, ...summaries].sort(
-      (a, b) => b.tabCount - a.tabCount
+      (a, b) =>
+        b.tabCount - a.tabCount ||
+        stableClusterKey(a).localeCompare(stableClusterKey(b))
     );
   }
 

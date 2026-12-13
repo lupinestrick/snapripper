@@ -90,5 +90,22 @@ export function runClusterIntegrityTests() {
     assert.equal(result.minPairJaccard, 1); assert.equal(result.labelFailures, 0);
     assert.equal(measure(forest, granularity).minPairJaccard, 1);
   }
+  // Deterministic ids: reversing the input order must not change id→tabIds.
+  const orderedTabs = [
+    ...Array.from({ length: 4 }, (_, i) => tab(`a${i}`)),
+    ...Array.from({ length: 4 }, (_, i) => tab(`b${i}`)),
+  ];
+  const forward = clusterSnapshotTabs(orderedTabs);
+  const reversed = clusterSnapshotTabs([...orderedTabs].reverse());
+  const idMap = (r: typeof forward) =>
+    Object.fromEntries(
+      r.clusters.map((c) => [c.id, [...c.tabIds].map(String).sort().join("|")])
+    );
+  assert.deepEqual(
+    idMap(forward),
+    idMap(reversed),
+    "cluster ids are stable across input order"
+  );
+
   console.log("Microcluster split isolation, saved reports, tail provenance, exclusion and stability tests passed.");
 }

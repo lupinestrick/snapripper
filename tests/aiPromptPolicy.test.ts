@@ -17,8 +17,13 @@ import {
   splitClusterWithAI,
 } from "../src/services/aiArchitectEngine";
 import { generateRulesFromCategories, sendAIConversationRequest } from "../src/services/aiService";
-import { buildTabTaggingPrompt } from "../src/services/aiTaggingService";
+import {
+  buildTabTaggingPrompt,
+  parseTaggingBatchResponseDetailed,
+  runBatchTabTagging,
+} from "../src/services/aiTaggingService";
 import type { AIConfig, AITaggingConfig, ClusterCompressionReport, ReorganizationScheme } from "../src/types/ai";
+import type { SideberyTab } from "../src/types/sidebery";
 
 const config: AIConfig = {
   provider: "custom", type: "openai", baseURL: "https://example.test/v1", apiKey: "test", model: "test-model",
@@ -171,6 +176,133 @@ export async function runAiPromptPolicyTests() {
     assert.equal(fallback[0].matchKeyword, "docs");
   } finally {
     globalThis.fetch = originalFetch;
+  }
+
+  // Tagging: batch coverage, failure accounting and cancel propagation.
+  const taggingRunConfig: AITaggingConfig = {
+    enabled: true,
+    batchSize: 10,
+    maxTagsPerTab: 2,
+    vocabulary: ["开发", "待读"],
+    strictVocabulary: false,
+    includeUrls: false,
+    skipPinnedAndExempt: true,
+  };
+  const validIds = new Set(["1", "2"]);
+  const objectKeyed = parseTaggingBatchResponseDetailed(
+    JSON.stringify({ "1": ["开发"], "2": ["待读"] }),
+    validIds,
+    taggingRunConfig
+  );
+  assert.ok(
+    objectKeyed.coveredTabIds.size === 2 &&
+      objectKeyed.tags["1"]?.[0] === "开发",
+    "object-keyed tagging response is accepted"
+  );
+  const snakeCase = parseTaggingBatchResponseDetailed(
+    JSON.stringify([{ tab_id: "1", tags: ["开发", null, 3] }]),
+    validIds,
+    taggingRunConfig
+  );
+  assert.ok(
+    snakeCase.coveredTabIds.has("1") &&
+      snakeCase.tags["1"]?.length === 1 &&
+      snakeCase.tags["1"][0] === "开发",
+    "snake_case tab_id and non-string tags are handled"
+  );
+
+  const makeTabs = (count: number): SideberyTab[] =>
+    Array.from({ length: count }, (_, i) => ({
+      id: String(i + 1),
+      panelId: "main",
+      parentId: -1,
+      lvl: 0,
+      title: `tab ${i + 1}`,
+      url: `https://example.test/${i + 1}`,
+    }));
+  const taggingTabs = makeTabs(20);
+  let scenario: "full" | "partial" | "empty" | "abort" = "full";
+  let taggingCall = 0;
+  let abortController: AbortController | null = null;
+  const taggingFetch = async (_input: any, init: any) => {
+    taggingCall++;
+    const body = JSON.parse(String(init?.body || "{}"));
+    const userText = body.messages?.at(-1)?.content || "";
+    const ids = Array.from(userText.matchAll(/\[([^\]]+)\]/g))
+      .map((m) => m[1])
+      .filter((id) => /^\d+$/.test(id));
+    if (scenario === "abort") {
+      abortController?.abort();
+      throw new DOMException("Aborted", "AbortError");
+    }
+    const responseIds =
+      scenario === "full"
+        ? ids
+        : scenario === "partial"
+          ? taggingCall === 1
+            ? ids
+            : ids.slice(0, 5)
+          : scenario === "empty"
+            ? taggingCall === 1
+              ? ids
+              : []
+            : [];
+    const content = JSON.stringify(
+      responseIds.map((id) => ({ tabId: id, tags: ["开发"] }))
+    );
+    return new Response(
+      JSON.stringify({ choices: [{ message: { content } }] }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  };
+  const taggingFetchOriginal = globalThis.fetch;
+  globalThis.fetch = taggingFetch as any;
+  try {
+    scenario = "full";
+    taggingCall = 0;
+    const full = await runBatchTabTagging(taggingTabs, config, taggingRunConfig);
+    assert.ok(
+      full.completedTabs === 20 &&
+        full.failedBatches === 0 &&
+        full.uncoveredTabs === 0 &&
+        full.taggedCount === 20,
+      "full tagging run reports every tab as completed"
+    );
+
+    scenario = "partial";
+    taggingCall = 0;
+    const partial = await runBatchTabTagging(taggingTabs, config, taggingRunConfig);
+    assert.ok(
+      partial.completedTabs === 15 &&
+        partial.uncoveredTabs === 5 &&
+        partial.failedBatches === 0,
+      "partial batches are reported as uncovered, not failed"
+    );
+
+    scenario = "empty";
+    taggingCall = 0;
+    const failed = await runBatchTabTagging(taggingTabs, config, taggingRunConfig);
+    assert.ok(
+      failed.completedTabs === 10 &&
+        failed.failedBatches === 1 &&
+        failed.failedTabs === 10,
+      "a batch with no returned tab ids is counted as failed, not completed"
+    );
+
+    scenario = "abort";
+    taggingCall = 0;
+    abortController = new AbortController();
+    let aborted = false;
+    try {
+      await runBatchTabTagging(taggingTabs, config, taggingRunConfig, {
+        signal: abortController.signal,
+      });
+    } catch (err: any) {
+      aborted = err?.name === "AbortError";
+    }
+    assert.ok(aborted, "user abort propagates as AbortError from batch tagging");
+  } finally {
+    globalThis.fetch = taggingFetchOriginal;
   }
   console.log("AI prompt policy, protocol boundaries, refinement metadata and conservative fallback tests passed.");
 }

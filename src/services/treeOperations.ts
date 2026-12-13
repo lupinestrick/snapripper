@@ -262,7 +262,11 @@ export function reorganizeTreeIntoCategories(
   const preservedNodes: TabTreeNode[] = [];
   const categorizedBuckets = new Map<string, TabTreeNode[]>();
 
-  categoryNames.forEach((cat) => categorizedBuckets.set(cat, []));
+  // Category names are used as bucket keys and classificationMap values. Two
+  // identical names must merge into one bucket/header; iterating the raw list
+  // would build two headers over the same children and duplicate tab ids.
+  const uniqueCategoryNames = Array.from(new Set(categoryNames));
+  uniqueCategoryNames.forEach((cat) => categorizedBuckets.set(cat, []));
   const uncategorizedBucket: TabTreeNode[] = [];
 
   for (const node of rootNodes) {
@@ -343,7 +347,7 @@ export function reorganizeTreeIntoCategories(
     };
   };
 
-  for (const key of categoryNames) {
+  for (const key of uniqueCategoryNames) {
     const catName = options?.categoryLabels?.get(key) ?? key;
     const bucket = categorizedBuckets.get(key) || [];
     if (bucket.length === 0) continue;

@@ -96,6 +96,11 @@ export function buildProcessedSnapshot(
     crossPanelMerge?: boolean;
     createGroupTab?: boolean;
     createGroupTabs?: boolean;
+    preserveTabIds?: ReadonlySet<string>;
+    categoryMeta?: ReadonlyMap<
+      string,
+      { targetPanelId?: string; color?: string; createGroup?: boolean }
+    >;
   }
 ): { processedSnapshot: SideberySnapshot; processedTree: TabTreeNode[] } {
   const primaryWinId = Object.keys(originalSnapshot.windows)[0] || "1";
@@ -106,10 +111,18 @@ export function buildProcessedSnapshot(
   const crossPanelMerge = options?.crossPanelMerge ?? true;
   const createGroupTab = options?.createGroupTabs ?? options?.createGroupTab ?? true;
 
+  // Preserved tabs must not be moved in either target mode. In panel mode
+  // removing them from the classification map is enough; in tree mode they are
+  // also passed to reorganizeTreeIntoCategories as preserveTabIds.
+  const effectiveClassification = new Map(classificationMap);
+  for (const id of options?.preserveTabIds ?? []) {
+    effectiveClassification.delete(String(id));
+  }
+
   if (targetMode === "panel") {
     const { tabs: updatedTabs, panels: updatedPanels } = reorganizeTabsIntoPanels(
       tabs,
-      classificationMap,
+      effectiveClassification,
       categories,
       originalSnapshot.panels || {}
     );
@@ -125,12 +138,19 @@ export function buildProcessedSnapshot(
     return { processedSnapshot, processedTree };
   } else {
     const originalTree = buildTabTree(tabs);
-    const processedTree = reorganizeTreeIntoCategories(originalTree, classificationMap, categoryNames, {
-      crossPanelMerge,
-      createGroupTab,
-      extensionBaseUrl,
-      targetPanelId,
-    });
+    const processedTree = reorganizeTreeIntoCategories(
+      originalTree,
+      effectiveClassification,
+      categoryNames,
+      {
+        crossPanelMerge,
+        createGroupTab,
+        extensionBaseUrl,
+        targetPanelId,
+        preserveTabIds: options?.preserveTabIds,
+        categoryMeta: options?.categoryMeta,
+      }
+    );
     const updatedTabs = flattenTabTree(processedTree);
     const processedSnapshot: SideberySnapshot = {
       ...originalSnapshot,
@@ -201,6 +221,7 @@ interface SnapshotStoreState {
   setRuleFilter: (ruleId: string | null) => void;
   setOnlyUnmatchedByRules: (val: boolean) => void;
   setAiTabTags: (tags: Record<string, string[]>) => void;
+  mergeAiTabTags: (tags: Record<string, string[]>) => void;
   clearAiTabTags: () => void;
   setAiTagFilter: (tag: string | null) => void;
 
@@ -297,44 +318,6 @@ function scheduleRowFlashClear(setFn: (partial: Partial<SnapshotStoreState>) => 
 }
 
 const SNAPSHOT_STORAGE_KEY = "snapripper-snapshot-storage";
-
-/**
- * Transient UI/AI state that must never leak across snapshot loads or resets.
- * Kept in one helper so loadSnapshot, resetToInitialSnapshot and clearAllCache
- * cannot drift apart again (previously loadSnapshot missed containerFilter,
- * AI sessions, draft rules and progress flags).
- */
-function buildTransientReset(): Partial<SnapshotStoreState> {
-  return {
-    activePanelId: null,
-    panelFilter: null,
-    containerFilter: null,
-    selectedIds: new Set<string>(),
-    expandedIds: new Set<string>(),
-    searchQuery: "",
-    onlyDuplicates: false,
-    onlyPinned: false,
-    ruleFilter: null,
-    onlyUnmatchedByRules: false,
-    aiTabTags: {},
-    aiTagFilter: null,
-    lastChangedIds: new Set<string>(),
-    proportionReport: null,
-    isAnalyzing: false,
-    isClassifying: false,
-    progressStatus: "",
-    classificationProgress: { current: 0, total: 0 },
-    aiProcessedCache: null,
-    aiChatMessages: [],
-    aiChatSessions: [],
-    activeChatSessionId: null,
-    generatingAiSessions: {},
-    isAIDiffModalOpen: false,
-    activeMergeReport: null,
-    isOverviewHopupOpen: false,
-    pendingDraftRule: null,
-  };
-}
 
 /**
  * IndexedDB storage adapter for large tab snapshots & undo stacks,
@@ -643,6 +626,8 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
   setOnlyUnmatchedByRules: (onlyUnmatchedByRules) =>
     set((s) => ({ onlyUnmatchedByRules, ruleFilter: onlyUnmatchedByRules ? null : s.ruleFilter })),
   setAiTabTags: (aiTabTags) => set({ aiTabTags }),
+  mergeAiTabTags: (tags) =>
+    set((state) => ({ aiTabTags: { ...state.aiTabTags, ...tags } })),
   clearAiTabTags: () => set({ aiTabTags: {}, aiTagFilter: null }),
   setAiTagFilter: (aiTagFilter) => set({ aiTagFilter }),
 
@@ -1235,13 +1220,36 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
       setCrossPanelMerge(options.crossPanelMerge);
     }
 
+    // Rebuild the same protection set the original apply used: excluded tabs
+    // plus every tab in a locked panel. Without this, switching target mode
+    // would push protected tabs into the uncategorized group.
+    const preserveTabIds = new Set<string>(aiProcessedCache.excludedTabIds || []);
+    const lockedPanels = new Set<string>(aiProcessedCache.excludedPanelIds || []);
+    const originalWinId =
+      Object.keys(aiProcessedCache.originalSnapshot.windows || {})[0] || "1";
+    const originalTabs =
+      aiProcessedCache.originalSnapshot.windows?.[originalWinId]?.tabs || [];
+    for (const t of originalTabs) {
+      if (lockedPanels.has(t.panelId || "main")) {
+        preserveTabIds.add(String(t.id));
+      }
+    }
+    const categoryMeta = new Map(
+      Object.entries(aiProcessedCache.categoryMeta || {})
+    );
+
     const { processedSnapshot } = buildProcessedSnapshot(
       aiProcessedCache.originalSnapshot,
       classificationMap,
       categories,
       targetMode,
       targetMode === "tree" ? targetPanelId : undefined,
-      { crossPanelMerge: resolvedCrossPanelMerge, createGroupTabs }
+      {
+        crossPanelMerge: resolvedCrossPanelMerge,
+        createGroupTabs,
+        preserveTabIds,
+        categoryMeta,
+      }
     );
 
     const updatedCache: AIProcessedCache = {

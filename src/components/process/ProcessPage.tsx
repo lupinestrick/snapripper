@@ -75,7 +75,7 @@ function currentScopeKey() {
 }
 
 export function ProcessPage() {
-  const { rawSnapshot, rootNodes, activePanelId, applySnapshotUpdate, aiProcessedCache, aiTabTags, setAiTabTags, undoStack, undo } =
+  const { rawSnapshot, rootNodes, activePanelId, applySnapshotUpdate, aiProcessedCache, aiTabTags, mergeAiTabTags, undoStack, undo } =
     useSnapshotStore();
   const {
     rulesSettings,
@@ -417,10 +417,15 @@ export function ProcessPage() {
           }
         );
         tagsMap = res.tabTags;
-        setAiTabTags(tagsMap);
+        mergeAiTabTags(tagsMap);
         if (Object.keys(tagsMap).length === 0) {
           toast.warning("AI 未返回有效标签结果");
           return;
+        }
+        if (res.failedBatches > 0 || res.uncoveredTabs > 0) {
+          toast.warning(
+            `部分页面未打标（${res.failedBatches} 批失败 / ${res.uncoveredTabs} 页未覆盖）`
+          );
         }
       } catch (err: any) {
         toast.error(`AI 打标失败: ${err?.message || "请求异常"}`);

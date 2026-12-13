@@ -111,25 +111,37 @@ function applyLocalClusterToTreeNodes(
     return { newNodes: nodes, groupsCreated: 0 };
   }
 
-  const tabIdToClusterName = new Map<string, string>();
-  const clusterNames: string[] = [];
+  // Bucket by cluster identity, never by display label. labelHint is not
+  // guaranteed unique (two domain_path / semantic_topic clusters can share the
+  // same keywords); using it as a key merged members and then created the same
+  // group twice, duplicating tab ids and subtrees in the new snapshot.
+  const clusterKeys = validClusters.map(
+    (clu, index) => `cluster_${clu.id || index}`
+  );
+  const tabIdToClusterKey = new Map<string, string>();
+  const assignedTabIds = new Set<string>();
 
-  for (const clu of validClusters) {
-    clusterNames.push(clu.labelHint);
+  validClusters.forEach((clu, index) => {
+    const key = clusterKeys[index];
     for (const tid of clu.tabIds) {
-      tabIdToClusterName.set(String(tid), clu.labelHint);
+      const idStr = String(tid);
+      // A tab must belong to at most one cluster. Ignore duplicates instead
+      // of copying the same node into two groups.
+      if (assignedTabIds.has(idStr)) continue;
+      assignedTabIds.add(idStr);
+      tabIdToClusterKey.set(idStr, key);
     }
-  }
+  });
 
   const panelIdFallback = looseNodes[0]?.tab.panelId || "main";
   const bucketMap = new Map<string, TabTreeNode[]>();
   const leftoverLoose: TabTreeNode[] = [];
 
   for (const node of looseNodes) {
-    const label = tabIdToClusterName.get(String(node.id));
-    if (label) {
-      if (!bucketMap.has(label)) bucketMap.set(label, []);
-      bucketMap.get(label)!.push(node);
+    const key = tabIdToClusterKey.get(String(node.id));
+    if (key) {
+      if (!bucketMap.has(key)) bucketMap.set(key, []);
+      bucketMap.get(key)!.push(node);
     } else {
       leftoverLoose.push(node);
     }
@@ -138,22 +150,32 @@ function applyLocalClusterToTreeNodes(
   const allocateId = createIdAllocator(collectIdsFromNodes(nodes));
   const clusterHeaderNodes: TabTreeNode[] = [];
   let groupsCreated = 0;
+  // Identical labels are disambiguated for display only; identity stays keyed
+  // by the cluster object above.
+  const labelOccurrences = new Map<string, number>();
 
-  for (const label of clusterNames) {
-    const bucket = bucketMap.get(label);
+  validClusters.forEach((clu, index) => {
+    const bucket = bucketMap.get(clusterKeys[index]);
     if (!bucket || bucket.length < 2) {
       if (bucket) leftoverLoose.push(...bucket);
-      continue;
+      return;
     }
+
+    const baseLabel = clu.labelHint || "cluster";
+    const occurrence = (labelOccurrences.get(baseLabel) || 0) + 1;
+    labelOccurrences.set(baseLabel, occurrence);
+    const displayLabel = occurrence > 1 ? `${baseLabel} (${occurrence})` : baseLabel;
 
     const targetPanel = bucket[0]?.tab.panelId || panelIdFallback;
     const headerId = createGroupTab
       ? allocateId("group_clu")
       : allocateId("cat_cluster");
     const headerUrl = createGroupTab
-      ? `${extensionBaseUrl}/sidebery/group.html#${encodeURIComponent(label)}`
-      : `about:blank#cluster=${encodeURIComponent(label)}`;
-    const headerTitle = createGroupTab ? label : `📁 [${label}] (${bucket.length})`;
+      ? `${extensionBaseUrl}/sidebery/group.html#${encodeURIComponent(displayLabel)}`
+      : `about:blank#cluster=${encodeURIComponent(displayLabel)}`;
+    const headerTitle = createGroupTab
+      ? displayLabel
+      : `📁 [${displayLabel}] (${bucket.length})`;
 
     const headerTab: SideberyTab = {
       id: headerId,
@@ -164,7 +186,7 @@ function applyLocalClusterToTreeNodes(
       url: headerUrl,
       folded: true,
       isGroup: createGroupTab,
-      customTitle: createGroupTab ? null : `📁 [${label}]`,
+      customTitle: createGroupTab ? null : `📁 [${displayLabel}]`,
     };
 
     clusterHeaderNodes.push({
@@ -173,7 +195,7 @@ function applyLocalClusterToTreeNodes(
       depth: 0,
       isCategoryHeader: true,
       isGroup: createGroupTab,
-      categoryName: label,
+      categoryName: displayLabel,
       children: bucket.map((child) => ({
         ...child,
         depth: 1,
@@ -187,7 +209,7 @@ function applyLocalClusterToTreeNodes(
     });
 
     groupsCreated++;
-  }
+  });
 
   return {
     newNodes: [...pinnedOrGrouped, ...clusterHeaderNodes, ...leftoverLoose],

@@ -615,7 +615,9 @@ export async function sendAIConversationRequest(
 
   const controller = new AbortController();
   const timeoutMs = callCfg.timeoutSeconds * 1000;
+  let didTimeout = false;
   const timeoutId = setTimeout(() => {
+    didTimeout = true;
     controller.abort();
   }, timeoutMs);
 
@@ -914,8 +916,16 @@ export async function sendAIConversationRequest(
 
     return content;
   } catch (err: any) {
-    if (err.name === "AbortError" || controller.signal.aborted) {
-      throw new Error(`AI 请求超时 (${timeoutMs / 1000} 秒未收到响应)，请检查网络连接或更换模型`);
+    if (err?.name === "AbortError" || controller.signal.aborted) {
+      // Distinguish a user-initiated cancel from an internal timeout: callers
+      // rely on AbortError to show "已中止" instead of a misleading timeout.
+      if (didTimeout) {
+        throw new Error(`AI 请求超时 (${timeoutMs / 1000} 秒未收到响应)，请检查网络连接或更换模型`);
+      }
+      if (options?.signal?.aborted) {
+        throw new DOMException("Aborted", "AbortError");
+      }
+      throw err;
     }
     if (err instanceof TypeError && err.message.includes("fetch")) {
       throw new Error(`无法连接到 AI 服务端点 (${currentEndpoint || baseUrl})，请检查网络连接与 Base URL`);

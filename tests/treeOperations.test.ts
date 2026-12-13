@@ -234,6 +234,25 @@ export function runTreeOperationsTests() {
     "reorganizeTreeIntoCategories recursively updates panelId and lvl on deep descendants"
   );
 
+  // Duplicate category names must merge into one bucket/header; iterating raw
+  // names would build two headers over the same children and duplicate tab ids.
+  const duplicateCategoryTree = reorganizeTreeIntoCategories(
+    tree,
+    classificationMap,
+    ["前端开发", "前端开发"]
+  );
+  const duplicateCategoryIds = flattenTabTree(duplicateCategoryTree).map((t) =>
+    String(t.id)
+  );
+  assert(
+    new Set(duplicateCategoryIds).size === duplicateCategoryIds.length,
+    "Duplicate category names do not duplicate tab ids"
+  );
+  assert(
+    duplicateCategoryTree.filter((n) => n.categoryName === "前端开发").length === 1,
+    "Duplicate category names produce a single header"
+  );
+
   console.log(`Tree Operations Tests Completed: ${passed} passed, ${failed} failed.\n`);
   return failed === 0;
 }

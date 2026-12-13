@@ -171,6 +171,16 @@ export interface AIProcessedCache {
   };
   targetMode: "tree" | "panel";
   targetPanelId?: string;
+  /** Tab ids (including locked-panel tabs) that must stay in place when the
+   * tree preview is re-derived from a different target mode. */
+  excludedTabIds?: string[];
+  /** Panels whose tabs must stay in place. */
+  excludedPanelIds?: string[];
+  /** Per-category overrides used by the tree path. */
+  categoryMeta?: Record<
+    string,
+    { targetPanelId?: string; color?: string; createGroup?: boolean }
+  >;
 }
 
 export type ClusterGranularity = "coarse" | "balanced" | "fine";

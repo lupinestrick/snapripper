@@ -900,6 +900,11 @@ export function applySchemeToSnapshot(
       categoryCounts,
     },
     targetMode,
+    // Keep the exclusion/protection metadata so switching target mode in the
+    // diff modal can re-derive the preview without moving excluded/locked tabs.
+    excludedTabIds: Array.from(preserveTabIds),
+    excludedPanelIds: Array.from(lockedPanels),
+    categoryMeta: Object.fromEntries(categoryMeta),
   };
 }
 
