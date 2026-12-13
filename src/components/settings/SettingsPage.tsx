@@ -749,7 +749,7 @@ export function SettingsPage() {
                           ))}
                           <button
                             type="button"
-                            title="自定义"
+                            title="自定义强调色"
                             aria-label="自定义强调色"
                             aria-pressed={parkAccent === "custom"}
                             onClick={() => setParkAccent("custom")}
@@ -757,34 +757,73 @@ export function SettingsPage() {
                               width: "100%",
                               aspectRatio: "1 / 1",
                               borderRadius: "9999px",
-                              background: "conic-gradient(#e93d82, #f59e0b, #30a46c, #0090ff, #8e4ec6, #e93d82)",
+                              background:
+                                parkAccent === "custom"
+                                  ? parkCustomAccent
+                                  : "conic-gradient(from 180deg, #e93d82, #f59e0b, #30a46c, #0090ff, #8e4ec6, #e93d82)",
                               border: "none",
                               padding: 0,
                               cursor: "pointer",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              color: "#ffffff",
                               boxShadow: parkAccent === "custom"
                                 ? "0 0 0 2px var(--bg-card), 0 0 0 4px var(--accent)"
                                 : "inset 0 0 0 1px rgba(0, 0, 0, 0.14)",
-                              transition: "box-shadow 0.15s ease",
+                              transition: "box-shadow 0.15s ease, transform 0.15s ease",
                             }}
-                          />
+                          >
+                            <Palette
+                              size={12}
+                              style={{
+                                filter: "drop-shadow(0 1px 2px rgba(0,0,0,0.45))",
+                              }}
+                            />
+                          </button>
                         </div>
 
                         {parkAccent === "custom" && (
-                          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                            <input
-                              type="color"
-                              value={parkCustomAccent}
-                              onChange={(e) => setParkCustomAccent(e.target.value)}
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: "0.45rem",
+                              padding: "0.35rem 0.5rem",
+                              borderRadius: "var(--radius-control, 6px)",
+                              border: "1px solid var(--border-subtle)",
+                              backgroundColor: "var(--bg-subtle)",
+                            }}
+                          >
+                            <label
+                              title="点击打开系统取色器"
                               style={{
-                                width: "32px",
-                                height: "32px",
-                                border: "1px solid var(--border-subtle)",
-                                borderRadius: "6px",
-                                padding: "2px",
+                                position: "relative",
+                                width: "24px",
+                                height: "24px",
+                                borderRadius: "50%",
+                                backgroundColor: parkCustomAccent,
+                                boxShadow: "inset 0 0 0 1px rgba(0,0,0,0.16), 0 1px 2px rgba(0,0,0,0.08)",
                                 cursor: "pointer",
-                                backgroundColor: "transparent",
+                                flexShrink: 0,
+                                overflow: "hidden",
                               }}
-                            />
+                            >
+                              <input
+                                type="color"
+                                value={normalizeParkCustomAccent(parkCustomAccent)}
+                                onChange={(e) => setParkCustomAccent(e.target.value)}
+                                style={{
+                                  position: "absolute",
+                                  inset: 0,
+                                  opacity: 0,
+                                  width: "100%",
+                                  height: "100%",
+                                  cursor: "pointer",
+                                }}
+                              />
+                            </label>
+
                             <input
                               type="text"
                               value={parkCustomAccent}
@@ -792,18 +831,43 @@ export function SettingsPage() {
                               onBlur={(e) => setParkCustomAccent(normalizeParkCustomAccent(e.target.value))}
                               placeholder="#e93d82"
                               maxLength={7}
+                              aria-label="自定义强调色 Hex"
                               style={{
                                 flex: 1,
-                                padding: "0.3rem 0.5rem",
-                                borderRadius: "var(--radius-btn, 6px)",
-                                border: "1px solid var(--border-subtle)",
-                                backgroundColor: "var(--bg-subtle)",
+                                minWidth: 0,
+                                padding: "0.2rem 0.35rem",
+                                border: "none",
+                                backgroundColor: "transparent",
                                 color: "var(--text-main)",
                                 fontSize: "0.78rem",
+                                fontWeight: 600,
                                 fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+                                textTransform: "uppercase",
                                 outline: "none",
                               }}
                             />
+
+                            <button
+                              type="button"
+                              onClick={() => setParkAccent("crimson")}
+                              title="恢复默认 Crimson"
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "0.2rem",
+                                padding: "0.2rem 0.45rem",
+                                borderRadius: "9999px",
+                                border: "1px solid var(--border-subtle)",
+                                backgroundColor: "var(--bg-card)",
+                                color: "var(--text-muted)",
+                                fontSize: "0.68rem",
+                                cursor: "pointer",
+                                flexShrink: 0,
+                              }}
+                            >
+                              <RotateCcw size={10} />
+                              <span>重置</span>
+                            </button>
                           </div>
                         )}
                       </div>
