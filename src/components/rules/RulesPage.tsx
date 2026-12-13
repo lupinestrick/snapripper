@@ -24,6 +24,7 @@ import { RulesSettingsHopup } from "./RulesSettingsHopup";
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
 import { Dialog } from "@/components/ui/dialog";
 import { matchTabWithRule } from "@/services/ruleEngine";
+import { buildRulesBackupEnvelope, buildRulesBackupFilename, parseBackupJson, serializeRulesBackup } from "@/services/configBackup";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -359,7 +360,6 @@ export function RulesPage() {
     deleteRule,
     toggleRule,
     reorderRules,
-    exportRulesJSON,
     setActivePage,
   } = useConfigStore();
 
@@ -461,22 +461,36 @@ export function RulesPage() {
   }, [previewStats]);
 
   const handleExport = () => {
-    const jsonStr = exportRulesJSON();
-    const blob = new Blob([jsonStr], { type: "application/json" });
+    const envelope = buildRulesBackupEnvelope(rulesSettings);
+    const jsonStr = serializeRulesBackup(envelope);
+    const blob = new Blob([jsonStr], { type: "application/json;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `snapripper-rules-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = buildRulesBackupFilename();
+    a.style.display = "none";
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 5_000_000) {
+      toast.error("文件过大，超过 5MB 上限");
+      e.target.value = "";
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (event) => {
-      setImportSource({ name: file.name, json: String(event.target?.result || "") });
+      const raw = String(event.target?.result || "");
+      if (parseBackupJson(raw).kind === "config") {
+        toast.warning("这是完整配置备份，请到系统设置导入");
+        return;
+      }
+      setImportSource({ name: file.name, json: raw });
     };
     reader.onerror = () => toast.error("读取规则文件失败");
     reader.readAsText(file);

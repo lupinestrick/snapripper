@@ -34,6 +34,30 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isPositiveInteger = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 
+/** Hardening limits for imported rules (defense against abusive/huge files). */
+export const MAX_RULES_COUNT = 2000;
+export const MAX_CONDITIONS_PER_RULE = 50;
+export const MAX_REGEX_LENGTH = 1000;
+export const MAX_MIN_THRESHOLD = 100;
+export const MAX_TARGET_PANEL_NAME_LENGTH = 120;
+export const MAX_RULE_NAME_LENGTH = 200;
+const MAX_CONDITION_VALUE_LENGTH = 1000;
+const MAX_MATCH_TEXT_LENGTH = 2000;
+const MAX_TARGET_SCOPE_ID_LENGTH = 200;
+const MAX_RULE_ID_LENGTH = 200;
+/** Recognized rule keys; unknown keys warn instead of being silently dropped. */
+const RULE_KEYS = new Set([
+  "id", "name", "enabled", "scope", "targetScopeId", "matchMode", "conditions",
+  "action", "matchDomain", "matchKeyword", "minThreshold", "color",
+]);
+const ACTION_KEYS = new Set(["type", "createGroup", "targetPanelId", "targetPanelName"]);
+const CONDITION_KEYS = new Set(["id", "field", "operator", "value"]);
+const SETTING_KEYS = new Set([
+  "format", "version", "exportedAt", "settings", "rules",
+  "treatExistingGroupsAsUnit", "defaultMinThreshold", "crossPanelMerge", "createGroupTabs",
+]);
+const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{3}$|^#[0-9a-fA-F]{6}$/;
+
 export function getRuleValidationContext(snapshot?: SideberySnapshot | null): RuleValidationContext {
   if (!snapshot) return {};
   const panelIds = new Set(Object.keys(snapshot.panels || {}));
@@ -59,8 +83,14 @@ export function validateRules(input: unknown, context: RuleValidationContext = {
     add("rules", "规则列表必须是数组");
     return { valid: false, rules, issues };
   }
+  let ruleInputs: unknown[] = input;
+  if (ruleInputs.length > MAX_RULES_COUNT) {
+    add("rules", `规则数量超过上限 ${MAX_RULES_COUNT} 条（共 ${ruleInputs.length} 条）`);
+    // Keep validating so the user sees every problem, but never import the rest.
+    ruleInputs = ruleInputs.slice(0, MAX_RULES_COUNT);
+  }
   const seenIds = new Set<string>();
-  input.forEach((value: unknown, index: number) => {
+  ruleInputs.forEach((value: unknown, index: number) => {
     const path = `rules[${index}]`;
     const errorsBefore = errorCount;
     if (!isRecord(value)) {
@@ -78,15 +108,20 @@ export function validateRules(input: unknown, context: RuleValidationContext = {
     };
     const id = text("id", context.requireIds ? "" : `draft_${index}`);
     if (!id) add(`${path}.id`, "规则 ID 不能为空");
+    if (id.length > MAX_RULE_ID_LENGTH) add(`${path}.id`, `规则 ID 过长（上限 ${MAX_RULE_ID_LENGTH} 字符）`);
     if (seenIds.has(id)) add(`${path}.id`, `规则 ID 重复：${id}`);
     seenIds.add(id);
+    for (const key of Object.keys(value)) {
+      if (!RULE_KEYS.has(key)) add(`${path}.${key}`, "未知字段将被忽略", "warning");
+    }
     const name = text("name");
     if (!name) add(`${path}.name`, "请输入规则名称");
+    if (name.length > MAX_RULE_NAME_LENGTH) add(`${path}.name`, `规则名称过长（上限 ${MAX_RULE_NAME_LENGTH} 字符）`);
     const enabled = value.enabled === undefined ? true : value.enabled;
     if (typeof enabled !== "boolean") add(`${path}.enabled`, "启用状态必须是布尔值");
     const scope = value.scope === undefined ? "all" : value.scope;
     if (typeof scope !== "string" || !scopes.includes(scope)) add(`${path}.scope`, "作用域无效");
-    const targetScopeId = text("targetScopeId");
+    let targetScopeId = text("targetScopeId");
     const checkTarget = (target: string, ids: string[] | undefined, targetPath: string, label: string) => {
       if (!target) add(targetPath, `请选择${label}`);
       else if (ids && !ids.includes(target)) add(targetPath, `${label}不存在：${target}`);
@@ -94,23 +129,43 @@ export function validateRules(input: unknown, context: RuleValidationContext = {
     };
     if (scope === "panel") checkTarget(targetScopeId, context.panelIds, `${path}.targetScopeId`, "作用域面板");
     if (scope === "container") checkTarget(targetScopeId, context.containerIds, `${path}.targetScopeId`, "作用域容器");
+    if (scope === "all" && targetScopeId) {
+      add(`${path}.targetScopeId`, "作用域为“全部”时将忽略并清除目标作用域 ID", "warning");
+      targetScopeId = "";
+    }
+    if (targetScopeId.length > MAX_TARGET_SCOPE_ID_LENGTH) add(`${path}.targetScopeId`, `目标作用域 ID 过长（上限 ${MAX_TARGET_SCOPE_ID_LENGTH} 字符）`);
     const matchDomain = text("matchDomain");
     const matchKeyword = text("matchKeyword");
+    if (matchDomain.length > MAX_MATCH_TEXT_LENGTH) add(`${path}.matchDomain`, `匹配域名过长（上限 ${MAX_MATCH_TEXT_LENGTH} 字符）`);
+    if (matchKeyword.length > MAX_MATCH_TEXT_LENGTH) add(`${path}.matchKeyword`, `匹配关键词过长（上限 ${MAX_MATCH_TEXT_LENGTH} 字符）`);
     const conditions: RuleCondition[] = [];
     if (value.conditions !== undefined && !Array.isArray(value.conditions)) add(`${path}.conditions`, "条件必须是数组");
     if (Array.isArray(value.conditions)) {
-      value.conditions.forEach((condition: unknown, cIndex: number) => {
+      if (value.conditions.length > MAX_CONDITIONS_PER_RULE) {
+        add(`${path}.conditions`, `单条规则条件数量超过上限 ${MAX_CONDITIONS_PER_RULE} 条（共 ${value.conditions.length} 条）`);
+      }
+      value.conditions.slice(0, MAX_CONDITIONS_PER_RULE).forEach((condition: unknown, cIndex: number) => {
         const cPath = `${path}.conditions[${cIndex}]`;
         if (!isRecord(condition)) { add(cPath, "条件必须是对象"); return; }
+        for (const key of Object.keys(condition)) {
+          if (!CONDITION_KEYS.has(key)) add(`${cPath}.${key}`, "未知字段将被忽略", "warning");
+        }
         if (typeof condition.field !== "string" || !fields.includes(condition.field)) add(`${cPath}.field`, "条件字段无效");
         if (typeof condition.operator !== "string" || !operators.includes(condition.operator)) add(`${cPath}.operator`, "条件操作符无效");
         if (typeof condition.value !== "string" || !condition.value.trim()) add(`${cPath}.value`, "请填写非空条件值");
+        if (typeof condition.value === "string" && condition.value.length > MAX_CONDITION_VALUE_LENGTH) {
+          add(`${cPath}.value`, `条件值过长（上限 ${MAX_CONDITION_VALUE_LENGTH} 字符）`);
+        }
         if (condition.operator === "regex" && typeof condition.value === "string") {
-          try { new RegExp(condition.value.trim(), "i"); }
-          catch { add(`${cPath}.value`, "正则表达式无效"); }
+          if (condition.value.trim().length > MAX_REGEX_LENGTH) {
+            add(`${cPath}.value`, `正则表达式过长（上限 ${MAX_REGEX_LENGTH} 字符）`);
+          } else {
+            try { new RegExp(condition.value.trim(), "i"); }
+            catch { add(`${cPath}.value`, "正则表达式无效"); }
+          }
         }
         if (condition.id !== undefined && (typeof condition.id !== "string" || !condition.id.trim())) add(`${cPath}.id`, "条件 ID 无效");
-        conditions.push({ id: typeof condition.id === "string" ? condition.id : `${id}_c${cIndex}`,
+        conditions.push({ id: typeof condition.id === "string" && condition.id.trim() ? condition.id : `${id}_c${cIndex}`,
           field: condition.field as RuleCondition["field"], operator: condition.operator as RuleCondition["operator"],
           value: typeof condition.value === "string" ? condition.value.trim() : "" });
       });
@@ -120,28 +175,39 @@ export function validateRules(input: unknown, context: RuleValidationContext = {
     if (matchMode !== "all" && matchMode !== "any") add(`${path}.matchMode`, "条件组合方式无效");
     const minThreshold = value.minThreshold === undefined ? 2 : value.minThreshold;
     if (!isPositiveInteger(minThreshold)) add(`${path}.minThreshold`, "最低成组数量必须是正整数");
+    else if (minThreshold > MAX_MIN_THRESHOLD) add(`${path}.minThreshold`, `最低成组数量不能超过 ${MAX_MIN_THRESHOLD}`);
     let action: RuleAction = { type: "group", createGroup: true };
     if (value.action !== undefined) {
       if (!isRecord(value.action) || typeof value.action.type !== "string" || !actions.includes(value.action.type)) add(`${path}.action`, "执行动作无效");
       else {
         const rawAction = value.action;
+        for (const key of Object.keys(rawAction)) {
+          if (!ACTION_KEYS.has(key)) add(`${path}.action.${key}`, "未知字段将被忽略", "warning");
+        }
         if (rawAction.createGroup !== undefined && typeof rawAction.createGroup !== "boolean") add(`${path}.action.createGroup`, "建组开关必须是布尔值");
         if (rawAction.targetPanelId !== undefined && typeof rawAction.targetPanelId !== "string") add(`${path}.action.targetPanelId`, "目标面板 ID 必须是字符串");
         if (rawAction.targetPanelName !== undefined && typeof rawAction.targetPanelName !== "string") add(`${path}.action.targetPanelName`, "目标面板名称必须是字符串");
+        const trimmedPanelName = typeof rawAction.targetPanelName === "string" ? rawAction.targetPanelName.trim() : undefined;
+        if (trimmedPanelName !== undefined && trimmedPanelName.length > MAX_TARGET_PANEL_NAME_LENGTH) {
+          add(`${path}.action.targetPanelName`, `目标面板名称过长（上限 ${MAX_TARGET_PANEL_NAME_LENGTH} 字符）`);
+        }
         action = { type: rawAction.type as RuleAction["type"],
           createGroup: rawAction.createGroup as boolean | undefined,
           targetPanelId: typeof rawAction.targetPanelId === "string" ? rawAction.targetPanelId.trim() : undefined,
-          targetPanelName: typeof rawAction.targetPanelName === "string" ? rawAction.targetPanelName : undefined };
+          targetPanelName: trimmedPanelName || undefined };
         if (action.type === "moveToPanel" || action.type === "groupAndMove") checkTarget(action.targetPanelId || "", context.panelIds, `${path}.action.targetPanelId`, "目标面板");
       }
     }
     if (value.color !== undefined && typeof value.color !== "string") add(`${path}.color`, "颜色必须是字符串");
+    else if (typeof value.color === "string" && value.color.trim() && !HEX_COLOR_PATTERN.test(value.color.trim())) {
+      add(`${path}.color`, "颜色必须是 #rgb 或 #rrggbb 格式");
+    }
     if (errorCount === errorsBefore) {
       rules.push({ id, name, enabled: enabled as boolean, scope: scope as CategorizationRule["scope"],
         targetScopeId: targetScopeId || undefined, matchMode: matchMode as CategorizationRule["matchMode"],
         ...(conditions.length ? { conditions } : {}), matchDomain: matchDomain || undefined,
         matchKeyword: matchKeyword || undefined, action, minThreshold: minThreshold as number,
-        color: typeof value.color === "string" ? value.color : undefined });
+        color: typeof value.color === "string" && value.color.trim() ? value.color.trim() : undefined });
     }
   });
   return { valid: !issues.some(i => i.severity === "error"), rules, issues };
@@ -152,19 +218,45 @@ export function parseRulesImport(json: string, context: RuleValidationContext = 
   try { parsed = JSON.parse(json); }
   catch { return { valid: false, issues: [{ severity: "error", path: "file", message: "文件不是合法 JSON" }] }; }
   if (!isRecord(parsed)) return { valid: false, issues: [{ severity: "error", path: "file", message: "请选择包含 rules 数组的规则配置文件" }] };
-  const result = validateRules(parsed.rules, { ...context, requireIds: true });
-  const issues = [...result.issues];
-  for (const key of ["treatExistingGroupsAsUnit", "crossPanelMerge", "createGroupTabs"] as const) {
-    if (parsed[key] !== undefined && typeof parsed[key] !== "boolean") issues.push({ severity: "error", path: key, message: "必须是布尔值" });
+  const issues: RuleValidationIssue[] = [];
+  let source: Record<string, unknown> = parsed;
+  // A full config backup carries rules under sections.rules; the dedicated
+  // config importer (系统设置) owns it, so reject it here with clear guidance.
+  if (parsed.format === "snapripper-config") {
+    return {
+      valid: false,
+      issues: [{ severity: "error", path: "file", message: "这是完整配置备份，请到系统设置导入" }],
+    };
   }
-  if (parsed.defaultMinThreshold !== undefined && !isPositiveInteger(parsed.defaultMinThreshold)) issues.push({ severity: "error", path: "defaultMinThreshold", message: "最低成组数量必须是正整数" });
+  if (parsed.format !== undefined) {
+    // snapripper-rules envelope: validate nested settings, unwrap below.
+    if (parsed.format !== "snapripper-rules") {
+      return { valid: false, issues: [{ severity: "error", path: "file", message: "无法识别的文件格式，请选择规则备份文件" }] };
+    }
+    if (!isRecord(parsed.settings)) {
+      return { valid: false, issues: [{ severity: "error", path: "file", message: "规则备份缺少 settings 对象" }] };
+    }
+    source = parsed.settings;
+  }
+  const result = validateRules(source.rules, { ...context, requireIds: true });
+  issues.push(...result.issues);
+  for (const key of ["treatExistingGroupsAsUnit", "crossPanelMerge", "createGroupTabs"] as const) {
+    if (source[key] !== undefined && typeof source[key] !== "boolean") issues.push({ severity: "error", path: key, message: "必须是布尔值" });
+  }
+  if (source.defaultMinThreshold !== undefined && !isPositiveInteger(source.defaultMinThreshold)) issues.push({ severity: "error", path: "defaultMinThreshold", message: "最低成组数量必须是正整数" });
+  else if (typeof source.defaultMinThreshold === "number" && source.defaultMinThreshold > MAX_MIN_THRESHOLD) {
+    issues.push({ severity: "error", path: "defaultMinThreshold", message: `最低成组数量不能超过 ${MAX_MIN_THRESHOLD}` });
+  }
+  for (const key of Object.keys(source)) {
+    if (!SETTING_KEYS.has(key)) issues.push({ severity: "warning", path: key, message: "未知字段将被忽略" });
+  }
   if (issues.some(i => i.severity === "error")) return { valid: false, issues };
   return { valid: true, issues, settings: {
     rules: result.rules,
-    treatExistingGroupsAsUnit: (parsed.treatExistingGroupsAsUnit as boolean | undefined) ?? true,
-    defaultMinThreshold: (parsed.defaultMinThreshold as number | undefined) ?? 2,
-    ...(parsed.crossPanelMerge !== undefined ? { crossPanelMerge: parsed.crossPanelMerge as boolean } : {}),
-    ...(parsed.createGroupTabs !== undefined ? { createGroupTabs: parsed.createGroupTabs as boolean } : {}),
+    treatExistingGroupsAsUnit: (source.treatExistingGroupsAsUnit as boolean | undefined) ?? true,
+    defaultMinThreshold: (source.defaultMinThreshold as number | undefined) ?? 2,
+    ...(source.crossPanelMerge !== undefined ? { crossPanelMerge: source.crossPanelMerge as boolean } : {}),
+    ...(source.createGroupTabs !== undefined ? { createGroupTabs: source.createGroupTabs as boolean } : {}),
   } };
 }
 

@@ -21,6 +21,13 @@ import { UnifiedTabs } from "@/components/ui/tabs";
 import { Input, Textarea } from "@/components/ui/input";
 import { PanelLoadBar } from "@/components/ui/PanelLoadBar";
 import {
+  buildSnapshotDataBackupFilename,
+  buildCurrentSnapshotDataBackup,
+  parseSnapshotDataBackup,
+  restoreSnapshotDataBackup,
+  serializeSnapshotDataBackup,
+} from "@/services/snapshotDataBackup";
+import {
   ArrowLeft,
   Check,
   ClipboardPaste,
@@ -33,6 +40,8 @@ import {
   GitCompare,
   Globe,
   RotateCcw,
+  Database,
+  FileArchive,
   Search,
   Trash2,
   Upload,
@@ -67,6 +76,7 @@ function downloadTextFile(content: string, filename: string, mimeType: string) {
 
 export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupModalProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const snapshotDataFileInputRef = useRef<HTMLInputElement>(null);
   const {
     rawSnapshot,
     initialSnapshot,
@@ -223,6 +233,57 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
     reader.readAsText(file);
   };
 
+  const handleDownloadSnapshotData = () => {
+    try {
+      const envelope = buildCurrentSnapshotDataBackup();
+      const filename = buildSnapshotDataBackupFilename();
+      downloadTextFile(serializeSnapshotDataBackup(envelope), filename, "application/json");
+      toast.success(`已导出快照数据包 ${filename}`);
+    } catch (err: any) {
+      toast.error(err?.message || "导出快照数据包失败");
+    }
+  };
+
+  const handleImportSnapshotDataJson = async (content: string, sourceName: string) => {
+    const parsed = parseSnapshotDataBackup(content);
+    if (!parsed.ok) {
+      // strict is off in this repo, so match the codebase's `any` error idiom
+      // instead of relying on discriminated-union narrowing.
+      toast.error((parsed as { error: string }).error);
+      return;
+    }
+
+    const ok = await confirmAction({
+      title: "导入快照数据包确认",
+      message:
+        "导入将以数据包替换当前快照（含 AI 标签与聊天记录），并重置撤销记录，当前未保存的修改将丢失。确定继续吗？",
+      confirmLabel: "替换并导入",
+      destructive: true,
+    });
+    if (!ok) return;
+
+    const result = restoreSnapshotDataBackup(parsed.envelope);
+    if (!result.ok) {
+      toast.error(result.error || "恢复快照数据失败");
+      return;
+    }
+    if (result.warnings.length > 0) {
+      toast.warning(result.warnings.join("；"));
+    }
+    toast.success(`已载入快照数据包「${sourceName}」`);
+  };
+
+  const handleSnapshotDataFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      void handleImportSnapshotDataJson(String(ev.target?.result || ""), file.name);
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  };
+
   const handleRestoreInitial = async () => {
     if (!baselineDiff.hasChanges) return;
     const ok = await confirmAction({
@@ -356,6 +417,13 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
             accept=".json"
             style={{ display: "none" }}
             onChange={handleFileChange}
+          />
+          <input
+            ref={snapshotDataFileInputRef}
+            type="file"
+            accept=".json"
+            style={{ display: "none" }}
+            onChange={handleSnapshotDataFileChange}
           />
 
           {/* Header */}
@@ -975,6 +1043,56 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                     </div>
                   </div>
                 )}
+
+                {/* Snapshot Data Package — full-fidelity restore file, kept apart from the Sidebery exports */}
+                <div
+                  style={{
+                    padding: "0.8rem 0.95rem",
+                    borderRadius: "0.85rem",
+                    backgroundColor: "var(--bg-card)",
+                    border: "1px solid var(--border-card)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "0.45rem",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.82rem", fontWeight: 600 }}>
+                      <FileArchive size={14} style={{ color: "var(--accent)" }} />
+                      <span>快照数据包</span>
+                    </div>
+                    <Badge variant="outline" style={{ fontSize: "0.66rem", color: "var(--danger)" }}>
+                      含浏览数据
+                    </Badge>
+                  </div>
+                  <div style={{ fontSize: "0.72rem", lineHeight: 1.6, color: "var(--text-muted)" }}>
+                    一次性备份当前快照的标签标题与网址、AI 标签、分类分析报告及全部聊天记录，可整包迁移到另一台设备并完整恢复。
+                    文件为未加密的 JSON，请勿外传。
+                  </div>
+                  <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+                    <Button
+                      type="button"
+                      variant="solid"
+                      size="xs"
+                      pill
+                      disabled={!rawSnapshot && !initialSnapshot}
+                      onClick={handleDownloadSnapshotData}
+                    >
+                      <Database size={12} />
+                      <span>导出数据包</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      pill
+                      onClick={() => snapshotDataFileInputRef.current?.click()}
+                    >
+                      <Upload size={12} />
+                      <span>导入数据包</span>
+                    </Button>
+                  </div>
+                </div>
               </div>
 
               {/* RIGHT COLUMN: Filtered Multi-Format Export Studio */}

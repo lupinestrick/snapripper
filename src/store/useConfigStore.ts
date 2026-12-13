@@ -554,9 +554,28 @@ export const useConfigStore = create<ConfigState>()(
           const nextVisible = (existingDropdown.visibleProviders || []).filter((p) => p !== id);
           const isDeletingActive = state.aiConfig.provider === id;
 
+          // Drop the deleted provider's entries from every per-slot pool so no
+          // orphan API key / URL / model / pinned list survives deletion.
+          const omitSlot = <T,>(pool: Record<string, T> | undefined): Record<string, T> | undefined => {
+            if (!pool || !(id in pool)) return pool;
+            const next = { ...pool };
+            delete next[id];
+            return next;
+          };
+          const cleanedApiKeys = omitSlot(state.aiConfig.apiKeys);
+          const cleanedBaseURLs = omitSlot(state.aiConfig.baseURLs);
+          const cleanedModels = omitSlot(state.aiConfig.models);
+          const cleanedCachedModels = omitSlot(state.aiConfig.cachedModels);
+          const cleanedPinnedModels = omitSlot(state.aiConfig.pinnedModels);
+
           let nextConfig = {
             ...state.aiConfig,
             customProviders: remaining,
+            ...(cleanedApiKeys !== undefined ? { apiKeys: cleanedApiKeys } : {}),
+            ...(cleanedBaseURLs !== undefined ? { baseURLs: cleanedBaseURLs } : {}),
+            ...(cleanedModels !== undefined ? { models: cleanedModels } : {}),
+            ...(cleanedCachedModels !== undefined ? { cachedModels: cleanedCachedModels } : {}),
+            ...(cleanedPinnedModels !== undefined ? { pinnedModels: cleanedPinnedModels } : {}),
           };
 
           if (isDeletingActive) {

@@ -9,6 +9,10 @@ import { runSchemeQualityTests } from "./schemeQuality.test";
 import { runRuleReliabilityTests } from "./ruleReliability.test";
 import { runAiPromptPolicyTests } from "./aiPromptPolicy.test";
 import { runAiTaggingTests } from "./aiTagging.test";
+import { runConfigBackupTests } from "./configBackup.test";
+import { runConfigBackupImportTests } from "./configBackupImport.test";
+import { runCredentialBackupTests } from "./credentialBackup.test";
+import { runSnapshotDataBackupTests } from "./snapshotDataBackup.test";
 
 console.log("==========================================");
 console.log("   SnapRipper Automated Test Suite");
@@ -23,9 +27,15 @@ runClusterRefineTests();
 runClusterIntegrityTests();
 runSchemeQualityTests();
 const p6 = runAiTaggingTests();
+const p7 = runConfigBackupTests();
+const p8 = runConfigBackupImportTests();
+const p9 = runSnapshotDataBackupTests();
 
-runAiPromptPolicyTests().then(() => runRuleReliabilityTests()).then(() => {
-  if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6) {
+runAiPromptPolicyTests()
+  .then(() => runRuleReliabilityTests())
+  .then(() => runCredentialBackupTests())
+  .then((p10) => {
+  if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10) {
     console.log("\n🎉 ALL TESTS PASSED SUCCESSFULLY!");
     process.exit(0);
   } else {

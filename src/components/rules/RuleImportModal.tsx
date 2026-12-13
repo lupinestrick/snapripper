@@ -10,6 +10,7 @@ import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useRulesUndoStore } from "@/store/useRulesUndoStore";
 import { toast } from "@/store/useFeedbackStore";
 import { getRuleValidationContext, parseRulesImport, prepareRulesImport, type RuleImportMode } from "@/services/ruleValidation";
+import { parseBackupJson } from "@/services/configBackup";
 import { Upload, FileJson, AlertTriangle, CheckCircle2, X } from "lucide-react";
 
 export function RuleImportModal({ source, onClose }: {
@@ -20,6 +21,7 @@ export function RuleImportModal({ source, onClose }: {
   const current = useConfigStore(s => s.rulesSettings);
   const snapshot = useSnapshotStore(s => s.rawSnapshot);
   const parsed = useMemo(() => parseRulesImport(source.json, getRuleValidationContext(snapshot)), [source.json, snapshot]);
+  const backupKind = useMemo(() => parseBackupJson(source.json).kind, [source.json]);
   const plan = parsed.settings ? prepareRulesImport(current, parsed.settings, mode) : null;
   const errors = parsed.issues.filter(issue => issue.severity === "error");
   const warnings = parsed.issues.filter(issue => issue.severity === "warning");
@@ -109,9 +111,14 @@ export function RuleImportModal({ source, onClose }: {
                 <FileJson size={14} style={{ color: "var(--accent)", flexShrink: 0 }} />
                 <span>{source.name}</span>
               </span>
-              <Badge variant="outline" size="sm" style={{ fontSize: "0.68rem" }}>
-                当前 {current.rules.length} 条规则
-              </Badge>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
+                <Badge variant="outline" size="sm" style={{ fontSize: "0.68rem" }}>
+                  {backupKind === "rules" ? "规则备份 v1" : backupKind === "legacy-rules" ? "旧版规则文件" : backupKind === "config" ? "配置备份" : "未知格式"}
+                </Badge>
+                <Badge variant="outline" size="sm" style={{ fontSize: "0.68rem" }}>
+                  当前 {current.rules.length} 条规则
+                </Badge>
+              </span>
             </Dialog.Description>
 
             {errors.length > 0 && (
@@ -277,8 +284,8 @@ export function RuleImportModal({ source, onClose }: {
             }}
           >
             <Button variant="outline" size="sm" onClick={onClose}>取消</Button>
-            <Button variant="solid" size="sm" disabled={!parsed.valid} onClick={apply}>
-              {mode === "merge" ? "确认合并导入" : "确认替换导入"}
+            <Button variant="solid" size="sm" disabled={!parsed.valid || backupKind === "config"} onClick={apply}>
+              {backupKind === "config" ? "请到系统设置导入" : mode === "merge" ? "确认合并导入" : "确认替换导入"}
             </Button>
           </footer>
         </Dialog.Content>

@@ -24,6 +24,9 @@ import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { testAIConnection, fetchAvailableModels, getAPIKeySlot, getOrderedModelsForSlot, getProviderMeta } from "@/services/aiService";
 import { AI_PROVIDERS, AIProviderKey, AIProtocolType, BUILTIN_PROVIDER_KEYS } from "@/types/ai";
 import { AddProviderModal } from "@/components/ai/AddProviderModal";
+import { ConfigExportModal } from "@/components/settings/ConfigExportModal";
+import { ConfigImportModal } from "@/components/settings/ConfigImportModal";
+import { CredentialBackupModal } from "@/components/settings/CredentialBackupModal";
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -65,6 +68,7 @@ import {
   X,
   Tag,
   SlidersHorizontal,
+  KeyRound,
 } from "lucide-react";
 import {
   DEFAULT_RULES_GENERATOR_PROMPT,
@@ -183,8 +187,6 @@ export function SettingsPage() {
     setCascadeSelectChildren,
     rulesSettings,
     setRulesSettings,
-    exportRulesJSON,
-    importRulesJSON,
     aiTaggingConfig,
     setAITaggingConfig,
     resetAITaggingConfig,
@@ -315,29 +317,27 @@ export function SettingsPage() {
     }
   };
 
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [importModalSource, setImportModalSource] = useState<{ fileName: string; raw: string } | null>(null);
+  const [credentialModalOpen, setCredentialModalOpen] = useState(false);
+
   const handleExportAll = () => {
-    const jsonStr = exportRulesJSON();
-    const blob = new Blob([jsonStr], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `snapripper-settings-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    setExportModalOpen(true);
   };
 
   const handleImportAll = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
+    if (file.size > 5_000_000) {
+      toast.error("文件过大，超过 5MB 上限");
+      return;
+    }
     const reader = new FileReader();
+    reader.onerror = () => toast.error("读取备份文件失败");
     reader.onload = (event) => {
-      const content = event.target?.result as string;
-      const success = importRulesJSON(content);
-      if (success) {
-        toast.success("配置导入成功");
-      } else {
-        toast.error("导入失败：无效的配置文件格式");
-      }
+      const content = String(event.target?.result || "");
+      setImportModalSource({ fileName: file.name, raw: content });
     };
     reader.readAsText(file);
   };
@@ -2336,6 +2336,7 @@ export function SettingsPage() {
 
           <div style={{ display: "flex", gap: "0.6rem" }}>
             <label
+              title="支持导入配置备份（snapripper-config）或规则备份（snapripper-rules / 旧版规则文件）"
               style={{
                 padding: "0.28rem 0.7rem",
                 borderRadius: "var(--radius-btn, 6px)",
@@ -2362,7 +2363,7 @@ export function SettingsPage() {
               }}
             >
               <Upload size={13} />
-              <span>导入配置</span>
+              <span>导入配置 / 规则</span>
               <input type="file" accept=".json" onChange={handleImportAll} style={{ display: "none" }} />
             </label>
 
@@ -2370,15 +2371,40 @@ export function SettingsPage() {
               onClick={handleExportAll}
               variant="outline"
               size="xs"
+              aria-label="导出配置"
+              title="选择配置分区导出（默认排除 API 密钥与运行时数据）"
             >
               <Download size={13} />
               <span>导出配置</span>
+            </Button>
+
+            <Button
+              onClick={() => setCredentialModalOpen(true)}
+              variant="outline"
+              size="xs"
+              aria-label="凭据备份"
+              title="加密导出 / 导入 API 密钥（需要设置密码，普通配置备份不包含密钥）"
+            >
+              <KeyRound size={13} />
+              <span>凭据备份</span>
             </Button>
           </div>
         </div>
       </Card.Root>
 
       <AddProviderModal isOpen={addProviderOpen} onClose={() => setAddProviderOpen(false)} />
+      <ConfigExportModal isOpen={exportModalOpen} onClose={() => setExportModalOpen(false)} />
+      <CredentialBackupModal
+        isOpen={credentialModalOpen}
+        onClose={() => setCredentialModalOpen(false)}
+      />
+      {importModalSource && (
+        <ConfigImportModal
+          isOpen
+          source={importModalSource}
+          onClose={() => setImportModalSource(null)}
+        />
+      )}
 
       <Dialog.Root
         open={Boolean(activeFullscreenPrompt)}
