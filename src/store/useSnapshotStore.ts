@@ -69,7 +69,7 @@ export interface ActiveAIGenerationState {
   statusText: string;
 }
 
-export type AITaggingTaskSource = "workbench" | "batch" | "process";
+export type AITaggingTaskSource = "workbench" | "batch" | "process" | "ai" | "settings";
 
 export interface AITaggingTaskState {
   isRunning: boolean;

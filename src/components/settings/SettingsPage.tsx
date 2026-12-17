@@ -35,6 +35,8 @@ import { UnifiedSelect } from "@/components/ui/select";
 import { SwitchRow } from "@/components/ui/switch";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import { CollapsibleSection } from "@/components/ui/collapsible";
+import { ProgressBar } from "@/components/ui/progress";
+import { useGlobalAiTaggingRunner } from "@/hooks/useGlobalAiTaggingRunner";
 import { Dialog } from "@/components/ui/dialog";
 import { Popover } from "@/components/ui/popover";
 import { Card } from "@/components/ui/card";
@@ -156,6 +158,8 @@ export function SettingsPage() {
   const {
     theme,
     setTheme,
+    themeFamilyVariants,
+    selectThemeFamily,
     catppuccinAccent,
     setCatppuccinAccent,
     parkAccent,
@@ -203,6 +207,18 @@ export function SettingsPage() {
   const [isPromptsExpanded, setIsPromptsExpanded] = useState(false);
 
   const { fileName, clearAllCache } = useSnapshotStore();
+  const {
+    rawSnapshot: taggingSnapshot,
+    allTabs: taggingAllTabs,
+    taggedCount: settingsTaggedCount,
+    untaggedCount: settingsUntaggedCount,
+    aiTaggingTask: settingsTaggingTask,
+    isTagging: settingsIsTagging,
+    progressText: settingsTagProgressText,
+    progressPct: settingsTagProgressPct,
+    runBatchTagging: handleSettingsRunBatchTagging,
+    clearAiTabTags: clearSettingsAiTabTags,
+  } = useGlobalAiTaggingRunner("settings", true);
 
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
   const [isTesting, setIsTesting] = useState(false);
@@ -899,16 +915,18 @@ export function SettingsPage() {
         </div>
 
         {/* Consolidated Theme Family Grid */}
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(175px, 1fr))",
-            gap: "0.65rem",
-          }}
-        >
+        <div className="sr-cq">
+          <div
+            className="sr-grid-2 sr-grid-2--four-wide"
+            style={{ gap: "0.65rem" }}
+          >
           {THEME_FAMILIES.map((family) => {
             const isSelected = activeFamily.id === family.id;
-            const previewVariant = isSelected ? activeVariant : family.variants[0];
+            const rememberedId = themeFamilyVariants?.[family.id];
+            const rememberedVariant =
+              (rememberedId && family.variants.find((v) => v.id === rememberedId)) ||
+              family.variants[0];
+            const previewVariant = isSelected ? activeVariant : rememberedVariant;
             const previewMeta: ThemePreviewMeta = (() => {
               const baseColors = previewVariant.colors;
               const labels = ["背景", "表面", "强调色", "文字"];
@@ -983,7 +1001,7 @@ export function SettingsPage() {
                     setThemeTuneOpen(true);
                     return;
                   }
-                  setTheme(family.variants[0].id);
+                  selectThemeFamily(family.id);
                 }}
                 style={{
                   padding: "0.7rem 0.85rem",
@@ -1066,6 +1084,7 @@ export function SettingsPage() {
               </div>
             );
           })}
+          </div>
         </div>
       </Card.Root>
 
@@ -1076,8 +1095,9 @@ export function SettingsPage() {
           <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>界面显示</h2>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "0.55rem" }}>
-          {[
+        <div className="sr-cq">
+          <div className="sr-grid-3" style={{ gap: "0.55rem" }}>
+            {[
             {
               label: "隐藏左下角数据总览卡片",
               description: "在侧栏底部隐藏快照统计卡片，腾出更多导航空间",
@@ -1105,19 +1125,15 @@ export function SettingsPage() {
               onChange={item.onChange}
             />
           ))}
+          </div>
         </div>
 
         {/* Option C: Toast & Time Format Controls */}
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-            gap: "0.75rem",
-            marginTop: "0.85rem",
-            paddingTop: "0.85rem",
-            borderTop: "1px solid var(--border-subtle)",
-          }}
-        >
+        <div className="sr-cq" style={{ marginTop: "0.85rem", paddingTop: "0.85rem", borderTop: "1px solid var(--border-subtle)" }}>
+          <div
+            className="sr-grid-3"
+            style={{ gap: "0.75rem" }}
+          >
           {/* Toast Mode */}
           <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
             <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 500 }}>Toast 通知级别</span>
@@ -1176,6 +1192,7 @@ export function SettingsPage() {
                 { value: "absolute", label: "精确时间" },
               ]}
             />
+          </div>
           </div>
         </div>
       </Card.Root>
@@ -2060,9 +2077,105 @@ export function SettingsPage() {
           />
         </div>
 
-        <p style={{ fontSize: "0.76rem", color: "var(--text-muted)", marginBottom: "0.9rem", lineHeight: 1.5 }}>
-          开启后，可在工作台与处理中心按批次让 AI 为每个标签页打上多维标签，并在工作台按标签筛选或按主标签一键建组。
+        <p style={{ fontSize: "0.76rem", color: "var(--text-muted)", marginBottom: "0.75rem", lineHeight: 1.5 }}>
+          开启后，可在工作台、处理中心与设置页按批次让 AI 为每个标签页打上多维标签，并在工作台按标签筛选或按主标签一键建组。
         </p>
+
+        {/* Quick-Start Tagging Bar */}
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: "0.55rem",
+            padding: "0.7rem 0.85rem",
+            borderRadius: "0.65rem",
+            backgroundColor: "var(--bg-surface)",
+            border: "1px solid var(--border-subtle)",
+            marginBottom: "0.9rem",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
+              <Button
+                type="button"
+                size="xs"
+                pill
+                variant={settingsIsTagging ? "subtle" : "solid"}
+                disabled={!taggingConfig.enabled || !taggingSnapshot || taggingAllTabs.length === 0}
+                onClick={() =>
+                  void handleSettingsRunBatchTagging(
+                    !settingsIsTagging && settingsTaggedCount > 0 && settingsUntaggedCount > 0
+                  )
+                }
+                title={!taggingConfig.enabled ? "请先在右上角开启 AI 标签页打标" : undefined}
+              >
+                {settingsIsTagging ? <Loader2 size={12} className="animate-spin" /> : <Tag size={12} />}
+                <span>
+                  {settingsIsTagging
+                    ? settingsTaggingTask.phase === "verify"
+                      ? `复核中 ${settingsTagProgressText}（点击中止）`
+                      : `打标中 ${settingsTagProgressText}（点击中止）`
+                    : settingsTaggedCount > 0 && settingsUntaggedCount > 0
+                      ? `增量补标 (${settingsUntaggedCount})`
+                      : settingsTaggedCount > 0
+                        ? `重新打标（已标 ${settingsTaggedCount} 页）`
+                        : "快捷开始打标"}
+                </span>
+              </Button>
+
+              {!settingsIsTagging && settingsTaggedCount > 0 && settingsUntaggedCount > 0 && (
+                <Button
+                  type="button"
+                  size="xs"
+                  pill
+                  variant="outline"
+                  disabled={!taggingConfig.enabled || !taggingSnapshot || taggingAllTabs.length === 0}
+                  onClick={() => void handleSettingsRunBatchTagging(false)}
+                >
+                  全量重标
+                </Button>
+              )}
+
+              {settingsTaggedCount > 0 && !settingsIsTagging && (
+                <Button
+                  type="button"
+                  size="xs"
+                  pill
+                  variant="ghost"
+                  onClick={() => {
+                    clearSettingsAiTabTags();
+                    toast.info("已清空 AI 标签");
+                  }}
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  <Trash2 size={12} />
+                  <span>清空打标</span>
+                </Button>
+              )}
+            </div>
+
+            <span style={{ fontSize: "0.74rem", color: "var(--text-muted)", fontVariantNumeric: "tabular-nums" }}>
+              {!taggingSnapshot
+                ? "当前未加载快照"
+                : settingsTaggedCount > 0
+                  ? `已标 ${settingsTaggedCount} 页 · 未标 ${settingsUntaggedCount} 页`
+                  : `待打标 ${settingsUntaggedCount} 页`}
+            </span>
+          </div>
+
+          {settingsIsTagging && (
+            <ProgressBar
+              size="sm"
+              value={settingsTagProgressPct}
+              label={
+                settingsTaggingTask.phase === "verify"
+                  ? `自检复核中 (${settingsTaggingTask.verifyCandidatesCount || 0} 疑难页)`
+                  : "批处理打标中"
+              }
+              valueText={settingsTagProgressText}
+            />
+          )}
+        </div>
 
         <div
           style={{
@@ -2074,8 +2187,9 @@ export function SettingsPage() {
           }}
         >
           {/* Parameter Selects */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "0.75rem" }}>
-            <UnifiedSelect
+          <div className="sr-cq">
+            <div className="sr-grid-3" style={{ gap: "0.75rem" }}>
+              <UnifiedSelect
               label="每批处理页数"
               stackVertical
               value={String(taggingConfig.batchSize)}
@@ -2108,11 +2222,13 @@ export function SettingsPage() {
                 { label: "词表优先，允许补充新标签", value: "extendable" },
               ]}
             />
+            </div>
           </div>
 
           {/* Toggles */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "0.55rem" }}>
-            <SwitchRow
+          <div className="sr-cq">
+            <div className="sr-grid-2" style={{ gap: "0.55rem" }}>
+              <SwitchRow
               label="跳过置顶与浏览器内部页"
               checked={taggingConfig.skipPinnedAndExempt}
               onChange={(checked) => setAITaggingConfig({ skipPinnedAndExempt: checked })}
@@ -2139,6 +2255,7 @@ export function SettingsPage() {
               onChange={(checked) => setAITaggingConfig({ verifyLowConfidenceTags: checked })}
               fontSize="0.8rem"
             />
+            </div>
           </div>
 
           {/* Fixed Tag Vocabulary Editor */}
@@ -2352,8 +2469,9 @@ export function SettingsPage() {
           <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>整理偏好</h2>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "0.55rem" }}>
-          {[
+        <div className="sr-cq">
+          <div className="sr-grid-balanced" style={{ gap: "0.55rem" }}>
+            {[
             {
               label: "级联勾选子标签",
               description: "选中父节点时自动勾选其下所有子标签",
@@ -2405,6 +2523,7 @@ export function SettingsPage() {
               onChange={item.onChange}
             />
           ))}
+          </div>
         </div>
       </Card.Root>
 

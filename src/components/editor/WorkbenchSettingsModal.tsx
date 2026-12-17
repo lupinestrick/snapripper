@@ -1,17 +1,14 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { UnifiedSelect } from "@/components/ui/select";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import { SwitchRow } from "@/components/ui/switch";
 import { ProgressBar } from "@/components/ui/progress";
-import { useConfigStore, WorkbenchPanelLayout, DEFAULT_AI_TAGGING_CONFIG } from "@/store/useConfigStore";
-import { useSnapshotStore } from "@/store/useSnapshotStore";
-import { flattenTabTree } from "@/services/snapshotParser";
-import { countUntaggedEligibleTabs } from "@/services/aiTaggingService";
-import { checkAICallLimits } from "@/services/aiService";
+import { useConfigStore, WorkbenchPanelLayout } from "@/store/useConfigStore";
+import { useGlobalAiTaggingRunner } from "@/hooks/useGlobalAiTaggingRunner";
 import { toast } from "@/store/useFeedbackStore";
 import { X, Settings, PanelLeft, PanelTop, ChevronDownSquare, LayoutList, Tag, Loader2, Trash2 } from "lucide-react";
 
@@ -37,40 +34,22 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
     setUISettings,
     cascadeSelectChildren,
     setCascadeSelectChildren,
-    aiTaggingConfig,
-    setAITaggingConfig,
-    aiConfig,
-    aiCallSettings,
-    aiUsageStats,
-    recordAIUsage,
   } = useConfigStore();
 
   const {
+    taggingConfig,
+    setAITaggingConfig,
     rawSnapshot,
-    rootNodes,
-    aiTabTags,
+    allTabs,
+    taggedCount,
+    untaggedCount,
     aiTaggingTask,
-    startGlobalAiTagging,
-    abortGlobalAiTagging,
+    isTagging,
+    progressText: taggingProgressText,
+    progressPct: taggingProgressPct,
+    runBatchTagging: handleRunBatchTagging,
     clearAiTabTags,
-  } = useSnapshotStore();
-
-  const taggingConfig = aiTaggingConfig || DEFAULT_AI_TAGGING_CONFIG;
-  const allTabs = useMemo(() => flattenTabTree(rootNodes), [rootNodes]);
-  const taggedCount = Object.keys(aiTabTags || {}).length;
-  const untaggedCount = useMemo(
-    () => (isOpen ? countUntaggedEligibleTabs(allTabs, taggingConfig, aiTabTags) : 0),
-    [isOpen, allTabs, taggingConfig, aiTabTags]
-  );
-  const isTagging = aiTaggingTask.isRunning;
-  const taggingProgressText =
-    aiTaggingTask.totalBatches > 0
-      ? `${aiTaggingTask.currentBatch}/${aiTaggingTask.totalBatches}`
-      : "准备中…";
-  const taggingProgressPct =
-    aiTaggingTask.totalBatches > 0
-      ? Math.round((aiTaggingTask.currentBatch / aiTaggingTask.totalBatches) * 100)
-      : null;
+  } = useGlobalAiTaggingRunner("workbench", isOpen);
   const currentLayout: WorkbenchPanelLayout = uiSettings?.workbenchPanelLayout || "sidebar";
   const currentDensity = uiSettings?.workbenchDensity || "compact";
   const currentUrlDisplay = uiSettings?.workbenchUrlDisplay || "domain";
@@ -79,52 +58,6 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
   const showAiTags = uiSettings?.workbenchShowAiTags ?? true;
   const rowActionsMode = uiSettings?.workbenchRowActionsMode || "dynamic";
   const hideEmptyPanels = uiSettings?.hideEmptyPanels ?? false;
-
-  const handleRunBatchTagging = async (incremental = false) => {
-    if (isTagging) {
-      abortGlobalAiTagging();
-      return;
-    }
-    if (!rawSnapshot || allTabs.length === 0) return;
-
-    const limitCheck = checkAICallLimits(aiCallSettings, aiUsageStats);
-    if (!limitCheck.ok) {
-      toast.warning(limitCheck.reason || "当前触发 AI 调用频率限制，请稍后重试");
-      return;
-    }
-
-    try {
-      const result = await startGlobalAiTagging({
-        tabs: allTabs,
-        aiConfig: { ...aiConfig, callSettings: aiCallSettings },
-        taggingConfig,
-        incremental,
-        mode: incremental ? "incremental" : "full",
-        source: "workbench",
-        onUsage: (u) => recordAIUsage(u),
-      });
-      if (!result) return;
-      const verifyNote =
-        result.correctedTabsCount && result.correctedTabsCount > 0
-          ? `（自检修正 ${result.correctedTabsCount} 页）`
-          : "";
-      if (result.totalEligible === 0) {
-        toast.info("所有符合条件的标签页均已打标");
-      } else if (result.failedBatches > 0 || result.uncoveredTabs > 0) {
-        toast.warning(
-          `已完成 ${result.taggedCount}/${result.totalEligible} 个标签页打标（${result.failedBatches} 批失败 / ${result.uncoveredTabs} 页未覆盖）${verifyNote}`
-        );
-      } else {
-        toast.success(`已完成 ${result.taggedCount} 个标签页的 AI 打标${verifyNote}`);
-      }
-    } catch (err: any) {
-      if (err?.name === "AbortError") {
-        toast.info("已中止 AI 打标");
-      } else {
-        toast.error(`AI 打标失败: ${err?.message || "请求异常"}`);
-      }
-    }
-  };
 
   return (
     <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>

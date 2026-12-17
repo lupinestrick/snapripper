@@ -1063,13 +1063,11 @@ export function ProcessPage() {
       )}
 
       {/* Standalone Feature Cards (Click directly to preview & apply) */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))",
-          gap: "0.85rem",
-        }}
-      >
+      <div className="sr-cq">
+        <div
+          className="sr-grid-balanced"
+          style={{ gap: "0.85rem" }}
+        >
         {[
           ...pipelineRows.slice(0, 4),
           {
@@ -1201,6 +1199,7 @@ export function ProcessPage() {
             </div>
           );
         })}
+        </div>
       </div>
 
       {/* Pipeline Hop-up Modal (Top Presets + 5-Step Checklist) */}
@@ -1260,8 +1259,9 @@ export function ProcessPage() {
             {/* Modal Body */}
             <div style={{ flex: 1, overflowY: "auto", padding: "1rem 1.2rem", display: "flex", flexDirection: "column", gap: "0.9rem" }}>
               {/* Top Preset Pipeline Cards */}
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))", gap: "0.6rem" }}>
-                {pipelinePresets.map((preset) => {
+              <div className="sr-cq">
+                <div className="sr-grid-3" style={{ gap: "0.6rem" }}>
+                  {pipelinePresets.map((preset) => {
                   const selected = activePresetId === preset.id;
                   return (
                     <button
@@ -1294,6 +1294,7 @@ export function ProcessPage() {
                     </button>
                   );
                 })}
+                </div>
               </div>
 
               {/* 5-Step Checklist (Same layout as screenshot) */}

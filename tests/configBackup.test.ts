@@ -186,6 +186,17 @@ export function runConfigBackupTests() {
   assert.ok(extracted.rules.rules !== source.rulesSettings.rules, "rules are cloned");
   assert.equal(typeof extracted.ai.callSettings.temperature, "number");
 
+  // 13. Switching theme families preserves previously chosen variants per family.
+  const cfg = useConfigStore.getState();
+  cfg.setTheme("everforest-dark-soft");
+  cfg.selectThemeFamily("catppuccin");
+  assert.equal(useConfigStore.getState().theme, "catppuccin-frappe", "first switch keeps dark polarity");
+  cfg.setTheme("catppuccin-mocha");
+  cfg.selectThemeFamily("everforest");
+  assert.equal(useConfigStore.getState().theme, "everforest-dark-soft");
+  cfg.selectThemeFamily("catppuccin");
+  assert.equal(useConfigStore.getState().theme, "catppuccin-mocha");
+
   console.log("Config backup export, sanitization, parsing and merge tests passed.");
   return true;
 }

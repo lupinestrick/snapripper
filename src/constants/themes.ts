@@ -217,6 +217,55 @@ export function getThemeFamilyByThemeId(themeId?: AppTheme | string): ThemeFamil
   );
 }
 
+export type ThemeFamilyVariants = Record<string, AppTheme>;
+
+/**
+ * 清洗并规范化各主题家族记忆的最后一次变体选择
+ */
+export function normalizeThemeFamilyVariants(
+  raw?: Record<string, unknown> | null,
+  currentTheme?: AppTheme | string
+): ThemeFamilyVariants {
+  const next: ThemeFamilyVariants = {};
+  if (raw && typeof raw === "object") {
+    for (const family of THEME_FAMILIES) {
+      const candidate = raw[family.id];
+      if (typeof candidate !== "string") continue;
+      const normalized = normalizeAppTheme(candidate);
+      if (family.variants.some((v) => v.id === normalized)) {
+        next[family.id] = normalized;
+      }
+    }
+  }
+  if (currentTheme) {
+    const activeNormalized = normalizeAppTheme(currentTheme);
+    const activeFamily = getThemeFamilyByThemeId(activeNormalized);
+    next[activeFamily.id] = activeNormalized;
+  }
+  return next;
+}
+
+/**
+ * 切换主题家族时优先恢复该家族上次选中的变体，未记录时尽量保持当前明暗极性
+ */
+export function resolveThemeFamilyVariant(
+  familyId: string,
+  remembered?: ThemeFamilyVariants,
+  currentTheme?: AppTheme | string
+): AppTheme {
+  const family = THEME_FAMILIES.find((f) => f.id === familyId) || THEME_FAMILIES[0];
+  const saved = remembered?.[family.id];
+  if (saved && family.variants.some((v) => v.id === saved)) {
+    return saved;
+  }
+  if (currentTheme) {
+    const preferLight = isLightTheme(currentTheme);
+    const samePolarity = family.variants.find((v) => v.isLight === preferLight);
+    if (samePolarity) return samePolarity.id;
+  }
+  return family.variants[0].id;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Catppuccin accent customization                                            */
 /* -------------------------------------------------------------------------- */

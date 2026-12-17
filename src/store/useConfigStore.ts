@@ -19,12 +19,16 @@ import {
   NordAuroraAccentName,
   NordFrostAccentName,
   ParkAccentName,
+  ThemeFamilyVariants,
+  getThemeFamilyByThemeId,
   normalizeAppTheme,
   normalizeCatppuccinAccent,
   normalizeNordAuroraAccent,
   normalizeNordFrostAccent,
   normalizeParkAccent,
   normalizeParkCustomAccent,
+  normalizeThemeFamilyVariants,
+  resolveThemeFamilyVariant,
 } from "@/constants/themes";
 
 export type { AppTheme };
@@ -215,6 +219,7 @@ export interface AIThresholds {
 interface ConfigState {
   activePage: AppPage;
   theme: AppTheme;
+  themeFamilyVariants: ThemeFamilyVariants;
   catppuccinAccent: CatppuccinAccentName;
   parkAccent: ParkAccentName;
   parkCustomAccent: string;
@@ -261,6 +266,7 @@ interface ConfigState {
 
   setActivePage: (page: AppPage) => void;
   setTheme: (theme: AppTheme) => void;
+  selectThemeFamily: (familyId: string) => void;
   setCatppuccinAccent: (accent: CatppuccinAccentName) => void;
   setParkAccent: (accent: ParkAccentName) => void;
   setParkCustomAccent: (hex: string) => void;
@@ -300,6 +306,7 @@ export const useConfigStore = create<ConfigState>()(
     (set, get) => ({
       activePage: "workbench",
       theme: "park-light",
+      themeFamilyVariants: { park: "park-light" },
       catppuccinAccent: DEFAULT_CATPPUCCIN_ACCENT,
       parkAccent: DEFAULT_PARK_ACCENT,
       parkCustomAccent: DEFAULT_PARK_CUSTOM_ACCENT,
@@ -606,7 +613,34 @@ export const useConfigStore = create<ConfigState>()(
         }),
 
       setActivePage: (page) => set({ activePage: page }),
-      setTheme: (theme) => set({ theme: normalizeAppTheme(theme) }),
+      setTheme: (theme) =>
+        set((state) => {
+          const normalized = normalizeAppTheme(theme);
+          const family = getThemeFamilyByThemeId(normalized);
+          return {
+            theme: normalized,
+            themeFamilyVariants: {
+              ...(state.themeFamilyVariants || {}),
+              [family.id]: normalized,
+            },
+          };
+        }),
+      selectThemeFamily: (familyId) =>
+        set((state) => {
+          const targetTheme = resolveThemeFamilyVariant(
+            familyId,
+            state.themeFamilyVariants,
+            state.theme
+          );
+          const family = getThemeFamilyByThemeId(targetTheme);
+          return {
+            theme: targetTheme,
+            themeFamilyVariants: {
+              ...(state.themeFamilyVariants || {}),
+              [family.id]: targetTheme,
+            },
+          };
+        }),
       setCatppuccinAccent: (accent) =>
         set({ catppuccinAccent: normalizeCatppuccinAccent(accent) }),
       setParkAccent: (accent) =>
@@ -803,9 +837,17 @@ export const useConfigStore = create<ConfigState>()(
             : (AI_PROVIDERS[provider as keyof typeof AI_PROVIDERS]?.model || currentState.aiConfig.model);
         }
 
+        const mergedTheme = normalizeAppTheme(persistedState?.theme);
+        const mergedFamilyVariants = normalizeThemeFamilyVariants(
+          persistedState?.themeFamilyVariants,
+          mergedTheme
+        );
+
         return {
           ...currentState,
           ...persistedState,
+          theme: mergedTheme,
+          themeFamilyVariants: mergedFamilyVariants,
           sidebarCollapsed: false,
           isMobileViewport: false,
           mobileDrawerOpen: false,

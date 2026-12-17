@@ -8,6 +8,7 @@ import {
   resolveEffectiveAIChatHistoryLayout,
 } from "@/store/useConfigStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
+import { useGlobalAiTaggingRunner } from "@/hooks/useGlobalAiTaggingRunner";
 import { useShallow } from "zustand/react/shallow";
 import { toast } from "@/store/useFeedbackStore";
 import { flattenTabTree } from "@/services/snapshotParser";
@@ -352,6 +353,14 @@ export function AIPage() {
 
   const architectUseAiTags = uiSettings?.aiArchitectUseAiTags ?? true;
   const architectCategoryBudget = uiSettings?.aiArchitectCategoryBudget || "auto";
+
+  const {
+    taggedCount: quickTaggedCount,
+    untaggedCount: quickUntaggedCount,
+    isTagging: quickIsTagging,
+    progressText: quickTagProgressText,
+    runBatchTagging: handleQuickStartTagging,
+  } = useGlobalAiTaggingRunner("ai", aiChatMessages.length === 0 && !isGenerating && Boolean(rawSnapshot));
 
   const architectTagSignals = useMemo(
     () =>
@@ -1651,7 +1660,8 @@ export function AIPage() {
                           {aiTaggingTask.isRunning ? (
                             <span style={{ color: "var(--accent-text)", display: "inline-flex", alignItems: "center", gap: "0.25rem" }}>
                               <Loader2 size={11} className="animate-spin" />
-                              工作台打标中 {aiTaggingTask.totalBatches > 0 ? `${aiTaggingTask.currentBatch}/${aiTaggingTask.totalBatches}` : "…"}
+                              {aiTaggingTask.phase === "verify" ? "自检复核中" : "AI 打标中"}{" "}
+                              {quickTagProgressText}
                             </span>
                           ) : architectTagSignals.enabled && architectTagSignals.taggedTabCount > 0 ? (
                             <>
@@ -1681,7 +1691,41 @@ export function AIPage() {
                           )}
                         </div>
 
-                        <div style={{ display: "flex", alignItems: "center", gap: "0.3rem" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "0.3rem", flexWrap: "wrap" }}>
+                          <Button
+                            variant={quickIsTagging ? "subtle" : "outline"}
+                            size="xs"
+                            pill
+                            disabled={isGenerating || !rawSnapshot || allTabs.length === 0}
+                            onClick={() =>
+                              void handleQuickStartTagging(
+                                !quickIsTagging && quickTaggedCount > 0 && quickUntaggedCount > 0
+                              )
+                            }
+                            style={{ fontSize: "0.68rem", minHeight: "auto", padding: "0.18rem 0.55rem" }}
+                            title={
+                              quickIsTagging
+                                ? "中止当前 AI 打标任务"
+                                : quickTaggedCount > 0 && quickUntaggedCount > 0
+                                  ? `增量补标剩余 ${quickUntaggedCount} 个未打标页面`
+                                  : "直接在当前页面运行全局 AI 主题打标"
+                            }
+                          >
+                            {quickIsTagging ? (
+                              <Loader2 size={10} className="animate-spin" />
+                            ) : (
+                              <Tag size={10} />
+                            )}
+                            <span>
+                              {quickIsTagging
+                                ? "中止打标"
+                                : quickTaggedCount > 0 && quickUntaggedCount > 0
+                                  ? `补标 (${quickUntaggedCount})`
+                                  : quickTaggedCount > 0
+                                    ? "重新打标"
+                                    : "快捷打标"}
+                            </span>
+                          </Button>
                           {architectTagSignals.rawTaggedTabCount > 0 && (
                             <Button
                               variant={architectUseAiTags ? "subtle" : "outline"}
@@ -1701,9 +1745,9 @@ export function AIPage() {
                             pill
                             onClick={() => setActivePage("workbench")}
                             style={{ fontSize: "0.68rem", color: "var(--text-muted)", minHeight: "auto", padding: "0.18rem 0.45rem" }}
-                            title="前往工作台管理 AI 标签"
+                            title="前往工作台查看与筛选标签"
                           >
-                            <span>去工作台打标</span>
+                            <span>工作台</span>
                             <ExternalLink size={10} />
                           </Button>
                         </div>
@@ -1841,8 +1885,9 @@ export function AIPage() {
                         </button>
                       )}
                     </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "0.45rem" }}>
-                      {DEFAULT_ARCHITECT_DIRECTION_CHIPS.map((chip) => {
+                    <div className="sr-cq">
+                      <div className="sr-grid-2" style={{ gap: "0.45rem" }}>
+                        {DEFAULT_ARCHITECT_DIRECTION_CHIPS.map((chip) => {
                         const selected = selectedDirectionId === chip.id;
                         return (
                           <button
@@ -1909,6 +1954,7 @@ export function AIPage() {
                           </button>
                         );
                       })}
+                      </div>
                     </div>
                   </div>
 
@@ -2067,15 +2113,18 @@ export function AIPage() {
                   <MarkdownView content={msg.text} />
 
                   {msg.directionChips && msg.directionChips.length > 0 && (
-                    <div
-                      style={{
-                        marginTop: "0.7rem",
-                        display: "grid",
-                        gridTemplateColumns: "repeat(auto-fit, minmax(185px, 1fr))",
-                        gap: "0.5rem",
-                      }}
-                    >
-                      {msg.directionChips.map((chip) => (
+                    <div className="sr-cq" style={{ marginTop: "0.7rem" }}>
+                      <div
+                        className={
+                          msg.directionChips.length === 3
+                            ? "sr-grid-3"
+                            : msg.directionChips.length >= 5
+                              ? "sr-grid-balanced"
+                              : "sr-grid-2"
+                        }
+                        style={{ gap: "0.5rem" }}
+                      >
+                        {msg.directionChips.map((chip) => (
                         <button
                           key={chip.id}
                           type="button"
@@ -2107,6 +2156,7 @@ export function AIPage() {
                           )}
                         </button>
                       ))}
+                      </div>
                     </div>
                   )}
 
