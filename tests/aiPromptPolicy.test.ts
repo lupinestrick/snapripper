@@ -16,7 +16,12 @@ import {
   sendArchitectDiagnosisRequest,
   splitClusterWithAI,
 } from "../src/services/aiArchitectEngine";
-import { generateRulesFromCategories, sendAIConversationRequest } from "../src/services/aiService";
+import {
+  checkAICallLimits,
+  generateRulesFromCategories,
+  resolveCallSettings,
+  sendAIConversationRequest,
+} from "../src/services/aiService";
 import {
   buildTabTaggingPrompt,
   parseTaggingBatchResponseDetailed,
@@ -304,5 +309,87 @@ export async function runAiPromptPolicyTests() {
   } finally {
     globalThis.fetch = taggingFetchOriginal;
   }
+
+  // Call parameters & guardrails: lightweight batch downgrade, dailyTokenLimit, and 429 backoff.
+  const deepConfig: AIConfig = {
+    ...config,
+    callSettings: {
+      preset: "deep",
+      temperature: 0.35,
+      maxTokens: 16384,
+      maxContextTokens: 131072,
+      reasoningEffort: "high",
+      timeoutSeconds: 120,
+      maxHistoryTurns: 12,
+      minIntervalSeconds: 0,
+      dailyCallLimit: 0,
+      dailyTokenLimit: 5000,
+      lightweightBatchMode: true,
+    },
+  };
+  const heavyResolved = resolveCallSettings(deepConfig, "heavy");
+  const lightResolved = resolveCallSettings(deepConfig, "light");
+  const optOutResolved = resolveCallSettings(
+    { ...deepConfig, callSettings: { ...deepConfig.callSettings!, lightweightBatchMode: false } },
+    "light"
+  );
+  assert.ok(
+    heavyResolved.reasoningEffort === "high" &&
+      heavyResolved.temperature === 0.35 &&
+      lightResolved.reasoningEffort === "low" &&
+      lightResolved.temperature === 0.1 &&
+      lightResolved.maxHistoryTurns === 0 &&
+      optOutResolved.reasoningEffort === "high",
+    "resolveCallSettings applies lightweight overrides for batch tasks unless opted out"
+  );
+
+  const now = new Date(2026, 11, 18, 10, 0, 0).getTime();
+  const todayStr = "2026-12-18";
+  const overTokenLimit = checkAICallLimits(
+    deepConfig.callSettings!,
+    { date: todayStr, callsToday: 1, totalCalls: 1, promptTokensToday: 3000, completionTokensToday: 2500 },
+    now
+  );
+  const newDayOk = checkAICallLimits(
+    deepConfig.callSettings!,
+    { date: "2026-12-17", callsToday: 99, totalCalls: 99, promptTokensToday: 99999, completionTokensToday: 0 },
+    now
+  );
+  assert.ok(
+    !overTokenLimit.ok &&
+      overTokenLimit.reason?.includes("Token") &&
+      newDayOk.ok,
+    "checkAICallLimits enforces dailyTokenLimit per local day"
+  );
+
+  let backoffAttempt = 0;
+  let capturedLightBody: any = null;
+  const origFetchRetry = globalThis.fetch;
+  globalThis.fetch = (async (_url: any, init: any) => {
+    backoffAttempt += 1;
+    capturedLightBody = JSON.parse(String(init?.body || "{}"));
+    if (backoffAttempt === 1) {
+      return new Response(JSON.stringify({ error: { message: "rate limit" } }), {
+        status: 429,
+        headers: { "Retry-After": "1", "Content-Type": "application/json" },
+      });
+    }
+    return new Response(
+      JSON.stringify({ choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  }) as any;
+  try {
+    const recovered = await sendAIConversationRequest(deepConfig, "sys", [{ role: "user", content: "hi" }], {
+      taskKind: "light",
+    });
+    assert.equal(recovered, "ok", "429 transient error automatically retries and recovers");
+    assert.equal(backoffAttempt, 2);
+    assert.equal(capturedLightBody?.reasoning_effort, "low", "light task request uses downgraded reasoning_effort");
+    assert.equal(capturedLightBody?.temperature, 0.1, "light task request uses downgraded temperature");
+  } finally {
+    globalThis.fetch = origFetchRetry;
+  }
+
   console.log("AI prompt policy, protocol boundaries, refinement metadata and conservative fallback tests passed.");
 }

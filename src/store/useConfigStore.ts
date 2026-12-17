@@ -142,6 +142,8 @@ export const AI_CALL_PRESET_CONFIGS: Record<Exclude<AICallPreset, "custom">, AIC
     maxHistoryTurns: 3,
     minIntervalSeconds: 1,
     dailyCallLimit: 0,
+    dailyTokenLimit: 0,
+    lightweightBatchMode: true,
   },
   balanced: {
     preset: "balanced",
@@ -153,6 +155,8 @@ export const AI_CALL_PRESET_CONFIGS: Record<Exclude<AICallPreset, "custom">, AIC
     maxHistoryTurns: 6,
     minIntervalSeconds: 1,
     dailyCallLimit: 0,
+    dailyTokenLimit: 0,
+    lightweightBatchMode: true,
   },
   deep: {
     preset: "deep",
@@ -164,6 +168,8 @@ export const AI_CALL_PRESET_CONFIGS: Record<Exclude<AICallPreset, "custom">, AIC
     maxHistoryTurns: 12,
     minIntervalSeconds: 0,
     dailyCallLimit: 0,
+    dailyTokenLimit: 0,
+    lightweightBatchMode: true,
   },
 };
 

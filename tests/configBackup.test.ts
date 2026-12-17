@@ -197,6 +197,20 @@ export function runConfigBackupTests() {
   cfg.selectThemeFamily("catppuccin");
   assert.equal(useConfigStore.getState().theme, "catppuccin-mocha");
 
+  // 14. dailyTokenLimit and lightweightBatchMode round-trip in config backup.
+  const limitSource: ConfigBackupSource = {
+    ...source,
+    aiCallSettings: {
+      ...source.aiCallSettings,
+      dailyTokenLimit: 2_000_000,
+      lightweightBatchMode: false,
+    },
+  };
+  const limitBuilt = buildConfigData(limitSource);
+  const limitRestored = applyConfigSections(source, limitBuilt.sections);
+  assert.equal(limitRestored.patch.aiCallSettings?.dailyTokenLimit, 2_000_000);
+  assert.equal(limitRestored.patch.aiCallSettings?.lightweightBatchMode, false);
+
   console.log("Config backup export, sanitization, parsing and merge tests passed.");
   return true;
 }

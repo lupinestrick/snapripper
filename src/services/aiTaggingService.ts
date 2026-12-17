@@ -3,7 +3,12 @@ import { SideberyTab } from "@/types/sidebery";
 import { AIConfig, AITaggingConfig, ClusterCompressionReport } from "@/types/ai";
 import { isGroupTab } from "./snapshotParser";
 import { extractDomain, isExemptUrl } from "@/utils/urlHelper";
-import { sendAIConversationRequest, extractAndParseJSON, AICallOptions } from "./aiService";
+import {
+  abortableDelay,
+  sendAIConversationRequest,
+  extractAndParseJSON,
+  AICallOptions,
+} from "./aiService";
 
 export interface TabTaggingProgress {
   currentBatch: number;
@@ -631,6 +636,13 @@ export async function runBatchTabTagging(
     if (options?.signal?.aborted) {
       throw new DOMException("Aborted", "AbortError");
     }
+    const batchIntervalMs =
+      idx > 0
+        ? Math.min(Math.max(Number(aiConfig.callSettings?.minIntervalSeconds ?? 0), 0), 10) * 1000
+        : 0;
+    if (batchIntervalMs > 0) {
+      await abortableDelay(batchIntervalMs, options?.signal);
+    }
     const batch = batches[idx];
     const validIds = new Set(batch.map((t) => String(t.id)));
     const { systemPrompt, userPrompt } = buildTabTaggingPrompt(
@@ -645,7 +657,7 @@ export async function runBatchTabTagging(
         aiConfig,
         systemPrompt,
         [{ role: "user", content: userPrompt }],
-        options
+        { ...options, taskKind: "light" }
       );
       const parsedBatch = parseTaggingBatchResponseDetailed(raw, validIds, {
         ...taggingConfig,
@@ -741,6 +753,11 @@ export async function runBatchTabTagging(
         if (options?.signal?.aborted) {
           throw new DOMException("Aborted", "AbortError");
         }
+        const verifyIntervalMs =
+          Math.min(Math.max(Number(aiConfig.callSettings?.minIntervalSeconds ?? 0), 0), 10) * 1000;
+        if (verifyIntervalMs > 0) {
+          await abortableDelay(verifyIntervalMs, options?.signal);
+        }
         const vBatch = verifyBatches[vIdx];
         const validVerifyIds = new Set(vBatch.map((c) => String(c.tab.id)));
 
@@ -767,7 +784,7 @@ export async function runBatchTabTagging(
             aiConfig,
             systemPrompt,
             [{ role: "user", content: userPrompt }],
-            options
+            { ...options, taskKind: "light" }
           );
           const parsedVerify = parseTaggingBatchResponseDetailed(raw, validVerifyIds, {
             ...taggingConfig,

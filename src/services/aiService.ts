@@ -1,6 +1,7 @@
 import {
   AIConfig,
   AICallSettings,
+  AICallTaskKind,
   AIUsageStats,
   CategoryProportion,
   ProportionReport,
@@ -303,6 +304,52 @@ async function smartFetch(
   });
 }
 
+export async function abortableDelay(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    throw new DOMException("Aborted", "AbortError");
+  }
+  if (ms <= 0) return;
+  await new Promise<void>((resolve, reject) => {
+    let timer: ReturnType<typeof setTimeout>;
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+const TRANSIENT_RATE_LIMIT_STATUSES = new Set([429, 502, 503]);
+
+async function fetchWithRateLimitRetry(
+  url: string,
+  init: Parameters<typeof smartFetch>[1],
+  maxRetries = 2
+): Promise<Response> {
+  let res = await smartFetch(url, init);
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    if (!TRANSIENT_RATE_LIMIT_STATUSES.has(res.status) || init.signal?.aborted) {
+      return res;
+    }
+    // Consume/cancel body before retrying to release network resources cleanly
+    try {
+      await res.body?.cancel();
+    } catch {}
+    const retryAfterSec = Number(res.headers?.get("retry-after"));
+    const waitMs =
+      Number.isFinite(retryAfterSec) && retryAfterSec > 0
+        ? Math.min(Math.max(retryAfterSec * 1000, 500), 8000)
+        : 1200 * (attempt + 1);
+    await abortableDelay(waitMs, init.signal ?? undefined);
+    res = await smartFetch(url, init);
+  }
+  return res;
+}
+
 function extractReadableAIError(status: number, rawText: string): string {
   try {
     const json = JSON.parse(rawText);
@@ -327,6 +374,7 @@ function extractReadableAIError(status: number, rawText: string): string {
 export interface AICallOptions {
   signal?: AbortSignal;
   stream?: boolean;
+  taskKind?: AICallTaskKind;
   onUsage?: (usage: { promptTokens: number; completionTokens: number }) => void;
   onReasoning?: (reasoning: string) => void;
   onReasoningChunk?: (chunk: string, fullReasoning: string) => void;
@@ -529,13 +577,26 @@ const DEFAULT_RESOLVED_CALL_SETTINGS: AICallSettings = {
   maxHistoryTurns: 6,
   minIntervalSeconds: 1,
   dailyCallLimit: 0,
+  dailyTokenLimit: 0,
+  lightweightBatchMode: true,
 };
 
-export function resolveCallSettings(config?: AIConfig): AICallSettings {
+export function resolveCallSettings(
+  config?: AIConfig,
+  taskKind: AICallTaskKind = "heavy"
+): AICallSettings {
   const cs = config?.callSettings;
+  const lightweightBatchMode = cs?.lightweightBatchMode ?? true;
+  const baseTemperature =
+    cs?.temperature ?? config?.temperature ?? DEFAULT_RESOLVED_CALL_SETTINGS.temperature;
+  const baseEffort = cs?.reasoningEffort ?? DEFAULT_RESOLVED_CALL_SETTINGS.reasoningEffort;
+  const baseHistory = Math.min(Math.max(Number(cs?.maxHistoryTurns ?? 6), 0), 30);
+
+  const isLightOverride = taskKind === "light" && lightweightBatchMode;
+
   return {
     preset: cs?.preset ?? DEFAULT_RESOLVED_CALL_SETTINGS.preset,
-    temperature: cs?.temperature ?? config?.temperature ?? DEFAULT_RESOLVED_CALL_SETTINGS.temperature,
+    temperature: isLightOverride ? Math.min(baseTemperature, 0.1) : baseTemperature,
     maxTokens:
       cs?.maxTokens && cs.maxTokens > 0
         ? Math.min(Math.max(Number(cs.maxTokens), 128), 65536)
@@ -544,11 +605,17 @@ export function resolveCallSettings(config?: AIConfig): AICallSettings {
       cs?.maxContextTokens && cs.maxContextTokens > 0
         ? Math.min(Math.max(Number(cs.maxContextTokens), 8192), 2097152)
         : DEFAULT_RESOLVED_CALL_SETTINGS.maxContextTokens,
-    reasoningEffort: cs?.reasoningEffort ?? DEFAULT_RESOLVED_CALL_SETTINGS.reasoningEffort,
+    reasoningEffort: isLightOverride
+      ? baseEffort === "off"
+        ? "off"
+        : "low"
+      : baseEffort,
     timeoutSeconds: Math.min(Math.max(Number(cs?.timeoutSeconds) || 120, 10), 300),
-    maxHistoryTurns: Math.min(Math.max(Number(cs?.maxHistoryTurns ?? 6), 0), 30),
+    maxHistoryTurns: isLightOverride ? 0 : baseHistory,
     minIntervalSeconds: Math.min(Math.max(Number(cs?.minIntervalSeconds ?? 1), 0), 60),
     dailyCallLimit: Math.max(Number(cs?.dailyCallLimit ?? 0), 0),
+    dailyTokenLimit: Math.max(Number(cs?.dailyTokenLimit ?? 0), 0),
+    lightweightBatchMode,
   };
 }
 
@@ -560,6 +627,13 @@ function isReasoningBudgetError(errText: string): boolean {
     ((lower.includes("max_tokens") || lower.includes("maxoutputtokens")) &&
       (lower.includes("reasoning") || lower.includes("thinking") || lower.includes("no answer")))
   );
+}
+
+function getLocalDateKey(nowMs: number): string {
+  const now = new Date(nowMs);
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
+    now.getDate()
+  ).padStart(2, "0")}`;
 }
 
 export function checkAICallLimits(
@@ -579,17 +653,31 @@ export function checkAICallLimits(
     }
   }
 
-  if (settings.dailyCallLimit > 0 && usage) {
-    const now = new Date(nowMs);
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
-      now.getDate()
-    ).padStart(2, "0")}`;
-    const callsToday = usage.date === today ? usage.callsToday : 0;
-    if (callsToday >= settings.dailyCallLimit) {
-      return {
-        ok: false,
-        reason: `已达到今日调用上限 (${callsToday}/${settings.dailyCallLimit})，可在设置「调用参数与限制」中调整或重置计数`,
-      };
+  if (usage) {
+    const today = getLocalDateKey(nowMs);
+    const isSameDay = usage.date === today;
+
+    if (settings.dailyCallLimit > 0) {
+      const callsToday = isSameDay ? usage.callsToday : 0;
+      if (callsToday >= settings.dailyCallLimit) {
+        return {
+          ok: false,
+          reason: `已达到今日调用上限 (${callsToday}/${settings.dailyCallLimit})，可在设置「调用参数与限制」中调整或重置计数`,
+        };
+      }
+    }
+
+    const dailyTokenLimit = settings.dailyTokenLimit ?? 0;
+    if (dailyTokenLimit > 0) {
+      const tokensToday = isSameDay
+        ? (usage.promptTokensToday || 0) + (usage.completionTokensToday || 0)
+        : 0;
+      if (tokensToday >= dailyTokenLimit) {
+        return {
+          ok: false,
+          reason: `已达到今日 Token 预算上限 (${tokensToday.toLocaleString()}/${dailyTokenLimit.toLocaleString()})，可在设置「调用参数与限制」中调整或重置计数`,
+        };
+      }
     }
   }
 
@@ -649,7 +737,7 @@ export async function sendAIConversationRequest(
   const apiKey = resolveAPIKey(config);
   const model = resolveModel(config);
   const baseUrl = resolveBaseURL(config);
-  const callCfg = resolveCallSettings(config);
+  const callCfg = resolveCallSettings(config, options?.taskKind ?? "heavy");
   const normalizedTurns = normalizeMultiTurnMessages(messages);
   const turns = truncateChatTurns(
     normalizedTurns,
@@ -727,7 +815,7 @@ export async function sendAIConversationRequest(
         requestBody.thinking = { type: "enabled", budget_tokens: thinkingBudget };
       }
 
-      let res = await smartFetch(endpoint, {
+      let res = await fetchWithRateLimitRetry(endpoint, {
         method: "POST",
         headers,
         body: JSON.stringify(requestBody),
@@ -825,7 +913,7 @@ export async function sendAIConversationRequest(
           : callCfg.maxTokens;
       }
 
-      let res = await smartFetch(endpoint, {
+      let res = await fetchWithRateLimitRetry(endpoint, {
         method: "POST",
         headers,
         body: JSON.stringify({
@@ -949,7 +1037,7 @@ export async function sendAIConversationRequest(
         callCfg.reasoningEffort === "off" ? "none" : callCfg.reasoningEffort;
     }
 
-    let res = await smartFetch(endpoint, {
+    let res = await fetchWithRateLimitRetry(endpoint, {
       method: "POST",
       headers,
       body: JSON.stringify(requestBody),
@@ -960,7 +1048,7 @@ export async function sendAIConversationRequest(
 
     // 参数兼容性与推理预算自愈重试：
     // 1) 推理模型/代理因 max_tokens 被思考耗尽时，移除 max_tokens 并降低 reasoning_effort 重试；
-    // 2) 部分模型不接受 temperature / reasoning_effort / system 角色时，降级精简参数重试。
+    // 2) 部分模型不接受 temperature / reasoning_effort ("none") / system 角色时，降级精简参数重试。
     if (!res.ok) {
       const firstErrText = await res.text().catch(() => "");
       const errLower = firstErrText.toLowerCase();
@@ -985,6 +1073,8 @@ export async function sendAIConversationRequest(
         (errLower.includes("temperature") ||
           errLower.includes("max_tokens") ||
           errLower.includes("reasoning") ||
+          errLower.includes("effort") ||
+          errLower.includes("none") ||
           errLower.includes("system"))
       ) {
         const minimalMessages = turns.map((t, idx) =>

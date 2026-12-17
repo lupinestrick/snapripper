@@ -644,6 +644,18 @@ export function normalizeConfigSections(
       );
       recognized += 1;
     }
+    if (hasCall("dailyTokenLimit")) {
+      callSettings.dailyTokenLimit = clamp(
+        Math.round(asFiniteNumber(callRaw.dailyTokenLimit, baseCall.dailyTokenLimit ?? 0)),
+        0,
+        50_000_000
+      );
+      recognized += 1;
+    }
+    if (hasCall("lightweightBatchMode") && typeof callRaw.lightweightBatchMode === "boolean") {
+      callSettings.lightweightBatchMode = callRaw.lightweightBatchMode;
+      recognized += 1;
+    }
 
     const baseURLs: Record<string, string> = { ...(baseAIConfig?.baseURLs || {}) };
     if (isRecord(ai.baseURLs)) {

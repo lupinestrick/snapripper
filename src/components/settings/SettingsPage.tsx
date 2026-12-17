@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
-import { useConfigStore, DEFAULT_AI_TAGGING_CONFIG, DEFAULT_AI_STATUS_TAGS, DEFAULT_UI_SETTINGS } from "@/store/useConfigStore";
+import { useConfigStore, DEFAULT_AI_TAGGING_CONFIG, DEFAULT_AI_STATUS_TAGS, DEFAULT_UI_SETTINGS, DEFAULT_AI_CALL_SETTINGS, DEFAULT_AI_USAGE_STATS } from "@/store/useConfigStore";
+import { AICallLimitsPanel } from "@/components/ai/AICallLimitsPanel";
 import { normalizeTagVocabulary, getStatusTagSet } from "@/services/aiTaggingService";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
 import {
@@ -194,6 +195,8 @@ export function SettingsPage() {
     aiTaggingConfig,
     setAITaggingConfig,
     resetAITaggingConfig,
+    aiCallSettings,
+    aiUsageStats,
   } = useConfigStore();
 
   const taggingConfig = aiTaggingConfig || DEFAULT_AI_TAGGING_CONFIG;
@@ -204,6 +207,7 @@ export function SettingsPage() {
   const [newVocabInput, setNewVocabInput] = useState("");
   const [newStatusTagInput, setNewStatusTagInput] = useState("");
   const [isModelSectionExpanded, setIsModelSectionExpanded] = useState(() => !aiConfig.apiKey);
+  const [isCallLimitsExpanded, setIsCallLimitsExpanded] = useState(false);
   const [isPromptsExpanded, setIsPromptsExpanded] = useState(false);
 
   const { fileName, clearAllCache } = useSnapshotStore();
@@ -2046,6 +2050,49 @@ export function SettingsPage() {
             </div>
           ))}
         </div>
+      </CollapsibleSection>
+
+      {/* Section 2: Global AI Call Limits & Guardrails */}
+      <CollapsibleSection
+        open={isCallLimitsExpanded}
+        onOpenChange={setIsCallLimitsExpanded}
+        style={{
+          padding: "1.15rem 1.25rem",
+          borderRadius: "var(--radius-btn, 8px)",
+          backgroundColor: "var(--bg-card)",
+          border: "1px solid var(--border-card)",
+          marginBottom: "1.25rem",
+        }}
+        headerStyle={{
+          flexWrap: "wrap",
+          marginBottom: isCallLimitsExpanded ? "1rem" : 0,
+        }}
+        trigger={
+          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+            <SlidersHorizontal size={18} style={{ color: "var(--accent)" }} />
+            <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>调用参数与安全限流</h2>
+            {!isCallLimitsExpanded && (() => {
+              const callCfg = aiCallSettings || DEFAULT_AI_CALL_SETTINGS;
+              const usage = aiUsageStats || DEFAULT_AI_USAGE_STATS;
+              const tokensToday = (usage.promptTokensToday || 0) + (usage.completionTokensToday || 0);
+              const presetLabel =
+                callCfg.preset === "eco"
+                  ? "省流快速"
+                  : callCfg.preset === "deep"
+                    ? "深度架构"
+                    : callCfg.preset === "custom"
+                      ? "自定义"
+                      : "均衡默认";
+              return (
+                <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                  · {presetLabel} · 今日 {usage.callsToday} 次 · {Math.round(tokensToday / 1000).toLocaleString()}K Tokens
+                </span>
+              );
+            })()}
+          </div>
+        }
+      >
+        <AICallLimitsPanel />
       </CollapsibleSection>
 
       {/* Section 2.5: AI Batch Tab Tagging (Option A) */}

@@ -72,6 +72,7 @@ export const AI_PROVIDERS: Record<string, AIProviderPreset> = {
 
 export type AICallPreset = "eco" | "balanced" | "deep" | "custom";
 export type AIReasoningEffort = "off" | "auto" | "low" | "medium" | "high";
+export type AICallTaskKind = "heavy" | "light";
 
 export interface AICallSettings {
   preset: AICallPreset;
@@ -83,6 +84,10 @@ export interface AICallSettings {
   maxHistoryTurns: number;
   minIntervalSeconds: number;
   dailyCallLimit: number;
+  /** 每日 Token 预算上限（0 或 undefined 表示不限） */
+  dailyTokenLimit?: number;
+  /** 批打标/微簇精炼等结构化轻任务自动采用低温度与轻量推理（默认开启） */
+  lightweightBatchMode?: boolean;
 }
 
 export interface AIUsageStats {

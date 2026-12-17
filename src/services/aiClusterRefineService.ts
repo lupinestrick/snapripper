@@ -388,6 +388,11 @@ export async function refineMicroClustersWithAI(
   const { system, content } = buildRefineRequest(report, settings, {
     topicTagsByTab: options?.topicTagsByTab,
   });
-  const raw = await sendAIConversationRequest(config, system, [{ role: "user", content }], options);
+  const raw = await sendAIConversationRequest(
+    config,
+    system,
+    [{ role: "user", content }],
+    { ...options, taskKind: "light" }
+  );
   return parseRefinePlan(raw, report, settings.refineGoal);
 }
