@@ -842,6 +842,7 @@ export function normalizeConfigSections(
       "includeUrls",
       "skipPinnedAndExempt",
       "clusterCoupling",
+      "verifyLowConfidenceTags",
     ] as const) {
       if (typeof tagging[key] === "boolean") {
         next[key] = tagging[key] as boolean;

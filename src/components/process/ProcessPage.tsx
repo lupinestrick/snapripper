@@ -506,15 +506,19 @@ export function ProcessPage() {
         onUsage: (u) => recordAIUsage(u),
       });
       if (!res) return;
+      const verifyNote =
+        res.correctedTabsCount && res.correctedTabsCount > 0
+          ? `（自检修正 ${res.correctedTabsCount} 页）`
+          : "";
       if (res.failedBatches > 0 || res.uncoveredTabs > 0) {
         toast.warning(
-          `长尾补标完成（新增 ${res.taggedCount} 页，${res.failedBatches} 批失败 / ${res.uncoveredTabs} 页未覆盖）`
+          `长尾补标完成（新增 ${res.taggedCount} 页，${res.failedBatches} 批失败 / ${res.uncoveredTabs} 页未覆盖）${verifyNote}`
         );
       } else {
         toast.success(
           refinePriors.directTaggedTabCount > 0
-            ? `双相协同完成：簇直写 ${refinePriors.directTaggedTabCount} 页 + AI 补标 ${res.taggedCount} 页`
-            : `已完成剩余 ${res.taggedCount} 页定向打标`
+            ? `双相协同完成：簇直写 ${refinePriors.directTaggedTabCount} 页 + AI 补标 ${res.taggedCount} 页${verifyNote}`
+            : `已完成剩余 ${res.taggedCount} 页定向打标${verifyNote}`
         );
       }
     } catch (err: any) {
@@ -1090,11 +1094,15 @@ export function ProcessPage() {
                       {isRefiningClusters
                         ? "簇先验中…"
                         : isRunningTagGroup
-                          ? "打标中…"
+                          ? aiTaggingTask.phase === "verify"
+                            ? "复核中…"
+                            : "打标中…"
                           : Object.keys(aiTabTags || {}).length > 0
                             ? `已打标 ${Object.keys(aiTabTags || {}).length} 页`
                             : couplingEnabled
-                              ? "双相打标建组"
+                              ? aiTaggingConfig?.verifyLowConfidenceTags
+                                ? "三阶自检打标"
+                                : "双相打标建组"
                               : "点击打标并建组"}
                     </Badge>
                   ),

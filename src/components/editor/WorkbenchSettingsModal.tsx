@@ -104,14 +104,18 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
         onUsage: (u) => recordAIUsage(u),
       });
       if (!result) return;
+      const verifyNote =
+        result.correctedTabsCount && result.correctedTabsCount > 0
+          ? `（自检修正 ${result.correctedTabsCount} 页）`
+          : "";
       if (result.totalEligible === 0) {
         toast.info("所有符合条件的标签页均已打标");
       } else if (result.failedBatches > 0 || result.uncoveredTabs > 0) {
         toast.warning(
-          `已完成 ${result.taggedCount}/${result.totalEligible} 个标签页打标（${result.failedBatches} 批失败 / ${result.uncoveredTabs} 页未覆盖）`
+          `已完成 ${result.taggedCount}/${result.totalEligible} 个标签页打标（${result.failedBatches} 批失败 / ${result.uncoveredTabs} 页未覆盖）${verifyNote}`
         );
       } else {
-        toast.success(`已完成 ${result.taggedCount} 个标签页的 AI 打标`);
+        toast.success(`已完成 ${result.taggedCount} 个标签页的 AI 打标${verifyNote}`);
       }
     } catch (err: any) {
       if (err?.name === "AbortError") {
@@ -336,7 +340,9 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                     {isTagging ? <Loader2 size={12} className="animate-spin" /> : <Tag size={12} />}
                     <span>
                       {isTagging
-                        ? `打标中 ${taggingProgressText}（点击中止）`
+                        ? aiTaggingTask.phase === "verify"
+                          ? `复核中 ${taggingProgressText}（点击中止）`
+                          : `打标中 ${taggingProgressText}（点击中止）`
                         : taggedCount > 0 && untaggedCount > 0
                           ? `增量补标 (${untaggedCount})`
                           : taggedCount > 0
@@ -379,7 +385,11 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                   <ProgressBar
                     size="sm"
                     value={taggingProgressPct}
-                    label="批处理打标中"
+                    label={
+                      aiTaggingTask.phase === "verify"
+                        ? `自检复核中 (${aiTaggingTask.verifyCandidatesCount || 0} 疑难页)`
+                        : "批处理打标中"
+                    }
                     valueText={taggingProgressText}
                   />
                 )}
@@ -442,6 +452,13 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                     label="微簇双向协同（按簇分批并共享语境）"
                     checked={taggingConfig.clusterCoupling ?? true}
                     onChange={(v) => setAITaggingConfig({ clusterCoupling: v })}
+                  />
+                  <SwitchRow
+                    variant="inline"
+                    fontSize="0.75rem"
+                    label="低置信与簇冲突自检复核"
+                    checked={Boolean(taggingConfig.verifyLowConfidenceTags)}
+                    onChange={(v) => setAITaggingConfig({ verifyLowConfidenceTags: v })}
                   />
                 </div>
               </div>

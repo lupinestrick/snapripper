@@ -16,6 +16,8 @@ export interface TabTaggingProgress {
   failedTabs: number;
   /** Pages missing from otherwise-successful batches. */
   uncoveredTabs: number;
+  phase?: "tagging" | "verify";
+  verifyCandidatesCount?: number;
 }
 
 export interface TabTaggingResult {
@@ -29,6 +31,8 @@ export interface TabTaggingResult {
   failedTabs: number;
   /** Pages missing from otherwise-successful batches. */
   uncoveredTabs: number;
+  verifiedTabsCount?: number;
+  correctedTabsCount?: number;
 }
 
 export const DEFAULT_STATUS_TAG_VOCABULARY = ["待读", "待归档"];
@@ -244,7 +248,7 @@ export function buildTabTaggingPrompt(
   batchTabs: SideberyTab[],
   config: AITaggingConfig,
   activeVocabulary: string[],
-  options?: { clusterHints?: Record<string, string> }
+  options?: { clusterHints?: Record<string, string>; allowUncertainFlag?: boolean }
 ): { systemPrompt: string; userPrompt: string } {
   const maxTags = Math.max(1, Math.min(3, Math.round(config.maxTagsPerTab || 2)));
   const vocab = normalizeTagVocabulary(activeVocabulary);
@@ -261,13 +265,16 @@ export function buildTabTaggingPrompt(
   const clusterRule = hasClusterHints
     ? `\n   若行末附带 [簇:...] 本地聚类线索，可用于消歧与保持同组用词一致，但仍须以页面自身标题与网址证据为准。`
     : "";
+  const uncertainHint = options?.allowUncertainFlag
+    ? '若对某页归类把握不足，可在对象中可选附带 "uncertain": true。'
+    : "";
 
   const systemPrompt = `你是浏览器标签页多维打标助手。请逐页为输入的每个标签页分配 0 到 ${maxTags} 个准确标签（有证据的核心主题标签放在第一位）。${AI_EVIDENCE_POLICY}
 规则：
 1. 必须覆盖输入的每一个 tabId，tabId 原样返回，禁止遗漏或编造 ID。
 ${vocabRule}${clusterRule}
 3. 每个标签页最多 ${maxTags} 个标签，不要加 # 号。词表没有证据支持的标签时返回 tags: []；仍返回该 tabId。词表中存在“待读”“待归档”等词不代表页面具有该用户状态。
-4. 仅输出一个合法的 \`\`\`json [ ... ] \`\`\` 数组，不要输出省略号或多余解释：
+4. ${uncertainHint}仅输出一个合法的 \`\`\`json [ ... ] \`\`\` 数组，不要输出省略号或多余解释：
 [
   { "tabId": "101", "tags": ["标签1", "标签2"] }
 ]`;
@@ -283,6 +290,8 @@ export interface TaggingBatchParseResult {
   tags: Record<string, string[]>;
   /** Every valid tabId the model actually returned (even with empty tags). */
   coveredTabIds: Set<string>;
+  /** Valid tabIds explicitly marked uncertain / lowConfidence by the model (when provided). */
+  uncertainTabIds: Set<string>;
 }
 
 /**
@@ -317,6 +326,7 @@ export function parseTaggingBatchResponseDetailed(
   const vocabSet = new Set(vocab);
   const tags: Record<string, string[]> = {};
   const coveredTabIds = new Set<string>();
+  const uncertainTabIds = new Set<string>();
 
   for (const item of items) {
     const tabId = String(
@@ -324,6 +334,14 @@ export function parseTaggingBatchResponseDetailed(
     ).trim();
     if (!tabId || !validTabIds.has(tabId)) continue;
     coveredTabIds.add(tabId);
+
+    if (
+      item?.uncertain === true ||
+      item?.lowConfidence === true ||
+      (typeof item?.confidence === "number" && item.confidence < 0.6)
+    ) {
+      uncertainTabIds.add(tabId);
+    }
 
     const rawTags: string[] = Array.isArray(item?.tags)
       ? item.tags.filter((tag: unknown) => typeof tag === "string")
@@ -349,7 +367,7 @@ export function parseTaggingBatchResponseDetailed(
     }
   }
 
-  return { tags, coveredTabIds };
+  return { tags, coveredTabIds, uncertainTabIds };
 }
 
 /**
@@ -363,8 +381,194 @@ export function parseTaggingBatchResponse(
   return parseTaggingBatchResponseDetailed(raw, validTabIds, config).tags;
 }
 
+export type VerificationReason =
+  | "uncovered"
+  | "empty_in_cluster"
+  | "cluster_conflict"
+  | "uncertain";
+
+export interface VerificationCandidate {
+  tab: SideberyTab;
+  reason: VerificationReason;
+  currentTags: string[];
+  clusterLabel?: string;
+  clusterDominantTag?: string;
+  clusterSamples?: string[];
+}
+
+const VERIFICATION_PRIORITY: Record<VerificationReason, number> = {
+  uncovered: 1,
+  empty_in_cluster: 2,
+  cluster_conflict: 3,
+  uncertain: 4,
+};
+
+const VERIFICATION_REASON_LABELS: Record<VerificationReason, string> = {
+  uncovered: "首轮遗漏",
+  empty_in_cluster: "簇内空标",
+  cluster_conflict: "同簇主标签冲突",
+  uncertain: "模型低置信",
+};
+
 /**
- * Option A 主流程：全量逐页分批打标 + 固定词表约束
+ * 收集 Option C 复核候选池（带上限安全阀）：
+ * 按「首轮遗漏 > 簇内空标 > 同簇主标签冲突 > 模型低置信」排序并去重。
+ */
+export function collectVerificationCandidates(
+  tabs: SideberyTab[],
+  tabTags: Record<string, string[]>,
+  options: {
+    config: AITaggingConfig;
+    clusterReport?: ClusterCompressionReport | null;
+    uncoveredTabIds?: Set<string>;
+    emptyTaggedIds?: Set<string>;
+    uncertainTabIds?: Set<string>;
+    maxVerifyCount?: number;
+  }
+): VerificationCandidate[] {
+  const eligible = getEligibleTabsForTagging(tabs, options.config);
+  if (eligible.length === 0) return [];
+
+  const statusTagSet = getStatusTagSet(options.config);
+  const clusterMetaByTab = new Map<
+    string,
+    { label?: string; dominantTag?: string; samples?: string[] }
+  >();
+
+  if (options.clusterReport?.clusters?.length) {
+    for (const cluster of options.clusterReport.clusters) {
+      if (cluster.cohesionReason === "tail_misc" || cluster.cohesionReason === "group_subtree") {
+        continue;
+      }
+      const cleanedLabel = String(cluster.labelHint || "")
+        .replace(/^(?:🏷️|📁|🌲|📌)\s*/u, "")
+        .trim()
+        .slice(0, 24);
+      const samples = cluster.sampleTitles.slice(0, 2);
+
+      const topicFreq = new Map<string, number>();
+      let taggedInCluster = 0;
+      for (const rawId of cluster.tabIds) {
+        const tid = String(rawId);
+        const tags = tabTags[tid] || [];
+        const primaryTopic = tags.find((t) => !statusTagSet.has(String(t || "").trim()));
+        if (!primaryTopic) continue;
+        taggedInCluster += 1;
+        topicFreq.set(primaryTopic, (topicFreq.get(primaryTopic) || 0) + 1);
+      }
+
+      let dominantTag: string | undefined;
+      if (taggedInCluster >= 3 && topicFreq.size > 0) {
+        const sorted = Array.from(topicFreq.entries()).sort(
+          (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
+        );
+        if (sorted[0][1] >= 2 && sorted[0][1] / taggedInCluster >= 0.6) {
+          dominantTag = sorted[0][0];
+        }
+      }
+
+      for (const rawId of cluster.tabIds) {
+        clusterMetaByTab.set(String(rawId), {
+          label: cleanedLabel || undefined,
+          dominantTag,
+          samples: samples.length > 0 ? samples : undefined,
+        });
+      }
+    }
+  }
+
+  const picked = new Map<string, VerificationCandidate>();
+  const register = (tab: SideberyTab, reason: VerificationReason, currentTags: string[], meta?: { label?: string; dominantTag?: string; samples?: string[] }) => {
+    const tid = String(tab.id);
+    const prev = picked.get(tid);
+    if (prev && VERIFICATION_PRIORITY[prev.reason] <= VERIFICATION_PRIORITY[reason]) {
+      return;
+    }
+    picked.set(tid, {
+      tab,
+      reason,
+      currentTags,
+      clusterLabel: meta?.label,
+      clusterDominantTag: meta?.dominantTag,
+      clusterSamples: meta?.samples,
+    });
+  };
+
+  for (const tab of eligible) {
+    const tid = String(tab.id);
+    const currentTags = tabTags[tid] || [];
+    const topicTags = currentTags.filter((t) => !statusTagSet.has(String(t || "").trim()));
+    const meta = clusterMetaByTab.get(tid);
+
+    if (options.uncoveredTabIds?.has(tid)) {
+      register(tab, "uncovered", currentTags, meta);
+    }
+    if (options.emptyTaggedIds?.has(tid) && (meta?.dominantTag || meta?.label)) {
+      register(tab, "empty_in_cluster", currentTags, meta);
+    }
+    if (
+      meta?.dominantTag &&
+      topicTags.length > 0 &&
+      !topicTags.includes(meta.dominantTag)
+    ) {
+      register(tab, "cluster_conflict", currentTags, meta);
+    }
+    if (options.uncertainTabIds?.has(tid)) {
+      register(tab, "uncertain", currentTags, meta);
+    }
+  }
+
+  const cap =
+    options.maxVerifyCount ??
+    Math.min(120, Math.max(20, Math.ceil(eligible.length * 0.25)));
+
+  return Array.from(picked.values())
+    .sort((a, b) => VERIFICATION_PRIORITY[a.reason] - VERIFICATION_PRIORITY[b.reason])
+    .slice(0, cap);
+}
+
+/**
+ * 构造 Option C 邻域对照复核提示词（带防从众误纠约束）
+ */
+export function buildTagVerificationPrompt(
+  candidates: VerificationCandidate[],
+  config: AITaggingConfig,
+  activeVocabulary: string[]
+): { systemPrompt: string; userPrompt: string } {
+  const maxTags = Math.max(1, Math.min(3, Math.round(config.maxTagsPerTab || 2)));
+  const vocab = normalizeTagVocabulary(activeVocabulary);
+  const vocabRule = config.strictVocabulary && vocab.length > 0
+    ? `2. **严格词表约束**：所有标签必须严格从以下固定词表中选择：\n   [${vocab.join("、")}]`
+    : vocab.length > 0
+      ? `2. **参考词表约束**：优先从以下词表选择标签；仅当词表完全无法表达时才可补充 2–5 字通用标签：\n   [${vocab.join("、")}]`
+      : `2. 分配 2–5 字的简短准确主题标签。`;
+
+  const systemPrompt = `你是浏览器标签页打标复核员。输入页面在首轮打标中出现遗漏、空标、低置信或与所属本地微簇主流标签冲突。${AI_EVIDENCE_POLICY}
+规则：
+1. 必须覆盖输入的每一个 tabId，原样返回，禁止编造 ID。
+${vocabRule}
+3. **防从众偏见**：请逐页对比「当前标签」与「同簇主流及同簇样本」：若确因语境缺失导致漏标或误标，请输出更准确的标签；若页面自身标题与网址明确属于独立跨主题（真异类），请坚持其真实标签，严禁无证据盲目迎合同簇。
+4. 每个标签页最多 ${maxTags} 个标签，不要加 # 号；仍无明确证据时返回 tags: []。仅输出合法的 \`\`\`json [ ... ] \`\`\` 数组。`;
+
+  const lines = candidates.map((c) => {
+    const base = formatTabCompactForTagging(c.tab, config.includeUrls);
+    const cur = c.currentTags.length > 0 ? c.currentTags.join(",") : "无";
+    const clusterParts: string[] = [];
+    if (c.clusterLabel) clusterParts.push(c.clusterLabel);
+    if (c.clusterDominantTag) clusterParts.push(`主流:${c.clusterDominantTag}`);
+    if (c.clusterSamples?.length) clusterParts.push(`样本:${c.clusterSamples.join(" / ").slice(0, 48)}`);
+    const clusterDesc = clusterParts.length > 0 ? ` | 同簇:[${clusterParts.join("; ")}]` : "";
+    return `${base} | 异常:${VERIFICATION_REASON_LABELS[c.reason]} | 当前:[${cur}]${clusterDesc}`;
+  });
+
+  return {
+    systemPrompt,
+    userPrompt: `请复核以下 ${candidates.length} 个疑难/冲突标签页：\n${lines.join("\n")}`,
+  };
+}
+
+/**
+ * Option A 主流程：全量逐页分批打标 + 固定词表约束 + 可选 Option C 自检复核闭环
  */
 export async function runBatchTabTagging(
   tabs: SideberyTab[],
@@ -377,6 +581,7 @@ export async function runBatchTabTagging(
     clusterReport?: ClusterCompressionReport | null;
     anchorVocabulary?: string[];
     clusterHintsByTabId?: Record<string, string>;
+    verifyLowConfidenceTags?: boolean;
   }
 ): Promise<TabTaggingResult> {
   const batches = chunkTabsForTagging(tabs, taggingConfig, {
@@ -394,9 +599,14 @@ export async function runBatchTabTagging(
     options?.clusterReport,
     options?.clusterHintsByTabId
   );
+  const verifyEnabled =
+    options?.verifyLowConfidenceTags ?? Boolean(taggingConfig.verifyLowConfidenceTags);
   const mergedTags: Record<string, string[]> = {};
   const dynamicVocab = [...vocabulary];
   const dynamicVocabSet = new Set(dynamicVocab);
+  const uncoveredPool = new Set<string>();
+  const emptyTaggedPool = new Set<string>();
+  const uncertainPool = new Set<string>();
   let completedTabs = 0;
   let failedBatches = 0;
   let failedTabs = 0;
@@ -412,6 +622,8 @@ export async function runBatchTabTagging(
       failedBatches: 0,
       failedTabs: 0,
       uncoveredTabs: 0,
+      verifiedTabsCount: 0,
+      correctedTabsCount: 0,
     };
   }
 
@@ -425,7 +637,7 @@ export async function runBatchTabTagging(
       batch,
       taggingConfig,
       dynamicVocab,
-      { clusterHints }
+      { clusterHints, allowUncertainFlag: verifyEnabled }
     );
 
     try {
@@ -446,9 +658,21 @@ export async function runBatchTabTagging(
         // failed batch instead of silently counting it as completed.
         failedBatches++;
         failedTabs += batch.length;
+        for (const id of validIds) uncoveredPool.add(id);
       } else {
         if (covered < batch.length) {
           uncoveredTabs += batch.length - covered;
+          for (const id of validIds) {
+            if (!parsedBatch.coveredTabIds.has(id)) uncoveredPool.add(id);
+          }
+        }
+        for (const id of parsedBatch.coveredTabIds) {
+          if (!parsedBatch.tags[id]?.length) {
+            emptyTaggedPool.add(id);
+          }
+        }
+        for (const id of parsedBatch.uncertainTabIds) {
+          uncertainPool.add(id);
         }
         for (const [tid, tags] of Object.entries(parsedBatch.tags)) {
           mergedTags[tid] = tags;
@@ -469,6 +693,7 @@ export async function runBatchTabTagging(
       if (err?.name === "AbortError" || options?.signal?.aborted) throw err;
       failedBatches++;
       failedTabs += batch.length;
+      for (const id of validIds) uncoveredPool.add(id);
     }
 
     options?.onProgress?.({
@@ -480,7 +705,123 @@ export async function runBatchTabTagging(
       failedBatches,
       failedTabs,
       uncoveredTabs,
+      phase: "tagging",
     });
+  }
+
+  let verifiedTabsCount = 0;
+  let correctedTabsCount = 0;
+
+  if (verifyEnabled && !options?.signal?.aborted) {
+    const combinedSnapshotTags = {
+      ...(options?.existingTabTags || {}),
+      ...mergedTags,
+    };
+    const candidates = collectVerificationCandidates(tabs, combinedSnapshotTags, {
+      config: taggingConfig,
+      clusterReport: options?.clusterReport,
+      uncoveredTabIds: uncoveredPool,
+      emptyTaggedIds: emptyTaggedPool,
+      uncertainTabIds: uncertainPool,
+    });
+
+    if (candidates.length > 0) {
+      const verifyBatchSize = Math.max(
+        10,
+        Math.min(120, Math.round(taggingConfig.batchSize || 80))
+      );
+      const statusTagSet = getStatusTagSet(taggingConfig);
+      const maxTags = Math.max(1, Math.min(3, Math.round(taggingConfig.maxTagsPerTab || 2)));
+      const verifyBatches: VerificationCandidate[][] = [];
+      for (let i = 0; i < candidates.length; i += verifyBatchSize) {
+        verifyBatches.push(candidates.slice(i, i + verifyBatchSize));
+      }
+
+      for (let vIdx = 0; vIdx < verifyBatches.length; vIdx++) {
+        if (options?.signal?.aborted) {
+          throw new DOMException("Aborted", "AbortError");
+        }
+        const vBatch = verifyBatches[vIdx];
+        const validVerifyIds = new Set(vBatch.map((c) => String(c.tab.id)));
+
+        options?.onProgress?.({
+          currentBatch: vIdx + 1,
+          totalBatches: verifyBatches.length,
+          completedTabs: verifiedTabsCount,
+          totalTabs: candidates.length,
+          tagsMap: { ...mergedTags },
+          failedBatches,
+          failedTabs,
+          uncoveredTabs,
+          phase: "verify",
+          verifyCandidatesCount: candidates.length,
+        });
+
+        try {
+          const { systemPrompt, userPrompt } = buildTagVerificationPrompt(
+            vBatch,
+            taggingConfig,
+            dynamicVocab
+          );
+          const raw = await sendAIConversationRequest(
+            aiConfig,
+            systemPrompt,
+            [{ role: "user", content: userPrompt }],
+            options
+          );
+          const parsedVerify = parseTaggingBatchResponseDetailed(raw, validVerifyIds, {
+            ...taggingConfig,
+            vocabulary: dynamicVocab,
+          });
+          verifiedTabsCount += parsedVerify.coveredTabIds.size;
+
+          for (const [tid, newTopicOrMixedTags] of Object.entries(parsedVerify.tags)) {
+            const prevTags = combinedSnapshotTags[tid] || [];
+            const prevStatus = prevTags.filter((t) => statusTagSet.has(String(t || "").trim()));
+            const nextStatusIncluded = new Set(newTopicOrMixedTags);
+            const preservedStatus = prevStatus.filter((s) => !nextStatusIncluded.has(s));
+            const nextTags =
+              preservedStatus.length > 0
+                ? [...newTopicOrMixedTags, ...preservedStatus].slice(
+                    0,
+                    Math.max(maxTags, newTopicOrMixedTags.length + preservedStatus.length)
+                  )
+                : newTopicOrMixedTags;
+
+            if (JSON.stringify(nextTags) !== JSON.stringify(prevTags)) {
+              correctedTabsCount += 1;
+            }
+            mergedTags[tid] = nextTags;
+            combinedSnapshotTags[tid] = nextTags;
+
+            if (!taggingConfig.strictVocabulary) {
+              for (const tag of nextTags) {
+                if (!dynamicVocabSet.has(tag)) {
+                  dynamicVocabSet.add(tag);
+                  dynamicVocab.push(tag);
+                }
+              }
+            }
+          }
+        } catch (err: any) {
+          if (err?.name === "AbortError" || options?.signal?.aborted) throw err;
+          // Verification failure should not discard primary-pass tags.
+        }
+
+        options?.onProgress?.({
+          currentBatch: vIdx + 1,
+          totalBatches: verifyBatches.length,
+          completedTabs: verifiedTabsCount,
+          totalTabs: candidates.length,
+          tagsMap: { ...mergedTags },
+          failedBatches,
+          failedTabs,
+          uncoveredTabs,
+          phase: "verify",
+          verifyCandidatesCount: candidates.length,
+        });
+      }
+    }
   }
 
   return {
@@ -492,6 +833,8 @@ export async function runBatchTabTagging(
     failedBatches,
     failedTabs,
     uncoveredTabs,
+    verifiedTabsCount,
+    correctedTabsCount,
   };
 }
 

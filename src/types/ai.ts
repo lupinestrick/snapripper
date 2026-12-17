@@ -351,4 +351,6 @@ export interface AITaggingConfig {
   skipPinnedAndExempt: boolean;
   /** 是否开启微簇双向协同（簇先验加速并校准打标，已有主题标签反向辅助微簇精炼） */
   clusterCoupling?: boolean;
+  /** 是否开启 Option C 低置信与微簇冲突复核闭环（默认关闭） */
+  verifyLowConfidenceTags?: boolean;
 }

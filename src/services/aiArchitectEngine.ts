@@ -426,16 +426,23 @@ export async function splitClusterWithAI(
 export async function sendArchitectDiagnosisRequest(
   config: AIConfig,
   contextData: ClusterCompressionReport,
-  options?: AICallOptions & { customSystemPrompt?: string }
+  options?: AICallOptions & {
+    customSystemPrompt?: string;
+    preferredDirection?: ArchitectDirectionChip;
+  }
 ): Promise<{ text: string; chips: ArchitectDirectionChip[] }> {
   const clusterDigest = formatClusterReportForPrompt(contextData);
   const contextHints = buildContextAwarePromptHints(contextData);
   const basePrompt = options?.customSystemPrompt?.trim() || DEFAULT_ARCHITECT_DIAGNOSIS_PROMPT;
   const fullSystemPrompt = `${basePrompt}\n\n【动态策略提示】:\n${contextHints}\n\n【当前 Sidebery 快照微簇聚类摘要 (JSON)】:\n${clusterDigest}`;
+  const pref = options?.preferredDirection;
+  const userMessage = pref
+    ? `用户当前倾向按「${pref.label}」${pref.description ? `（${pref.description}）` : ""}方向整理。请先诊断本次快照摘要的结构痛点，并围绕该方向给出针对性反问与可选细化方案。`
+    : "请根据本次快照摘要判断是否值得调整，并给出可选整理方向。";
   const rawResponse = await sendAIConversationRequest(
     config,
     fullSystemPrompt,
-    [{ role: "user", content: "请根据本次快照摘要判断是否值得调整，并给出可选整理方向。" }],
+    [{ role: "user", content: userMessage }],
     options
   );
   const { chips, cleanedText } = extractDiagnosisChipsFromResponse(rawResponse);

@@ -4,7 +4,11 @@ import {
   countUntaggedEligibleTabs,
   buildTabTaggingPrompt,
   buildClusterHintsFromReport,
+  buildTagVerificationPrompt,
+  collectVerificationCandidates,
   parseTaggingBatchResponse,
+  parseTaggingBatchResponseDetailed,
+  runBatchTabTagging,
   buildClassificationFromTabTags,
   summarizeTabTags,
   pruneTabTagsMap,
@@ -314,8 +318,193 @@ export function runAiTaggingTests(): boolean {
     "cluster-aware chunking groups siblings first, injects cluster hints, and skips status tags for primary classification"
   );
 
+  // 10. Option C verification diagnostics, uncertain flag tolerance, and anti-herd verification prompt
+  const optCPrompt = buildTabTaggingPrompt(clusterOrdered, baseConfig, baseConfig.vocabulary, {
+    allowUncertainFlag: true,
+  });
+  const detailedUncertain = parseTaggingBatchResponseDetailed(
+    JSON.stringify([
+      { tabId: "3001", tags: ["开发技术"], uncertain: true },
+      { tabId: "3002", tags: ["开发技术"] },
+      { tabId: "3003", tags: [], confidence: 0.4 },
+    ]),
+    new Set(["3001", "3002", "3003"]),
+    baseConfig
+  );
+  const dominantClusterTabs: SideberyTab[] = [
+    { id: "v1", panelId: "main", parentId: -1, lvl: 0, title: "Docs 1", url: "https://docs.example/1" },
+    { id: "v2", panelId: "main", parentId: -1, lvl: 0, title: "Docs 2", url: "https://docs.example/2" },
+    { id: "v3", panelId: "main", parentId: -1, lvl: 0, title: "Docs 3", url: "https://docs.example/3" },
+    { id: "v4", panelId: "main", parentId: -1, lvl: 0, title: "Docs 4", url: "https://docs.example/4" },
+    { id: "v5", panelId: "main", parentId: -1, lvl: 0, title: "Uncertain Leaf", url: "https://misc.example/5" },
+  ];
+  const verifyClusterReport = {
+    totalTabs: 5,
+    nonExemptCount: 5,
+    exemptProtectedCount: 0,
+    granularity: "balanced" as const,
+    compressionRatio: 60,
+    activePanels: [{ id: "main", name: "主面板", count: 5, pct: "100.0%" }],
+    treeDepthDistribution: { 0: 5 },
+    emptyPanelNames: [],
+    clusters: [
+      {
+        id: "c1",
+        labelHint: "📁 docs.example",
+        domains: ["docs.example"],
+        tabIds: ["v1", "v2", "v3", "v4"],
+        tabCount: 4,
+        sampleTitles: ["Docs 1", "Docs 2"],
+        keywords: ["docs"],
+        sourcePanelIds: ["main"],
+        sourcePanelNames: ["主面板"],
+        cohesionReason: "domain_path" as const,
+      },
+      {
+        id: "c2",
+        labelHint: "长尾聚合",
+        domains: ["misc.example"],
+        tabIds: ["v5"],
+        tabCount: 1,
+        sampleTitles: ["Uncertain Leaf"],
+        keywords: [],
+        sourcePanelIds: ["main"],
+        sourcePanelNames: ["主面板"],
+        cohesionReason: "tail_misc" as const,
+      },
+    ],
+  };
+  const candidates = collectVerificationCandidates(
+    dominantClusterTabs,
+    {
+      v1: ["开发技术"],
+      v2: ["开发技术"],
+      v3: ["开发技术"],
+      v4: ["购物比价"],
+      v5: ["AI工具"],
+    },
+    {
+      config: baseConfig,
+      clusterReport: verifyClusterReport,
+      uncertainTabIds: new Set(["v5"]),
+    }
+  );
+  const vPrompt = buildTagVerificationPrompt(candidates, baseConfig, baseConfig.vocabulary);
+  assert(
+    optCPrompt.systemPrompt.includes('"uncertain": true') &&
+      detailedUncertain.uncertainTabIds.has("3001") &&
+      detailedUncertain.uncertainTabIds.has("3003") &&
+      !detailedUncertain.uncertainTabIds.has("3002") &&
+      candidates.map((c) => `${c.tab.id}:${c.reason}`).join(",") === "v4:cluster_conflict,v5:uncertain" &&
+      candidates[0]?.clusterDominantTag === "开发技术" &&
+      vPrompt.systemPrompt.includes("防从众偏见") &&
+      vPrompt.userPrompt.includes("同簇主标签冲突"),
+    "Option C parses optional uncertain flags, prioritizes cluster conflicts & uncertain tabs, and includes anti-herd verification rules"
+  );
+
   console.log(`AI Batch Tab Tagging Tests Completed: ${passed} passed, ${failed} failed.\n`);
   return failed === 0;
+}
+
+export async function runAiTaggingVerificationLoopTest(): Promise<boolean> {
+  const verifyTabs: SideberyTab[] = [
+    { id: "10", panelId: "main", parentId: -1, lvl: 0, title: "Docs A", url: "https://docs.test/a" },
+    { id: "11", panelId: "main", parentId: -1, lvl: 0, title: "Docs B", url: "https://docs.test/b" },
+    { id: "12", panelId: "main", parentId: -1, lvl: 0, title: "Docs C", url: "https://docs.test/c" },
+    { id: "13", panelId: "main", parentId: -1, lvl: 0, title: "Docs D", url: "https://docs.test/d" },
+  ];
+  const verifyReport = {
+    totalTabs: 4,
+    nonExemptCount: 4,
+    exemptProtectedCount: 0,
+    granularity: "balanced" as const,
+    compressionRatio: 75,
+    activePanels: [{ id: "main", name: "主面板", count: 4, pct: "100.0%" }],
+    treeDepthDistribution: { 0: 4 },
+    emptyPanelNames: [],
+    clusters: [
+      {
+        id: "c1",
+        labelHint: "📁 docs.test",
+        domains: ["docs.test"],
+        tabIds: ["10", "11", "12", "13"],
+        tabCount: 4,
+        sampleTitles: ["Docs A", "Docs B"],
+        keywords: ["docs"],
+        sourcePanelIds: ["main"],
+        sourcePanelNames: ["主面板"],
+        cohesionReason: "domain_path" as const,
+      },
+    ],
+  };
+  const aiConfig = {
+    provider: "openai" as const,
+    apiKey: "test-key",
+    model: "gpt-test",
+    baseURL: "https://mock.invalid/v1",
+  };
+  const taggingConfig: AITaggingConfig = {
+    enabled: true,
+    batchSize: 80,
+    maxTagsPerTab: 2,
+    vocabulary: ["开发技术", "购物比价", "待读"],
+    statusTags: ["待读"],
+    strictVocabulary: true,
+    includeUrls: true,
+    skipPinnedAndExempt: true,
+    clusterCoupling: true,
+    verifyLowConfidenceTags: true,
+  };
+
+  let callCount = 0;
+  const phasesSeen: string[] = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    callCount += 1;
+    const payload =
+      callCount === 1
+        ? [
+            { tabId: "10", tags: ["开发技术"] },
+            { tabId: "11", tags: ["开发技术"] },
+            { tabId: "12", tags: ["开发技术"] },
+            { tabId: "13", tags: ["购物比价", "待读"], uncertain: true },
+          ]
+        : [{ tabId: "13", tags: ["开发技术"] }];
+    return new Response(
+      JSON.stringify({ choices: [{ message: { content: JSON.stringify(payload) } }] }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  }) as any;
+
+  try {
+    const withVerify = await runBatchTabTagging(verifyTabs, aiConfig, taggingConfig, {
+      clusterReport: verifyReport,
+      onProgress: (p) => {
+        if (p.phase) phasesSeen.push(p.phase);
+      },
+    });
+    callCount = 0;
+    const withoutVerify = await runBatchTabTagging(verifyTabs, aiConfig, {
+      ...taggingConfig,
+      verifyLowConfidenceTags: false,
+    }, { clusterReport: verifyReport });
+
+    const ok =
+      withVerify.verifiedTabsCount === 1 &&
+      withVerify.correctedTabsCount === 1 &&
+      JSON.stringify(withVerify.tabTags["13"]) === JSON.stringify(["开发技术", "待读"]) &&
+      phasesSeen.includes("verify") &&
+      (withoutVerify.verifiedTabsCount || 0) === 0 &&
+      JSON.stringify(withoutVerify.tabTags["13"]) === JSON.stringify(["购物比价", "待读"]);
+    if (ok) {
+      console.log("  ✅ PASS: Option C end-to-end verification loop corrects conflict, preserves status tags, and respects toggle");
+    } else {
+      console.error("  ❌ FAIL: Option C verification loop test failed");
+    }
+    return ok;
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 }
 
 if (typeof require !== "undefined" && require.main === module) {

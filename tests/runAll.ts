@@ -8,7 +8,7 @@ import { runClusterRefineTests } from "./clusterRefine.test";
 import { runSchemeQualityTests } from "./schemeQuality.test";
 import { runRuleReliabilityTests } from "./ruleReliability.test";
 import { runAiPromptPolicyTests } from "./aiPromptPolicy.test";
-import { runAiTaggingTests } from "./aiTagging.test";
+import { runAiTaggingTests, runAiTaggingVerificationLoopTest } from "./aiTagging.test";
 import { runConfigBackupTests } from "./configBackup.test";
 import { runConfigBackupImportTests } from "./configBackupImport.test";
 import { runCredentialBackupTests } from "./credentialBackup.test";
@@ -31,11 +31,14 @@ const p7 = runConfigBackupTests();
 const p8 = runConfigBackupImportTests();
 const p9 = runSnapshotDataBackupTests();
 
+let p11 = false;
 runAiPromptPolicyTests()
+  .then(() => runAiTaggingVerificationLoopTest())
+  .then((ok) => { p11 = ok; })
   .then(() => runRuleReliabilityTests())
   .then(() => runCredentialBackupTests())
   .then((p10) => {
-  if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10) {
+  if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11) {
     console.log("\n🎉 ALL TESTS PASSED SUCCESSFULLY!");
     process.exit(0);
   } else {

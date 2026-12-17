@@ -204,6 +204,7 @@ export const DEFAULT_AI_TAGGING_CONFIG: AITaggingConfig = {
   includeUrls: true,
   skipPinnedAndExempt: true,
   clusterCoupling: true,
+  verifyLowConfidenceTags: false,
 };
 
 export interface AIThresholds {

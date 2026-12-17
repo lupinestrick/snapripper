@@ -65,8 +65,6 @@ const MULTI_TOPIC_HUB_DOMAINS = new Set([
   "notion.so",
   "medium.com",
   "v2ex.com",
-  "juejin.cn",
-  "csdn.net",
 ]);
 
 function parseTagSummaryEntry(entry: string, fallbackTotal: number): { tag: string; count: number } | null {
@@ -152,10 +150,10 @@ export function isHighPurityClusterForTagInheritance(
   const profile = evaluateClusterTagProfile(cluster, topicTagsByTab);
   if (profile.tagMixed) return false;
 
-  // Multi-topic portal domains (e.g. github.com, bilibili.com) packed solely by exact domain
+  // Multi-topic portal domains (e.g. github.com, bilibili.com) packed solely by domain/path
   // are routed to Phase 2 contextual per-tab tagging instead of overwriting with one coarse tag.
   if (
-    cluster.cohesionReason === "domain_exact" &&
+    cluster.cohesionReason === "domain_path" &&
     cluster.domains.length === 1 &&
     MULTI_TOPIC_HUB_DOMAINS.has(cluster.domains[0].toLowerCase())
   ) {
@@ -164,8 +162,8 @@ export function isHighPurityClusterForTagInheritance(
 
   return (
     cluster.domains.length <= 2 ||
-    cluster.cohesionReason === "title_prefix" ||
-    cluster.cohesionReason === "tag_topic"
+    cluster.cohesionReason === "semantic_topic" ||
+    cluster.cohesionReason === "tree_subtree"
   );
 }
 

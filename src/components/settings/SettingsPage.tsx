@@ -2132,6 +2132,13 @@ export function SettingsPage() {
               onChange={(checked) => setAITaggingConfig({ clusterCoupling: checked })}
               fontSize="0.8rem"
             />
+
+            <SwitchRow
+              label="簇冲突自检复核（高token消耗）"
+              checked={Boolean(taggingConfig.verifyLowConfidenceTags)}
+              onChange={(checked) => setAITaggingConfig({ verifyLowConfidenceTags: checked })}
+              fontSize="0.8rem"
+            />
           </div>
 
           {/* Fixed Tag Vocabulary Editor */}

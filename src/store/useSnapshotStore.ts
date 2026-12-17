@@ -79,6 +79,8 @@ export interface AITaggingTaskState {
   totalBatches: number;
   completedTabs: number;
   totalTabs: number;
+  phase?: "tagging" | "verify";
+  verifyCandidatesCount?: number;
 }
 
 const DEFAULT_AI_TAGGING_TASK: AITaggingTaskState = {
@@ -89,6 +91,8 @@ const DEFAULT_AI_TAGGING_TASK: AITaggingTaskState = {
   totalBatches: 0,
   completedTabs: 0,
   totalTabs: 0,
+  phase: "tagging",
+  verifyCandidatesCount: 0,
 };
 import { parseSnapshot, buildTabTree, flattenTabTree } from "@/services/snapshotParser";
 import { buildWorkbenchRulePredicate } from "@/services/ruleEngine";
@@ -784,6 +788,8 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
         totalBatches: 0,
         completedTabs: 0,
         totalTabs: targetTabs.length,
+        phase: "tagging",
+        verifyCandidatesCount: 0,
       },
     });
 
@@ -795,6 +801,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
         clusterReport: resolvedClusterReport,
         anchorVocabulary: couplingEnabled ? anchorVocabulary : undefined,
         clusterHintsByTabId: couplingEnabled ? clusterHintsByTabId : undefined,
+        verifyLowConfidenceTags: Boolean(taggingConfig.verifyLowConfidenceTags),
         onUsage,
         onProgress: (p) => {
           if (controller.signal.aborted || aiTaggingSnapshotEpoch !== runEpoch) return;
@@ -810,6 +817,8 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
               totalBatches: p.totalBatches,
               completedTabs: p.completedTabs,
               totalTabs: p.totalTabs,
+              phase: p.phase || "tagging",
+              verifyCandidatesCount: p.verifyCandidatesCount || 0,
             },
           }));
         },
