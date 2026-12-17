@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
-import { useConfigStore, DEFAULT_AI_TAGGING_CONFIG, DEFAULT_UI_SETTINGS } from "@/store/useConfigStore";
-import { normalizeTagVocabulary } from "@/services/aiTaggingService";
+import { useConfigStore, DEFAULT_AI_TAGGING_CONFIG, DEFAULT_AI_STATUS_TAGS, DEFAULT_UI_SETTINGS } from "@/store/useConfigStore";
+import { normalizeTagVocabulary, getStatusTagSet } from "@/services/aiTaggingService";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
 import {
   CATPPUCCIN_ACCENT_LIST,
@@ -193,7 +193,12 @@ export function SettingsPage() {
   } = useConfigStore();
 
   const taggingConfig = aiTaggingConfig || DEFAULT_AI_TAGGING_CONFIG;
+  const statusTagList = Array.isArray(taggingConfig.statusTags)
+    ? taggingConfig.statusTags
+    : DEFAULT_AI_STATUS_TAGS;
+  const statusTagSet = getStatusTagSet(taggingConfig);
   const [newVocabInput, setNewVocabInput] = useState("");
+  const [newStatusTagInput, setNewStatusTagInput] = useState("");
   const [isModelSectionExpanded, setIsModelSectionExpanded] = useState(() => !aiConfig.apiKey);
   const [isPromptsExpanded, setIsPromptsExpanded] = useState(false);
 
@@ -2120,6 +2125,13 @@ export function SettingsPage() {
               onChange={(checked) => setAITaggingConfig({ includeUrls: checked })}
               fontSize="0.8rem"
             />
+
+            <SwitchRow
+              label="微簇双向协同（簇先验加速并校准打标）"
+              checked={taggingConfig.clusterCoupling ?? true}
+              onChange={(checked) => setAITaggingConfig({ clusterCoupling: checked })}
+              fontSize="0.8rem"
+            />
           </div>
 
           {/* Fixed Tag Vocabulary Editor */}
@@ -2154,37 +2166,45 @@ export function SettingsPage() {
             </div>
 
             <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
-              {taggingConfig.vocabulary.map((tag) => (
-                <Badge
-                  key={tag}
-                  variant="outline"
-                  size="sm"
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "0.3rem",
-                    padding: "0.2rem 0.55rem",
-                    backgroundColor: "var(--bg-card)",
-                    fontSize: "0.74rem",
-                    color: "var(--text-main)",
-                  }}
-                >
-                  <span>#{tag}</span>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    aria-label={`删除标签 ${tag}`}
-                    onClick={() =>
-                      setAITaggingConfig({
-                        vocabulary: taggingConfig.vocabulary.filter((t) => t !== tag),
-                      })
-                    }
-                    style={{ padding: 0, minHeight: "auto", color: "var(--text-muted)" }}
+              {taggingConfig.vocabulary.map((tag) => {
+                const isStatus = statusTagSet.has(tag);
+                return (
+                  <Badge
+                    key={tag}
+                    variant="outline"
+                    size="sm"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "0.3rem",
+                      padding: "0.2rem 0.55rem",
+                      backgroundColor: "var(--bg-card)",
+                      fontSize: "0.74rem",
+                      color: "var(--text-main)",
+                    }}
                   >
-                    <X size={11} />
-                  </Button>
-                </Badge>
-              ))}
+                    <span>#{tag}</span>
+                    {isStatus && (
+                      <span style={{ fontSize: "0.64rem", color: "var(--text-muted)" }}>
+                        状态
+                      </span>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      aria-label={`删除标签 ${tag}`}
+                      onClick={() =>
+                        setAITaggingConfig({
+                          vocabulary: taggingConfig.vocabulary.filter((t) => t !== tag),
+                        })
+                      }
+                      style={{ padding: 0, minHeight: "auto", color: "var(--text-muted)" }}
+                    >
+                      <X size={11} />
+                    </Button>
+                  </Badge>
+                );
+              })}
             </div>
 
             <div style={{ display: "flex", gap: "0.45rem" }}>
@@ -2223,6 +2243,96 @@ export function SettingsPage() {
                 <Plus size={12} />
                 <span>添加</span>
               </Button>
+            </div>
+
+            <div
+              style={{
+                borderTop: "1px solid var(--border-subtle)",
+                paddingTop: "0.55rem",
+                marginTop: "0.15rem",
+                display: "flex",
+                flexDirection: "column",
+                gap: "0.45rem",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
+                <span style={{ fontSize: "0.74rem", fontWeight: 600, color: "var(--text-main)" }}>
+                  状态标签过滤 ({statusTagList.length})
+                </span>
+                <span style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
+                  仅用于工作台筛选，不参与 AI 架构师主题聚类
+                </span>
+              </div>
+
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                {statusTagList.map((tag) => (
+                  <Badge
+                    key={tag}
+                    variant="subtle"
+                    size="sm"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "0.3rem",
+                      padding: "0.18rem 0.5rem",
+                      fontSize: "0.72rem",
+                    }}
+                  >
+                    <span>#{tag}</span>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      aria-label={`移除状态标签 ${tag}`}
+                      onClick={() =>
+                        setAITaggingConfig({
+                          statusTags: statusTagList.filter((t) => t !== tag),
+                        })
+                      }
+                      style={{ padding: 0, minHeight: "auto", color: "var(--text-muted)" }}
+                    >
+                      <X size={11} />
+                    </Button>
+                  </Badge>
+                ))}
+              </div>
+
+              <div style={{ display: "flex", gap: "0.45rem" }}>
+                <Input
+                  type="text"
+                  size="sm"
+                  value={newStatusTagInput}
+                  onChange={(e) => setNewStatusTagInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && newStatusTagInput.trim()) {
+                      e.preventDefault();
+                      const merged = normalizeTagVocabulary([...statusTagList, newStatusTagInput]);
+                      setAITaggingConfig({ statusTags: merged });
+                      setNewStatusTagInput("");
+                    }
+                  }}
+                  placeholder="添加需要架构师忽略的状态词（如：稍后阅读）..."
+                  style={{
+                    flex: 1,
+                    backgroundColor: "var(--bg-card)",
+                    fontSize: "0.76rem",
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  pill
+                  disabled={!newStatusTagInput.trim()}
+                  onClick={() => {
+                    const merged = normalizeTagVocabulary([...statusTagList, newStatusTagInput]);
+                    setAITaggingConfig({ statusTags: merged });
+                    setNewStatusTagInput("");
+                  }}
+                >
+                  <Plus size={12} />
+                  <span>添加</span>
+                </Button>
+              </div>
             </div>
           </div>
         </div>

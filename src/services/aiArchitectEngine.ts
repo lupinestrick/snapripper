@@ -698,6 +698,7 @@ export function applySchemeToSnapshot(
     createGroupTabs?: boolean;
     targetMode?: "tree" | "panel";
     clusterReport?: ClusterCompressionReport;
+    tabTags?: Record<string, string[]>;
   }
 ): AIProcessedCache {
   const primaryWinId = Object.keys(rawSnapshot.windows)[0] || "1";
@@ -741,7 +742,12 @@ export function applySchemeToSnapshot(
   const report =
     options?.clusterReport ||
     (hasClusterIds
-      ? clusterSnapshotTabs(tabs, rawSnapshot.panels, scheme.granularity || "balanced")
+      ? clusterSnapshotTabs(
+          tabs,
+          rawSnapshot.panels,
+          scheme.granularity || "balanced",
+          options?.tabTags
+        )
       : undefined);
 
   const clusterById = new Map<string, TabMicroCluster>();

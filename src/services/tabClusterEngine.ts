@@ -483,13 +483,17 @@ export function clusterSnapshotTabs(
     }
   }
 
-  // Step 3: 跨域名语义主题聚类（将小微簇/孤立节点按标题词元 Jaccard 相似度合并为跨站专题）
-  const workingGroups: { units: AtomicClusterUnit[]; reason: ClusterCohesionReason }[] = [];
+  // Step 3: 跨域名语义主题聚类（将小微簇/孤立节点按标题词元 Jaccard/Cosine 相似度合并为跨站专题）
+  const rawWorkingGroups: {
+    units: AtomicClusterUnit[];
+    reason: ClusterCohesionReason;
+    preferredLabel?: string;
+  }[] = [];
   const smallCandidates: AtomicClusterUnit[] = [];
 
   for (const units of refinedBuckets) {
     if (units.length >= 2) {
-      workingGroups.push({ units, reason: "domain_path" });
+      rawWorkingGroups.push({ units, reason: "domain_path" });
     } else {
       smallCandidates.push(...units);
     }
@@ -514,6 +518,7 @@ export function clusterSnapshotTabs(
     }
   });
 
+  const unmatchedSingletons: AtomicClusterUnit[] = [];
   for (let i = 0; i < smallCandidates.length; i++) {
     if (visited[i]) continue;
     visited[i] = true;
@@ -538,17 +543,52 @@ export function clusterSnapshotTabs(
       }
     }
 
-    workingGroups.push({
-      units: group,
-      reason: group.length >= 2 ? "semantic_topic" : "domain_path",
-    });
+    if (group.length >= 2) {
+      rawWorkingGroups.push({ units: group, reason: "semantic_topic" });
+    } else {
+      unmatchedSingletons.push(group[0]);
+    }
   }
+
+  // Step 3.5: 当注入主题标签信号时，将标题词元未命中的孤立页面按主主题标签跨站聚拢
+  if (tabTags && Object.keys(tabTags).length > 0 && unmatchedSingletons.length > 0) {
+    const tagGroups = new Map<string, AtomicClusterUnit[]>();
+    for (const unit of unmatchedSingletons) {
+      const primaryTag = tabTags[unit.tabIds[0]]?.[0];
+      if (primaryTag) {
+        const list = tagGroups.get(primaryTag) || [];
+        list.push(unit);
+        tagGroups.set(primaryTag, list);
+      } else {
+        rawWorkingGroups.push({ units: [unit], reason: "domain_path" });
+      }
+    }
+    for (const [tag, units] of Array.from(tagGroups.entries()).sort((a, b) =>
+      a[0].localeCompare(b[0])
+    )) {
+      if (units.length >= 2) {
+        rawWorkingGroups.push({
+          units,
+          reason: "semantic_topic",
+          preferredLabel: `🏷️ ${tag} · 跨站专题`,
+        });
+      } else {
+        rawWorkingGroups.push({ units, reason: "domain_path" });
+      }
+    }
+  } else {
+    for (const unit of unmatchedSingletons) {
+      rawWorkingGroups.push({ units: [unit], reason: "domain_path" });
+    }
+  }
+
+  const workingGroups = rawWorkingGroups;
 
   // Step 4: 根据目标压缩区间收敛极小长尾孤岛，确保总微簇数在 AI 最佳阅读窗口内
   const maxClusters = granularity === "coarse" ? 20 : granularity === "fine" ? 60 : 38;
   const rawClusters: Omit<TabMicroCluster, "id">[] = [
     ...lockedClusters,
-    ...workingGroups.map((g) => mergeUnitsToCluster(g.units, g.reason)),
+    ...workingGroups.map((g) => mergeUnitsToCluster(g.units, g.reason, g.preferredLabel)),
   ];
 
   // 按标签数量降序排序；数量相同时用稳定内容键打破平局，避免根节点顺序

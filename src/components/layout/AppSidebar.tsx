@@ -81,6 +81,7 @@ export function AppSidebar() {
   const [isMobile, setIsMobile] = useState(false);
   const [overviewHovered, setOverviewHovered] = useState(false);
   const [selectorHovered, setSelectorHovered] = useState(false);
+  const [collapseHovered, setCollapseHovered] = useState(false);
   const [snapshotFileModalOpen, setSnapshotFileModalOpen] = useState(false);
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editingTitleValue, setEditingTitleValue] = useState("");
@@ -730,16 +731,18 @@ export function AppSidebar() {
                 minWidth: 0,
               }}
             >
-              <Button
-                variant="ghost"
-                size="xs"
+              <button
+                type="button"
                 onClick={() => {
+                  setCollapseHovered(false);
                   if (isMobile) {
                     setMobileDrawerOpen(false);
                   } else {
                     setIsCompact(true);
                   }
                 }}
+                onMouseEnter={() => setCollapseHovered(true)}
+                onMouseLeave={() => setCollapseHovered(false)}
                 style={{
                   width: "30px",
                   height: "30px",
@@ -750,14 +753,16 @@ export function AppSidebar() {
                   alignItems: "center",
                   justifyContent: "center",
                   color: "var(--text-main)",
-                  border: "1px solid var(--border-subtle)",
-                  backgroundColor: "var(--bg-subtle)",
+                  border: `1px solid ${collapseHovered ? "var(--accent-border)" : "var(--border-subtle)"}`,
+                  backgroundColor: collapseHovered ? "var(--bg-card)" : "var(--bg-subtle)",
                   flexShrink: 0,
+                  cursor: "pointer",
+                  transition: "border-color 0.15s ease, background-color 0.15s ease",
                 }}
                 title={isMobile ? "关闭导航抽屉" : "收起导航栏"}
               >
                 <ArrowLeft size={14} />
-              </Button>
+              </button>
 
               <button
                 type="button"
@@ -848,10 +853,14 @@ export function AppSidebar() {
               <FileText size={15} />
             </Button>
 
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => setIsCompact(false)}
+            <button
+              type="button"
+              onClick={() => {
+                setCollapseHovered(false);
+                setIsCompact(false);
+              }}
+              onMouseEnter={() => setCollapseHovered(true)}
+              onMouseLeave={() => setCollapseHovered(false)}
               style={{
                 width: "30px",
                 height: "30px",
@@ -862,13 +871,15 @@ export function AppSidebar() {
                 alignItems: "center",
                 justifyContent: "center",
                 color: "var(--text-main)",
-                border: "1px solid var(--border-subtle)",
-                backgroundColor: "var(--bg-subtle)",
+                border: `1px solid ${collapseHovered ? "var(--accent-border)" : "var(--border-subtle)"}`,
+                backgroundColor: collapseHovered ? "var(--bg-card)" : "var(--bg-subtle)",
+                cursor: "pointer",
+                transition: "border-color 0.15s ease, background-color 0.15s ease",
               }}
               title="展开导航栏"
             >
               <ArrowRight size={14} />
-            </Button>
+            </button>
           </div>
         )}
       </aside>

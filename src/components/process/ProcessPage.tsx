@@ -6,8 +6,22 @@ import { useConfigStore } from "@/store/useConfigStore";
 import { computeSnapshotDiff } from "@/services/diffEngine";
 import { localMicroClusters, clusterSnapshotTabs } from "@/services/tabClusterEngine";
 import { checkAICallLimits } from "@/services/aiService";
-import { inspectTailCluster, refineCandidates, refineMapping, refineMicroClustersWithAI, RefinePlan, selectRefineTabs } from "@/services/aiClusterRefineService";
-import { runBatchTabTagging, buildClassificationFromTabTags } from "@/services/aiTaggingService";
+import {
+  evaluateClusterTagProfile,
+  extractRefinePriors,
+  inspectTailCluster,
+  isHighPurityClusterForTagInheritance,
+  refineCandidates,
+  refineMapping,
+  refineMicroClustersWithAI,
+  RefinePlan,
+  selectRefineTabs,
+} from "@/services/aiClusterRefineService";
+import { buildArchitectTagSignals } from "@/services/aiArchitectTagAdapter";
+import {
+  buildClassificationFromTabTags,
+  countUntaggedEligibleTabs,
+} from "@/services/aiTaggingService";
 import { toast } from "@/store/useFeedbackStore";
 import { PanelDiffResult, SideberySnapshot } from "@/types/sidebery";
 import { ClusterGranularity, ClusterCompressionReport } from "@/types/ai";
@@ -76,8 +90,19 @@ function currentScopeKey() {
 }
 
 export function ProcessPage() {
-  const { rawSnapshot, rootNodes, activePanelId, applySnapshotUpdate, aiProcessedCache, aiTabTags, mergeAiTabTags, undoStack, undo } =
-    useSnapshotStore();
+  const {
+    rawSnapshot,
+    rootNodes,
+    activePanelId,
+    applySnapshotUpdate,
+    aiProcessedCache,
+    aiTabTags,
+    mergeAiTabTags,
+    aiTaggingTask,
+    startGlobalAiTagging,
+    undoStack,
+    undo,
+  } = useSnapshotStore();
   const {
     rulesSettings,
     domainMergeConfig,
@@ -98,7 +123,7 @@ export function ProcessPage() {
     aiUsageStats,
     recordAIUsage,
   } = useConfigStore();
-  const [isRunningTagGroup, setIsRunningTagGroup] = useState(false);
+  const isRunningTagGroup = aiTaggingTask.isRunning;
 
   const [diffModalOpen, setDiffModalOpen] = useState(false);
   const [pageSettingsOpen, setPageSettingsOpen] = useState(false);
@@ -110,6 +135,7 @@ export function ProcessPage() {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [clusterSettings, setClusterSettings] = useState<"local" | "ai" | null>(null);
   const [nameEdits, setNameEdits] = useState(new Map<string, string>());
+  const [syncTagsOnRefineApply, setSyncTagsOnRefineApply] = useState(true);
   const [tailSelection, setTailSelection] = useState<{ parent: ClusterCompressionReport; id: string } | null>(null);
   const [appliedNotification, setAppliedNotification] = useState<string | null>(null);
   const [clusterGranularity, setClusterGranularity] = useState<ClusterGranularity>("balanced");
@@ -154,12 +180,33 @@ export function ProcessPage() {
 
   const scopedTabs = useMemo(() => selectRefineTabs(allTabs, processScope, activePanelId, selectedProcessPanelIds),
     [allTabs, processScope, activePanelId, selectedProcessPanelIds]);
+  const couplingEnabled = aiTaggingConfig?.clusterCoupling ?? true;
+  const architectTagSignals = useMemo(
+    () => buildArchitectTagSignals(scopedTabs, aiTabTags, aiTaggingConfig, { enabled: true }),
+    [scopedTabs, aiTabTags, aiTaggingConfig]
+  );
+  const effectiveTopicTags = couplingEnabled ? architectTagSignals.topicTagsByTab : undefined;
   const clusterReport = useMemo(() => rawSnapshot && scopedTabs.length
-    ? clusterSnapshotTabs(scopedTabs, rawSnapshot.panels, clusterGranularity) : null,
-    [rawSnapshot, scopedTabs, clusterGranularity]);
+    ? clusterSnapshotTabs(scopedTabs, rawSnapshot.panels, clusterGranularity, effectiveTopicTags) : null,
+    [rawSnapshot, scopedTabs, clusterGranularity, effectiveTopicTags]);
   const tailReport = useMemo(() => tailSelection && clusterReport === tailSelection.parent
-    ? inspectTailCluster(clusterReport, tailSelection.id, scopedTabs, rawSnapshot?.panels) : null,
-    [clusterReport, tailSelection, scopedTabs, rawSnapshot]);
+    ? inspectTailCluster(clusterReport, tailSelection.id, scopedTabs, rawSnapshot?.panels, effectiveTopicTags) : null,
+    [clusterReport, tailSelection, scopedTabs, rawSnapshot, effectiveTopicTags]);
+  const refinePriors = useMemo(() => {
+    if (!refineSession) return null;
+    return extractRefinePriors(
+      refineSession.report,
+      refineSession.plan,
+      acceptedMerges,
+      nameEdits,
+      {
+        topicTagsByTab: effectiveTopicTags,
+        existingTabTags: aiTabTags,
+        taggingConfig: aiTaggingConfig,
+        tabs: scopedTabs,
+      }
+    );
+  }, [refineSession, acceptedMerges, nameEdits, effectiveTopicTags, aiTabTags, aiTaggingConfig, scopedTabs]);
 
   if (!rawSnapshot) {
     return (
@@ -296,6 +343,7 @@ export function ProcessPage() {
         report,
         currentConfig.uiSettings,
         {
+          topicTagsByTab: effectiveTopicTags,
           onUsage: (u) => {
             usageRecorded = true;
             currentConfig.recordAIUsage(u);
@@ -315,6 +363,7 @@ export function ProcessPage() {
       setRefineSession({ base: rawSnapshot, scopeKey, report, parentReport: clusterReport, plan, steps, cachedAssignments });
       setAcceptedMerges([]);
       setNameEdits(new Map());
+      setSyncTagsOnRefineApply(currentConfig.aiTaggingConfig?.clusterCoupling ?? true);
       setDiffModalOpen(false);
       setClusterSettings(null);
       setReviewOpen(true);
@@ -390,15 +439,95 @@ export function ProcessPage() {
   const handleConfirmApply = () => {
     if (refineSession && !validSession(refineSession)) return;
     if (diffResults.newSnapshot) {
+      const tagPatch =
+        refineSession &&
+        syncTagsOnRefineApply &&
+        couplingEnabled &&
+        refinePriors &&
+        refinePriors.directTaggedTabCount > 0
+          ? refinePriors.directTagPatch
+          : null;
       applySnapshotUpdate(diffResults.newSnapshot, "执行处理中心变更");
+      if (tagPatch) {
+        mergeAiTabTags(tagPatch);
+      }
       setRefineSession(null);
       setDiffModalOpen(false);
-      setAppliedNotification("已应用处理变更至快照");
+      setAppliedNotification(
+        tagPatch
+          ? `已应用处理变更，并同步 ${Object.keys(tagPatch).length} 页微簇标签`
+          : "已应用处理变更至快照"
+      );
+    }
+  };
+
+  const handleSyncAndTagRemaining = async () => {
+    if (!refineSession || !validSession(refineSession) || !refinePriors || isRunningTagGroup) return;
+
+    let workingTags = { ...(useSnapshotStore.getState().aiTabTags || {}) };
+    if (refinePriors.directTaggedTabCount > 0) {
+      mergeAiTabTags(refinePriors.directTagPatch);
+      workingTags = { ...workingTags, ...refinePriors.directTagPatch };
+    }
+
+    const remainingCount = countUntaggedEligibleTabs(scopedTabs, aiTaggingConfig, workingTags);
+    if (remainingCount === 0) {
+      toast.success(
+        refinePriors.directTaggedTabCount > 0
+          ? `已直写 ${refinePriors.directTaggedTabCount} 页高纯度簇标签，当前范围无剩余未标页面`
+          : "当前范围所有符合条件的标签页均已打标"
+      );
+      return;
+    }
+
+    const limitCheck = checkAICallLimits(aiCallSettings, aiUsageStats);
+    if (!limitCheck.ok) {
+      toast.warning(limitCheck.reason || "当前触发 AI 调用频率限制，请稍后重试");
+      return;
+    }
+
+    if (refinePriors.directTaggedTabCount > 0) {
+      toast.info(
+        `已直写 ${refinePriors.directTaggedTabCount} 页高纯度簇标签，开始补标剩余 ${remainingCount} 页…`
+      );
+    }
+
+    try {
+      const res = await startGlobalAiTagging({
+        tabs: scopedTabs,
+        aiConfig: { ...aiConfig, callSettings: aiCallSettings },
+        taggingConfig: aiTaggingConfig,
+        incremental: true,
+        mode: "incremental",
+        source: "process",
+        clusterReport: refineSession.report,
+        anchorVocabulary: refinePriors.anchorVocabulary,
+        clusterHintsByTabId: refinePriors.clusterHintsByTabId,
+        onUsage: (u) => recordAIUsage(u),
+      });
+      if (!res) return;
+      if (res.failedBatches > 0 || res.uncoveredTabs > 0) {
+        toast.warning(
+          `长尾补标完成（新增 ${res.taggedCount} 页，${res.failedBatches} 批失败 / ${res.uncoveredTabs} 页未覆盖）`
+        );
+      } else {
+        toast.success(
+          refinePriors.directTaggedTabCount > 0
+            ? `双相协同完成：簇直写 ${refinePriors.directTaggedTabCount} 页 + AI 补标 ${res.taggedCount} 页`
+            : `已完成剩余 ${res.taggedCount} 页定向打标`
+        );
+      }
+    } catch (err: any) {
+      if (err?.name === "AbortError") {
+        toast.info("已中止 AI 补标");
+      } else {
+        toast.error(`AI 补标失败: ${err?.message || "请求异常"}`);
+      }
     }
   };
 
   const handleRunAITagGrouping = async () => {
-    if (!rawSnapshot || isRunningTagGroup) return;
+    if (!rawSnapshot || isRunningTagGroup || isRefiningClusters) return;
     const allTabs = flattenTabTree(rootNodes);
     let tagsMap = aiTabTags || {};
     if (Object.keys(tagsMap).length === 0) {
@@ -407,36 +536,99 @@ export function ProcessPage() {
         toast.warning(limitCheck.reason || "当前触发 AI 调用频率限制，请稍后重试");
         return;
       }
-      setIsRunningTagGroup(true);
       try {
-        const res = await runBatchTabTagging(
-          allTabs,
-          { ...aiConfig, callSettings: aiCallSettings },
-          aiTaggingConfig,
-          {
-            onUsage: (u) => recordAIUsage(u),
+        let phase1Report: ClusterCompressionReport | null = null;
+        let anchorVocabulary: string[] | undefined;
+        let clusterHintsByTabId: Record<string, string> | undefined;
+        let directWriteCount = 0;
+
+        const fullClusterReport =
+          couplingEnabled && allTabs.length > 0
+            ? clusterSnapshotTabs(allTabs, rawSnapshot.panels, clusterGranularity)
+            : null;
+        if (fullClusterReport && refineCandidates(fullClusterReport).length > 0) {
+          setIsRefiningClusters(true);
+          try {
+            let usageRecorded = false;
+            const plan = await refineMicroClustersWithAI(
+              { ...aiConfig, callSettings: aiCallSettings },
+              fullClusterReport,
+              uiSettings,
+              {
+                onUsage: (u) => {
+                  usageRecorded = true;
+                  recordAIUsage(u);
+                },
+              }
+            );
+            if (!usageRecorded) {
+              recordAIUsage({ promptTokens: 0, completionTokens: 0 });
+            }
+            const priors = extractRefinePriors(fullClusterReport, plan, [], undefined, {
+              existingTabTags: tagsMap,
+              taggingConfig: aiTaggingConfig,
+              tabs: allTabs,
+            });
+            phase1Report = fullClusterReport;
+            anchorVocabulary = priors.anchorVocabulary;
+            clusterHintsByTabId = priors.clusterHintsByTabId;
+            if (priors.directTaggedTabCount > 0) {
+              mergeAiTabTags(priors.directTagPatch);
+              tagsMap = { ...tagsMap, ...priors.directTagPatch };
+              directWriteCount = priors.directTaggedTabCount;
+            }
+          } catch (phase1Err: any) {
+            if (phase1Err?.name === "AbortError") throw phase1Err;
+            // Fallback gracefully to direct per-tab batch tagging if cluster refine fails
+          } finally {
+            setIsRefiningClusters(false);
           }
-        );
-        tagsMap = res.tabTags;
-        mergeAiTabTags(tagsMap);
+        }
+
+        const remainingEligible = countUntaggedEligibleTabs(allTabs, aiTaggingConfig, tagsMap);
+        if (remainingEligible > 0 || Object.keys(tagsMap).length === 0) {
+          const res = await startGlobalAiTagging({
+            tabs: allTabs,
+            aiConfig: { ...aiConfig, callSettings: aiCallSettings },
+            taggingConfig: aiTaggingConfig,
+            incremental: directWriteCount > 0,
+            mode: directWriteCount > 0 ? "incremental" : "full",
+            source: "process",
+            clusterReport: phase1Report,
+            anchorVocabulary,
+            clusterHintsByTabId,
+            onUsage: (u) => recordAIUsage(u),
+          });
+          if (!res && directWriteCount === 0) return;
+          tagsMap = useSnapshotStore.getState().aiTabTags || res?.tabTags || tagsMap;
+          if (res && (res.failedBatches > 0 || res.uncoveredTabs > 0)) {
+            toast.warning(
+              `部分页面未打标（${res.failedBatches} 批失败 / ${res.uncoveredTabs} 页未覆盖）`
+            );
+          }
+        } else if (directWriteCount > 0) {
+          toast.success(`高纯度微簇已直写 ${directWriteCount} 页标签，跳过逐页打标`);
+        }
+
         if (Object.keys(tagsMap).length === 0) {
           toast.warning("AI 未返回有效标签结果");
           return;
         }
-        if (res.failedBatches > 0 || res.uncoveredTabs > 0) {
-          toast.warning(
-            `部分页面未打标（${res.failedBatches} 批失败 / ${res.uncoveredTabs} 页未覆盖）`
-          );
-        }
       } catch (err: any) {
-        toast.error(`AI 打标失败: ${err?.message || "请求异常"}`);
+        if (err?.name === "AbortError") {
+          toast.info("已中止 AI 打标");
+        } else {
+          toast.error(`AI 打标失败: ${err?.message || "请求异常"}`);
+        }
         return;
-      } finally {
-        setIsRunningTagGroup(false);
       }
     }
 
-    const { classificationMap, categoryNames } = buildClassificationFromTabTags(allTabs, tagsMap);
+    const { classificationMap, categoryNames } = buildClassificationFromTabTags(
+      allTabs,
+      tagsMap,
+      aiTaggingConfig
+    );
     if (categoryNames.length === 0) {
       toast.warning("当前没有可用于建组的标签");
       return;
@@ -890,17 +1082,23 @@ export function ProcessPage() {
                   key: "tagGroup" as const,
                   title: "AI 标签建组",
                   icon: <Tag size={16} />,
-                  description: "按设置中的固定词表逐页打标，再按主标签自动区分并建组预览。",
+                  description: couplingEnabled
+                    ? "结合微簇先验命名高纯度簇，再定向补标长尾页并按主标签建组预览。"
+                    : "按设置中的固定词表逐页打标，再按主标签自动区分并建组预览。",
                   badge: (
                     <Badge variant="subtle" size="sm">
-                      {isRunningTagGroup
-                        ? "打标中…"
-                        : Object.keys(aiTabTags || {}).length > 0
-                          ? `已打标 ${Object.keys(aiTabTags || {}).length} 页`
-                          : "点击打标并建组"}
+                      {isRefiningClusters
+                        ? "簇先验中…"
+                        : isRunningTagGroup
+                          ? "打标中…"
+                          : Object.keys(aiTabTags || {}).length > 0
+                            ? `已打标 ${Object.keys(aiTabTags || {}).length} 页`
+                            : couplingEnabled
+                              ? "双相打标建组"
+                              : "点击打标并建组"}
                     </Badge>
                   ),
-                  disabled: !rawSnapshot || isRunningTagGroup,
+                  disabled: !rawSnapshot || isRunningTagGroup || isRefiningClusters,
                 },
               ]
             : []),
@@ -1478,57 +1676,104 @@ export function ProcessPage() {
                   <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", marginTop: "0.55rem" }}>
                     {refineSession.report.clusters
                       .filter((c) => refineSession.plan.names.has(c.id))
-                      .map((c) => (
-                        <div
-                          key={c.id}
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            flexWrap: "wrap",
-                            gap: "0.5rem",
-                            padding: "0.6rem 0.75rem",
-                            borderRadius: "0.65rem",
-                            backgroundColor: "var(--bg-surface)",
-                            border: "1px solid var(--border-subtle)",
-                          }}
-                        >
-                          <label style={{ flex: 1, minWidth: "220px", display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                            <span style={{ whiteSpace: "nowrap" }}>
-                              {c.labelHint} · {c.tabCount} 项 →
-                            </span>
-                            <Input
-                              size="sm"
-                              aria-label={`${c.labelHint} 的建议名称`}
-                              value={nameEdits.get(c.id) ?? refineSession.plan.names.get(c.id)}
-                              onChange={(e) => {
-                                const value = e.target.value;
-                                setNameEdits((prev) => new Map(prev).set(c.id, value));
-                              }}
-                              style={{
-                                flex: 1,
-                                minWidth: "120px",
-                                padding: "0.3rem 0.55rem",
-                                backgroundColor: "var(--bg-card)",
-                                fontSize: "0.8rem",
-                              }}
-                            />
-                          </label>
-                          <Button
-                            size="xs"
-                            variant="ghost"
-                            disabled={!nameEdits.has(c.id)}
-                            onClick={() =>
-                              setNameEdits((prev) => {
-                                const next = new Map(prev);
-                                next.delete(c.id);
-                                return next;
-                              })
-                            }
+                      .map((c) => {
+                        const tagProfile = couplingEnabled
+                          ? evaluateClusterTagProfile(c, effectiveTopicTags)
+                          : null;
+                        const isPureCluster =
+                          couplingEnabled && isHighPurityClusterForTagInheritance(c, effectiveTopicTags);
+                        return (
+                          <div
+                            key={c.id}
+                            style={{
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "0.4rem",
+                              padding: "0.6rem 0.75rem",
+                              borderRadius: "0.65rem",
+                              backgroundColor: "var(--bg-surface)",
+                              border: "1px solid var(--border-subtle)",
+                            }}
                           >
-                            还原 AI 建议
-                          </Button>
-                        </div>
-                      ))}
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                flexWrap: "wrap",
+                                gap: "0.5rem",
+                              }}
+                            >
+                              <label style={{ flex: 1, minWidth: "220px", display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.78rem", color: "var(--text-muted)" }}>
+                                <span style={{ whiteSpace: "nowrap" }}>
+                                  {c.labelHint} · {c.tabCount} 项 →
+                                </span>
+                                <Input
+                                  size="sm"
+                                  aria-label={`${c.labelHint} 的建议名称`}
+                                  value={nameEdits.get(c.id) ?? refineSession.plan.names.get(c.id)}
+                                  onChange={(e) => {
+                                    const value = e.target.value;
+                                    setNameEdits((prev) => new Map(prev).set(c.id, value));
+                                  }}
+                                  style={{
+                                    flex: 1,
+                                    minWidth: "120px",
+                                    padding: "0.3rem 0.55rem",
+                                    backgroundColor: "var(--bg-card)",
+                                    fontSize: "0.8rem",
+                                  }}
+                                />
+                              </label>
+                              <Button
+                                size="xs"
+                                variant="ghost"
+                                disabled={!nameEdits.has(c.id)}
+                                onClick={() =>
+                                  setNameEdits((prev) => {
+                                    const next = new Map(prev);
+                                    next.delete(c.id);
+                                    return next;
+                                  })
+                                }
+                              >
+                                还原 AI 建议
+                              </Button>
+                            </div>
+
+                            {couplingEnabled && ((tagProfile?.tagsSummary?.length || 0) > 0 || aiTaggingConfig?.enabled) && (
+                              <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.35rem", fontSize: "0.7rem" }}>
+                                {tagProfile?.tagsSummary?.map((entry) => (
+                                  <Badge
+                                    key={entry}
+                                    variant="outline"
+                                    size="sm"
+                                    style={{ fontSize: "0.68rem", backgroundColor: "var(--bg-card)" }}
+                                  >
+                                    #{entry}
+                                  </Badge>
+                                ))}
+                                {tagProfile?.tagMixed ? (
+                                  <Badge
+                                    variant="subtle"
+                                    size="sm"
+                                    style={{
+                                      fontSize: "0.68rem",
+                                      backgroundColor: "var(--warning-subtle)",
+                                      color: "var(--warning)",
+                                    }}
+                                  >
+                                    多主题混杂 · 建议逐页细标
+                                  </Badge>
+                                ) : aiTaggingConfig?.enabled ? (
+                                  <span style={{ color: "var(--text-muted)" }}>
+                                    {isPureCluster ? "高纯度簇 · 可直写主标签" : "多域/门户站 · 宜逐页细标"}
+                                  </span>
+                                ) : null}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                   </div>
                 </details>
 
@@ -1567,6 +1812,35 @@ export function ProcessPage() {
                     ))}
                   </div>
                 )}
+                {couplingEnabled && refinePriors && (
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      flexWrap: "wrap",
+                      gap: "0.5rem",
+                      padding: "0.65rem 0.85rem",
+                      borderRadius: "0.65rem",
+                      backgroundColor: "var(--bg-surface)",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  >
+                    <Checkbox
+                      size="sm"
+                      checked={syncTagsOnRefineApply}
+                      onChange={setSyncTagsOnRefineApply}
+                      label={
+                        <span style={{ fontSize: "0.76rem", color: "var(--text-main)" }}>
+                          应用变更时同步写入高纯度簇标签（增量不覆盖已有标签）
+                        </span>
+                      }
+                    />
+                    <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                      可直写 {refinePriors.directTaggedTabCount} 页 · 待补标 {refinePriors.phase2CandidateCount} 页
+                    </span>
+                  </div>
+                )}
               </div>
 
               <footer
@@ -1574,6 +1848,7 @@ export function ProcessPage() {
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "flex-end",
+                  flexWrap: "wrap",
                   gap: "0.55rem",
                   padding: "0.85rem 1.25rem",
                   background: "var(--bg-surface)",
@@ -1583,6 +1858,17 @@ export function ProcessPage() {
                 <Button variant="ghost" size="sm" onClick={() => setReviewOpen(false)}>
                   取消
                 </Button>
+                {aiTaggingConfig?.enabled && couplingEnabled && refinePriors && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={isRunningTagGroup}
+                    onClick={() => void handleSyncAndTagRemaining()}
+                    title="写入高纯度微簇标签，并增量补标长尾及多主题页面"
+                  >
+                    {isRunningTagGroup ? "补标中…" : "同步标签并补标长尾"}
+                  </Button>
+                )}
                 <Button
                   variant="solid"
                   size="sm"

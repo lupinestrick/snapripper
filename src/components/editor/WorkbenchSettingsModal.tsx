@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useMemo } from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { UnifiedSelect } from "@/components/ui/select";
@@ -10,7 +10,7 @@ import { ProgressBar } from "@/components/ui/progress";
 import { useConfigStore, WorkbenchPanelLayout, DEFAULT_AI_TAGGING_CONFIG } from "@/store/useConfigStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { flattenTabTree } from "@/services/snapshotParser";
-import { runBatchTabTagging } from "@/services/aiTaggingService";
+import { countUntaggedEligibleTabs } from "@/services/aiTaggingService";
 import { checkAICallLimits } from "@/services/aiService";
 import { toast } from "@/store/useFeedbackStore";
 import { X, Settings, PanelLeft, PanelTop, ChevronDownSquare, LayoutList, Tag, Loader2, Trash2 } from "lucide-react";
@@ -45,15 +45,32 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
     recordAIUsage,
   } = useConfigStore();
 
-  const { rawSnapshot, rootNodes, aiTabTags, mergeAiTabTags, clearAiTabTags } = useSnapshotStore();
-  const [isTagging, setIsTagging] = useState(false);
-  const [taggingProgressText, setTaggingProgressText] = useState("");
-  const [taggingProgressPct, setTaggingProgressPct] = useState<number | null>(null);
-  const taggingAbortRef = useRef<AbortController | null>(null);
+  const {
+    rawSnapshot,
+    rootNodes,
+    aiTabTags,
+    aiTaggingTask,
+    startGlobalAiTagging,
+    abortGlobalAiTagging,
+    clearAiTabTags,
+  } = useSnapshotStore();
 
   const taggingConfig = aiTaggingConfig || DEFAULT_AI_TAGGING_CONFIG;
   const allTabs = useMemo(() => flattenTabTree(rootNodes), [rootNodes]);
   const taggedCount = Object.keys(aiTabTags || {}).length;
+  const untaggedCount = useMemo(
+    () => (isOpen ? countUntaggedEligibleTabs(allTabs, taggingConfig, aiTabTags) : 0),
+    [isOpen, allTabs, taggingConfig, aiTabTags]
+  );
+  const isTagging = aiTaggingTask.isRunning;
+  const taggingProgressText =
+    aiTaggingTask.totalBatches > 0
+      ? `${aiTaggingTask.currentBatch}/${aiTaggingTask.totalBatches}`
+      : "准备中…";
+  const taggingProgressPct =
+    aiTaggingTask.totalBatches > 0
+      ? Math.round((aiTaggingTask.currentBatch / aiTaggingTask.totalBatches) * 100)
+      : null;
   const currentLayout: WorkbenchPanelLayout = uiSettings?.workbenchPanelLayout || "sidebar";
   const currentDensity = uiSettings?.workbenchDensity || "compact";
   const currentUrlDisplay = uiSettings?.workbenchUrlDisplay || "domain";
@@ -63,9 +80,9 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
   const rowActionsMode = uiSettings?.workbenchRowActionsMode || "dynamic";
   const hideEmptyPanels = uiSettings?.hideEmptyPanels ?? false;
 
-  const handleRunBatchTagging = async () => {
+  const handleRunBatchTagging = async (incremental = false) => {
     if (isTagging) {
-      taggingAbortRef.current?.abort();
+      abortGlobalAiTagging();
       return;
     }
     if (!rawSnapshot || allTabs.length === 0) return;
@@ -76,30 +93,20 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
       return;
     }
 
-    const controller = new AbortController();
-    taggingAbortRef.current = controller;
-    setIsTagging(true);
-    setTaggingProgressText("准备中…");
-    setTaggingProgressPct(null);
     try {
-      const result = await runBatchTabTagging(
-        allTabs,
-        { ...aiConfig, callSettings: aiCallSettings },
+      const result = await startGlobalAiTagging({
+        tabs: allTabs,
+        aiConfig: { ...aiConfig, callSettings: aiCallSettings },
         taggingConfig,
-        {
-          signal: controller.signal,
-          onUsage: (u) => recordAIUsage(u),
-          onProgress: (p) => {
-            setTaggingProgressText(`${p.currentBatch}/${p.totalBatches}`);
-            setTaggingProgressPct(
-              p.totalBatches > 0 ? Math.round((p.currentBatch / p.totalBatches) * 100) : null
-            );
-            mergeAiTabTags(p.tagsMap);
-          },
-        }
-      );
-      mergeAiTabTags(result.tabTags);
-      if (result.failedBatches > 0 || result.uncoveredTabs > 0) {
+        incremental,
+        mode: incremental ? "incremental" : "full",
+        source: "workbench",
+        onUsage: (u) => recordAIUsage(u),
+      });
+      if (!result) return;
+      if (result.totalEligible === 0) {
+        toast.info("所有符合条件的标签页均已打标");
+      } else if (result.failedBatches > 0 || result.uncoveredTabs > 0) {
         toast.warning(
           `已完成 ${result.taggedCount}/${result.totalEligible} 个标签页打标（${result.failedBatches} 批失败 / ${result.uncoveredTabs} 页未覆盖）`
         );
@@ -112,11 +119,6 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
       } else {
         toast.error(`AI 打标失败: ${err?.message || "请求异常"}`);
       }
-    } finally {
-      taggingAbortRef.current = null;
-      setIsTagging(false);
-      setTaggingProgressText("");
-      setTaggingProgressPct(null);
     }
   };
 
@@ -328,19 +330,34 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                     pill
                     variant={isTagging ? "subtle" : "solid"}
                     disabled={!taggingConfig.enabled || !rawSnapshot || allTabs.length === 0}
-                    onClick={handleRunBatchTagging}
+                    onClick={() => handleRunBatchTagging(!isTagging && taggedCount > 0 && untaggedCount > 0)}
                     style={{ fontSize: "0.74rem" }}
                   >
                     {isTagging ? <Loader2 size={12} className="animate-spin" /> : <Tag size={12} />}
                     <span>
                       {isTagging
                         ? `打标中 ${taggingProgressText}（点击中止）`
-                        : taggedCount > 0
-                          ? `重新打标（已标 ${taggedCount} 页）`
-                          : "运行 AI 打标"}
+                        : taggedCount > 0 && untaggedCount > 0
+                          ? `增量补标 (${untaggedCount})`
+                          : taggedCount > 0
+                            ? `重新打标（已标 ${taggedCount} 页）`
+                            : "运行 AI 打标"}
                     </span>
                   </Button>
-                  {taggedCount > 0 && (
+                  {!isTagging && taggedCount > 0 && untaggedCount > 0 && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      pill
+                      variant="outline"
+                      disabled={!taggingConfig.enabled || !rawSnapshot || allTabs.length === 0}
+                      onClick={() => handleRunBatchTagging(false)}
+                      style={{ fontSize: "0.72rem" }}
+                    >
+                      全量重标
+                    </Button>
+                  )}
+                  {taggedCount > 0 && !isTagging && (
                     <Button
                       type="button"
                       size="xs"
@@ -418,6 +435,13 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                     label="附带域名与路径辅助判断"
                     checked={taggingConfig.includeUrls}
                     onChange={(v) => setAITaggingConfig({ includeUrls: v })}
+                  />
+                  <SwitchRow
+                    variant="inline"
+                    fontSize="0.75rem"
+                    label="微簇双向协同（按簇分批并共享语境）"
+                    checked={taggingConfig.clusterCoupling ?? true}
+                    onChange={(v) => setAITaggingConfig({ clusterCoupling: v })}
                   />
                 </div>
               </div>

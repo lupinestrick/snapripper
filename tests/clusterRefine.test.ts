@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { clusterSnapshotTabs } from "../src/services/tabClusterEngine";
-import { buildRefineRequest, inspectTailCluster, parseRefinePlan, refineMapping, selectRefineTabs } from "../src/services/aiClusterRefineService";
+import {
+  buildRefineRequest,
+  evaluateClusterTagProfile,
+  extractRefinePriors,
+  inspectTailCluster,
+  isHighPurityClusterForTagInheritance,
+  parseRefinePlan,
+  refineMapping,
+  selectRefineTabs,
+} from "../src/services/aiClusterRefineService";
 import { computeSnapshotDiff } from "../src/services/diffEngine";
 
 export function runClusterRefineTests() {
@@ -43,5 +52,81 @@ export function runClusterRefineTests() {
     assert.equal(after.filter(t => t.isGroup && t.title === (accepted.length ? "共同任务" : "审核同名")).length, accepted.length ? 1 : 2);
     assert.equal(after.find(t => t.id === "private")?.parentId, -1);
   }
+
+  // Two-phase coupling tests: purity detection, tagMixed prompt diagnostics & priors extraction
+  const couplingTabs = [
+    { id: "d1", panelId: "work", parentId: -1, title: "Tokio Docs", url: "https://docs.rs/tokio" },
+    { id: "d2", panelId: "work", parentId: -1, title: "Serde Docs", url: "https://docs.rs/serde" },
+    { id: "g1", panelId: "work", parentId: -1, title: "React Repo", url: "https://github.com/facebook/react" },
+    { id: "g2", panelId: "work", parentId: -1, title: "Rust Repo", url: "https://github.com/rust-lang/rust" },
+    { id: "g3", panelId: "work", parentId: -1, title: "Vite Repo", url: "https://github.com/vitejs/vite" },
+    { id: "g4", panelId: "work", parentId: -1, title: "Tokio Repo", url: "https://github.com/tokio-rs/tokio" },
+  ];
+  const couplingReport = clusterSnapshotTabs(couplingTabs, {}, "balanced");
+  const docsCluster = couplingReport.clusters.find(c => c.domains.includes("docs.rs"));
+  const ghCluster = couplingReport.clusters.find(c => c.domains.includes("github.com"));
+  assert.ok(docsCluster && ghCluster);
+  assert.equal(isHighPurityClusterForTagInheritance(docsCluster!), true);
+  assert.equal(isHighPurityClusterForTagInheritance(ghCluster!), false, "multi-topic portal hub should not blindly direct-inherit");
+
+  const topicMap = { g1: ["前端框架"], g2: ["编程语言"], g3: ["前端框架"], g4: ["编程语言"] };
+  const ghProfile = evaluateClusterTagProfile(ghCluster!, topicMap);
+  assert.equal(ghProfile.tagMixed, true);
+  const tagAwareReq = buildRefineRequest(
+    couplingReport,
+    { refineIncludeTitles: true, refineGoal: "names-and-merges" },
+    { topicTagsByTab: topicMap }
+  );
+  assert.ok(tagAwareReq.content.includes('"tagMixed":true'));
+  assert.ok(tagAwareReq.system.includes("tagMixed"));
+
+  const couplingPlan = {
+    names: new Map([
+      [docsCluster!.id, "Rust文档"],
+      [ghCluster!.id, "代码仓库"],
+    ]),
+    merges: [],
+  };
+  const extendablePriors = extractRefinePriors(couplingReport, couplingPlan, [], undefined, {
+    topicTagsByTab: topicMap,
+    existingTabTags: { d1: ["待读"] },
+    tabs: couplingTabs,
+    taggingConfig: {
+      enabled: true,
+      batchSize: 80,
+      maxTagsPerTab: 2,
+      vocabulary: ["开发技术"],
+      statusTags: ["待读", "待归档"],
+      strictVocabulary: false,
+      includeUrls: true,
+      skipPinnedAndExempt: true,
+      clusterCoupling: true,
+    },
+  });
+  assert.deepEqual(extendablePriors.directTagPatch["d1"], ["Rust文档", "待读"]);
+  assert.deepEqual(extendablePriors.directTagPatch["d2"], ["Rust文档"]);
+  assert.equal(extendablePriors.directTagPatch["g1"], undefined);
+  assert.equal(extendablePriors.clusterHintsByTabId["g1"], "代码仓库");
+  assert.ok(extendablePriors.anchorVocabulary.includes("Rust文档"));
+
+  const strictPriors = extractRefinePriors(couplingReport, couplingPlan, [], undefined, {
+    topicTagsByTab: topicMap,
+    existingTabTags: {},
+    tabs: couplingTabs,
+    taggingConfig: {
+      enabled: true,
+      batchSize: 80,
+      maxTagsPerTab: 2,
+      vocabulary: ["开发技术"],
+      statusTags: ["待读", "待归档"],
+      strictVocabulary: true,
+      includeUrls: true,
+      skipPinnedAndExempt: true,
+      clusterCoupling: true,
+    },
+  });
+  assert.equal(strictPriors.directTaggedTabCount, 0, "strictVocabulary prevents out-of-vocab direct tag writes");
+  assert.equal(strictPriors.clusterHintsByTabId["d1"], "Rust文档");
+
   console.log("Cluster refine scope, validation, independent names and opt-in merge tests passed.");
 }

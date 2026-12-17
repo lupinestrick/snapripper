@@ -2,7 +2,25 @@ import { create } from "zustand";
 import { persist, createJSONStorage, StateStorage } from "zustand/middleware";
 import { get as idbGet, set as idbSet, del as idbDel } from "idb-keyval";
 import { SideberySnapshot, SideberyTab, TabTreeNode, CategorizationRule } from "@/types/sidebery";
-import { ProportionReport, AIProcessedCache, CategoryProportion, AIChatMessage, AIChatSession, AIMergeReport, ThinkingTrace, ClusterCompressionReport } from "@/types/ai";
+import {
+  ProportionReport,
+  AIProcessedCache,
+  CategoryProportion,
+  AIChatMessage,
+  AIChatSession,
+  AIMergeReport,
+  ThinkingTrace,
+  ClusterCompressionReport,
+  AIConfig,
+  AITaggingConfig,
+} from "@/types/ai";
+import {
+  runBatchTabTagging,
+  pruneTabTagsMap,
+  type TabTaggingResult,
+} from "@/services/aiTaggingService";
+import { clusterSnapshotTabs } from "@/services/tabClusterEngine";
+import { buildArchitectTagSignals } from "@/services/aiArchitectTagAdapter";
 
 const MAX_PERSISTED_AI_SESSIONS = 12;
 const MAX_ARCHIVED_REASONING_CHARS = 12000;
@@ -50,6 +68,28 @@ export interface ActiveAIGenerationState {
   liveTrace: ThinkingTrace | null;
   statusText: string;
 }
+
+export type AITaggingTaskSource = "workbench" | "batch" | "process";
+
+export interface AITaggingTaskState {
+  isRunning: boolean;
+  source: AITaggingTaskSource | null;
+  mode: "full" | "incremental" | "selected";
+  currentBatch: number;
+  totalBatches: number;
+  completedTabs: number;
+  totalTabs: number;
+}
+
+const DEFAULT_AI_TAGGING_TASK: AITaggingTaskState = {
+  isRunning: false,
+  source: null,
+  mode: "full",
+  currentBatch: 0,
+  totalBatches: 0,
+  completedTabs: 0,
+  totalTabs: 0,
+};
 import { parseSnapshot, buildTabTree, flattenTabTree } from "@/services/snapshotParser";
 import { buildWorkbenchRulePredicate } from "@/services/ruleEngine";
 import { useConfigStore } from "./useConfigStore";
@@ -183,6 +223,7 @@ interface SnapshotStoreState {
   onlyUnmatchedByRules: boolean;
   aiTabTags: Record<string, string[]>;
   aiTagFilter: string | null;
+  aiTaggingTask: AITaggingTaskState;
   duplicateUrls: Set<string>;
   lastChangedIds: Set<string>;
 
@@ -224,6 +265,20 @@ interface SnapshotStoreState {
   mergeAiTabTags: (tags: Record<string, string[]>) => void;
   clearAiTabTags: () => void;
   setAiTagFilter: (tag: string | null) => void;
+  pruneAiTabTags: (validTabIds?: Set<string>) => void;
+  startGlobalAiTagging: (options: {
+    tabs?: SideberyTab[];
+    aiConfig: AIConfig;
+    taggingConfig: AITaggingConfig;
+    incremental?: boolean;
+    mode?: "full" | "incremental" | "selected";
+    source: AITaggingTaskSource;
+    clusterReport?: ClusterCompressionReport | null;
+    anchorVocabulary?: string[];
+    clusterHintsByTabId?: Record<string, string>;
+    onUsage?: (usage: { promptTokens?: number; completionTokens?: number }) => void;
+  }) => Promise<TabTaggingResult | null>;
+  abortGlobalAiTagging: () => void;
 
   deleteSelected: () => void;
   markSelectedPinned: (pinned: boolean) => void;
@@ -289,6 +344,32 @@ interface SnapshotStoreState {
 
 let rowFlashTimer: ReturnType<typeof setTimeout> | null = null;
 const activeAiAbortControllers = new Map<string, AbortController>();
+let activeAiTaggingController: AbortController | null = null;
+let aiTaggingSnapshotEpoch = 0;
+
+function abortAiTaggingTaskController() {
+  aiTaggingSnapshotEpoch += 1;
+  if (activeAiTaggingController) {
+    try {
+      activeAiTaggingController.abort();
+    } catch {}
+    activeAiTaggingController = null;
+  }
+}
+
+function pruneTagsState(
+  aiTabTags: Record<string, string[]>,
+  aiTagFilter: string | null,
+  tabs: SideberyTab[]
+): { aiTabTags: Record<string, string[]>; aiTagFilter: string | null } {
+  const validTabIds = new Set(tabs.filter((t) => !t.isGroup).map((t) => String(t.id)));
+  const pruned = pruneTabTagsMap(aiTabTags, validTabIds);
+  const nextFilter =
+    aiTagFilter && Object.values(pruned).some((tags) => tags.includes(aiTagFilter))
+      ? aiTagFilter
+      : null;
+  return { aiTabTags: pruned, aiTagFilter: nextFilter };
+}
 
 function abortSessionAiController(sessionId: string) {
   const ctrl = activeAiAbortControllers.get(sessionId);
@@ -307,6 +388,7 @@ function abortAllAiControllers() {
     } catch {}
   }
   activeAiAbortControllers.clear();
+  abortAiTaggingTaskController();
 }
 
 function scheduleRowFlashClear(setFn: (partial: Partial<SnapshotStoreState>) => void) {
@@ -404,6 +486,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
   onlyUnmatchedByRules: false,
   aiTabTags: {},
   aiTagFilter: null,
+  aiTaggingTask: DEFAULT_AI_TAGGING_TASK,
   duplicateUrls: new Set<string>(),
   lastChangedIds: new Set<string>(),
 
@@ -427,6 +510,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
   redoStack: [],
 
   loadSnapshot: (jsonString, fileName) => {
+    abortAiTaggingTaskController();
     const parsed = parseSnapshot(jsonString);
     const winKeys = Object.keys(parsed.snapshot.windows);
     const primaryWinId = winKeys[0] || "1";
@@ -458,6 +542,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
       onlyUnmatchedByRules: false,
       aiTabTags: {},
       aiTagFilter: null,
+      aiTaggingTask: DEFAULT_AI_TAGGING_TASK,
       undoStack: [],
       redoStack: [],
       proportionReport: null,
@@ -468,6 +553,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
   },
 
   resetToInitialSnapshot: () => {
+    abortAiTaggingTaskController();
     const { initialSnapshot, rawSnapshot, fileName, activeWindowId, undoStack } = get();
     if (!initialSnapshot || !rawSnapshot) return false;
     const winKeys = Object.keys(initialSnapshot.windows || {});
@@ -496,6 +582,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
       onlyUnmatchedByRules: false,
       aiTabTags: {},
       aiTagFilter: null,
+      aiTaggingTask: DEFAULT_AI_TAGGING_TASK,
       undoStack: [...undoStack, rawSnapshot],
       redoStack: [],
       aiProcessedCache: null,
@@ -630,9 +717,124 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
     set((state) => ({ aiTabTags: { ...state.aiTabTags, ...tags } })),
   clearAiTabTags: () => set({ aiTabTags: {}, aiTagFilter: null }),
   setAiTagFilter: (aiTagFilter) => set({ aiTagFilter }),
+  pruneAiTabTags: (validTabIds) =>
+    set((state) => {
+      const ids =
+        validTabIds ||
+        new Set(
+          flattenTabTree(state.rootNodes)
+            .filter((t) => !t.isGroup)
+            .map((t) => String(t.id))
+        );
+      const pruned = pruneTabTagsMap(state.aiTabTags, ids);
+      const nextFilter =
+        state.aiTagFilter && Object.values(pruned).some((tags) => tags.includes(state.aiTagFilter!))
+          ? state.aiTagFilter
+          : null;
+      return { aiTabTags: pruned, aiTagFilter: nextFilter };
+    }),
+  abortGlobalAiTagging: () => {
+    if (activeAiTaggingController) {
+      try {
+        activeAiTaggingController.abort();
+      } catch {}
+    }
+  },
+  startGlobalAiTagging: async ({
+    tabs,
+    aiConfig,
+    taggingConfig,
+    incremental = false,
+    mode,
+    source,
+    clusterReport,
+    anchorVocabulary,
+    clusterHintsByTabId,
+    onUsage,
+  }) => {
+    const state = get();
+    if (state.aiTaggingTask.isRunning || !state.rawSnapshot) {
+      return null;
+    }
+
+    const targetTabs = tabs || flattenTabTree(state.rootNodes);
+    const resolvedMode = mode || (incremental ? "incremental" : "full");
+    const couplingEnabled = taggingConfig.clusterCoupling ?? true;
+    const resolvedClusterReport = couplingEnabled
+      ? clusterReport ??
+        (targetTabs.length > 0
+          ? clusterSnapshotTabs(
+              targetTabs,
+              state.rawSnapshot.panels,
+              "balanced",
+              buildArchitectTagSignals(targetTabs, state.aiTabTags, taggingConfig).topicTagsByTab
+            )
+          : null)
+      : null;
+    const controller = new AbortController();
+    const runEpoch = aiTaggingSnapshotEpoch;
+    activeAiTaggingController = controller;
+
+    set({
+      aiTaggingTask: {
+        isRunning: true,
+        source,
+        mode: resolvedMode,
+        currentBatch: 0,
+        totalBatches: 0,
+        completedTabs: 0,
+        totalTabs: targetTabs.length,
+      },
+    });
+
+    try {
+      const result = await runBatchTabTagging(targetTabs, aiConfig, taggingConfig, {
+        signal: controller.signal,
+        incremental,
+        existingTabTags: state.aiTabTags,
+        clusterReport: resolvedClusterReport,
+        anchorVocabulary: couplingEnabled ? anchorVocabulary : undefined,
+        clusterHintsByTabId: couplingEnabled ? clusterHintsByTabId : undefined,
+        onUsage,
+        onProgress: (p) => {
+          if (controller.signal.aborted || aiTaggingSnapshotEpoch !== runEpoch) return;
+          set((curr) => ({
+            aiTabTags:
+              Object.keys(p.tagsMap).length > 0
+                ? { ...curr.aiTabTags, ...p.tagsMap }
+                : curr.aiTabTags,
+            aiTaggingTask: {
+              ...curr.aiTaggingTask,
+              isRunning: true,
+              currentBatch: p.currentBatch,
+              totalBatches: p.totalBatches,
+              completedTabs: p.completedTabs,
+              totalTabs: p.totalTabs,
+            },
+          }));
+        },
+      });
+
+      if (!controller.signal.aborted && aiTaggingSnapshotEpoch === runEpoch) {
+        if (Object.keys(result.tabTags).length > 0) {
+          set((curr) => ({
+            aiTabTags: { ...curr.aiTabTags, ...result.tabTags },
+          }));
+        }
+      }
+      return result;
+    } finally {
+      if (activeAiTaggingController === controller) {
+        activeAiTaggingController = null;
+      }
+      set({
+        aiTaggingTask: DEFAULT_AI_TAGGING_TASK,
+      });
+    }
+  },
 
   applySnapshotUpdate: (newSnapshot, actionLabel) => {
-    const { rawSnapshot, undoStack } = get();
+    const { rawSnapshot, undoStack, aiTabTags, aiTagFilter } = get();
     if (!rawSnapshot) return;
 
     const winKeys = Object.keys(newSnapshot.windows);
@@ -640,6 +842,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
     const tabs = newSnapshot.windows[primaryWinId]?.tabs || [];
     const tree = buildTabTree(tabs);
     const duplicates = getDuplicateUrlSet(tabs);
+    const tagState = pruneTagsState(aiTabTags, aiTagFilter, tabs);
 
     syncSnapshotCookie(get().fileName, tabs.length);
 
@@ -650,15 +853,17 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
       rootNodes: tree,
       duplicateUrls: duplicates,
       selectedIds: new Set<string>(),
+      ...tagState,
     });
   },
 
   deleteSelected: () => {
-    const { rootNodes, selectedIds, rawSnapshot, activeWindowId, undoStack } = get();
+    const { rootNodes, selectedIds, rawSnapshot, activeWindowId, undoStack, aiTabTags, aiTagFilter } = get();
     if (selectedIds.size === 0 || !rawSnapshot) return;
 
     const updatedNodes = batchDeleteNodes(rootNodes, selectedIds);
     const updatedTabs = flattenTabTree(updatedNodes);
+    const tagState = pruneTagsState(aiTabTags, aiTagFilter, updatedTabs);
 
     const updatedSnapshot: SideberySnapshot = {
       ...rawSnapshot,
@@ -677,6 +882,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
       rootNodes: updatedNodes,
       selectedIds: new Set<string>(),
       duplicateUrls: getDuplicateUrlSet(updatedTabs),
+      ...tagState,
     });
   },
 
@@ -834,13 +1040,14 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
   },
 
   undo: () => {
-    const { undoStack, redoStack, rawSnapshot, activeWindowId } = get();
+    const { undoStack, redoStack, rawSnapshot, activeWindowId, aiTabTags, aiTagFilter } = get();
     if (undoStack.length === 0 || !rawSnapshot) return;
 
     const prevSnapshot = undoStack[undoStack.length - 1];
     const newUndo = undoStack.slice(0, -1);
     const tabs = prevSnapshot.windows[activeWindowId]?.tabs || [];
     const tree = buildTabTree(tabs);
+    const tagState = pruneTagsState(aiTabTags, aiTagFilter, tabs);
 
     set({
       rawSnapshot: prevSnapshot,
@@ -850,17 +1057,19 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
       duplicateUrls: getDuplicateUrlSet(tabs),
       selectedIds: new Set<string>(),
       isAIDiffModalOpen: false,
+      ...tagState,
     });
   },
 
   redo: () => {
-    const { redoStack, undoStack, rawSnapshot, activeWindowId } = get();
+    const { redoStack, undoStack, rawSnapshot, activeWindowId, aiTabTags, aiTagFilter } = get();
     if (redoStack.length === 0 || !rawSnapshot) return;
 
     const nextSnapshot = redoStack[redoStack.length - 1];
     const newRedo = redoStack.slice(0, -1);
     const tabs = nextSnapshot.windows[activeWindowId]?.tabs || [];
     const tree = buildTabTree(tabs);
+    const tagState = pruneTagsState(aiTabTags, aiTagFilter, tabs);
 
     set({
       rawSnapshot: nextSnapshot,
@@ -869,6 +1078,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
       redoStack: newRedo,
       duplicateUrls: getDuplicateUrlSet(tabs),
       selectedIds: new Set<string>(),
+      ...tagState,
     });
   },
 
@@ -1288,6 +1498,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
       onlyUnmatchedByRules: false,
       aiTabTags: {},
       aiTagFilter: null,
+      aiTaggingTask: DEFAULT_AI_TAGGING_TASK,
       duplicateUrls: new Set<string>(),
       lastChangedIds: new Set<string>(),
       proportionReport: null,
@@ -1355,7 +1566,11 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
           aiChatSessions: Array.isArray(persistedState.aiChatSessions) ? persistedState.aiChatSessions : [],
           activeChatSessionId: persistedState.activeChatSessionId || null,
           generatingAiSessions: {},
-          aiTabTags: persistedState.aiTabTags && typeof persistedState.aiTabTags === "object" ? persistedState.aiTabTags : {},
+          aiTabTags:
+            persistedState.aiTabTags && typeof persistedState.aiTabTags === "object"
+              ? pruneTagsState(persistedState.aiTabTags, null, tabs).aiTabTags
+              : {},
+          aiTaggingTask: DEFAULT_AI_TAGGING_TASK,
         };
       },
       onRehydrateStorage: () => (state) => {

@@ -1,11 +1,18 @@
 import {
   normalizeTagVocabulary,
   chunkTabsForTagging,
+  countUntaggedEligibleTabs,
   buildTabTaggingPrompt,
+  buildClusterHintsFromReport,
   parseTaggingBatchResponse,
   buildClassificationFromTabTags,
   summarizeTabTags,
+  pruneTabTagsMap,
 } from "../src/services/aiTaggingService";
+import {
+  buildArchitectTagSignals,
+  getTopicTagsForTab,
+} from "../src/services/aiArchitectTagAdapter";
 import { clusterSnapshotTabs, formatClusterReportForPrompt } from "../src/services/tabClusterEngine";
 import { AITaggingConfig } from "../src/types/ai";
 import { SideberyTab } from "../src/types/sidebery";
@@ -161,6 +168,150 @@ export function runAiTaggingTests(): boolean {
       Array.isArray(formattedPromptJson.aiTagDistribution) &&
       formattedPromptJson.aiTagDistribution.some((s: string) => s.startsWith("待归档")),
     "clusterSnapshotTabs rescues shared-tag tail tabs and injects aiTags & aiTagDistribution into prompt JSON"
+  );
+
+  // 7. Incremental chunking & orphan pruning
+  const incrementalExisting: Record<string, string[]> = {
+    "100": ["开发技术"],
+    "101": ["AI工具"],
+    "999999": ["开发技术"], // orphan
+  };
+  const validSet = new Set(mockTabs.filter((t) => !t.isGroup).map((t) => String(t.id)));
+  const prunedMap = pruneTabTagsMap(incrementalExisting, validSet);
+  const incBatches = chunkTabsForTagging(mockTabs, baseConfig, {
+    existingTabTags: prunedMap,
+    incremental: true,
+  });
+  const untaggedCount = countUntaggedEligibleTabs(mockTabs, baseConfig, prunedMap);
+  assert(
+    !prunedMap["999999"] &&
+      prunedMap["100"]?.[0] === "开发技术" &&
+      untaggedCount === 10 &&
+      incBatches.flat().length === 10 &&
+      incBatches.flat().every((t) => t.id !== 100 && t.id !== 101),
+    "pruneTabTagsMap drops orphaned tabIds and incremental chunking skips already-tagged tabs"
+  );
+
+  // 8. Architect signal adapter strips status tags, enforces gate, and upgrades Step 3.5 topic cohesion
+  const smallSnapshotTabs: SideberyTab[] = [
+    { id: 2001, panelId: "main", parentId: -1, lvl: 0, title: "alpha-1", url: "https://a1.test/" },
+    { id: 2002, panelId: "main", parentId: -1, lvl: 0, title: "beta-2", url: "https://b2.test/" },
+    { id: 2003, panelId: "main", parentId: -1, lvl: 0, title: "gamma-3", url: "https://g3.test/" },
+    { id: 2004, panelId: "main", parentId: -1, lvl: 0, title: "delta-4", url: "https://d4.test/" },
+  ];
+  const mixedRawTags: Record<string, string[]> = {
+    "2001": ["待归档", "开发技术"],
+    "2002": ["待读"],
+    "2003": ["开发技术"],
+    "2004": ["待读"],
+    "8888": ["AI工具"], // orphaned id not in tabs
+  };
+
+  const signalsEnabled = buildArchitectTagSignals(
+    smallSnapshotTabs,
+    mixedRawTags,
+    { statusTags: ["待读", "待归档"] },
+    { enabled: true }
+  );
+  const signalsDisabled = buildArchitectTagSignals(
+    smallSnapshotTabs,
+    mixedRawTags,
+    { statusTags: ["待读", "待归档"] },
+    { enabled: false }
+  );
+
+  assert(
+    signalsEnabled.rawTaggedTabCount === 4 &&
+      signalsEnabled.taggedTabCount === 2 &&
+      signalsEnabled.filteredStatusTagCount === 3 &&
+      JSON.stringify(getTopicTagsForTab(signalsEnabled, "2001")) === JSON.stringify(["开发技术"]) &&
+      getTopicTagsForTab(signalsEnabled, "2002") === undefined &&
+      !signalsEnabled.topicTagsByTab["8888"] &&
+      signalsDisabled.taggedTabCount === 0 &&
+      getTopicTagsForTab(signalsDisabled, "2001") === undefined &&
+      signalsDisabled.rawTaggedTabCount === 4,
+    "buildArchitectTagSignals strips status tags, keeps fallback topic tags, excludes orphans, and respects gate"
+  );
+
+  const smallTopicReport = clusterSnapshotTabs(
+    smallSnapshotTabs,
+    { main: { id: "main", name: "主面板", color: "toolbar" } },
+    "balanced",
+    signalsEnabled.topicTagsByTab
+  );
+  const topicCluster = smallTopicReport.clusters.find((c) => c.labelHint.includes("🏷️ 开发技术"));
+  const statusPollutedCluster = smallTopicReport.clusters.find((c) => c.labelHint.includes("待读"));
+  assert(
+    Boolean(topicCluster) &&
+      topicCluster!.tabCount === 2 &&
+      !statusPollutedCluster &&
+      smallTopicReport.clusters.reduce((s, c) => s + c.tabCount, 0) === 4,
+    "clusterSnapshotTabs merges small-snapshot cross-site pages by topic tag without leaking status tags"
+  );
+
+  // 9. Cluster-aware batching, [簇:...] prompt hint injection, and status-aware classification priority
+  const interleavedTabs: SideberyTab[] = [
+    { id: 3001, panelId: "main", parentId: -1, lvl: 0, title: "Misc A", url: "https://misc-a.test/" },
+    { id: 3002, panelId: "main", parentId: -1, lvl: 0, title: "React Hooks", url: "https://react.dev/hooks" },
+    { id: 3003, panelId: "main", parentId: -1, lvl: 0, title: "Misc B", url: "https://misc-b.test/" },
+    { id: 3004, panelId: "main", parentId: -1, lvl: 0, title: "React State", url: "https://react.dev/state" },
+  ];
+  const syntheticReport = {
+    totalTabs: 4,
+    nonExemptCount: 4,
+    exemptProtectedCount: 0,
+    granularity: "balanced" as const,
+    compressionRatio: 50,
+    activePanels: [{ id: "main", name: "主面板", count: 4, pct: "100.0%" }],
+    treeDepthDistribution: { 0: 4 },
+    emptyPanelNames: [],
+    clusters: [
+      {
+        id: "c1",
+        labelHint: "📁 react.dev",
+        domains: ["react.dev"],
+        tabIds: ["3002", "3004"],
+        tabCount: 2,
+        sampleTitles: ["React Hooks", "React State"],
+        keywords: ["react"],
+        sourcePanelIds: ["main"],
+        sourcePanelNames: ["主面板"],
+        cohesionReason: "domain_path" as const,
+      },
+      {
+        id: "c2",
+        labelHint: "长尾聚合",
+        domains: ["misc-a.test", "misc-b.test"],
+        tabIds: ["3001", "3003"],
+        tabCount: 2,
+        sampleTitles: ["Misc A", "Misc B"],
+        keywords: [],
+        sourcePanelIds: ["main"],
+        sourcePanelNames: ["主面板"],
+        cohesionReason: "tail_misc" as const,
+      },
+    ],
+  };
+  const clusterOrdered = chunkTabsForTagging(interleavedTabs, baseConfig, {
+    clusterReport: syntheticReport,
+  }).flat();
+  const hints = buildClusterHintsFromReport(syntheticReport, { "3002": "React 文档" });
+  const hintedPrompt = buildTabTaggingPrompt(clusterOrdered, baseConfig, baseConfig.vocabulary, {
+    clusterHints: hints,
+  });
+  const classWithStatusFirst = buildClassificationFromTabTags(
+    interleavedTabs,
+    { "3002": ["待读", "开发技术"] },
+    { statusTags: ["待读", "待归档"] }
+  );
+  assert(
+    clusterOrdered.slice(0, 2).every((t) => t.id === 3002 || t.id === 3004) &&
+      hints["3002"] === "React 文档" &&
+      hints["3004"] === "react.dev" &&
+      hintedPrompt.userPrompt.includes("[簇:React 文档]") &&
+      hintedPrompt.systemPrompt.includes("[簇:...]") &&
+      classWithStatusFirst.classificationMap.get("3002") === "开发技术",
+    "cluster-aware chunking groups siblings first, injects cluster hints, and skips status tags for primary classification"
   );
 
   console.log(`AI Batch Tab Tagging Tests Completed: ${passed} passed, ${failed} failed.\n`);

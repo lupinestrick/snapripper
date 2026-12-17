@@ -341,10 +341,14 @@ export interface AITaggingConfig {
   maxTagsPerTab: number;
   /** 固定/种子标签词表 */
   vocabulary: string[];
+  /** 被视为用户工作流状态的词（保留在工作台筛选，不参与 AI 架构师主题聚类） */
+  statusTags?: string[];
   /** 是否严格限制 AI 只能从固定词表中选标签 */
   strictVocabulary: boolean;
   /** 是否在提示词中包含网址域名与路径 */
   includeUrls: boolean;
   /** 是否跳过置顶页与浏览器内部豁免页 */
   skipPinnedAndExempt: boolean;
+  /** 是否开启微簇双向协同（簇先验加速并校准打标，已有主题标签反向辅助微簇精炼） */
+  clusterCoupling?: boolean;
 }

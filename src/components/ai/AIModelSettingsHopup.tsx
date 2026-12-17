@@ -22,6 +22,7 @@ import { confirmAction, toast } from "@/store/useFeedbackStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { flattenTabTree } from "@/services/snapshotParser";
 import { clusterSnapshotTabs } from "@/services/tabClusterEngine";
+import { buildArchitectTagSignals } from "@/services/aiArchitectTagAdapter";
 import { AddProviderForm } from "./AddProviderModal";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -229,6 +230,7 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
     resetTodayAIUsage,
     uiSettings,
     setUISettings,
+    aiTaggingConfig,
     createGroupTabs,
     setCreateGroupTabs,
     togglePinnedModel,
@@ -242,7 +244,14 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
   const [advancedLimitsOpen, setAdvancedLimitsOpen] = useState(false);
   const [onlyConfiguredProviders, setOnlyConfiguredProviders] = useState(false);
 
-  const taggedCount = Object.keys(aiTabTags || {}).length;
+  const tagSignals = useMemo(() => {
+    if (!isOpen || !rawSnapshot) {
+      return { taggedTabCount: 0, rawTaggedTabCount: 0, filteredStatusTagCount: 0 };
+    }
+    const tabs = flattenTabTree(rootNodes);
+    return buildArchitectTagSignals(tabs, aiTabTags, aiTaggingConfig, { enabled: true });
+  }, [isOpen, rawSnapshot, rootNodes, aiTabTags, aiTaggingConfig]);
+  const taggedCount = tagSignals.taggedTabCount;
   const snapshotLoadStats = useMemo(() => {
     if (!isOpen || activeTab !== "limits" || !rawSnapshot) return null;
     const allTabs = flattenTabTree(rootNodes);
@@ -939,8 +948,10 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                       label="联动 AI 标签页打标"
                       description={
                         taggedCount > 0
-                          ? `当前已打标 ${taggedCount} 页，生成方案时将结合语义标签信号`
-                          : "当前暂无打标数据；开启后打标结果将自动参与架构聚类"
+                          ? `当前有 ${taggedCount} 页主题标签信号（已自动过滤工作流状态词），生成方案与拆簇时将结合`
+                          : tagSignals.rawTaggedTabCount > 0
+                            ? "当前仅命中状态标签；开启后主题标签将自动参与架构聚类与拆簇"
+                            : "当前暂无打标数据；开启后主题标签将自动参与架构聚类与拆簇"
                       }
                       checked={uiSettings?.aiArchitectUseAiTags ?? true}
                       onChange={(checked) => setUISettings({ aiArchitectUseAiTags: checked })}

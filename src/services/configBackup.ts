@@ -223,6 +223,7 @@ export function extractConfigSections(source: ConfigBackupSource): ConfigBackupS
     ...DEFAULT_AI_TAGGING_CONFIG,
     ...(source.aiTaggingConfig || {}),
     vocabulary: [...(source.aiTaggingConfig?.vocabulary || DEFAULT_AI_TAGGING_CONFIG.vocabulary)],
+    statusTags: [...(source.aiTaggingConfig?.statusTags || DEFAULT_AI_TAGGING_CONFIG.statusTags || [])],
   };
 
   // Top-level flags are the source of truth (the process/AI pages write them);
@@ -797,6 +798,9 @@ export function normalizeConfigSections(
       vocabulary: [
         ...(current?.aiTaggingConfig?.vocabulary || DEFAULT_AI_TAGGING_CONFIG.vocabulary),
       ],
+      statusTags: [
+        ...(current?.aiTaggingConfig?.statusTags || DEFAULT_AI_TAGGING_CONFIG.statusTags || []),
+      ],
     };
     let recognized = 0;
     if (typeof tagging.enabled === "boolean") {
@@ -822,7 +826,23 @@ export function normalizeConfigSections(
       ).slice(0, MAX_VOCABULARY);
       recognized += 1;
     }
-    for (const key of ["strictVocabulary", "includeUrls", "skipPinnedAndExempt"] as const) {
+    if (Array.isArray(tagging.statusTags)) {
+      next.statusTags = Array.from(
+        new Set(
+          tagging.statusTags
+            .filter((item): item is string => typeof item === "string")
+            .map((item) => item.trim())
+            .filter(Boolean)
+        )
+      ).slice(0, MAX_VOCABULARY);
+      recognized += 1;
+    }
+    for (const key of [
+      "strictVocabulary",
+      "includeUrls",
+      "skipPinnedAndExempt",
+      "clusterCoupling",
+    ] as const) {
       if (typeof tagging[key] === "boolean") {
         next[key] = tagging[key] as boolean;
         recognized += 1;
@@ -1023,6 +1043,7 @@ export function applyConfigSections(
       ...current.aiTaggingConfig,
       ...sections.tagging,
       vocabulary: [...sections.tagging.vocabulary],
+      statusTags: [...(sections.tagging.statusTags || DEFAULT_AI_TAGGING_CONFIG.statusTags || [])],
     };
     applied.push("tagging");
   }

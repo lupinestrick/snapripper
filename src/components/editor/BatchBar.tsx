@@ -6,7 +6,6 @@ import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore, DEFAULT_AI_TAGGING_CONFIG } from "@/store/useConfigStore";
 import { flattenTabTree } from "@/services/snapshotParser";
 import { buildDraftRuleFromTabs } from "@/services/ruleEngine";
-import { runBatchTabTagging } from "@/services/aiTaggingService";
 import { checkAICallLimits } from "@/services/aiService";
 import { toast } from "@/store/useFeedbackStore";
 import { Button } from "@/components/ui/button";
@@ -25,8 +24,8 @@ export function BatchBar() {
     groupSelectedTabs,
     rootNodes,
     rawSnapshot,
-    aiTabTags,
-    mergeAiTabTags,
+    aiTaggingTask,
+    startGlobalAiTagging,
     setPendingDraftRule,
   } = useSnapshotStore();
 
@@ -41,7 +40,7 @@ export function BatchBar() {
 
   const [groupOpen, setGroupOpen] = useState(false);
   const [groupTitle, setGroupTitle] = useState("新建分组");
-  const [isTagging, setIsTagging] = useState(false);
+  const isTagging = aiTaggingTask.isRunning;
 
   const panels = rawSnapshot?.panels ? (Object.values(rawSnapshot.panels) as any[]) : [];
   const taggingCfg = aiTaggingConfig || DEFAULT_AI_TAGGING_CONFIG;
@@ -65,26 +64,26 @@ export function BatchBar() {
       return;
     }
 
-    setIsTagging(true);
     try {
-      const result = await runBatchTabTagging(
-        targetTabs,
-        { ...aiConfig, callSettings: aiCallSettings },
-        taggingCfg,
-        {
-          onUsage: (u) => recordAIUsage(u),
-        }
-      );
-      mergeAiTabTags(result.tabTags);
+      const result = await startGlobalAiTagging({
+        tabs: targetTabs,
+        aiConfig: { ...aiConfig, callSettings: aiCallSettings },
+        taggingConfig: taggingCfg,
+        incremental: false,
+        mode: "selected",
+        source: "batch",
+        onUsage: (u) => recordAIUsage(u),
+      });
+      if (!result) return;
       if (result.failedBatches > 0) {
         toast.warning(`已为 ${result.taggedCount}/${result.totalEligible} 个选中标签页打标（部分失败）`);
       } else {
         toast.success(`已为 ${result.taggedCount} 个选中标签页打标`);
       }
     } catch (err: any) {
-      toast.error(`AI 打标失败: ${err?.message || "请求异常"}`);
-    } finally {
-      setIsTagging(false);
+      if (err?.name !== "AbortError") {
+        toast.error(`AI 打标失败: ${err?.message || "请求异常"}`);
+      }
     }
   };
 

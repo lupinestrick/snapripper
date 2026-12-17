@@ -183,6 +183,8 @@ export const DEFAULT_AI_USAGE_STATS: AIUsageStats = {
   completionTokensToday: 0,
 };
 
+export const DEFAULT_AI_STATUS_TAGS: string[] = ["待读", "待归档"];
+
 export const DEFAULT_AI_TAGGING_CONFIG: AITaggingConfig = {
   enabled: false,
   batchSize: 80,
@@ -197,9 +199,11 @@ export const DEFAULT_AI_TAGGING_CONFIG: AITaggingConfig = {
     "待读",
     "待归档",
   ],
+  statusTags: [...DEFAULT_AI_STATUS_TAGS],
   strictVocabulary: true,
   includeUrls: true,
   skipPinnedAndExempt: true,
+  clusterCoupling: true,
 };
 
 export interface AIThresholds {
@@ -840,6 +844,9 @@ export const useConfigStore = create<ConfigState>()(
             vocabulary: Array.isArray(persistedState?.aiTaggingConfig?.vocabulary)
               ? persistedState.aiTaggingConfig.vocabulary
               : DEFAULT_AI_TAGGING_CONFIG.vocabulary,
+            statusTags: Array.isArray(persistedState?.aiTaggingConfig?.statusTags)
+              ? persistedState.aiTaggingConfig.statusTags
+              : DEFAULT_AI_TAGGING_CONFIG.statusTags,
           },
           uiSettings: {
             ...DEFAULT_UI_SETTINGS,
