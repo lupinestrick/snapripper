@@ -800,6 +800,12 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                       checked={uiSettings?.aiArchitectUseAiTags ?? true}
                       onChange={(checked) => setUISettings({ aiArchitectUseAiTags: checked })}
                     />
+                    <SwitchRow
+                      label="参考规则引擎先验（软提示）"
+                      description="默认关闭；开启后将启用规则的命中分布作为只读参考传给 AI 架构师，不强制锁死分类"
+                      checked={uiSettings?.aiArchitectUseRulePriors ?? false}
+                      onChange={(checked) => setUISettings({ aiArchitectUseRulePriors: checked })}
+                    />
                   </div>
                   <div>
                     <div style={{ fontSize: "0.78rem", fontWeight: 600, marginBottom: "0.5rem" }}>

@@ -482,10 +482,83 @@ export function reorganizeTabsIntoPanels(
   return { tabs: updatedTabs, panels };
 }
 
-export function deduplicateTreeNodes(nodes: TabTreeNode[]): {
+export type DedupKeepStrategy = "first" | "last" | "deepest";
+
+/**
+ * Recursively removes empty group/header nodes that have no remaining children.
+ */
+export function pruneEmptyGroups(nodes: TabTreeNode[]): {
+  newNodes: TabTreeNode[];
+  removedGroupsCount: number;
+} {
+  let removedGroupsCount = 0;
+
+  function pruneList(list: TabTreeNode[]): TabTreeNode[] {
+    const kept: TabTreeNode[] = [];
+    for (const node of list) {
+      const cleanedChildren = pruneList(node.children);
+      if ((node.isGroup || isSyntheticHeaderTab(node.tab)) && cleanedChildren.length === 0) {
+        removedGroupsCount += 1;
+        continue;
+      }
+      kept.push({
+        ...node,
+        children: cleanedChildren,
+      });
+    }
+    return kept;
+  }
+
+  return {
+    newNodes: pruneList(nodes),
+    removedGroupsCount,
+  };
+}
+
+function collectDedupWinnerIds(
+  nodes: TabTreeNode[],
+  strategy: Exclude<DedupKeepStrategy, "first">
+): Map<string, string> {
+  const winners = new Map<string, { id: string; depth: number }>();
+
+  function visit(list: TabTreeNode[], depth: number) {
+    for (const node of list) {
+      if (node.isGroup) {
+        visit(node.children, depth + 1);
+        continue;
+      }
+      const normalized = (node.tab.url || "").replace(/#.*$/, "").trim();
+      if (normalized && !isExemptUrl(normalized, node.tab.pinned)) {
+        const existing = winners.get(normalized);
+        if (
+          !existing ||
+          strategy === "last" ||
+          (strategy === "deepest" && depth > existing.depth)
+        ) {
+          winners.set(normalized, { id: node.id, depth });
+        }
+      }
+      visit(node.children, depth + 1);
+    }
+  }
+
+  visit(nodes, 0);
+  return new Map(Array.from(winners.entries()).map(([url, v]) => [url, v.id]));
+}
+
+export function deduplicateTreeNodes(
+  nodes: TabTreeNode[],
+  options?: {
+    keepStrategy?: DedupKeepStrategy;
+    autoCleanEmptyGroups?: boolean;
+  }
+): {
   newNodes: TabTreeNode[];
   removedCount: number;
 } {
+  const keepStrategy = options?.keepStrategy ?? "first";
+  const winnerByUrl =
+    keepStrategy === "first" ? null : collectDedupWinnerIds(nodes, keepStrategy);
   const seenUrls = new Set<string>();
   let removedCount = 0;
 
@@ -508,7 +581,10 @@ export function deduplicateTreeNodes(nodes: TabTreeNode[]): {
         continue;
       }
 
-      if (seenUrls.has(normalized)) {
+      const isDuplicate = winnerByUrl
+        ? winnerByUrl.get(normalized) !== node.id
+        : seenUrls.has(normalized);
+      if (isDuplicate) {
         removedCount += 1;
         continue;
       }
@@ -524,8 +600,13 @@ export function deduplicateTreeNodes(nodes: TabTreeNode[]): {
     return filtered;
   }
 
+  const deduped = processList(nodes);
+  const finalNodes = options?.autoCleanEmptyGroups
+    ? pruneEmptyGroups(deduped).newNodes
+    : deduped;
+
   return {
-    newNodes: processList(nodes),
+    newNodes: finalNodes,
     removedCount,
   };
 }

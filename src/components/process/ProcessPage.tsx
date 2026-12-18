@@ -316,6 +316,8 @@ export function ProcessPage() {
         preserveSubtrees: currentConfig.preserveSubtrees,
         crossPanelMerge: currentConfig.crossPanelMerge,
         createGroupTabs: currentConfig.createGroupTabs,
+        dedupKeepStrategy: currentConfig.uiSettings?.dedupKeepStrategy ?? "first",
+        autoCleanEmptyGroups: currentConfig.uiSettings?.autoCleanEmptyGroups ?? false,
       },
       currentConfig.rulesSettings
     );
@@ -420,6 +422,8 @@ export function ProcessPage() {
           preserveSubtrees: currentConfig.preserveSubtrees,
           crossPanelMerge: currentConfig.crossPanelMerge,
           createGroupTabs: currentConfig.createGroupTabs,
+          dedupKeepStrategy: currentConfig.uiSettings?.dedupKeepStrategy ?? "first",
+          autoCleanEmptyGroups: currentConfig.uiSettings?.autoCleanEmptyGroups ?? false,
         },
         currentConfig.rulesSettings
       );
@@ -667,6 +671,8 @@ export function ProcessPage() {
         preserveSubtrees: currentConfig.preserveSubtrees,
         crossPanelMerge: currentConfig.crossPanelMerge,
         createGroupTabs: currentConfig.createGroupTabs,
+        dedupKeepStrategy: currentConfig.uiSettings?.dedupKeepStrategy ?? "first",
+        autoCleanEmptyGroups: currentConfig.uiSettings?.autoCleanEmptyGroups ?? false,
       },
       currentConfig.rulesSettings
     );

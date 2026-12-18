@@ -13,11 +13,56 @@ export function extractDomain(url: string): string {
 
 export const getDomain = extractDomain;
 
-export function isExemptUrl(url: string, pinned?: boolean): boolean {
+let activeCustomExemptPatterns: string[] = [];
+
+export function parseCustomExemptPatterns(raw: string): string[] {
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const part of raw.split(/[\n,，]+/)) {
+    const cleaned = part.trim().toLowerCase();
+    if (!cleaned || seen.has(cleaned)) continue;
+    seen.add(cleaned);
+    result.push(cleaned);
+  }
+  return result;
+}
+
+export function setCustomExemptPatterns(patterns: string[] | undefined): void {
+  activeCustomExemptPatterns = Array.isArray(patterns)
+    ? patterns.map((p) => String(p || "").trim().toLowerCase()).filter(Boolean)
+    : [];
+}
+
+export function getCustomExemptPatterns(): string[] {
+  return activeCustomExemptPatterns;
+}
+
+function matchesCustomExemptPattern(url: string, pattern: string): boolean {
+  const lowerUrl = url.toLowerCase();
+  if (pattern.includes("://")) {
+    return lowerUrl.startsWith(pattern);
+  }
+  if (pattern.includes("/") || pattern.includes(":")) {
+    const stripped = lowerUrl.replace(/^https?:\/\/(www\.)?/, "");
+    return stripped.startsWith(pattern);
+  }
+  const domain = extractDomain(url).toLowerCase();
+  if (pattern.endsWith(".")) {
+    return domain.startsWith(pattern);
+  }
+  return domain === pattern || domain.endsWith(`.${pattern}`);
+}
+
+export function isExemptUrl(
+  url: string,
+  pinned?: boolean,
+  customPatterns: string[] = activeCustomExemptPatterns
+): boolean {
   if (pinned) return true;
   if (!url) return true;
   const lower = url.toLowerCase();
-  return (
+  if (
     lower.startsWith("about:") ||
     lower.startsWith("chrome:") ||
     lower.startsWith("moz-extension:") ||
@@ -25,7 +70,10 @@ export function isExemptUrl(url: string, pinned?: boolean): boolean {
     lower.startsWith("edge:") ||
     lower.startsWith("brave:") ||
     lower.startsWith("javascript:")
-  );
+  ) {
+    return true;
+  }
+  return customPatterns.some((pattern) => matchesCustomExemptPattern(url, pattern));
 }
 
 export function cleanUrlForAI(url: string): string {

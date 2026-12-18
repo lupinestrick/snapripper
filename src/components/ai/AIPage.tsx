@@ -17,6 +17,7 @@ import { isExemptUrl } from "@/utils/urlHelper";
 import { clusterSnapshotTabs, localClusterReport, scopeClusterReport } from "@/services/tabClusterEngine";
 import { summarizeTabTags } from "@/services/aiTaggingService";
 import { buildArchitectTagSignals, getTopicTagsForTab } from "@/services/aiArchitectTagAdapter";
+import { buildArchitectRuleSignals } from "@/services/aiArchitectRuleAdapter";
 import { getProviderMeta, checkAICallLimits } from "@/services/aiService";
 import {
   sendArchitectChatRequest,
@@ -109,6 +110,7 @@ function SchemeTabsGroup({
   splittingClusterId,
   onBatchSplitLargeClusters,
   batchSplittingSchemeId,
+  topicTagsByTab,
 }: {
   schemes: ReorganizationScheme[];
   getReport: (id: string) => ClusterCompressionReport | undefined;
@@ -123,6 +125,7 @@ function SchemeTabsGroup({
   splittingClusterId?: string | null;
   onBatchSplitLargeClusters?: (scheme: ReorganizationScheme) => Promise<void>;
   batchSplittingSchemeId?: string | null;
+  topicTagsByTab?: Record<string, string[]>;
 }) {
   const recommendedIdx = useMemo(
     () => pickRecommendedSchemeIndex(schemes, (s) => getReport(s.id)),
@@ -151,7 +154,7 @@ function SchemeTabsGroup({
             listStyle={{ backgroundColor: "transparent", paddingInline: "0.2rem" }}
             items={schemes.map((s, idx) => {
               const clusterReport = getReport(s.id);
-              const quality = clusterReport ? scoreScheme(s, clusterReport) : null;
+              const quality = clusterReport ? scoreScheme(s, clusterReport, { topicTagsByTab }) : null;
               const tabErrorCount =
                 quality?.issues.filter((issue) => issue.severity === "error").length ?? 0;
               return {
@@ -208,6 +211,7 @@ function SchemeTabsGroup({
         <SchemeCard
           scheme={activeScheme}
           clusterReport={getReport(activeScheme.id)}
+          topicTagsByTab={topicTagsByTab}
           isApplying={applyingSchemeId === activeScheme.id}
           onApply={onApply}
           onTweak={onTweak}
@@ -233,6 +237,7 @@ export function AIPage() {
     aiUsageStats,
     recordAIUsage,
     aiTaggingConfig,
+    rulesSettings,
     uiSettings,
     setUISettings,
     setActivePage,
@@ -352,6 +357,7 @@ export function AIPage() {
   const panelCount = rawSnapshot?.panels ? Object.keys(rawSnapshot.panels).length : 0;
 
   const architectUseAiTags = uiSettings?.aiArchitectUseAiTags ?? true;
+  const architectUseRulePriors = uiSettings?.aiArchitectUseRulePriors ?? false;
   const architectCategoryBudget = uiSettings?.aiArchitectCategoryBudget || "auto";
 
   const {
@@ -383,6 +389,17 @@ export function AIPage() {
   const scopedClusterReport = useMemo(
     () => (clusterReport ? scopeClusterReport(clusterReport, excludedPanelIds, tabById) : undefined),
     [clusterReport, excludedPanelIds, tabById]
+  );
+
+  const architectRuleSignals = useMemo(
+    () =>
+      buildArchitectRuleSignals(
+        allTabs,
+        rulesSettings?.rules,
+        scopedClusterReport?.clusters || [],
+        { enabled: architectUseRulePriors }
+      ),
+    [allTabs, rulesSettings?.rules, scopedClusterReport, architectUseRulePriors]
   );
 
   const selectedDirection = useMemo(
@@ -473,6 +490,7 @@ export function AIPage() {
         {
           customSystemPrompt: aiPrompts?.architectDiagnosisPrompt,
           preferredDirection: selectedDirection,
+          ruleSignals: architectRuleSignals,
           onUsage: (u) => {
             usageRecorded = true;
             recordAIUsage(u);
@@ -708,6 +726,8 @@ export function AIPage() {
           activeSchemes: selected ? [selected] : undefined,
           customRefinementPrompt: aiPrompts?.architectRefinementPrompt,
           categoryBudget: architectCategoryBudget,
+          topicTagsByTab: architectTagSignals.enabled ? architectTagSignals.topicTagsByTab : undefined,
+          ruleSignals: architectRuleSignals,
           stream: true,
           signal: controller.signal,
           onReasoningChunk: (_chunk, fullReasoning) => {
@@ -819,9 +839,14 @@ export function AIPage() {
         }
       }
 
+      const activeTopicTags = architectTagSignals.enabled
+        ? architectTagSignals.topicTagsByTab
+        : undefined;
       const bestIdx = pickRecommendedSchemeIndex(resolvedSchemes, () => resultReport);
       const bestScheme = resolvedSchemes[bestIdx];
-      const topScore = bestScheme ? scoreScheme(bestScheme, resultReport) : null;
+      const topScore = bestScheme
+        ? scoreScheme(bestScheme, resultReport, { topicTagsByTab: activeTopicTags })
+        : null;
       const thinkingTrace: ThinkingTrace = {
         modelName: activeModelName,
         providerName: currentProviderDef.name,
@@ -1110,6 +1135,7 @@ export function AIPage() {
         targetMode: scheme.targetMode || "tree",
         clusterReport: messageClusterReport || clusterReport,
         tabTags: architectTagSignals.enabled ? architectTagSignals.topicTagsByTab : undefined,
+        autoCleanEmptyGroups: uiSettings?.autoCleanEmptyGroups ?? false,
       });
 
       setAiProcessedCache(processedCache);
@@ -2174,6 +2200,7 @@ export function AIPage() {
                       onSplitCluster={(s, clu) => handleSplitCluster(msg.id, s, clu, reportForScheme(msg, s.id, clusterReport))}
                       onBatchSplitLargeClusters={(s) => handleBatchSplitLargeClusters(msg.id, s, reportForScheme(msg, s.id, clusterReport))}
                       batchSplittingSchemeId={batchSplittingSchemeId}
+                      topicTagsByTab={architectTagSignals.enabled ? architectTagSignals.topicTagsByTab : undefined}
                       onQuickRefine={(s, prompt, fillOnly) => {
                         handleTweakScheme(s, msg.id);
                         if (fillOnly) {

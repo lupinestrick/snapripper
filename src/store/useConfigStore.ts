@@ -7,6 +7,8 @@ import { CategorizationRule, RulesSettings } from "@/types/sidebery";
 import { DEFAULT_RULES_SETTINGS } from "@/services/ruleEngine";
 import { DomainMergeConfig, DEFAULT_DOMAIN_MERGE_CONFIG } from "@/services/domainMergeEngine";
 import { AIPromptsConfig, DEFAULT_AI_PROMPTS } from "@/constants/aiPrompts";
+import type { DedupKeepStrategy } from "@/services/treeOperations";
+import { setCustomExemptPatterns } from "@/utils/urlHelper";
 
 import {
   AppTheme,
@@ -64,12 +66,16 @@ export interface UISettings {
   aiChatHistoryLayout?: AIChatHistoryLayout;
   aiArchitectCategoryBudget?: "auto" | "compact" | "detailed";
   aiArchitectUseAiTags?: boolean;
+  aiArchitectUseRulePriors?: boolean;
   rulesLayoutMode?: RulesLayoutMode;
   rulesHideDisabled?: boolean;
   rulesOnlyWithHits?: boolean;
   rulesShowSampleTitles?: boolean;
   resetSnapshotIdOnExport?: boolean;
   resetSnapshotTimeOnExport?: boolean;
+  autoCleanEmptyGroups?: boolean;
+  dedupKeepStrategy?: DedupKeepStrategy;
+  customExemptPatterns?: string[];
 }
 
 export const DEFAULT_UI_SETTINGS: UISettings = {
@@ -96,12 +102,16 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   aiChatHistoryLayout: "sidebar",
   aiArchitectCategoryBudget: "auto",
   aiArchitectUseAiTags: true,
+  aiArchitectUseRulePriors: false,
   rulesLayoutMode: "list",
   rulesHideDisabled: false,
   rulesOnlyWithHits: false,
   rulesShowSampleTitles: false,
   resetSnapshotIdOnExport: false,
   resetSnapshotTimeOnExport: false,
+  autoCleanEmptyGroups: false,
+  dedupKeepStrategy: "first",
+  customExemptPatterns: [],
 };
 
 /**
@@ -356,7 +366,14 @@ export const useConfigStore = create<ConfigState>()(
       setIsMobileViewport: (isMobileViewport) => set({ isMobileViewport }),
       mobileDrawerOpen: false,
       setMobileDrawerOpen: (mobileDrawerOpen) => set({ mobileDrawerOpen }),
-      setUISettings: (settings) => set((state) => ({ uiSettings: { ...state.uiSettings, ...settings } })),
+      setUISettings: (settings) =>
+        set((state) => {
+          const next = { ...state.uiSettings, ...settings };
+          if (settings.customExemptPatterns !== undefined) {
+            setCustomExemptPatterns(next.customExemptPatterns);
+          }
+          return { uiSettings: next };
+        }),
       setAIDropdownSettings: (settings) =>
         set((state) => ({
           aiDropdownSettings: {
@@ -897,10 +914,14 @@ export const useConfigStore = create<ConfigState>()(
               ? persistedState.aiTaggingConfig.statusTags
               : DEFAULT_AI_TAGGING_CONFIG.statusTags,
           },
-          uiSettings: {
-            ...DEFAULT_UI_SETTINGS,
-            ...(persistedState?.uiSettings || {}),
-          },
+          uiSettings: (() => {
+            const merged = {
+              ...DEFAULT_UI_SETTINGS,
+              ...(persistedState?.uiSettings || {}),
+            };
+            setCustomExemptPatterns(merged.customExemptPatterns);
+            return merged;
+          })(),
           aiPrompts: {
             proportionAnalysisPrompt:
               persistedState?.aiPrompts?.proportionAnalysisPrompt ||

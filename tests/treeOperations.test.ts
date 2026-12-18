@@ -5,7 +5,13 @@ import {
   getDuplicateUrlSet,
   batchDeleteNodes,
   reorganizeTreeIntoCategories,
+  deduplicateTreeNodes,
+  pruneEmptyGroups,
 } from "../src/services/treeOperations";
+import {
+  isExemptUrl,
+  parseCustomExemptPatterns,
+} from "../src/utils/urlHelper";
 import { buildWorkbenchRulePredicate } from "../src/services/ruleEngine";
 import { DEFAULT_RULES } from "../src/constants/rulePresets";
 import { MOCK_SIDEBERY_SNAPSHOT } from "../src/utils/mockSnapshot";
@@ -251,6 +257,78 @@ export function runTreeOperationsTests() {
   assert(
     duplicateCategoryTree.filter((n) => n.categoryName === "前端开发").length === 1,
     "Duplicate category names produce a single header"
+  );
+
+  // Custom exempt patterns (domain, IP prefix, URL path prefix)
+  const parsedPatterns = parseCustomExemptPatterns("localhost\n192.168., github.com/my-org，localhost");
+  assert(
+    parsedPatterns.length === 3 &&
+      parsedPatterns.includes("localhost") &&
+      parsedPatterns.includes("192.168.") &&
+      parsedPatterns.includes("github.com/my-org"),
+    "parseCustomExemptPatterns splits newlines/commas and deduplicates"
+  );
+  assert(
+    isExemptUrl("http://localhost:3000/app", false, parsedPatterns) === true &&
+      isExemptUrl("http://192.168.1.10/admin", false, parsedPatterns) === true &&
+      isExemptUrl("https://github.com/my-org/repo", false, parsedPatterns) === true &&
+      isExemptUrl("https://github.com/other/repo", false, parsedPatterns) === false,
+    "isExemptUrl matches custom domains, prefixes, and path prefixes"
+  );
+
+  // Dedup retention strategies (first, last, deepest) and empty group pruning
+  const dedupFixtureTabs = [
+    { id: 1001, title: "Dup A", url: "https://example.com/a", panelId: "main", parentId: -1, lvl: 0 },
+    { id: 1002, title: "Group", url: "about:blank", panelId: "main", parentId: -1, lvl: 0, isGroup: true },
+    { id: 1003, title: "Dup A Deep", url: "https://example.com/a", panelId: "main", parentId: 1002, lvl: 1 },
+    { id: 1004, title: "Unique", url: "https://example.com/b", panelId: "main", parentId: -1, lvl: 0 },
+  ];
+  const dedupFixtureTree = buildTabTree(dedupFixtureTabs);
+
+  const dedupFirst = deduplicateTreeNodes(dedupFixtureTree, { keepStrategy: "first" });
+  const firstIds = flattenTabTree(dedupFirst.newNodes).map((t) => t.id);
+  assert(
+    firstIds.includes(1001) && !firstIds.includes(1003) && firstIds.includes(1002),
+    "dedup keepStrategy=first keeps earliest tab and leaves group when autoCleanEmptyGroups is off"
+  );
+
+  const dedupFirstPruned = deduplicateTreeNodes(dedupFixtureTree, {
+    keepStrategy: "first",
+    autoCleanEmptyGroups: true,
+  });
+  const firstPrunedIds = flattenTabTree(dedupFirstPruned.newNodes).map((t) => t.id);
+  assert(
+    !firstPrunedIds.includes(1002) && firstPrunedIds.includes(1001) && firstPrunedIds.includes(1004),
+    "dedup autoCleanEmptyGroups removes empty isGroup parent"
+  );
+
+  const dedupLast = deduplicateTreeNodes(dedupFixtureTree, { keepStrategy: "last" });
+  const lastIds = flattenTabTree(dedupLast.newNodes).map((t) => t.id);
+  assert(
+    !lastIds.includes(1001) && lastIds.includes(1003),
+    "dedup keepStrategy=last keeps latest occurrence"
+  );
+
+  const dedupDeepestFixture = buildTabTree([
+    { id: 2001, title: "Group", url: "about:blank", panelId: "main", parentId: -1, lvl: 0, isGroup: true },
+    { id: 2002, title: "Dup Deep", url: "https://example.com/d", panelId: "main", parentId: 2001, lvl: 1 },
+    { id: 2003, title: "Dup Root", url: "https://example.com/d", panelId: "main", parentId: -1, lvl: 0 },
+  ]);
+  const dedupDeepest = deduplicateTreeNodes(dedupDeepestFixture, { keepStrategy: "deepest" });
+  const deepestIds = flattenTabTree(dedupDeepest.newNodes).map((t) => t.id);
+  assert(
+    deepestIds.includes(2002) && !deepestIds.includes(2003),
+    "dedup keepStrategy=deepest keeps nested/grouped tab over root duplicate"
+  );
+
+  const emptyGroupTree = buildTabTree([
+    { id: 3001, title: "Empty Group", url: "about:blank", panelId: "main", parentId: -1, lvl: 0, isGroup: true },
+    { id: 3002, title: "Leaf", url: "https://example.com/leaf", panelId: "main", parentId: -1, lvl: 0 },
+  ]);
+  const pruned = pruneEmptyGroups(emptyGroupTree);
+  assert(
+    pruned.removedGroupsCount === 1 && pruned.newNodes.length === 1 && pruned.newNodes[0].id === "3002",
+    "pruneEmptyGroups drops empty isGroup nodes and preserves leaf tabs"
   );
 
   console.log(`Tree Operations Tests Completed: ${passed} passed, ${failed} failed.\n`);

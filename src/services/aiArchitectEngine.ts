@@ -29,12 +29,15 @@ import {
   reorganizeTreeIntoCategories,
   reorganizeTabsIntoPanels,
   isSyntheticHeaderTab,
+  pruneEmptyGroups,
 } from "./treeOperations";
 import { buildTabTree, flattenTabTree } from "./snapshotParser";
 import {
   clusterSnapshotTabs,
   formatClusterReportForPrompt,
 } from "./tabClusterEngine";
+import { formatSchemeQualityForArchitect, scoreScheme } from "./schemeQuality";
+import { type ArchitectRuleSignals, formatRuleSignalsForPrompt } from "./aiArchitectRuleAdapter";
 
 const CATEGORY_PALETTE = [
   "#3b82f6",
@@ -429,12 +432,14 @@ export async function sendArchitectDiagnosisRequest(
   options?: AICallOptions & {
     customSystemPrompt?: string;
     preferredDirection?: ArchitectDirectionChip;
+    ruleSignals?: ArchitectRuleSignals;
   }
 ): Promise<{ text: string; chips: ArchitectDirectionChip[] }> {
   const clusterDigest = formatClusterReportForPrompt(contextData);
   const contextHints = buildContextAwarePromptHints(contextData);
+  const ruleSection = formatRuleSignalsForPrompt(options?.ruleSignals) || "";
   const basePrompt = options?.customSystemPrompt?.trim() || DEFAULT_ARCHITECT_DIAGNOSIS_PROMPT;
-  const fullSystemPrompt = `${basePrompt}\n\n【动态策略提示】:\n${contextHints}\n\n【当前 Sidebery 快照微簇聚类摘要 (JSON)】:\n${clusterDigest}`;
+  const fullSystemPrompt = `${basePrompt}\n\n【动态策略提示】:\n${contextHints}${ruleSection}\n\n【当前 Sidebery 快照微簇聚类摘要 (JSON)】:\n${clusterDigest}`;
   const pref = options?.preferredDirection;
   const userMessage = pref
     ? `用户当前倾向按「${pref.label}」${pref.description ? `（${pref.description}）` : ""}方向整理。请先诊断本次快照摘要的结构痛点，并围绕该方向给出针对性反问与可选细化方案。`
@@ -454,7 +459,8 @@ export async function sendArchitectDiagnosisRequest(
  */
 export function buildSchemeStateDigest(
   schemes: ReorganizationScheme[],
-  clusterReport?: ClusterCompressionReport
+  clusterReport?: ClusterCompressionReport,
+  qualityOptions?: { topicTagsByTab?: Record<string, string[]> }
 ): string {
   const allClusterIds = new Set(clusterReport?.clusters.map((c) => c.id) || []);
 
@@ -478,6 +484,9 @@ export function buildSchemeStateDigest(
       }
     }
     const unassignedClusterIds = Array.from(allClusterIds).filter((id) => !assigned.has(id));
+    const qualitySummary = clusterReport
+      ? formatSchemeQualityForArchitect(scoreScheme(s, clusterReport, qualityOptions))
+      : undefined;
 
     return {
       ...s,
@@ -486,6 +495,7 @@ export function buildSchemeStateDigest(
       ...(excluded.length > 0 ? { excludedClusterIds: excluded } : {}),
       ...(excludedTabIds.length > 0 ? { excludedTabIds } : {}),
       ...(unassignedClusterIds.length > 0 ? { unassignedClusterIds } : {}),
+      ...(qualitySummary ? { qualitySummary } : {}),
     };
   });
 
@@ -497,6 +507,8 @@ export interface ArchitectChatOptions extends AICallOptions {
   activeSchemes?: ReorganizationScheme[];
   customRefinementPrompt?: string;
   categoryBudget?: "auto" | "compact" | "detailed";
+  topicTagsByTab?: Record<string, string[]>;
+  ruleSignals?: ArchitectRuleSignals;
 }
 
 /**
@@ -525,9 +537,12 @@ export async function sendArchitectChatRequest(
     isRefine && options?.activeSchemes
       ? `\n\n【当前方案完整状态 (JSON)】:\n${buildSchemeStateDigest(
           options.activeSchemes,
-          typeof contextData === "object" ? contextData : undefined
+          typeof contextData === "object" ? contextData : undefined,
+          { topicTagsByTab: options.topicTagsByTab }
         )}`
       : "";
+
+  const ruleSection = formatRuleSignalsForPrompt(options?.ruleSignals) || "";
 
   const budgetInstruction = isRefine
     ? ""
@@ -538,8 +553,8 @@ export async function sendArchitectChatRequest(
         : "";
 
   const fullSystemPrompt = clusterDigest
-    ? `${baseSystemPrompt}${budgetInstruction}${stateSection}\n\n【当前 Sidebery 快照全量微簇聚类摘要 (JSON)】:\n${clusterDigest}`
-    : `${baseSystemPrompt}${budgetInstruction}${stateSection}`;
+    ? `${baseSystemPrompt}${budgetInstruction}${ruleSection}${stateSection}\n\n【当前 Sidebery 快照全量微簇聚类摘要 (JSON)】:\n${clusterDigest}`
+    : `${baseSystemPrompt}${budgetInstruction}${ruleSection}${stateSection}`;
 
   const turns: AIChatTurn[] = messages
     .filter((m) => m.role === "user" || m.role === "assistant")
@@ -706,6 +721,7 @@ export function applySchemeToSnapshot(
     targetMode?: "tree" | "panel";
     clusterReport?: ClusterCompressionReport;
     tabTags?: Record<string, string[]>;
+    autoCleanEmptyGroups?: boolean;
   }
 ): AIProcessedCache {
   const primaryWinId = Object.keys(rawSnapshot.windows)[0] || "1";
@@ -884,6 +900,17 @@ export function applySchemeToSnapshot(
       windows: {
         ...rawSnapshot.windows,
         [primaryWinId]: { tabs: updatedTabs },
+      },
+    };
+  }
+
+  if (options?.autoCleanEmptyGroups) {
+    const pruned = pruneEmptyGroups(buildTabTree(processedSnapshot.windows[primaryWinId].tabs)).newNodes;
+    processedSnapshot = {
+      ...processedSnapshot,
+      windows: {
+        ...processedSnapshot.windows,
+        [primaryWinId]: { tabs: flattenTabTree(pruned) },
       },
     };
   }

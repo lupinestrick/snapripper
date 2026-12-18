@@ -24,6 +24,7 @@ export type SchemeIssueCode =
   | "low_coverage"
   | "imbalanced"
   | "single_category"
+  | "mixed_topic_category"
   | "rule_based_scheme";
 
 export interface SchemeIssue {
@@ -102,12 +103,18 @@ function gradeFor(score: number): SchemeGrade {
   return "poor";
 }
 
+export interface ScoreSchemeOptions {
+  /** Read-only topic tags from aiArchitectTagAdapter (status tags excluded). */
+  topicTagsByTab?: Record<string, string[]>;
+}
+
 /**
  * 评估方案在当前微簇报告下的结构质量，返回指标、健康度与问题清单
  */
 export function scoreScheme(
   scheme: ReorganizationScheme,
-  clusterReport: ClusterCompressionReport
+  clusterReport: ClusterCompressionReport,
+  options?: ScoreSchemeOptions
 ): SchemeQualityReport {
   const clusters = clusterReport?.clusters || [];
   const clusterById = new Map(clusters.map((c) => [c.id, c]));
@@ -158,8 +165,9 @@ export function scoreScheme(
 
   // 3. 逐分类标签数（按索引统计，避免分类重名导致的键冲突）
   const seenTabIds = new Set<string>();
+  const categoryTabIds: string[][] = [];
   const categoryStats: SchemeCategoryStat[] = categories.map((cat, idx) => {
-    let tabCount = 0;
+    const tabIdsInCategory: string[] = [];
     for (const clusterId of categoryClusterIds[idx]) {
       if (excludedIds.has(clusterId)) continue;
       const cluster = clusterById.get(clusterId);
@@ -169,9 +177,11 @@ export function scoreScheme(
         if (excludedTabIdSet.has(key)) continue;
         if (seenTabIds.has(key)) continue;
         seenTabIds.add(key);
-        tabCount++;
+        tabIdsInCategory.push(key);
       }
     }
+    categoryTabIds.push(tabIdsInCategory);
+    const tabCount = tabIdsInCategory.length;
     return {
       name: cat.name || "",
       tabCount,
@@ -346,6 +356,39 @@ export function scoreScheme(
     });
   }
 
+  // 0-token semantic purity check via read-only topicTagsByTab adapter signal.
+  const mixedTopicCategoryNames: string[] = [];
+  if (localEvaluable && options?.topicTagsByTab) {
+    categories.forEach((cat, idx) => {
+      const tabIds = categoryTabIds[idx];
+      if (!tabIds || tabIds.length < 4) return;
+      const tagCounts = new Map<string, number>();
+      let taggedTabsInCategory = 0;
+      for (const tabId of tabIds) {
+        const tags = options.topicTagsByTab?.[tabId];
+        if (!tags || tags.length === 0) continue;
+        taggedTabsInCategory += 1;
+        for (const tag of new Set(tags)) {
+          tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1);
+        }
+      }
+      if (taggedTabsInCategory < 3 || tagCounts.size < 3) return;
+      const topTagCount = Math.max(...tagCounts.values());
+      if (topTagCount / taggedTabsInCategory < 0.35) {
+        mixedTopicCategoryNames.push(cat.name || "(未命名)");
+      }
+    });
+  }
+
+  if (mixedTopicCategoryNames.length > 0) {
+    issues.push({
+      code: "mixed_topic_category",
+      severity: "warning",
+      message: `${mixedTopicCategoryNames.length} 个分类主题标签较混杂（可能为大杂烩）：${shortList(mixedTopicCategoryNames, 3)}`,
+      categoryNames: mixedTopicCategoryNames,
+    });
+  }
+
   issues.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
 
   // 7. 健康度：覆盖率 45% + 结构完整性 30% + 命名 15% + 分布均衡 10%
@@ -363,6 +406,7 @@ export function scoreScheme(
     localEvaluable && nonEmptyCategories.length === 1 && totalNonExemptTabs >= 3
       ? 25
       : 0;
+  const mixedTopicPenalty = Math.min(16, mixedTopicCategoryNames.length * 8);
 
   const integrityPenalty =
     unknownClusterIds.length * 12 +
@@ -371,7 +415,8 @@ export function scoreScheme(
     (categories.length === 0 ? 40 : 0) +
     megaBucketPenalty +
     singletonPenalty +
-    singleCategoryPenalty;
+    singleCategoryPenalty +
+    mixedTopicPenalty;
   const integrityScore = clampPct(100 - integrityPenalty);
 
   const namingPenalty = duplicateNames.length * 15 + blankNames * 20;
@@ -477,4 +522,30 @@ export function pickRecommendedSchemeIndex(
   }
 
   return bestIdx;
+}
+
+/**
+ * Formats actionable scheme quality issues for on-demand injection into AI
+ * Architect refinement turns. Returns undefined when the scheme has no issues.
+ */
+export function formatSchemeQualityForArchitect(
+  quality: SchemeQualityReport
+): {
+  healthScore: number;
+  grade: SchemeGrade;
+  coveragePct: number;
+  issues: string[];
+} | undefined {
+  if (!quality.localEvaluable) return undefined;
+  const actionable = quality.issues
+    .filter((issue) => issue.code !== "rule_based_scheme")
+    .slice(0, 5)
+    .map((issue) => `[${issue.severity}] ${issue.message}`);
+  if (actionable.length === 0) return undefined;
+  return {
+    healthScore: quality.healthScore,
+    grade: quality.grade,
+    coveragePct: quality.coveragePct,
+    issues: actionable,
+  };
 }

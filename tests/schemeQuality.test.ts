@@ -6,12 +6,22 @@ import type {
   TabMicroCluster,
 } from "../src/types/ai";
 import {
+  formatSchemeQualityForArchitect,
   pickRecommendedSchemeIndex,
   scoreScheme,
   validateScheme,
 } from "../src/services/schemeQuality";
 import { buildSchemeRepairRequest } from "../src/services/schemeRepairService";
-import { applySchemeToSnapshot, normalizeSchemes } from "../src/services/aiArchitectEngine";
+import {
+  applySchemeToSnapshot,
+  buildSchemeStateDigest,
+  normalizeSchemes,
+} from "../src/services/aiArchitectEngine";
+import {
+  buildArchitectRuleSignals,
+  formatRuleSignalsForPrompt,
+} from "../src/services/aiArchitectRuleAdapter";
+import type { CategorizationRule, SideberyTab } from "../src/types/sidebery";
 
 function cluster(
   id: string,
@@ -263,6 +273,99 @@ export function runSchemeQualityTests() {
   assert.ok(
     singleQuality.healthScore < 90 && singleQuality.grade !== "excellent",
     "single-category schemes are not rated excellent"
+  );
+
+  const mixedClusterReport: ClusterCompressionReport = {
+    totalTabs: 8,
+    nonExemptCount: 8,
+    exemptProtectedCount: 0,
+    granularity: "balanced",
+    clusters: [
+      cluster("m1", ["1", "2", "3", "4"]),
+      cluster("m2", ["5", "6", "7", "8"]),
+    ],
+    compressionRatio: 25,
+    emptyPanelNames: [],
+    activePanels: [{ id: "main", name: "主面板", count: 8, pct: "100%" }],
+    treeDepthDistribution: { 0: 8 },
+  };
+  const mixedScheme = scheme([cat("杂烩", ["m1"]), cat("开发", ["m2"])]);
+  const mixedTags: Record<string, string[]> = {
+    "1": ["前端"],
+    "2": ["美食"],
+    "3": ["金融"],
+    "4": ["旅行"],
+    "5": ["前端"],
+    "6": ["前端"],
+    "7": ["前端"],
+    "8": ["前端"],
+  };
+  const mixedQuality = scoreScheme(mixedScheme, mixedClusterReport, {
+    topicTagsByTab: mixedTags,
+  });
+  assert.ok(
+    mixedQuality.issues.some((i) => i.code === "mixed_topic_category"),
+    "mixed topic tags in a >=4-tab category trigger mixed_topic_category warning"
+  );
+  const devIssue = mixedQuality.issues.find(
+    (i) => i.code === "mixed_topic_category" && i.categoryNames?.includes("开发")
+  );
+  assert.equal(devIssue, undefined, "coherent topic category is not flagged as mixed");
+
+  const digestJson = JSON.parse(
+    buildSchemeStateDigest([mixedScheme], mixedClusterReport, { topicTagsByTab: mixedTags })
+  );
+  assert.ok(
+    digestJson[0].qualitySummary && digestJson[0].qualitySummary.issues.length > 0,
+    "buildSchemeStateDigest injects qualitySummary when issues exist"
+  );
+  assert.ok(
+    formatSchemeQualityForArchitect(mixedQuality)?.issues.some((line) => line.includes("杂烩")),
+    "formatSchemeQualityForArchitect formats mixed category warning"
+  );
+
+  const sampleTabs: SideberyTab[] = [
+    { id: 1, title: "React Docs", url: "https://react.dev/learn", panelId: "main", parentId: -1, lvl: 0 },
+    { id: 2, title: "Vue Guide", url: "https://vuejs.org/guide", panelId: "main", parentId: -1, lvl: 0 },
+    { id: 3, title: "News", url: "https://news.ycombinator.com", panelId: "main", parentId: -1, lvl: 0 },
+    { id: 4, title: "GitHub", url: "https://github.com/trending", panelId: "main", parentId: -1, lvl: 0 },
+  ];
+  const sampleRules: CategorizationRule[] = [
+    {
+      id: "r1",
+      name: "前端框架",
+      enabled: true,
+      scope: "all",
+      minThreshold: 1,
+      matchMode: "any",
+      conditions: [
+        { id: "c1", field: "domain", operator: "contains", value: "react.dev" },
+        { id: "c2", field: "domain", operator: "contains", value: "vuejs.org" },
+      ],
+      action: { type: "group", createGroup: true },
+    },
+  ];
+  const disabledRuleSignals = buildArchitectRuleSignals(
+    sampleTabs,
+    sampleRules,
+    mixedClusterReport.clusters
+  );
+  assert.equal(disabledRuleSignals.enabled, false, "rule signals default to disabled");
+  assert.equal(disabledRuleSignals.matchedClusterCount, 0);
+  assert.equal(formatRuleSignalsForPrompt(disabledRuleSignals), undefined);
+
+  const enabledRuleSignals = buildArchitectRuleSignals(
+    sampleTabs,
+    sampleRules,
+    mixedClusterReport.clusters,
+    { enabled: true }
+  );
+  assert.equal(enabledRuleSignals.enabled, true);
+  assert.equal(enabledRuleSignals.matchedTabCount, 2);
+  assert.equal(enabledRuleSignals.ruleHintsByCluster["m1"]?.[0]?.ruleName, "前端框架");
+  assert.ok(
+    formatRuleSignalsForPrompt(enabledRuleSignals)?.includes("可选规则引擎参考先验"),
+    "enabled rule signals format as soft prompt hints"
   );
 
   console.log("Scheme quality scoring, validation and repair request tests passed.");

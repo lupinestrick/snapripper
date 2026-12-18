@@ -89,6 +89,7 @@ const UI_ENUM_VALUES: Record<string, readonly string[]> = {
   aiChatHistoryLayout: ["horizontal", "dropdown", "sidebar"],
   aiArchitectCategoryBudget: ["auto", "compact", "detailed"],
   rulesLayoutMode: ["list", "grid"],
+  dedupKeepStrategy: ["first", "last", "deepest"],
 };
 
 const UI_BOOLEAN_KEYS = [
@@ -103,11 +104,13 @@ const UI_BOOLEAN_KEYS = [
   "hideSidebarOverviewCard",
   "hideEmptyPanels",
   "aiArchitectUseAiTags",
+  "aiArchitectUseRulePriors",
   "rulesHideDisabled",
   "rulesOnlyWithHits",
   "rulesShowSampleTitles",
   "resetSnapshotIdOnExport",
   "resetSnapshotTimeOnExport",
+  "autoCleanEmptyGroups",
 ] as const;
 
 const RULE_ACTIONS = ["group", "moveToPanel", "groupAndMove", "exempt"] as const;
@@ -539,6 +542,17 @@ export function normalizeConfigSections(
           recognized += 1;
         } else {
           warnings.push("忽略无效界面设置：ui.ruleAssistantActions");
+        }
+        continue;
+      }
+      if (key === "customExemptPatterns") {
+        if (Array.isArray(rawValue)) {
+          next[key] = rawValue
+            .map((item) => String(item || "").trim().toLowerCase())
+            .filter(Boolean);
+          recognized += 1;
+        } else {
+          warnings.push("忽略无效界面设置：ui.customExemptPatterns");
         }
         continue;
       }

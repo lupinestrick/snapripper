@@ -4,6 +4,8 @@ import React, { useState, useRef, useEffect } from "react";
 import { useConfigStore, DEFAULT_AI_TAGGING_CONFIG, DEFAULT_AI_STATUS_TAGS, DEFAULT_UI_SETTINGS, DEFAULT_AI_CALL_SETTINGS, DEFAULT_AI_USAGE_STATS } from "@/store/useConfigStore";
 import { AICallLimitsPanel } from "@/components/ai/AICallLimitsPanel";
 import { normalizeTagVocabulary, getStatusTagSet } from "@/services/aiTaggingService";
+import type { DedupKeepStrategy } from "@/services/treeOperations";
+import { parseCustomExemptPatterns } from "@/utils/urlHelper";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
 import {
   CATPPUCCIN_ACCENT_LIST,
@@ -266,6 +268,12 @@ export function SettingsPage() {
   const [isSearchingModels, setIsSearchingModels] = useState(false);
   const [addProviderOpen, setAddProviderOpen] = useState(false);
   const [fullscreenPromptKey, setFullscreenPromptKey] = useState<PromptTemplateKey | null>(null);
+  const [customExemptInput, setCustomExemptInput] = useState<string>(() =>
+    (uiSettings?.customExemptPatterns || []).join("\n")
+  );
+  useEffect(() => {
+    setCustomExemptInput((uiSettings?.customExemptPatterns || []).join("\n"));
+  }, [uiSettings?.customExemptPatterns]);
   const modelDropdownRef = useRef<HTMLDivElement>(null);
 
   const activeFullscreenPrompt = fullscreenPromptKey
@@ -2561,6 +2569,12 @@ export function SettingsPage() {
               checked: uiSettings?.resetSnapshotTimeOnExport || false,
               onChange: (checked: boolean) => setUISettings({ resetSnapshotTimeOnExport: checked }),
             },
+            {
+              label: "整理后自动清理空分组",
+              description: "去重、规则与 AI 整理后自动移除已无子标签的空折叠组",
+              checked: uiSettings?.autoCleanEmptyGroups || false,
+              onChange: (checked: boolean) => setUISettings({ autoCleanEmptyGroups: checked }),
+            },
           ].map((item) => (
             <SwitchRow
               key={item.label}
@@ -2570,6 +2584,65 @@ export function SettingsPage() {
               onChange={item.onChange}
             />
           ))}
+          </div>
+
+          <div className="sr-grid-2" style={{ gap: "0.75rem", marginTop: "0.85rem" }}>
+            <div
+              style={{
+                padding: "0.7rem 0.85rem",
+                borderRadius: "var(--radius-sm)",
+                border: "1px solid var(--border-subtle)",
+                backgroundColor: "var(--bg-subtle)",
+                display: "flex",
+                flexDirection: "column",
+                gap: "0.45rem",
+              }}
+            >
+              <div style={{ fontSize: "0.82rem", fontWeight: 600 }}>去重保留策略</div>
+              <div style={{ fontSize: "0.73rem", color: "var(--text-muted)" }}>
+                清理重复 URL 时优先保留哪一个副本
+              </div>
+              <SegmentGroup
+                size="sm"
+                value={uiSettings?.dedupKeepStrategy || "first"}
+                onChange={(val) => setUISettings({ dedupKeepStrategy: val as DedupKeepStrategy })}
+                options={[
+                  { value: "first", label: "保留最先" },
+                  { value: "last", label: "保留最后" },
+                  { value: "deepest", label: "优先已归类" },
+                ]}
+              />
+            </div>
+
+            <div
+              style={{
+                padding: "0.7rem 0.85rem",
+                borderRadius: "var(--radius-sm)",
+                border: "1px solid var(--border-subtle)",
+                backgroundColor: "var(--bg-subtle)",
+                display: "flex",
+                flexDirection: "column",
+                gap: "0.45rem",
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ fontSize: "0.82rem", fontWeight: 600 }}>自定义豁免域名 / 前缀</span>
+                <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
+                  已生效 {(uiSettings?.customExemptPatterns || []).length} 条
+                </span>
+              </div>
+              <Textarea
+                rows={2}
+                value={customExemptInput}
+                onChange={(e) => setCustomExemptInput(e.target.value)}
+                onBlur={() => {
+                  const parsed = parseCustomExemptPatterns(customExemptInput);
+                  setUISettings({ customExemptPatterns: parsed });
+                }}
+                placeholder="每行或逗号分隔，例如 localhost、192.168.、github.com/my-org"
+                style={{ fontSize: "0.76rem", resize: "vertical" }}
+              />
+            </div>
           </div>
         </div>
       </Card.Root>

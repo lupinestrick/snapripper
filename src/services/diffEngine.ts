@@ -14,7 +14,12 @@ import {
   DomainMergeConfig,
   extractDomainByMode,
 } from "./domainMergeEngine";
-import { reorganizeTreeIntoCategories, determineTargetPanelForCategory } from "./treeOperations";
+import {
+  reorganizeTreeIntoCategories,
+  determineTargetPanelForCategory,
+  pruneEmptyGroups,
+  type DedupKeepStrategy,
+} from "./treeOperations";
 import { localMicroClusters, clusterSnapshotTabs } from "./tabClusterEngine";
 import { isExemptUrl } from "@/utils/urlHelper";
 import { createIdAllocator, collectIdsFromNodes } from "@/utils/idAllocator";
@@ -45,6 +50,8 @@ export interface ProcessingOptions {
   preserveSubtrees?: boolean;
   crossPanelMerge?: boolean;
   createGroupTabs?: boolean;
+  dedupKeepStrategy?: DedupKeepStrategy;
+  autoCleanEmptyGroups?: boolean;
 }
 
 function isTabExempted(tab: SideberyTab, options: ProcessingOptions): boolean {
@@ -372,7 +379,10 @@ export function computeSnapshotDiff(
       // A duplicate parent must not delete an entire protected subtree.
       const preserved = (options.preserveSubtrees ?? true)
         ? currentTree.filter(node => node.children.length > 0) : [];
-      const result = deduplicateTreeNodes(currentTree.filter(node => !preserved.includes(node)));
+      const result = deduplicateTreeNodes(currentTree.filter(node => !preserved.includes(node)), {
+        keepStrategy: options.dedupKeepStrategy,
+        autoCleanEmptyGroups: options.autoCleanEmptyGroups,
+      });
       const surviving = new Map(result.newNodes.map(node => [node.id, node]));
       currentTree = currentTree.flatMap(node => preserved.includes(node) ? [node] : surviving.has(node.id) ? [surviving.get(node.id)!] : []);
       totalDeduped += result.removedCount;
@@ -429,7 +439,11 @@ export function computeSnapshotDiff(
     output.push(...remaining.slice(remainingIndex));
   }
 
-  const flattened = flattenTabTree(output);
+  const finalOutput = options.autoCleanEmptyGroups
+    ? pruneEmptyGroups(output).newNodes
+    : output;
+
+  const flattened = flattenTabTree(finalOutput);
   const originalById = new Map(originalTabs.map(tab => [String(tab.id), tab]));
   // Preserve untouched data and ordering when processing produces no change.
   const unchanged = flattened.length === originalTabs.length && flattened.every(tab => {

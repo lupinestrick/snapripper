@@ -48,6 +48,7 @@ interface SchemeCardProps {
   splittingClusterId?: string | null;
   onBatchSplitLargeClusters?: (scheme: ReorganizationScheme) => Promise<void>;
   isBatchSplitting?: boolean;
+  topicTagsByTab?: Record<string, string[]>;
 }
 
 export const SchemeCard = React.memo(function SchemeCard({
@@ -63,6 +64,7 @@ export const SchemeCard = React.memo(function SchemeCard({
   splittingClusterId,
   onBatchSplitLargeClusters,
   isBatchSplitting,
+  topicTagsByTab,
 }: SchemeCardProps) {
   const [allTabsClusterId, setAllTabsClusterId] = useState<string | null>(null);
   const rootNodes = useSnapshotStore((s) => s.rootNodes);
@@ -180,8 +182,8 @@ export const SchemeCard = React.memo(function SchemeCard({
   );
 
   const quality = useMemo(
-    () => (clusterReport ? scoreScheme(scheme, clusterReport) : null),
-    [scheme, clusterReport]
+    () => (clusterReport ? scoreScheme(scheme, clusterReport, { topicTagsByTab }) : null),
+    [scheme, clusterReport, topicTagsByTab]
   );
 
   const errorCount = quality?.issues.filter((issue) => issue.severity === "error").length ?? 0;
