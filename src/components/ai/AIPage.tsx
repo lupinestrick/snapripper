@@ -2000,7 +2000,7 @@ export function AIPage() {
                             onClick={() => setUISettings({ aiArchitectUseAiTags: !architectUseAiTags })}
                             style={{ fontSize: "0.68rem", minHeight: "auto", padding: "0.18rem 0.5rem" }}
                           >
-                            {architectUseAiTags ? "联动：开" : "联动：关"}
+                            {architectUseAiTags ? "标签联动：开" : "标签联动：关"}
                           </Button>
                         )}
                         <Button
