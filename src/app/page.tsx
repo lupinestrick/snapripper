@@ -37,6 +37,7 @@ export default function WorkbenchPage() {
     parkCustomAccent,
     nordFrostAccent,
     nordAuroraAccent,
+    uiSettings,
   } = useConfigStore();
 
   const [isDragOver, setIsDragOver] = useState(false);
@@ -54,6 +55,7 @@ export default function WorkbenchPage() {
     root.setAttribute("data-theme", activeTheme);
     root.setAttribute("data-accent", accent.id);
     root.setAttribute("data-accent-scope", accent.scope);
+    root.setAttribute("data-dialog-style", uiSettings?.dialogStyleMode || "drawer");
     if (activeTheme.startsWith("nord-")) {
       root.setAttribute("data-nord-frost", nordFrostAccent || "default");
       root.setAttribute("data-nord-aurora", nordAuroraAccent || "none");
@@ -76,7 +78,7 @@ export default function WorkbenchPage() {
       root.classList.remove("light");
       root.classList.add("dark");
     }
-  }, [theme, catppuccinAccent, parkAccent, parkCustomAccent, nordFrostAccent, nordAuroraAccent]);
+  }, [theme, catppuccinAccent, parkAccent, parkCustomAccent, nordFrostAccent, nordAuroraAccent, uiSettings?.dialogStyleMode]);
 
   const isFileDrag = (e: React.DragEvent) =>
     Array.from(e.dataTransfer?.types || []).includes("Files");

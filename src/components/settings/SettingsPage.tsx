@@ -1253,6 +1253,28 @@ export function SettingsPage() {
             />
           </div>
           </div>
+
+          {/* Dialog / Hop-up Style */}
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem", marginTop: "0.85rem" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
+              <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 500 }}>弹窗界面风格</span>
+              <span style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
+                快照多维分析与快照文件中心固定使用经典居中
+              </span>
+            </div>
+            <SegmentGroup
+              size="sm"
+              ariaLabel="弹窗界面风格"
+              value={uiSettings?.dialogStyleMode || "drawer"}
+              onChange={(val) => setUISettings({ dialogStyleMode: val })}
+              options={[
+                { value: "drawer", label: "抽屉侧边" },
+                { value: "classic", label: "经典居中" },
+                { value: "glass", label: "毛玻璃" },
+                { value: "sharp", label: "极简方框" },
+              ]}
+            />
+          </div>
         </div>
       </Card.Root>
 

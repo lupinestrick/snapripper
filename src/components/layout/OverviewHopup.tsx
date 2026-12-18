@@ -254,7 +254,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
     return (
       <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
         <Dialog.Backdrop style={{ zIndex: 110 }} />
-        <Dialog.Positioner style={{ zIndex: 120 }}>
+        <Dialog.Positioner data-dialog-layout="classic" style={{ zIndex: 120 }}>
           <Dialog.Content
             style={{
               maxWidth: "420px",
@@ -291,7 +291,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
   return (
     <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <Dialog.Backdrop style={{ zIndex: 110 }} />
-      <Dialog.Positioner style={{ zIndex: 120 }}>
+      <Dialog.Positioner data-dialog-layout="classic" style={{ zIndex: 120 }}>
         <Dialog.Content
           style={{
             maxWidth: "760px",
