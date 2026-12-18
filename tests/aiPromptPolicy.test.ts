@@ -391,5 +391,87 @@ export async function runAiPromptPolicyTests() {
     globalThis.fetch = origFetchRetry;
   }
 
+  // 422 generic parameter rejection retries with minimal { model, messages }
+  let compatAttempts = 0;
+  let secondCompatBody: any = null;
+  globalThis.fetch = (async (_url: any, init: any) => {
+    compatAttempts += 1;
+    const parsedBody = JSON.parse(String(init?.body || "{}"));
+    if (compatAttempts === 1) {
+      return new Response(JSON.stringify({ error: { message: "extra inputs are not permitted" } }), {
+        status: 422,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    secondCompatBody = parsedBody;
+    return new Response(
+      JSON.stringify({ choices: [{ message: { content: "compat-ok" } }] }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  }) as any;
+  try {
+    const recovered = await sendAIConversationRequest(deepConfig, "sys", [{ role: "user", content: "hi" }]);
+    assert.equal(recovered, "compat-ok", "422 unknown-parameter error retries with minimal body");
+    assert.equal(compatAttempts, 2);
+    assert.equal(secondCompatBody?.temperature, undefined, "minimal retry strips temperature");
+    assert.equal(secondCompatBody?.reasoning_effort, undefined, "minimal retry strips reasoning_effort");
+  } finally {
+    globalThis.fetch = origFetchRetry;
+  }
+
+  // stream: true rejected -> retries with stream: false
+  let streamAttempts = 0;
+  let secondStreamBody: any = null;
+  globalThis.fetch = (async (_url: any, init: any) => {
+    streamAttempts += 1;
+    const parsedBody = JSON.parse(String(init?.body || "{}"));
+    if (streamAttempts === 1) {
+      return new Response(JSON.stringify({ error: { message: "streaming is not supported for this model" } }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    secondStreamBody = parsedBody;
+    return new Response(
+      JSON.stringify({ choices: [{ message: { content: "non-stream-ok" } }] }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  }) as any;
+  try {
+    const recovered = await sendAIConversationRequest(deepConfig, "sys", [{ role: "user", content: "hi" }], {
+      stream: true,
+    });
+    assert.equal(recovered, "non-stream-ok", "stream failure falls back to non-streaming request");
+    assert.equal(streamAttempts, 2);
+    assert.equal(secondStreamBody?.stream, undefined, "fallback request omits stream flag");
+  } finally {
+    globalThis.fetch = origFetchRetry;
+  }
+
+  // Final error includes endpoint URL for third-party gateway debugging
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ error: { message: "bad gateway" } }), {
+      status: 500,
+      headers: { "Content-Type": "application/json" },
+    })) as any;
+  try {
+    let thrownMsg = "";
+    try {
+      await sendAIConversationRequest(
+        { ...deepConfig, baseURL: "https://relay.example.test/v1" },
+        "sys",
+        [{ role: "user", content: "hi" }]
+      );
+    } catch (err: any) {
+      thrownMsg = String(err?.message || "");
+    }
+    assert.ok(
+      thrownMsg.includes("https://relay.example.test/v1/chat/completions"),
+      "thrown error message includes resolved endpoint URL"
+    );
+  } finally {
+    globalThis.fetch = origFetchRetry;
+  }
+
   console.log("AI prompt policy, protocol boundaries, refinement metadata and conservative fallback tests passed.");
 }

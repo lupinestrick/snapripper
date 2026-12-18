@@ -1048,7 +1048,27 @@ export async function sendAIConversationRequest(
 
     // 参数兼容性与推理预算自愈重试：
     // 1) 推理模型/代理因 max_tokens 被思考耗尽时，移除 max_tokens 并降低 reasoning_effort 重试；
-    // 2) 部分模型不接受 temperature / reasoning_effort ("none") / system 角色时，降级精简参数重试。
+    // 2) 部分网关/模型对扩展参数返回 400/422（或拒绝 stream: true / 501）时，降级为极简参数或非流式重试。
+    const isMinimalParamError = (status: number, lower: string) =>
+      (status === 400 || status === 422) &&
+      (lower.includes("temperature") ||
+        lower.includes("max_tokens") ||
+        lower.includes("reasoning") ||
+        lower.includes("effort") ||
+        lower.includes("none") ||
+        lower.includes("system") ||
+        lower.includes("invalid") ||
+        lower.includes("unsupported") ||
+        lower.includes("unknown") ||
+        lower.includes("extra"));
+
+    const isStreamUnsupportedError = (status: number, lower: string) =>
+      wantsStream &&
+      (status === 501 ||
+        ((status === 400 || status === 422) &&
+          (lower.includes("stream") || lower.includes("sse") || lower.includes("event-stream"))));
+
+    let effectiveWantsStream = wantsStream;
     if (!res.ok) {
       const firstErrText = await res.text().catch(() => "");
       const errLower = firstErrText.toLowerCase();
@@ -1056,7 +1076,7 @@ export async function sendAIConversationRequest(
         const retryBody: Record<string, any> = {
           model,
           messages: openAiMessages,
-          ...(wantsStream ? { stream: true } : {}),
+          ...(effectiveWantsStream ? { stream: true } : {}),
           ...(requestBody.temperature !== undefined ? { temperature: requestBody.temperature } : {}),
           ...(callCfg.reasoningEffort !== "auto" || isReasoningModel ? { reasoning_effort: "low" } : {}),
         };
@@ -1066,47 +1086,72 @@ export async function sendAIConversationRequest(
           body: JSON.stringify(retryBody),
           signal: controller.signal,
           timeoutMs,
-          stream: wantsStream,
+          stream: effectiveWantsStream,
         });
-      } else if (
-        res.status === 400 &&
-        (errLower.includes("temperature") ||
-          errLower.includes("max_tokens") ||
-          errLower.includes("reasoning") ||
-          errLower.includes("effort") ||
-          errLower.includes("none") ||
-          errLower.includes("system"))
-      ) {
+      } else if (isStreamUnsupportedError(res.status, errLower)) {
+        effectiveWantsStream = false;
+        const { stream: _dropped, ...nonStreamBody } = requestBody;
+        res = await smartFetch(endpoint, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(nonStreamBody),
+          signal: controller.signal,
+          timeoutMs,
+          stream: false,
+        });
+      } else if (isMinimalParamError(res.status, errLower)) {
         const minimalMessages = turns.map((t, idx) =>
           idx === 0
             ? { role: t.role, content: `${effectiveSystemPrompt}\n\n${t.content}` }
             : { role: t.role, content: t.content }
         );
+        if (errLower.includes("stream")) {
+          effectiveWantsStream = false;
+        }
         res = await smartFetch(endpoint, {
           method: "POST",
           headers,
           body: JSON.stringify({
             model,
             messages: errLower.includes("system") ? minimalMessages : openAiMessages,
-            ...(wantsStream ? { stream: true } : {}),
+            ...(effectiveWantsStream ? { stream: true } : {}),
           }),
           signal: controller.signal,
           timeoutMs,
-          stream: wantsStream,
+          stream: effectiveWantsStream,
         });
       } else {
-        throw new Error(`AI 服务响应错误 (${extractReadableAIError(res.status, firstErrText)})`);
+        throw new Error(`AI 服务响应错误 (${extractReadableAIError(res.status, firstErrText)} · ${endpoint})`);
       }
     }
 
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
-      throw new Error(`AI 服务响应错误 (${extractReadableAIError(res.status, errText)})`);
+      throw new Error(`AI 服务响应错误 (${extractReadableAIError(res.status, errText)} · ${endpoint})`);
     }
 
-    if (wantsStream && res.body && res.headers.get("content-type")?.toLowerCase().includes("text/event-stream")) {
+    if (effectiveWantsStream && res.body && res.headers.get("content-type")?.toLowerCase().includes("text/event-stream")) {
       clearTimeout(timeoutId);
-      return await consumeSSEStream(res, "openai", options);
+      try {
+        return await consumeSSEStream(res, "openai", options);
+      } catch (streamErr: any) {
+        if (streamErr?.name === "AbortError") throw streamErr;
+        const fallbackRes = await smartFetch(endpoint, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ model, messages: openAiMessages }),
+          signal: controller.signal,
+          timeoutMs,
+          stream: false,
+        });
+        if (!fallbackRes.ok) {
+          const fallbackErrText = await fallbackRes.text().catch(() => "");
+          throw new Error(
+            `AI 服务响应错误 (${extractReadableAIError(fallbackRes.status, fallbackErrText)} · ${endpoint})`
+          );
+        }
+        res = fallbackRes;
+      }
     }
 
     const data = await res.json();
