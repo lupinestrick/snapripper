@@ -9,6 +9,13 @@ import {
   ReorganizationCategory,
   TabMicroCluster,
   ArchitectDirectionChip,
+  ArchitectCorrectionExample,
+  ArchitectGrillOption,
+  ArchitectGrillQuestion,
+  ArchitectGrillRound,
+  CategorySkeletonItem,
+  SchemeOutline,
+  SchemeOutlineCategory,
   AIMergeReport,
   AIMergeReportItem,
   AIMergeCategorySummary,
@@ -38,6 +45,11 @@ import {
 } from "./tabClusterEngine";
 import { formatSchemeQualityForArchitect, scoreScheme } from "./schemeQuality";
 import { type ArchitectRuleSignals, formatRuleSignalsForPrompt } from "./aiArchitectRuleAdapter";
+import {
+  formatCategorySkeletonForPrompt,
+  formatCorrectionExamplesForPrompt,
+  formatOutlineForPrompt,
+} from "./aiArchitectIntentAdapter";
 
 const CATEGORY_PALETTE = [
   "#3b82f6",
@@ -301,6 +313,31 @@ export interface SplitClusterResultItem {
   targetCategory: string;
 }
 
+export function buildClusterSplitPrompt(
+  cluster: TabMicroCluster,
+  tabs: { id: string | number; title: string; url: string; aiTags?: string[] }[],
+  existingCategoryNames?: string[],
+  targetCategoryNames?: string[]
+): string {
+  const mergedTargets = Array.from(
+    new Set([...(targetCategoryNames || []), ...(existingCategoryNames || [])].map((s) => s.trim()).filter(Boolean))
+  );
+  const skeletonHint =
+    targetCategoryNames && targetCategoryNames.length > 0
+      ? `\n用户目标分类骨架（优先匹配）：${targetCategoryNames.join("、")}`
+      : "";
+  return `你是浏览器标签页微簇拆分专家。请将用户给出的单个微簇内的标签页按有证据支持的主题边界拆分；2 到 5 个子簇仅为软偏好。无法可靠拆分或无需改动时返回 []，保持原簇。
+现有分类参考：${mergedTargets.join("、") || "无"}${skeletonHint}
+待拆分微簇：${cluster.labelHint}（共 ${tabs.length} 个标签页）
+要求：
+1. 每个标签页 ID 必须原样来自输入，且每个 ID 只能出现一次；无法确认主题的标签可不分配，由系统保留为未分类。
+2. targetCategory 优先复用目标分类骨架与「现有分类参考」中最贴切的名称，若都不合适可起有证据支持的新分类名；证据不足使用“未分类”，不可默认塞入首个分类。
+3. 仅输出一个合法的 \`\`\`json [ ... ] \`\`\` 数组，格式如下：
+[
+  { "labelHint": "子簇名称", "targetCategory": "目标分类名", "tabIds": ["id1", "id2"] }
+]`;
+}
+
 /**
  * Option B：展开单个微簇内的全部标签页，交由 AI 按标题与域名语义重新拆分为多个子簇
  */
@@ -309,7 +346,7 @@ export async function splitClusterWithAI(
   cluster: TabMicroCluster,
   tabs: { id: string; title: string; url: string; panelId?: string; aiTags?: string[] }[],
   existingCategoryNames: string[],
-  options?: AICallOptions
+  options?: AICallOptions & { targetCategoryNames?: string[] }
 ): Promise<SplitClusterResultItem[]> {
   const tabLines = tabs.map((t) => {
     let domainAndPath = "";
@@ -327,15 +364,12 @@ export async function splitClusterWithAI(
     return `- [${t.id}] (${domainAndPath})${tagHint} ${(t.title || "").slice(0, 80)}`;
   });
 
-  const systemPrompt = `你是浏览器标签页微簇拆分专家。请将用户给出的单个微簇内的标签页按有证据支持的主题边界拆分；2 到 5 个子簇仅为软偏好。无法可靠拆分或无需改动时返回 []，保持原簇。
-现有分类参考：${existingCategoryNames.join("、") || "无"}
-要求：
-1. 每个标签页 ID 必须原样来自输入，且每个 ID 只能出现一次；无法确认主题的标签可不分配，由系统保留为未分类。
-2. targetCategory 优先复用「现有分类参考」中最贴切的名称，若都不合适可起有证据支持的新分类名；证据不足使用“未分类”，不可默认塞入首个分类。
-3. 仅输出一个合法的 \`\`\`json [ ... ] \`\`\` 数组，格式如下：
-[
-  { "labelHint": "子簇名称", "targetCategory": "目标分类名", "tabIds": ["id1", "id2"] }
-]`;
+  const systemPrompt = buildClusterSplitPrompt(
+    cluster,
+    tabs,
+    existingCategoryNames,
+    options?.targetCategoryNames
+  );
 
   const userPrompt = `待拆分微簇：${cluster.labelHint}（共 ${tabs.length} 个标签页）\n${tabLines.join("\n")}`;
   const raw = await sendAIConversationRequest(
@@ -423,8 +457,212 @@ export async function splitClusterWithAI(
   return results;
 }
 
+export function extractOutlineFromResponse(rawResponse: string): {
+  outline?: SchemeOutline;
+  cleanedText: string;
+} {
+  let cleanedText = rawResponse.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  const parsed = extractAndParseJSON(rawResponse);
+  const rawList: any[] = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(parsed?.categories)
+      ? parsed.categories
+      : [];
+
+  const categories: SchemeOutlineCategory[] = rawList
+    .map((item) => ({
+      name: String(item?.name || "").trim(),
+      description: item?.description ? String(item.description).trim() : undefined,
+      expectedThemes: Array.isArray(item?.expectedThemes)
+        ? item.expectedThemes.map((t: unknown) => String(t || "").trim()).filter(Boolean).slice(0, 6)
+        : [],
+    }))
+    .filter((c) => c.name.length > 0);
+
+  if (categories.length === 0) {
+    return { cleanedText };
+  }
+
+  cleanedText = cleanedText.replace(/```(?:json)?[\s\S]*?```/gi, "").trim();
+  return {
+    outline: {
+      categories,
+      notes: parsed && !Array.isArray(parsed) && parsed.notes ? String(parsed.notes).trim() : undefined,
+    },
+    cleanedText,
+  };
+}
+
 /**
- * 轻量诊断与反问引导：先生成诊断简报与方向选项，不直接输出完整方案
+ * 第一阶段轻量大纲生成：先输出分类骨架与预计主题，待用户确认后再映射全量微簇
+ */
+export async function sendArchitectOutlineRequest(
+  config: AIConfig,
+  contextData: ClusterCompressionReport,
+  userPrompt: string,
+  options?: AICallOptions & {
+    categorySkeleton?: CategorySkeletonItem[];
+    correctionExamples?: ArchitectCorrectionExample[];
+    ruleSignals?: ArchitectRuleSignals;
+    categoryBudget?: "auto" | "compact" | "detailed";
+  }
+): Promise<{ text: string; outline?: SchemeOutline; reasoning?: string }> {
+  const clusterDigest = formatClusterReportForPrompt(contextData);
+  const skeletonSection = formatCategorySkeletonForPrompt(options?.categorySkeleton) || "";
+  const correctionSection = formatCorrectionExamplesForPrompt(options?.correctionExamples) || "";
+  const ruleSection = formatRuleSignalsForPrompt(options?.ruleSignals) || "";
+  const budgetHint =
+    options?.categoryBudget === "compact"
+      ? "大类数量偏好：精简（约 4~6 类）。"
+      : options?.categoryBudget === "detailed"
+        ? "大类数量偏好：细致（约 7~12 类）。"
+        : "";
+
+  const systemPrompt = `你是 Sidebery 标签页分类大纲规划师。请先根据微簇摘要和用户意图规划轻量分类大纲，暂不输出 clusterIds 映射。
+先用 1~2 句中文说明分类思路，再输出唯一合法的 json 代码块：
+\`\`\`json
+{
+  "notes": "一句说明",
+  "categories": [
+    { "name": "分类名", "description": "边界说明", "expectedThemes": ["主题1", "主题2"] }
+  ]
+}
+\`\`\`
+${budgetHint}${skeletonSection}${correctionSection}${ruleSection}
+
+【当前 Sidebery 快照微簇聚类摘要 (JSON)】:
+${clusterDigest}`;
+
+  let capturedReasoning = "";
+  const rawResponse = await sendAIConversationRequest(
+    config,
+    systemPrompt,
+    [{ role: "user", content: userPrompt || "请先给出分类大纲建议。" }],
+    {
+      ...options,
+      onReasoning: (r) => {
+        capturedReasoning = r;
+        options?.onReasoning?.(r);
+      },
+    }
+  );
+  const { outline, cleanedText } = extractOutlineFromResponse(rawResponse);
+  return {
+    text: cleanedText || "已生成分类大纲，请确认或调整后映射全量微簇：",
+    outline,
+    reasoning: capturedReasoning || undefined,
+  };
+}
+
+export function extractGrillRoundFromResponse(
+  rawResponse: string,
+  fallbackRound = 1
+): {
+  grillRound: ArchitectGrillRound;
+  cleanedText: string;
+} {
+  let cleanedText = rawResponse.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  const parsed = extractAndParseJSON(rawResponse);
+
+  const normalizeOptions = (rawOpts: any[], qId: string): ArchitectGrillOption[] => {
+    if (!Array.isArray(rawOpts)) return [];
+    return rawOpts
+      .filter((o) => o && (typeof o.label === "string" || typeof o.answerText === "string"))
+      .slice(0, 4)
+      .map((o, idx) => {
+        const label = String(o.label || o.answerText || `选项 ${idx + 1}`).trim();
+        const answerText = String(o.answerText || `${qId}: ${label}`).trim();
+        return {
+          id: String(o.id || `${qId}_opt_${idx + 1}`),
+          label,
+          answerText,
+          ...(o.isRecommended ? { isRecommended: true } : {}),
+        };
+      });
+  };
+
+  let questions: ArchitectGrillQuestion[] = [];
+  let done = false;
+  let round = fallbackRound;
+  let summary: string | undefined;
+  let suggestedSkeleton: CategorySkeletonItem[] | undefined;
+
+  if (parsed && !Array.isArray(parsed) && typeof parsed === "object") {
+    round = typeof parsed.round === "number" && parsed.round > 0 ? parsed.round : fallbackRound;
+    done = Boolean(parsed.done);
+    summary = typeof parsed.summary === "string" && parsed.summary.trim() ? parsed.summary.trim() : undefined;
+    if (Array.isArray(parsed.questions)) {
+      questions = parsed.questions
+        .filter((q: any) => q && typeof q.question === "string")
+        .slice(0, 4)
+        .map((q: any, idx: number) => {
+          const id = String(q.id || `Q${idx + 1}`).trim();
+          const options = normalizeOptions(q.options, id);
+          return {
+            id,
+            title: String(q.title || id).trim(),
+            question: String(q.question).trim(),
+            options:
+              options.length > 0
+                ? options
+                : [
+                    { id: `${id}_yes`, label: "是（推荐）", answerText: `${id}: 是`, isRecommended: true },
+                    { id: `${id}_no`, label: "否", answerText: `${id}: 否` },
+                  ],
+          };
+        });
+    }
+    if (Array.isArray(parsed.suggestedSkeleton)) {
+      const skel = parsed.suggestedSkeleton
+        .filter((c: any) => c && typeof c.name === "string" && c.name.trim())
+        .map((c: any) => ({
+          name: String(c.name).trim(),
+          ...(c.description ? { description: String(c.description).trim() } : {}),
+        }));
+      if (skel.length > 0) suggestedSkeleton = skel;
+    }
+  } else if (Array.isArray(parsed)) {
+    // Graceful fallback if a custom prompt still emits flat direction chips
+    const opts = parsed
+      .filter((c) => c && typeof c.label === "string")
+      .slice(0, 4)
+      .map((c, idx) => ({
+        id: String(c.id || `dir_${idx + 1}`),
+        label: String(c.label).trim(),
+        answerText: String(c.prompt || c.label).trim(),
+        ...(idx === 0 ? { isRecommended: true } : {}),
+      }));
+    if (opts.length > 0) {
+      questions = [
+        {
+          id: "Q1",
+          title: "整理方向",
+          question: "请选择本轮整理方向偏好：",
+          options: opts,
+        },
+      ];
+    }
+  }
+
+  if (questions.length === 0 && !done && !summary) {
+    done = true;
+  }
+
+  cleanedText = cleanedText.replace(/```(?:json)?[\s\S]*?```/gi, "").trim();
+  return {
+    grillRound: {
+      round,
+      done,
+      ...(summary ? { summary } : {}),
+      questions,
+      ...(suggestedSkeleton ? { suggestedSkeleton } : {}),
+    },
+    cleanedText,
+  };
+}
+
+/**
+ * 多轮 grill-with-docs 诊断与反问：按轮次提出前沿问题，收敛后输出共识摘要
  */
 export async function sendArchitectDiagnosisRequest(
   config: AIConfig,
@@ -433,25 +671,39 @@ export async function sendArchitectDiagnosisRequest(
     customSystemPrompt?: string;
     preferredDirection?: ArchitectDirectionChip;
     ruleSignals?: ArchitectRuleSignals;
+    categorySkeleton?: CategorySkeletonItem[];
+    history?: AIChatTurn[];
+    round?: number;
   }
-): Promise<{ text: string; chips: ArchitectDirectionChip[] }> {
+): Promise<{ text: string; chips: ArchitectDirectionChip[]; grillRound: ArchitectGrillRound }> {
   const clusterDigest = formatClusterReportForPrompt(contextData);
   const contextHints = buildContextAwarePromptHints(contextData);
   const ruleSection = formatRuleSignalsForPrompt(options?.ruleSignals) || "";
+  const skeletonSection = formatCategorySkeletonForPrompt(options?.categorySkeleton) || "";
   const basePrompt = options?.customSystemPrompt?.trim() || DEFAULT_ARCHITECT_DIAGNOSIS_PROMPT;
-  const fullSystemPrompt = `${basePrompt}\n\n【动态策略提示】:\n${contextHints}${ruleSection}\n\n【当前 Sidebery 快照微簇聚类摘要 (JSON)】:\n${clusterDigest}`;
+  const fullSystemPrompt = `${basePrompt}\n\n【动态策略提示】:\n${contextHints}${skeletonSection}${ruleSection}\n\n【当前 Sidebery 快照微簇聚类摘要 (JSON)】:\n${clusterDigest}`;
   const pref = options?.preferredDirection;
-  const userMessage = pref
-    ? `用户当前倾向按「${pref.label}」${pref.description ? `（${pref.description}）` : ""}方向整理。请先诊断本次快照摘要的结构痛点，并围绕该方向给出针对性反问与可选细化方案。`
-    : "请根据本次快照摘要判断是否值得调整，并给出可选整理方向。";
+  const defaultFirstMsg = pref
+    ? `我倾向按「${pref.label}」${pref.description ? `（${pref.description}）` : ""}方向整理。请先做结构诊断，并用第 1 轮问题帮我对齐关键边界。`
+    : "请先对当前快照做结构诊断，并用第 1 轮前沿问题和我对齐分类预期。";
+
+  const turns: AIChatTurn[] =
+    options?.history && options.history.length > 0
+      ? options.history
+      : [{ role: "user", content: defaultFirstMsg }];
+
   const rawResponse = await sendAIConversationRequest(
     config,
     fullSystemPrompt,
-    [{ role: "user", content: userMessage }],
+    turns,
     options
   );
-  const { chips, cleanedText } = extractDiagnosisChipsFromResponse(rawResponse);
-  return { text: cleanedText, chips };
+  const { grillRound, cleanedText } = extractGrillRoundFromResponse(rawResponse, options?.round ?? 1);
+  return {
+    text: cleanedText || (grillRound.done ? grillRound.summary || "边界已对齐，可以开始生成方案。" : "请确认以下问题："),
+    chips: [],
+    grillRound,
+  };
 }
 
 /**
@@ -509,6 +761,9 @@ export interface ArchitectChatOptions extends AICallOptions {
   categoryBudget?: "auto" | "compact" | "detailed";
   topicTagsByTab?: Record<string, string[]>;
   ruleSignals?: ArchitectRuleSignals;
+  categorySkeleton?: CategorySkeletonItem[];
+  correctionExamples?: ArchitectCorrectionExample[];
+  confirmedOutline?: SchemeOutline;
 }
 
 /**
@@ -543,6 +798,9 @@ export async function sendArchitectChatRequest(
       : "";
 
   const ruleSection = formatRuleSignalsForPrompt(options?.ruleSignals) || "";
+  const skeletonSection = formatCategorySkeletonForPrompt(options?.categorySkeleton) || "";
+  const correctionSection = formatCorrectionExamplesForPrompt(options?.correctionExamples) || "";
+  const outlineSection = formatOutlineForPrompt(options?.confirmedOutline) || "";
 
   const budgetInstruction = isRefine
     ? ""
@@ -552,9 +810,10 @@ export async function sendArchitectChatRequest(
         ? "\n\n【分类数量偏好】: 细致拆分，7~12 类仅为软偏好；仅在主题证据支持时细分，小快照可以更少，不为凑数拆分类。"
         : "";
 
+  const intentSections = `${skeletonSection}${outlineSection}${correctionSection}${ruleSection}`;
   const fullSystemPrompt = clusterDigest
-    ? `${baseSystemPrompt}${budgetInstruction}${ruleSection}${stateSection}\n\n【当前 Sidebery 快照全量微簇聚类摘要 (JSON)】:\n${clusterDigest}`
-    : `${baseSystemPrompt}${budgetInstruction}${ruleSection}${stateSection}`;
+    ? `${baseSystemPrompt}${budgetInstruction}${intentSections}${stateSection}\n\n【当前 Sidebery 快照全量微簇聚类摘要 (JSON)】:\n${clusterDigest}`
+    : `${baseSystemPrompt}${budgetInstruction}${intentSections}${stateSection}`;
 
   const turns: AIChatTurn[] = messages
     .filter((m) => m.role === "user" || m.role === "assistant")

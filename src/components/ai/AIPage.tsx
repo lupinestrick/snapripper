@@ -18,9 +18,14 @@ import { clusterSnapshotTabs, localClusterReport, scopeClusterReport } from "@/s
 import { summarizeTabTags } from "@/services/aiTaggingService";
 import { buildArchitectTagSignals, getTopicTagsForTab } from "@/services/aiArchitectTagAdapter";
 import { buildArchitectRuleSignals } from "@/services/aiArchitectRuleAdapter";
+import {
+  importSkeletonFromSnapshot,
+  recordCorrectionExample,
+} from "@/services/aiArchitectIntentAdapter";
 import { getProviderMeta, checkAICallLimits } from "@/services/aiService";
 import {
   sendArchitectChatRequest,
+  sendArchitectOutlineRequest,
   splitClusterWithAI,
   sendArchitectDiagnosisRequest,
   DEFAULT_ARCHITECT_DIRECTION_CHIPS,
@@ -43,6 +48,9 @@ import {
   ClusterGranularity,
   ClusterCompressionReport,
   ThinkingTrace,
+  CategorySkeletonItem,
+  CategorySkeletonPreset,
+  SchemeOutline,
 } from "@/types/ai";
 import { SchemeCard } from "./SchemeCard";
 import { MarkdownView } from "./MarkdownView";
@@ -87,6 +95,7 @@ import {
   Compass,
   ExternalLink,
   Square,
+  Copy,
 } from "lucide-react";
 
 function schemeGradeColor(grade: SchemeGrade): string {
@@ -323,6 +332,8 @@ export function AIPage() {
   const [excludedPanelIds, setExcludedPanelIds] = useState<string[]>([]);
   const [selectedDirectionId, setSelectedDirectionId] = useState<string | null>(null);
   const [showWelcomeAdvanced, setShowWelcomeAdvanced] = useState(false);
+  const [selectedGrillOptions, setSelectedGrillOptions] = useState<Record<string, string>>({});
+  const [dismissedGrillMsgId, setDismissedGrillMsgId] = useState<string | null>(null);
   const [blueprintTarget, setBlueprintTarget] = useState<{
     messageId: string;
     scheme: ReorganizationScheme;
@@ -358,7 +369,47 @@ export function AIPage() {
 
   const architectUseAiTags = uiSettings?.aiArchitectUseAiTags ?? true;
   const architectUseRulePriors = uiSettings?.aiArchitectUseRulePriors ?? false;
+  const architectSkipOutline = uiSettings?.aiArchitectSkipOutline ?? false;
+  const skeletonPresets = uiSettings?.aiArchitectSkeletonPresets || [];
+  const activeSkeletonId = uiSettings?.aiArchitectActiveSkeletonId || "";
+  const correctionExamples = uiSettings?.aiArchitectCorrections || [];
   const architectCategoryBudget = uiSettings?.aiArchitectCategoryBudget || "auto";
+
+  const activeSkeletonPreset = useMemo(
+    () => skeletonPresets.find((p) => p.id === activeSkeletonId) || null,
+    [skeletonPresets, activeSkeletonId]
+  );
+  const [skeletonDraftText, setSkeletonDraftText] = useState<string>(() =>
+    (activeSkeletonPreset?.categories || [])
+      .map((c) => (c.description ? `${c.name}: ${c.description}` : c.name))
+      .join("\n")
+  );
+  useEffect(() => {
+    setSkeletonDraftText(
+      (activeSkeletonPreset?.categories || [])
+        .map((c) => (c.description ? `${c.name}: ${c.description}` : c.name))
+        .join("\n")
+    );
+  }, [activeSkeletonPreset]);
+
+  const activeSkeletonCategories = useMemo<CategorySkeletonItem[]>(() => {
+    return skeletonDraftText
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .slice(0, 16)
+      .map((line) => {
+        const sepIdx = line.search(/[:：]/);
+        if (sepIdx > 0) {
+          return {
+            name: line.slice(0, sepIdx).trim(),
+            description: line.slice(sepIdx + 1).trim() || undefined,
+          };
+        }
+        return { name: line };
+      })
+      .filter((c) => c.name.length > 0);
+  }, [skeletonDraftText]);
 
   const {
     taggedCount: quickTaggedCount,
@@ -443,7 +494,32 @@ export function AIPage() {
 
   const buildScopedReport = (report: ClusterCompressionReport) => scopeClusterReport(report, excludedPanelIds, tabById);
 
-  const handleRunDiagnosis = async () => {
+  const activeGrillMsg = useMemo(() => {
+    for (let i = aiChatMessages.length - 1; i >= 0; i--) {
+      const m = aiChatMessages[i];
+      if (m.schemes?.length || m.outline) return null;
+      if (m.sender === "assistant" && m.grillRound) {
+        return m.id === dismissedGrillMsgId ? null : m;
+      }
+    }
+    return null;
+  }, [aiChatMessages, dismissedGrillMsgId]);
+
+  useEffect(() => {
+    setSelectedGrillOptions({});
+  }, [activeGrillMsg?.id]);
+
+  const appendAnswerToInput = (answerText: string) => {
+    setInputPrompt((prev) => {
+      const trimmed = prev.trim();
+      return trimmed ? `${trimmed}\n${answerText}` : answerText;
+    });
+    window.setTimeout(() => {
+      textareaRef.current?.focus();
+    }, 0);
+  };
+
+  const handleRunDiagnosis = async (answerOverride?: string) => {
     if (isGenerating) return;
     if (!rawSnapshot || allTabs.length === 0 || !clusterReport) {
       toast.warning("请先在工作台导入或加载 Sidebery 快照");
@@ -462,14 +538,30 @@ export function AIPage() {
     }
 
     const scopedReport = buildScopedReport(clusterReport);
+    const prevRound = activeGrillMsg?.grillRound?.round || 0;
+    const nextRound = answerOverride ? prevRound + 1 : 1;
+    const userText =
+      answerOverride ||
+      (selectedDirection
+        ? `围绕「${selectedDirection.label}」开始多轮诊断与反问`
+        : "开始多轮诊断与反问，对齐我的分类预期");
 
+    const historyTurns = [
+      ...aiChatMessages
+        .filter((m) => m.sender === "user" || m.sender === "assistant")
+        .map((m) => ({
+          role: m.sender as "user" | "assistant",
+          content: m.text,
+        })),
+      { role: "user" as const, content: userText },
+    ];
+
+    setDismissedGrillMsgId(null);
     addAiChatMessage({
       id: `user_diag_${Date.now()}`,
       sender: "user",
       timestamp: Date.now(),
-      text: selectedDirection
-        ? `围绕「${selectedDirection.label}」生成快照结构诊断与反问选项`
-        : "先生成快照结构诊断摘要，并给出可选整理方向",
+      text: userText,
     });
 
     const originSessionId = useSnapshotStore.getState().activeChatSessionId;
@@ -478,19 +570,22 @@ export function AIPage() {
       beginAiGeneration(
         originSessionId,
         diagController,
-        `正在由 ${aiConfig.model || currentProviderDef.model} 生成结构诊断与反问选项...`
+        `正在由 ${aiConfig.model || currentProviderDef.model} 进行第 ${nextRound} 轮诊断与反问...`
       );
     }
 
     let usageRecorded = false;
     try {
-      const { text, chips } = await sendArchitectDiagnosisRequest(
+      const { text, chips, grillRound } = await sendArchitectDiagnosisRequest(
         { ...aiConfig, callSettings: aiCallSettings },
         scopedReport,
         {
           customSystemPrompt: aiPrompts?.architectDiagnosisPrompt,
           preferredDirection: selectedDirection,
           ruleSignals: architectRuleSignals,
+          categorySkeleton: activeSkeletonCategories,
+          history: answerOverride ? historyTurns : undefined,
+          round: nextRound,
           onUsage: (u) => {
             usageRecorded = true;
             recordAIUsage(u);
@@ -509,6 +604,7 @@ export function AIPage() {
           timestamp: Date.now(),
           text,
           directionChips: chips,
+          grillRound,
           clusterReport: scopedReport,
         },
         originSessionId || undefined
@@ -553,7 +649,8 @@ export function AIPage() {
   const handleSendMessage = async (
     rawPromptOverride?: string,
     displayLabel?: string,
-    overrideScheme?: ReorganizationScheme
+    overrideScheme?: ReorganizationScheme,
+    confirmedOutline?: SchemeOutline
   ) => {
     const promptForAI = (rawPromptOverride || inputPrompt).trim();
     if (!promptForAI && !rawPromptOverride) return;
@@ -561,6 +658,15 @@ export function AIPage() {
 
     if (!rawSnapshot || allTabs.length === 0 || !clusterReport) {
       toast.warning("请先在工作台导入或加载 Sidebery 快照");
+      return;
+    }
+
+    if (!rawPromptOverride && activeGrillMsg?.grillRound && !activeGrillMsg.grillRound.done) {
+      setInputPrompt("");
+      if (textareaRef.current) {
+        textareaRef.current.style.height = "auto";
+      }
+      await handleRunDiagnosis(promptForAI);
       return;
     }
 
@@ -708,6 +814,41 @@ export function AIPage() {
     };
 
     try {
+      if (isFreshGeneration && !architectSkipOutline && !confirmedOutline) {
+        const { text: outlineText, outline } = await sendArchitectOutlineRequest(
+          { ...aiConfig, callSettings: aiCallSettings },
+          scopedReport,
+          `${promptForAI}${lockNote}`,
+          {
+            categorySkeleton: activeSkeletonCategories,
+            correctionExamples,
+            ruleSignals: architectRuleSignals,
+            categoryBudget: architectCategoryBudget,
+            signal: controller.signal,
+            onUsage: (u) => {
+              usageRecorded = true;
+              recordAIUsage(u);
+            },
+          }
+        );
+        if (controller.signal.aborted) return;
+        if (!usageRecorded) {
+          recordAIUsage({ promptTokens: 0, completionTokens: 0 });
+        }
+        addAiChatMessage(
+          {
+            id: `ai_outline_${Date.now()}`,
+            sender: "assistant",
+            timestamp: Date.now(),
+            text: outlineText,
+            outline,
+            clusterReport: scopedReport,
+          },
+          originSessionId
+        );
+        return;
+      }
+
       const historyForAI = [
         ...aiChatMessages.map((m) => ({
           role: m.sender as "user" | "assistant" | "system",
@@ -728,6 +869,9 @@ export function AIPage() {
           categoryBudget: architectCategoryBudget,
           topicTagsByTab: architectTagSignals.enabled ? architectTagSignals.topicTagsByTab : undefined,
           ruleSignals: architectRuleSignals,
+          categorySkeleton: activeSkeletonCategories,
+          correctionExamples,
+          confirmedOutline,
           stream: true,
           signal: controller.signal,
           onReasoningChunk: (_chunk, fullReasoning) => {
@@ -997,7 +1141,10 @@ export function AIPage() {
           aiTags: getTopicTagsForTab(architectTagSignals, t.id),
         })),
         scheme.categories.map((c) => c.name),
-        { onUsage: (u) => recordAIUsage(u) }
+        {
+          targetCategoryNames: activeSkeletonCategories.map((c) => c.name),
+          onUsage: (u) => recordAIUsage(u),
+        }
       );
 
       if (splitItems.length === 0) {
@@ -1086,7 +1233,10 @@ export function AIPage() {
             aiTags: getTopicTagsForTab(architectTagSignals, t.id),
           })),
           workingScheme.categories.map((c) => c.name),
-          { onUsage: (u) => recordAIUsage(u) }
+          {
+            targetCategoryNames: activeSkeletonCategories.map((c) => c.name),
+            onUsage: (u) => recordAIUsage(u),
+          }
         );
 
         if (splitItems.length > 0) {
@@ -1781,118 +1931,11 @@ export function AIPage() {
                     )}
                   </div>
 
-                  {/* Segment 2: Explicit Scope Lock Row + On-Demand Microcluster Preview */}
-                  {(clusterReport.activePanels.length > 0 || (scopedClusterReport?.clusters.length || 0) > 0) && (
-                    <div
-                      style={{
-                        borderTop: "1px solid var(--border-subtle)",
-                        paddingTop: "0.65rem",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "0.45rem",
-                      }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.45rem" }}>
-                        <span style={{ fontSize: "0.72rem", fontWeight: 600, color: "var(--text-muted)" }}>
-                          作用范围（点击可锁定排除）
-                        </span>
-                        <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
-                          {excludedPanelIds.length > 0 && (
-                            <Button
-                              variant="ghost"
-                              size="xs"
-                              pill
-                              onClick={() => setExcludedPanelIds([])}
-                              style={{ fontSize: "0.68rem", color: "var(--text-muted)", minHeight: "auto", padding: "0.15rem 0.45rem" }}
-                            >
-                              全部解锁
-                            </Button>
-                          )}
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            pill
-                            onClick={() => setClusterInspectorOpen(true)}
-                            style={{ fontSize: "0.68rem", color: "var(--accent-text)", minHeight: "auto", padding: "0.15rem 0.5rem" }}
-                            title="打开微簇明细弹窗"
-                          >
-                            <Layers size={11} />
-                            <span>
-                              微簇明细 ({(scopedClusterReport || clusterReport).clusters.length})
-                            </span>
-                          </Button>
-                        </div>
-                      </div>
-
-                      {clusterReport.activePanels.length > 0 && (
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
-                          {clusterReport.activePanels.map((p) => {
-                            const isLocked = excludedPanelIds.includes(p.id);
-                            return (
-                              <Button
-                                key={p.id}
-                                variant={isLocked ? "outline" : "subtle"}
-                                size="xs"
-                                pill
-                                aria-pressed={isLocked}
-                                onClick={() => toggleExcludedPanel(p.id)}
-                                style={{
-                                  gap: "0.28rem",
-                                  padding: "0.22rem 0.58rem",
-                                  minHeight: "auto",
-                                  fontSize: "0.72rem",
-                                  textDecoration: isLocked ? "line-through" : "none",
-                                  opacity: isLocked ? 0.72 : 1,
-                                }}
-                                title={isLocked ? "已锁定排除，点击重新纳入" : "点击锁定不参与整理"}
-                              >
-                                {isLocked ? <Lock size={10} /> : <Unlock size={10} />}
-                                <span>{p.name}</span>
-                                <span style={{ opacity: 0.75 }}>{p.count}</span>
-                              </Button>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      {(scopedClusterReport || clusterReport).clusters.length > 0 && (
-                        <CollapsibleSection
-                          open={showWelcomeAdvanced}
-                          onOpenChange={setShowWelcomeAdvanced}
-                          chevronPosition="left"
-                          trigger={
-                            <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
-                              本地微簇预览 · 压缩率 {(scopedClusterReport || clusterReport).compressionRatio}%
-                            </span>
-                          }
-                        >
-                          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem", paddingTop: "0.4rem" }}>
-                            {(scopedClusterReport || clusterReport).clusters.slice(0, 8).map((c) => (
-                              <span
-                                key={c.id}
-                                style={{
-                                  fontSize: "0.7rem",
-                                  padding: "0.18rem 0.55rem",
-                                  borderRadius: "9999px",
-                                  backgroundColor: "var(--bg-card)",
-                                  border: "1px solid var(--border-subtle)",
-                                  color: "var(--text-main)",
-                                }}
-                              >
-                                {c.labelHint} <span style={{ color: "var(--text-muted)" }}>({c.tabCount})</span>
-                              </span>
-                            ))}
-                          </div>
-                        </CollapsibleSection>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Segment 3: 2x2 Direction Strategy Selector (Click to select preference, double-click to launch) */}
+                  {/* Segment 2: 2x2 Direction Strategy Selector (Click to reveal optional skeleton step, double-click to launch) */}
                   <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "0.65rem" }}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", marginBottom: "0.45rem" }}>
                       <span style={{ fontSize: "0.72rem", fontWeight: 600, color: "var(--text-muted)" }}>
-                        整理方向偏好（可选 · 双击直接生成）
+                        选择整理方向（单击可补充分类骨架，双击直接开始）
                       </span>
                       {selectedDirection && (
                         <button
@@ -1907,7 +1950,7 @@ export function AIPage() {
                             cursor: "pointer",
                           }}
                         >
-                          清除偏好
+                          清除选择
                         </button>
                       )}
                     </div>
@@ -1927,7 +1970,7 @@ export function AIPage() {
                             onDoubleClick={() =>
                               handleSendMessage(chip.prompt, `按「${chip.label}」方向生成重构方案`)
                             }
-                            title="单击设为此轮整理偏好；双击立即按此方向生成方案"
+                            title="单击设为此轮整理偏好并展开可选骨架；双击立即生成"
                             style={{
                               display: "flex",
                               alignItems: "center",
@@ -1984,6 +2027,229 @@ export function AIPage() {
                     </div>
                   </div>
 
+                  {/* Progressive Step 2: Optional Category Skeleton revealed after clicking a quick-start card */}
+                  {selectedDirection && (
+                    <div
+                      style={{
+                        borderRadius: "0.75rem",
+                        border: "1px solid var(--border-card)",
+                        backgroundColor: "var(--bg-subtle)",
+                        padding: "0.65rem 0.75rem",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "0.45rem",
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.45rem", flexWrap: "wrap" }}>
+                        <span style={{ fontSize: "0.73rem", fontWeight: 600 }}>
+                          为「{selectedDirection.label}」指定目标分类骨架（可选）
+                        </span>
+                        <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
+                          {skeletonPresets.length > 0 && (
+                            <select
+                              value={activeSkeletonId}
+                              onChange={(e) => setUISettings({ aiArchitectActiveSkeletonId: e.target.value })}
+                              style={{
+                                fontSize: "0.7rem",
+                                padding: "0.15rem 0.4rem",
+                                borderRadius: "var(--radius-sm)",
+                                border: "1px solid var(--border-subtle)",
+                                backgroundColor: "var(--bg-surface)",
+                                color: "var(--text-main)",
+                              }}
+                            >
+                              <option value="">自定义骨架</option>
+                              {skeletonPresets.map((p) => (
+                                <option key={p.id} value={p.id}>{p.name}</option>
+                              ))}
+                            </select>
+                          )}
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            pill
+                            onClick={() => {
+                              const imported = importSkeletonFromSnapshot(allTabs, rawSnapshot?.panels);
+                              if (imported.length === 0) {
+                                toast.info("当前快照暂无非主面板或顶级分组可导入");
+                                return;
+                              }
+                              setUISettings({ aiArchitectActiveSkeletonId: "" });
+                              setSkeletonDraftText(
+                                imported.map((c) => (c.description ? `${c.name}: ${c.description}` : c.name)).join("\n")
+                              );
+                            }}
+                            style={{ fontSize: "0.68rem", minHeight: "auto", padding: "0.16rem 0.45rem" }}
+                          >
+                            从快照导入
+                          </Button>
+                          {activeSkeletonCategories.length > 0 && (
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              pill
+                              onClick={() => {
+                                const presetName = `骨架 ${skeletonPresets.length + 1}`;
+                                const newPreset: CategorySkeletonPreset = {
+                                  id: `skel_${Date.now()}`,
+                                  name: presetName,
+                                  categories: activeSkeletonCategories,
+                                };
+                                setUISettings({
+                                  aiArchitectSkeletonPresets: [...skeletonPresets, newPreset],
+                                  aiArchitectActiveSkeletonId: newPreset.id,
+                                });
+                                toast.success(`已保存预设「${presetName}」`);
+                              }}
+                              style={{ fontSize: "0.68rem", minHeight: "auto", padding: "0.16rem 0.45rem" }}
+                            >
+                              保存预设
+                            </Button>
+                          )}
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            pill
+                            disabled={isGenerating}
+                            onClick={() => {
+                              setSkeletonDraftText("");
+                              setUISettings({ aiArchitectActiveSkeletonId: "" });
+                              handleSendMessage(
+                                selectedDirection.prompt,
+                                `跳过骨架，按「${selectedDirection.label}」生成重构方案`
+                              );
+                            }}
+                            style={{ fontSize: "0.68rem", minHeight: "auto", padding: "0.16rem 0.5rem", color: "var(--accent-text)" }}
+                          >
+                            跳过并直接开始
+                          </Button>
+                        </div>
+                      </div>
+                      <textarea
+                        rows={2}
+                        value={skeletonDraftText}
+                        onChange={(e) => setSkeletonDraftText(e.target.value)}
+                        placeholder="留空则由 AI 自动规划；或每行写一个目标分类（如：工作项目: 需求文档与代码库）"
+                        style={{
+                          width: "100%",
+                          fontSize: "0.74rem",
+                          padding: "0.4rem 0.55rem",
+                          borderRadius: "var(--radius-sm)",
+                          border: "1px solid var(--border-subtle)",
+                          backgroundColor: "var(--bg-surface)",
+                          color: "var(--text-main)",
+                          resize: "vertical",
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  {/* Segment 3: Collapsed Scope Lock, Microcluster Preview & Outline Mode */}
+                  {(clusterReport.activePanels.length > 0 || (scopedClusterReport?.clusters.length || 0) > 0) && (
+                    <CollapsibleSection
+                      open={showWelcomeAdvanced}
+                      onOpenChange={setShowWelcomeAdvanced}
+                      chevronPosition="left"
+                      trigger={
+                        <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
+                          <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                            范围与高级选项
+                          </span>
+                          {excludedPanelIds.length > 0 && (
+                            <Badge variant="subtle" size="sm">
+                              已锁定 {excludedPanelIds.length} 面板
+                            </Badge>
+                          )}
+                          {architectSkipOutline && (
+                            <Badge variant="subtle" size="sm">
+                              跳过大纲
+                            </Badge>
+                          )}
+                        </div>
+                      }
+                    >
+                      <div style={{ display: "flex", flexDirection: "column", gap: "0.55rem", paddingTop: "0.45rem" }}>
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.4rem" }}>
+                          <span style={{ fontSize: "0.71rem", fontWeight: 600, color: "var(--text-muted)" }}>
+                            作用范围（点击锁定排除）
+                          </span>
+                          <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+                            <Button
+                              variant={architectSkipOutline ? "subtle" : "outline"}
+                              size="xs"
+                              pill
+                              onClick={() => setUISettings({ aiArchitectSkipOutline: !architectSkipOutline })}
+                              style={{ fontSize: "0.68rem", minHeight: "auto", padding: "0.15rem 0.45rem" }}
+                              title="开启后跳过第一步大纲确认，直接生成完整方案"
+                            >
+                              {architectSkipOutline ? "跳过大纲：开" : "先出大纲：开"}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              pill
+                              onClick={() => setClusterInspectorOpen(true)}
+                              style={{ fontSize: "0.68rem", color: "var(--accent-text)", minHeight: "auto", padding: "0.15rem 0.5rem" }}
+                            >
+                              <Layers size={11} />
+                              <span>微簇明细 ({(scopedClusterReport || clusterReport).clusters.length})</span>
+                            </Button>
+                          </div>
+                        </div>
+
+                        {clusterReport.activePanels.length > 0 && (
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                            {clusterReport.activePanels.map((p) => {
+                              const isLocked = excludedPanelIds.includes(p.id);
+                              return (
+                                <Button
+                                  key={p.id}
+                                  variant={isLocked ? "outline" : "subtle"}
+                                  size="xs"
+                                  pill
+                                  aria-pressed={isLocked}
+                                  onClick={() => toggleExcludedPanel(p.id)}
+                                  style={{
+                                    gap: "0.28rem",
+                                    padding: "0.22rem 0.58rem",
+                                    minHeight: "auto",
+                                    fontSize: "0.72rem",
+                                    textDecoration: isLocked ? "line-through" : "none",
+                                    opacity: isLocked ? 0.72 : 1,
+                                  }}
+                                >
+                                  {isLocked ? <Lock size={10} /> : <Unlock size={10} />}
+                                  <span>{p.name}</span>
+                                  <span style={{ opacity: 0.75 }}>{p.count}</span>
+                                </Button>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {(scopedClusterReport || clusterReport).clusters.length > 0 && (
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}>
+                            {(scopedClusterReport || clusterReport).clusters.slice(0, 8).map((c) => (
+                              <span
+                                key={c.id}
+                                style={{
+                                  fontSize: "0.7rem",
+                                  padding: "0.18rem 0.55rem",
+                                  borderRadius: "9999px",
+                                  backgroundColor: "var(--bg-card)",
+                                  border: "1px solid var(--border-subtle)",
+                                  color: "var(--text-main)",
+                                }}
+                              >
+                                {c.labelHint} <span style={{ color: "var(--text-muted)" }}>({c.tabCount})</span>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </CollapsibleSection>
+                  )}
+
                   {/* Segment 4: Unified Launch Bar */}
                   <div
                     style={{
@@ -2013,7 +2279,7 @@ export function AIPage() {
                         variant="outline"
                         size="xs"
                         pill
-                        onClick={handleRunDiagnosis}
+                        onClick={() => handleRunDiagnosis()}
                         disabled={isGenerating}
                         style={{ fontSize: "0.76rem" }}
                       >
@@ -2186,6 +2452,64 @@ export function AIPage() {
                     </div>
                   )}
 
+                  {msg.outline && msg.outline.categories.length > 0 && (
+                    <div
+                      style={{
+                        marginTop: "0.65rem",
+                        padding: "0.75rem 0.85rem",
+                        borderRadius: "0.75rem",
+                        border: "1px solid var(--border-card)",
+                        backgroundColor: "var(--bg-subtle)",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "0.5rem",
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
+                        <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>
+                          分类大纲预览（{msg.outline.categories.length} 个大类）
+                        </span>
+                        <Button
+                          variant="solid"
+                          size="xs"
+                          pill
+                          disabled={isGenerating}
+                          onClick={() =>
+                            handleSendMessage(
+                              "请严格按以上确认的分类大纲生成 3 套互补的完整微簇分配方案。",
+                              "确认大纲并映射全量微簇",
+                              undefined,
+                              msg.outline
+                            )
+                          }
+                          style={{ fontSize: "0.72rem" }}
+                        >
+                          按此大纲映射全量微簇
+                        </Button>
+                      </div>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                        {msg.outline.categories.map((cat, idx) => (
+                          <div
+                            key={`${cat.name}_${idx}`}
+                            style={{
+                              fontSize: "0.72rem",
+                              padding: "0.28rem 0.55rem",
+                              borderRadius: "0.5rem",
+                              border: "1px solid var(--border-subtle)",
+                              backgroundColor: "var(--bg-surface)",
+                            }}
+                          >
+                            <strong>{cat.name}</strong>
+                            {cat.description ? <span style={{ color: "var(--text-muted)" }}> · {cat.description}</span> : null}
+                            {cat.expectedThemes.length > 0 ? (
+                              <span style={{ color: "var(--text-muted)" }}>（{cat.expectedThemes.slice(0, 3).join("、")}）</span>
+                            ) : null}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   {msg.schemes && msg.schemes.length > 0 && (
                     <SchemeTabsGroup
                       schemes={msg.schemes}
@@ -2194,7 +2518,37 @@ export function AIPage() {
                       applyingSchemeId={applyingSchemeId}
                       onApply={(s) => handleApplyScheme(s, reportForScheme(msg, s.id, clusterReport))}
                       onTweak={s => handleTweakScheme(s, msg.id)}
-                      onChangeScheme={(updated) => updateSchemeInChat(msg.id, updated)}
+                      onChangeScheme={(updated) => {
+                        const prevScheme = msg.schemes?.find((item) => item.id === updated.id);
+                        const rep = reportForScheme(msg, updated.id, clusterReport);
+                        if (prevScheme && rep) {
+                          const prevCatByCluster = new Map<string, string>();
+                          for (const c of prevScheme.categories) {
+                            for (const cid of c.clusterIds || []) prevCatByCluster.set(cid, c.name);
+                          }
+                          let nextCorrections = correctionExamples;
+                          for (const c of updated.categories) {
+                            for (const cid of c.clusterIds || []) {
+                              const oldCat = prevCatByCluster.get(cid);
+                              if (oldCat && oldCat !== c.name) {
+                                const clu = rep.clusters.find((x) => x.id === cid);
+                                if (clu) {
+                                  nextCorrections = recordCorrectionExample(nextCorrections, {
+                                    clusterLabel: clu.labelHint,
+                                    domains: clu.domains,
+                                    targetCategory: c.name,
+                                    timestamp: Date.now(),
+                                  });
+                                }
+                              }
+                            }
+                          }
+                          if (nextCorrections !== correctionExamples) {
+                            setUISettings({ aiArchitectCorrections: nextCorrections });
+                          }
+                        }
+                        updateSchemeInChat(msg.id, updated);
+                      }}
                       onOpenBlueprint={(s) => setBlueprintTarget({ messageId: msg.id, scheme: s, report: reportForScheme(msg, s.id, clusterReport) })}
                       splittingClusterId={splittingClusterId}
                       onSplitCluster={(s, clu) => handleSplitCluster(msg.id, s, clu, reportForScheme(msg, s.id, clusterReport))}
@@ -2308,6 +2662,231 @@ export function AIPage() {
             pointerEvents: "auto",
           }}
         >
+          {activeGrillMsg?.grillRound && (
+            <div
+              style={{
+                backgroundColor: "var(--bg-card)",
+                border: "1px solid var(--border-card)",
+                borderRadius: "1rem",
+                padding: "0.65rem 0.85rem",
+                boxShadow: "var(--shadow-sm)",
+                display: "flex",
+                flexDirection: "column",
+                gap: "0.5rem",
+                maxHeight: "260px",
+                overflowY: "auto",
+              }}
+            >
+              {activeGrillMsg.grillRound.done ? (
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.15rem", minWidth: 0, flex: 1 }}>
+                    <span style={{ fontSize: "0.78rem", fontWeight: 600, color: "var(--accent-text)" }}>
+                      已达成共识 · 可开始生成
+                    </span>
+                    {activeGrillMsg.grillRound.summary && (
+                      <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                        {activeGrillMsg.grillRound.summary}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      pill
+                      onClick={() => setDismissedGrillMsgId(activeGrillMsg.id)}
+                      style={{ fontSize: "0.7rem" }}
+                    >
+                      暂不生成
+                    </Button>
+                    <Button
+                      variant="solid"
+                      size="xs"
+                      pill
+                      disabled={isGenerating}
+                      onClick={() => {
+                        const suggested = activeGrillMsg.grillRound?.suggestedSkeleton;
+                        if (suggested && suggested.length > 0 && activeSkeletonCategories.length === 0) {
+                          setSkeletonDraftText(
+                            suggested.map((c) => (c.description ? `${c.name}: ${c.description}` : c.name)).join("\n")
+                          );
+                        }
+                        setDismissedGrillMsgId(activeGrillMsg.id);
+                        handleSendMessage(
+                          activeGrillMsg.grillRound?.summary
+                            ? `已确认以下共识，请开始生成：${activeGrillMsg.grillRound.summary}`
+                            : "已确认以上多轮对齐结论，请开始生成。",
+                          "确认共识并开始生成"
+                        );
+                      }}
+                      style={{ fontSize: "0.72rem" }}
+                    >
+                      确认生成
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.45rem", flexWrap: "wrap" }}>
+                    <span style={{ fontSize: "0.76rem", fontWeight: 600 }}>
+                      第 {activeGrillMsg.grillRound.round} 轮诊断反问（点击选项快选，或点复制图标填入输入框微调）
+                    </span>
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
+                      <Button
+                        variant="subtle"
+                        size="xs"
+                        pill
+                        disabled={isGenerating}
+                        onClick={() => {
+                          const recLines = (activeGrillMsg.grillRound?.questions || []).map((q) => {
+                            const rec = q.options.find((o) => o.isRecommended) || q.options[0];
+                            return rec?.answerText || `${q.id}: 是`;
+                          });
+                          handleRunDiagnosis(recLines.join("\n"));
+                        }}
+                        style={{ fontSize: "0.7rem", minHeight: "auto", padding: "0.18rem 0.55rem" }}
+                      >
+                        全部采纳推荐
+                      </Button>
+                      {Object.values(selectedGrillOptions).some(Boolean) && (
+                        <Button
+                          variant="solid"
+                          size="xs"
+                          pill
+                          disabled={isGenerating}
+                          onClick={() => {
+                            const lines = (activeGrillMsg.grillRound?.questions || [])
+                              .map((q) => {
+                                const pickedId = selectedGrillOptions[q.id];
+                                const opt = q.options.find((o) => o.id === pickedId);
+                                return opt?.answerText || "";
+                              })
+                              .filter(Boolean);
+                            if (lines.length > 0) {
+                              handleRunDiagnosis(lines.join("\n"));
+                            }
+                          }}
+                          style={{ fontSize: "0.7rem", minHeight: "auto", padding: "0.18rem 0.55rem" }}
+                        >
+                          提交已选 ({Object.values(selectedGrillOptions).filter(Boolean).length})
+                        </Button>
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        pill
+                        disabled={isGenerating}
+                        onClick={() => {
+                          setDismissedGrillMsgId(activeGrillMsg.id);
+                          handleSendMessage(
+                            "结束继续反问，请直接按目前对齐的上下文开始生成。",
+                            "结束反问，直接生成"
+                          );
+                        }}
+                        style={{ fontSize: "0.7rem", minHeight: "auto", padding: "0.18rem 0.5rem", color: "var(--text-muted)" }}
+                      >
+                        结束反问，直接生成
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
+                    {activeGrillMsg.grillRound.questions.map((q) => (
+                      <div
+                        key={q.id}
+                        style={{
+                          padding: "0.45rem 0.6rem",
+                          borderRadius: "0.65rem",
+                          backgroundColor: "var(--bg-subtle)",
+                          border: "1px solid var(--border-subtle)",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "0.35rem",
+                        }}
+                      >
+                        <div style={{ fontSize: "0.74rem", fontWeight: 600, color: "var(--text-main)" }}>
+                          {q.id} · {q.title}
+                          <span style={{ fontWeight: 400, color: "var(--text-muted)", marginLeft: "0.35rem" }}>
+                            {q.question}
+                          </span>
+                        </div>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                          {q.options.map((opt) => {
+                            const isSelected = selectedGrillOptions[q.id] === opt.id;
+                            return (
+                              <div
+                                key={opt.id}
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "0.25rem",
+                                  borderRadius: "9999px",
+                                  border: isSelected ? "1px solid var(--accent)" : "1px solid var(--border-card)",
+                                  backgroundColor: isSelected ? "var(--accent-soft, var(--bg-surface))" : "var(--bg-surface)",
+                                  padding: "0.18rem 0.35rem 0.18rem 0.55rem",
+                                }}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setSelectedGrillOptions((prev) => ({
+                                      ...prev,
+                                      [q.id]: prev[q.id] === opt.id ? "" : opt.id,
+                                    }))
+                                  }
+                                  style={{
+                                    border: "none",
+                                    background: "transparent",
+                                    padding: 0,
+                                    cursor: "pointer",
+                                    fontSize: "0.72rem",
+                                    color: isSelected ? "var(--accent-text)" : "var(--text-main)",
+                                    fontWeight: isSelected ? 600 : 400,
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "0.25rem",
+                                  }}
+                                >
+                                  <span>{opt.label}</span>
+                                  {opt.isRecommended && (
+                                    <span style={{ fontSize: "0.64rem", color: "var(--accent-text)", opacity: 0.9 }}>
+                                      推荐
+                                    </span>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  title="复制到下方输入框以便编辑微调"
+                                  aria-label={`复制 ${opt.label} 到输入框`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    appendAnswerToInput(opt.answerText);
+                                  }}
+                                  style={{
+                                    border: "none",
+                                    background: "transparent",
+                                    padding: "0.12rem",
+                                    cursor: "pointer",
+                                    color: "var(--text-muted)",
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    borderRadius: "9999px",
+                                  }}
+                                >
+                                  <Copy size={11} />
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
           <div
             className="sr-ai-composer-shell"
             style={{

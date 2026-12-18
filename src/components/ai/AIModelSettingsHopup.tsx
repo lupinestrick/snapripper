@@ -806,6 +806,72 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                       checked={uiSettings?.aiArchitectUseRulePriors ?? false}
                       onChange={(checked) => setUISettings({ aiArchitectUseRulePriors: checked })}
                     />
+                    <SwitchRow
+                      label="跳过方案大纲直出全量方案"
+                      description="默认开启两阶段（先确认分类大纲，再映射微簇）；开启后直接生成完整方案"
+                      checked={uiSettings?.aiArchitectSkipOutline ?? false}
+                      onChange={(checked) => setUISettings({ aiArchitectSkipOutline: checked })}
+                    />
+                    {(uiSettings?.aiArchitectSkeletonPresets?.length || 0) > 0 && (
+                      <div
+                        style={{
+                          padding: "0.55rem 0.7rem",
+                          borderRadius: "var(--radius-sm)",
+                          border: "1px solid var(--border-subtle)",
+                          backgroundColor: "var(--bg-subtle)",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "0.35rem",
+                        }}
+                      >
+                        <div style={{ fontSize: "0.76rem", fontWeight: 600 }}>
+                          已保存的分类骨架预设 ({uiSettings?.aiArchitectSkeletonPresets?.length})
+                        </div>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                          {uiSettings?.aiArchitectSkeletonPresets?.map((preset) => (
+                            <span
+                              key={preset.id}
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "0.35rem",
+                                fontSize: "0.72rem",
+                                padding: "0.18rem 0.5rem",
+                                borderRadius: "9999px",
+                                border: "1px solid var(--border-card)",
+                                backgroundColor: "var(--bg-surface)",
+                              }}
+                            >
+                              <span>{preset.name} ({preset.categories.length} 类)</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setUISettings({
+                                    aiArchitectSkeletonPresets: (uiSettings?.aiArchitectSkeletonPresets || []).filter(
+                                      (p) => p.id !== preset.id
+                                    ),
+                                    ...(uiSettings?.aiArchitectActiveSkeletonId === preset.id
+                                      ? { aiArchitectActiveSkeletonId: "" }
+                                      : {}),
+                                  })
+                                }
+                                style={{
+                                  border: "none",
+                                  background: "transparent",
+                                  padding: 0,
+                                  cursor: "pointer",
+                                  color: "var(--text-muted)",
+                                  fontSize: "0.72rem",
+                                }}
+                                title="删除预设"
+                              >
+                                ×
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                   <div>
                     <div style={{ fontSize: "0.78rem", fontWeight: 600, marginBottom: "0.5rem" }}>

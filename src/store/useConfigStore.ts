@@ -1,7 +1,7 @@
 import { parseRulesImport, prepareRulesImport, type RuleImportMode, type RuleValidationContext } from "@/services/ruleValidation";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { AIConfig, AI_PROVIDERS, AIProviderKey, AIProtocolType, AIDropdownSettings, CustomAIProvider, AICallPreset, AICallSettings, AIUsageStats, AITaggingConfig } from "@/types/ai";
+import { AIConfig, AI_PROVIDERS, AIProviderKey, AIProtocolType, AIDropdownSettings, CustomAIProvider, AICallPreset, AICallSettings, AIUsageStats, AITaggingConfig, CategorySkeletonPreset, ArchitectCorrectionExample } from "@/types/ai";
 import { getAPIKeySlot, getProviderMeta } from "@/services/aiService";
 import { CategorizationRule, RulesSettings } from "@/types/sidebery";
 import { DEFAULT_RULES_SETTINGS } from "@/services/ruleEngine";
@@ -67,6 +67,10 @@ export interface UISettings {
   aiArchitectCategoryBudget?: "auto" | "compact" | "detailed";
   aiArchitectUseAiTags?: boolean;
   aiArchitectUseRulePriors?: boolean;
+  aiArchitectSkipOutline?: boolean;
+  aiArchitectSkeletonPresets?: CategorySkeletonPreset[];
+  aiArchitectActiveSkeletonId?: string;
+  aiArchitectCorrections?: ArchitectCorrectionExample[];
   rulesLayoutMode?: RulesLayoutMode;
   rulesHideDisabled?: boolean;
   rulesOnlyWithHits?: boolean;
@@ -103,6 +107,10 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   aiArchitectCategoryBudget: "auto",
   aiArchitectUseAiTags: true,
   aiArchitectUseRulePriors: false,
+  aiArchitectSkipOutline: false,
+  aiArchitectSkeletonPresets: [],
+  aiArchitectActiveSkeletonId: "",
+  aiArchitectCorrections: [],
   rulesLayoutMode: "list",
   rulesHideDisabled: false,
   rulesOnlyWithHits: false,

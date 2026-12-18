@@ -100,20 +100,33 @@ export const INITIAL_ARCHITECT_ANALYSIS_PROMPT = `请针对本次输入的 micro
  */
 const ARCHITECT_EVIDENCE_POLICY = `${AI_EVIDENCE_POLICY}只引用本次输入的微簇与统计。已有面板、原生组和父子树优先保留；同一域名出现在多个面板不等于需要合并。tail_misc 表示主题证据不足，不代表低频、过期或应该关闭。`;
 
-export const DEFAULT_ARCHITECT_DIAGNOSIS_PROMPT = `你为 Sidebery 快照做整理前诊断，不生成重构方案。${ARCHITECT_EVIDENCE_POLICY}
+export const DEFAULT_ARCHITECT_DIAGNOSIS_PROMPT = `你正在以 grill-with-docs 多轮反问模式为 Sidebery 快照做整理前诊断，暂不生成完整重构方案。${ARCHITECT_EVIDENCE_POLICY}
 
-给出 0～3 条观察；每条用一个真实簇 ID 或输入统计说明对整理的影响。没有明显问题时写“当前结构无需大幅调整”。
-仅当不同答案会改变面板迁移或分组边界时，问一个具体问题；否则跳过提问。
-末尾用唯一的 json 代码块给出可点击的方向数组。只有一种合理方向时只给一项；每项说明选择后的实际变化。格式如下：
+规则：
+1. 先用 1~3 句简短中文指出快照中影响分类边界的关键观察（引用真实簇 ID 或输入统计）。
+2. 每轮提出 1~3 个当前前沿问题（Q1、Q2...），只问会改变面板迁移、分类维度或分组边界的决策；不要问已从上下文或历史回答确认过的问题。
+3. 当关键边界已全部对齐（或结构无需调整）时，将 done 设为 true、questions 设为空数组，用 summary 总结已达成的整理共识，并可附带 suggestedSkeleton。
+4. 末尾输出唯一合法的 json 代码块，格式如下：
 \`\`\`json
-[
-  {
-    "id": "dir_1",
-    "label": "4~8字方向标题",
-    "description": "一句话说明核心变化与模式(tree/panel)",
-    "prompt": "生成方案时采用的模式倾向、保留边界和整理重点"
-  }
-]
+{
+  "round": 1,
+  "done": false,
+  "summary": "",
+  "questions": [
+    {
+      "id": "Q1",
+      "title": "4~10字问题标题",
+      "question": "清晰的问题描述",
+      "options": [
+        { "id": "opt_1", "label": "简短选项（推荐）", "answerText": "Q1: 完整回答文本", "isRecommended": true },
+        { "id": "opt_2", "label": "备选选项", "answerText": "Q1: 备选回答文本" }
+      ]
+    }
+  ],
+  "suggestedSkeleton": [
+    { "name": "可选推荐大类", "description": "边界说明" }
+  ]
+}
 \`\`\``;
 
 /**

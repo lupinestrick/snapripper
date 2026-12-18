@@ -486,7 +486,21 @@ export const SchemeCard = React.memo(function SchemeCard({
                           ) : (
                             <AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 2 }} />
                           )}
-                          <span style={{ lineHeight: 1.45 }}>{issue.message}</span>
+                          <span style={{ lineHeight: 1.45, flex: 1 }}>{issue.message}</span>
+                          {issue.code === "mixed_topic_category" && onBatchSplitLargeClusters && (
+                            <Button
+                              variant="subtle"
+                              size="xs"
+                              disabled={isBatchSplitting}
+                              onClick={() => {
+                                setIssuesExpanded(false);
+                                onBatchSplitLargeClusters(scheme);
+                              }}
+                              style={{ fontSize: "0.68rem", minHeight: "auto", padding: "0.14rem 0.45rem", flexShrink: 0 }}
+                            >
+                              {isBatchSplitting ? "拆分中..." : "按骨架拆簇重分"}
+                            </Button>
+                          )}
                         </div>
                       );
                     })}

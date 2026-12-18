@@ -105,6 +105,7 @@ const UI_BOOLEAN_KEYS = [
   "hideEmptyPanels",
   "aiArchitectUseAiTags",
   "aiArchitectUseRulePriors",
+  "aiArchitectSkipOutline",
   "rulesHideDisabled",
   "rulesOnlyWithHits",
   "rulesShowSampleTitles",
@@ -553,6 +554,55 @@ export function normalizeConfigSections(
           recognized += 1;
         } else {
           warnings.push("忽略无效界面设置：ui.customExemptPatterns");
+        }
+        continue;
+      }
+      if (key === "aiArchitectActiveSkeletonId") {
+        if (typeof rawValue === "string") {
+          next[key] = rawValue.trim();
+          recognized += 1;
+        } else {
+          warnings.push("忽略无效界面设置：ui.aiArchitectActiveSkeletonId");
+        }
+        continue;
+      }
+      if (key === "aiArchitectSkeletonPresets") {
+        if (Array.isArray(rawValue)) {
+          next[key] = rawValue
+            .filter((p) => p && typeof p === "object" && typeof (p as any).id === "string" && typeof (p as any).name === "string")
+            .map((p: any) => ({
+              id: String(p.id).trim(),
+              name: String(p.name).trim(),
+              categories: Array.isArray(p.categories)
+                ? p.categories
+                    .map((c: any) => ({
+                      name: String(c?.name || "").trim(),
+                      ...(c?.description ? { description: String(c.description).trim() } : {}),
+                    }))
+                    .filter((c: { name: string }) => c.name.length > 0)
+                : [],
+            }))
+            .filter((p) => p.id && p.name);
+          recognized += 1;
+        } else {
+          warnings.push("忽略无效界面设置：ui.aiArchitectSkeletonPresets");
+        }
+        continue;
+      }
+      if (key === "aiArchitectCorrections") {
+        if (Array.isArray(rawValue)) {
+          next[key] = rawValue
+            .filter((e) => e && typeof e === "object" && (e as any).clusterLabel && (e as any).targetCategory)
+            .map((e: any) => ({
+              clusterLabel: String(e.clusterLabel).trim(),
+              domains: Array.isArray(e.domains) ? e.domains.map((d: unknown) => String(d).trim()).filter(Boolean).slice(0, 3) : [],
+              targetCategory: String(e.targetCategory).trim(),
+              timestamp: typeof e.timestamp === "number" ? e.timestamp : Date.now(),
+            }))
+            .slice(0, 12);
+          recognized += 1;
+        } else {
+          warnings.push("忽略无效界面设置：ui.aiArchitectCorrections");
         }
         continue;
       }

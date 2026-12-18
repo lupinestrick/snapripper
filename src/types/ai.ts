@@ -316,12 +316,65 @@ export interface ThinkingTrace {
   steps: ThinkingTraceStep[];
 }
 
+export interface CategorySkeletonItem {
+  name: string;
+  description?: string;
+}
+
+export interface CategorySkeletonPreset {
+  id: string;
+  name: string;
+  categories: CategorySkeletonItem[];
+}
+
+export interface ArchitectCorrectionExample {
+  clusterLabel: string;
+  domains: string[];
+  targetCategory: string;
+  timestamp: number;
+}
+
+export interface SchemeOutlineCategory {
+  name: string;
+  description?: string;
+  expectedThemes: string[];
+}
+
+export interface SchemeOutline {
+  categories: SchemeOutlineCategory[];
+  notes?: string;
+}
+
+export interface ArchitectGrillOption {
+  id: string;
+  label: string;
+  answerText: string;
+  isRecommended?: boolean;
+}
+
+export interface ArchitectGrillQuestion {
+  id: string;
+  title: string;
+  question: string;
+  options: ArchitectGrillOption[];
+}
+
+export interface ArchitectGrillRound {
+  round: number;
+  done: boolean;
+  summary?: string;
+  questions: ArchitectGrillQuestion[];
+  suggestedSkeleton?: CategorySkeletonItem[];
+}
+
 export interface AIChatMessage {
   id: string;
   sender: "user" | "assistant" | "system";
   timestamp: number;
   text: string;
   schemes?: ReorganizationScheme[];
+  outline?: SchemeOutline;
+  grillRound?: ArchitectGrillRound;
   directionChips?: ArchitectDirectionChip[];
   mergeReport?: AIMergeReport;
   schemeReports?: Record<string, ClusterCompressionReport>;
