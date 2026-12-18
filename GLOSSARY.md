@@ -24,6 +24,14 @@ _Avoid_: Topic tag
 A proposed mapping from **Micro-Clusters** to target categories produced by **AI Architect**.
 _Avoid_: Rule set
 
+**Category Skeleton**:
+A user-defined or preset list of target category names and boundary descriptions that anchors **AI Architect** naming and grouping.
+_Avoid_: Hard rule, tag vocabulary
+
+**Scheme Outline**:
+A lightweight intermediate category plan (names, boundaries, and expected themes) confirmed before full **Micro-Cluster** assignment in two-stage generation.
+_Avoid_: Final scheme, draft diff
+
 **Scheme Quality**:
 The structural health and **Topic Tag** coherence evaluation of a **Reorganization Scheme** used to detect fragmentation, mixed catch-all categories, and misassignments.
 _Avoid_: Rule validation
