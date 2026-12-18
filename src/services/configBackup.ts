@@ -88,6 +88,7 @@ const UI_ENUM_VALUES: Record<string, readonly string[]> = {
   workbenchPanelLayout: ["vertical", "horizontal", "dropdown", "sidebar"],
   aiChatHistoryLayout: ["horizontal", "dropdown", "sidebar"],
   aiArchitectCategoryBudget: ["auto", "compact", "detailed"],
+  aiArchitectFlowMode: ["grill", "outline", "direct"],
   rulesLayoutMode: ["list", "grid"],
   dedupKeepStrategy: ["first", "last", "deepest"],
 };

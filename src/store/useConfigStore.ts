@@ -68,6 +68,7 @@ export interface UISettings {
   aiArchitectUseAiTags?: boolean;
   aiArchitectUseRulePriors?: boolean;
   aiArchitectSkipOutline?: boolean;
+  aiArchitectFlowMode?: "grill" | "outline" | "direct";
   aiArchitectSkeletonPresets?: CategorySkeletonPreset[];
   aiArchitectActiveSkeletonId?: string;
   aiArchitectCorrections?: ArchitectCorrectionExample[];
@@ -108,6 +109,7 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   aiArchitectUseAiTags: true,
   aiArchitectUseRulePriors: false,
   aiArchitectSkipOutline: false,
+  aiArchitectFlowMode: "outline",
   aiArchitectSkeletonPresets: [],
   aiArchitectActiveSkeletonId: "",
   aiArchitectCorrections: [],

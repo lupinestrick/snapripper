@@ -372,6 +372,14 @@ export function AIPage() {
   const architectUseAiTags = uiSettings?.aiArchitectUseAiTags ?? true;
   const architectUseRulePriors = uiSettings?.aiArchitectUseRulePriors ?? false;
   const architectSkipOutline = uiSettings?.aiArchitectSkipOutline ?? false;
+  const architectFlowMode: "grill" | "outline" | "direct" =
+    uiSettings?.aiArchitectFlowMode || (architectSkipOutline ? "direct" : "outline");
+  const setArchitectFlowMode = (mode: "grill" | "outline" | "direct") => {
+    setUISettings({
+      aiArchitectFlowMode: mode,
+      aiArchitectSkipOutline: mode === "direct",
+    });
+  };
   const skeletonPresets = uiSettings?.aiArchitectSkeletonPresets || [];
   const activeSkeletonId = uiSettings?.aiArchitectActiveSkeletonId || "";
   const correctionExamples = uiSettings?.aiArchitectCorrections || [];
@@ -655,7 +663,8 @@ export function AIPage() {
     rawPromptOverride?: string,
     displayLabel?: string,
     overrideScheme?: ReorganizationScheme,
-    confirmedOutline?: SchemeOutline
+    confirmedOutline?: SchemeOutline,
+    forceOutlineOverride?: boolean
   ) => {
     const promptForAI = (rawPromptOverride || inputPrompt).trim();
     if (!promptForAI && !rawPromptOverride) return;
@@ -667,6 +676,15 @@ export function AIPage() {
     }
 
     if (!rawPromptOverride && activeGrillMsg?.grillRound && !activeGrillMsg.grillRound.done) {
+      setInputPrompt("");
+      if (textareaRef.current) {
+        textareaRef.current.style.height = "auto";
+      }
+      await handleRunDiagnosis(promptForAI);
+      return;
+    }
+
+    if (!rawPromptOverride && aiChatMessages.length === 0 && architectFlowMode === "grill") {
       setInputPrompt("");
       if (textareaRef.current) {
         textareaRef.current.style.height = "auto";
@@ -819,7 +837,11 @@ export function AIPage() {
     };
 
     try {
-      if (isFreshGeneration && !architectSkipOutline && !confirmedOutline) {
+      const shouldGenerateOutline =
+        forceOutlineOverride !== undefined
+          ? forceOutlineOverride
+          : !architectSkipOutline;
+      if (isFreshGeneration && shouldGenerateOutline && !confirmedOutline) {
         const { text: outlineText, outline } = await sendArchitectOutlineRequest(
           { ...aiConfig, callSettings: aiCallSettings },
           scopedReport,
@@ -2103,13 +2125,24 @@ export function AIPage() {
                     style={{
                       display: "flex",
                       flexWrap: "wrap",
-                      justifyContent: "flex-end",
+                      justifyContent: "space-between",
                       alignItems: "center",
-                      gap: "0.45rem",
+                      gap: "0.5rem",
                       borderTop: "1px solid var(--border-subtle)",
                       paddingTop: "0.65rem",
                     }}
                   >
+                    <SegmentGroup
+                      size="sm"
+                      value={architectSkipOutline ? "direct" : "outline"}
+                      onChange={(val) => setArchitectFlowMode(val as "outline" | "direct")}
+                      options={[
+                        { value: "outline", label: "先出大纲" },
+                        { value: "direct", label: "直出方案" },
+                      ]}
+                    />
+
+                    <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.45rem" }}>
                     <Button
                       variant="outline"
                       size="xs"
@@ -2134,11 +2167,15 @@ export function AIPage() {
                         selectedDirection
                           ? handleSendMessage(
                               selectedDirection.prompt,
-                              `按「${selectedDirection.label}」方向生成重构方案`
+                              architectSkipOutline
+                                ? `按「${selectedDirection.label}」方向直接生成方案`
+                                : `按「${selectedDirection.label}」方向生成大纲`
                             )
                           : handleSendMessage(
                               INITIAL_ARCHITECT_ANALYSIS_PROMPT,
-                              "分析当前快照结构并生成重构选项"
+                              architectSkipOutline
+                                ? "分析当前快照结构并直接生成方案"
+                                : "分析当前快照结构并生成分类大纲"
                             )
                       }
                       disabled={isGenerating}
@@ -2152,10 +2189,15 @@ export function AIPage() {
                         <Sparkles size={13} />
                         <span>
                           {selectedDirection
-                            ? `按「${selectedDirection.label}」生成方案`
-                            : "直接生成重构方案"}
+                            ? architectSkipOutline
+                              ? `按「${selectedDirection.label}」生成方案`
+                              : `按「${selectedDirection.label}」生成大纲`
+                            : architectSkipOutline
+                              ? "直接生成重构方案"
+                              : "生成分类大纲"}
                         </span>
                       </Button>
+                    </div>
                   </div>
                 </Card.Root>
               ) : (
@@ -2529,6 +2571,33 @@ export function AIPage() {
                       暂不生成
                     </Button>
                     <Button
+                      variant="outline"
+                      size="xs"
+                      pill
+                      disabled={isGenerating}
+                      onClick={() => {
+                        const suggested = activeGrillMsg.grillRound?.suggestedSkeleton;
+                        if (suggested && suggested.length > 0 && activeSkeletonCategories.length === 0) {
+                          setSkeletonDraftText(
+                            suggested.map((c) => (c.description ? `${c.name}: ${c.description}` : c.name)).join("\n")
+                          );
+                        }
+                        setDismissedGrillMsgId(activeGrillMsg.id);
+                        handleSendMessage(
+                          activeGrillMsg.grillRound?.summary
+                            ? `已确认以下共识，请跳过大纲直接生成方案：${activeGrillMsg.grillRound.summary}`
+                            : "已确认以上多轮对齐结论，请跳过大纲直接生成方案。",
+                          "跳过大纲，直出完整方案",
+                          undefined,
+                          undefined,
+                          false
+                        );
+                      }}
+                      style={{ fontSize: "0.72rem" }}
+                    >
+                      直出完整方案
+                    </Button>
+                    <Button
                       variant="solid"
                       size="xs"
                       pill
@@ -2543,14 +2612,17 @@ export function AIPage() {
                         setDismissedGrillMsgId(activeGrillMsg.id);
                         handleSendMessage(
                           activeGrillMsg.grillRound?.summary
-                            ? `已确认以下共识，请开始生成：${activeGrillMsg.grillRound.summary}`
-                            : "已确认以上多轮对齐结论，请开始生成。",
-                          "确认共识并开始生成"
+                            ? `已确认以下共识，请先生成分类大纲：${activeGrillMsg.grillRound.summary}`
+                            : "已确认以上多轮对齐结论，请先生成分类大纲。",
+                          "按共识先生成大纲",
+                          undefined,
+                          undefined,
+                          true
                         );
                       }}
                       style={{ fontSize: "0.72rem" }}
                     >
-                      确认生成
+                      先生成大纲
                     </Button>
                   </div>
                 </div>
@@ -2786,9 +2858,10 @@ export function AIPage() {
                       <span style={{ fontSize: "0.71rem", color: "var(--text-muted)" }}>生成流程</span>
                       <SegmentGroup
                         size="sm"
-                        value={architectSkipOutline ? "direct" : "outline"}
-                        onChange={(val) => setUISettings({ aiArchitectSkipOutline: val === "direct" })}
+                        value={architectFlowMode}
+                        onChange={(val) => setArchitectFlowMode(val as "grill" | "outline" | "direct")}
                         options={[
+                          { value: "grill", label: "先反问" },
                           { value: "outline", label: "先出大纲" },
                           { value: "direct", label: "直出方案" },
                         ]}
