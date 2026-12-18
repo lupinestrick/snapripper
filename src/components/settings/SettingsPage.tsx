@@ -222,6 +222,7 @@ export function SettingsPage() {
   const [newStatusTagInput, setNewStatusTagInput] = useState("");
   const [isGeneratingVocab, setIsGeneratingVocab] = useState(false);
   const [suggestedVocab, setSuggestedVocab] = useState<string[] | null>(null);
+  const [selectedSuggestedVocab, setSelectedSuggestedVocab] = useState<string[]>([]);
   const [isModelSectionExpanded, setIsModelSectionExpanded] = useState(() => !aiConfig.apiKey);
   const [isCallLimitsExpanded, setIsCallLimitsExpanded] = useState(false);
   const [isPromptsExpanded, setIsPromptsExpanded] = useState(false);
@@ -284,7 +285,7 @@ export function SettingsPage() {
   const [fullscreenPromptKey, setFullscreenPromptKey] = useState<PromptTemplateKey | null>(null);
   const [newExemptInput, setNewExemptInput] = useState("");
   const exemptPatternList = uiSettings?.customExemptPatterns || [];
-  const handleGenerateVocab = async () => {
+  const handleGenerateVocab = async (excludeTags?: string[]) => {
     if (isGeneratingVocab) return;
     if (!taggingSnapshot || taggingAllTabs.length === 0) {
       toast.warning("请先在工作台导入或加载 Sidebery 快照");
@@ -303,6 +304,7 @@ export function SettingsPage() {
         report,
         taggingConfig,
         {
+          excludeTags,
           onUsage: (u) => useConfigStore.getState().recordAIUsage(u),
         }
       );
@@ -310,7 +312,9 @@ export function SettingsPage() {
         toast.info("AI 未返回有效主题词，请稍后重试");
         return;
       }
+      const existingSet = new Set(taggingConfig.vocabulary);
       setSuggestedVocab(suggested);
+      setSelectedSuggestedVocab(suggested.filter((tag) => !existingSet.has(tag)));
     } catch (err: any) {
       toast.error(`生成词表失败: ${err?.message || "请求异常"}`);
     } finally {
@@ -2377,7 +2381,7 @@ export function SettingsPage() {
                   size="xs"
                   pill
                   disabled={isGeneratingVocab || !taggingSnapshot}
-                  onClick={handleGenerateVocab}
+                  onClick={() => handleGenerateVocab()}
                   title={!taggingSnapshot ? "请先在工作台加载快照" : "基于当前快照微簇摘要用 AI 提炼 10~15 个主题标签"}
                   style={{ fontSize: "0.72rem" }}
                 >
@@ -2393,6 +2397,7 @@ export function SettingsPage() {
                     resetAITaggingConfig();
                     setAITaggingConfig({ enabled: taggingConfig.enabled });
                     setSuggestedVocab(null);
+                    setSelectedSuggestedVocab([]);
                     toast.info("已恢复默认打标参数与词表");
                   }}
                   style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}
@@ -2403,73 +2408,146 @@ export function SettingsPage() {
               </div>
             </div>
 
-            {suggestedVocab && suggestedVocab.length > 0 && (
-              <div
-                style={{
-                  borderRadius: "var(--radius-sm)",
-                  border: "1px solid var(--border-card)",
-                  backgroundColor: "var(--bg-card)",
-                  padding: "0.6rem 0.7rem",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "0.45rem",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
-                  <span style={{ fontSize: "0.73rem", fontWeight: 600, color: "var(--accent-text)" }}>
-                    AI 建议词表预览 ({suggestedVocab.length})
-                  </span>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
-                    <Button
-                      type="button"
-                      variant="solid"
-                      size="xs"
-                      pill
-                      onClick={() => {
-                        const merged = normalizeTagVocabulary([...taggingConfig.vocabulary, ...suggestedVocab]);
-                        setAITaggingConfig({ vocabulary: merged });
-                        setSuggestedVocab(null);
-                        toast.success(`已追加合并，当前词表共 ${merged.length} 项`);
-                      }}
-                      style={{ fontSize: "0.7rem", minHeight: "auto", padding: "0.16rem 0.55rem" }}
-                    >
-                      追加合并
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      pill
-                      onClick={() => {
-                        setAITaggingConfig({ vocabulary: suggestedVocab });
-                        setSuggestedVocab(null);
-                        toast.success(`已替换为 ${suggestedVocab.length} 个新词`);
-                      }}
-                      style={{ fontSize: "0.7rem", minHeight: "auto", padding: "0.16rem 0.55rem" }}
-                    >
-                      替换现有
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      pill
-                      onClick={() => setSuggestedVocab(null)}
-                      style={{ fontSize: "0.7rem", minHeight: "auto", padding: "0.16rem 0.45rem", color: "var(--text-muted)" }}
-                    >
-                      取消
-                    </Button>
+            {suggestedVocab && suggestedVocab.length > 0 && (() => {
+              const existingSet = new Set(taggingConfig.vocabulary);
+              const newTags = suggestedVocab.filter((tag) => !existingSet.has(tag));
+              const selectedSet = new Set(selectedSuggestedVocab);
+              const selectedCount = selectedSuggestedVocab.length;
+              return (
+                <div
+                  style={{
+                    borderRadius: "var(--radius-md)",
+                    border: "1px solid var(--border-card)",
+                    backgroundColor: "var(--bg-card)",
+                    padding: "0.65rem 0.75rem",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "0.5rem",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
+                      <span style={{ fontSize: "0.73rem", fontWeight: 600, color: "var(--accent-text)" }}>
+                        AI 建议词表（已选 {selectedCount}/{suggestedVocab.length}）
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSuggestedVocab(newTags)}
+                        style={{ border: "none", background: "transparent", padding: 0, fontSize: "0.69rem", color: "var(--text-muted)", cursor: "pointer" }}
+                      >
+                        全选新词
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSuggestedVocab([])}
+                        style={{ border: "none", background: "transparent", padding: 0, fontSize: "0.69rem", color: "var(--text-muted)", cursor: "pointer" }}
+                      >
+                        清空
+                      </button>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        pill
+                        disabled={isGeneratingVocab}
+                        onClick={() =>
+                          handleGenerateVocab([...taggingConfig.vocabulary, ...suggestedVocab])
+                        }
+                        style={{ fontSize: "0.7rem", minHeight: "auto", padding: "0.16rem 0.45rem", color: "var(--text-muted)" }}
+                      >
+                        换一批
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="solid"
+                        size="xs"
+                        pill
+                        disabled={selectedCount === 0}
+                        onClick={() => {
+                          const merged = normalizeTagVocabulary([...taggingConfig.vocabulary, ...selectedSuggestedVocab]);
+                          setAITaggingConfig({ vocabulary: merged });
+                          setSuggestedVocab(null);
+                          setSelectedSuggestedVocab([]);
+                          toast.success(`已添加 ${selectedCount} 个标签，当前词表共 ${merged.length} 项`);
+                        }}
+                        style={{ fontSize: "0.7rem", minHeight: "auto", padding: "0.16rem 0.55rem" }}
+                      >
+                        添加所选 ({selectedCount})
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        pill
+                        disabled={selectedCount === 0}
+                        onClick={() => {
+                          const next = normalizeTagVocabulary(selectedSuggestedVocab);
+                          setAITaggingConfig({ vocabulary: next });
+                          setSuggestedVocab(null);
+                          setSelectedSuggestedVocab([]);
+                          toast.success(`已替换为所选的 ${next.length} 个标签`);
+                        }}
+                        style={{ fontSize: "0.7rem", minHeight: "auto", padding: "0.16rem 0.55rem" }}
+                      >
+                        替换为所选 ({selectedCount})
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        pill
+                        onClick={() => {
+                          setSuggestedVocab(null);
+                          setSelectedSuggestedVocab([]);
+                        }}
+                        style={{ fontSize: "0.7rem", minHeight: "auto", padding: "0.16rem 0.45rem", color: "var(--text-muted)" }}
+                      >
+                        取消
+                      </Button>
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                    {suggestedVocab.map((tag) => {
+                      const alreadyExists = existingSet.has(tag);
+                      const isSelected = selectedSet.has(tag);
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() =>
+                            setSelectedSuggestedVocab((prev) =>
+                              prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+                            )
+                          }
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "0.28rem",
+                            padding: "0.2rem 0.55rem",
+                            borderRadius: "9999px",
+                            fontSize: "0.72rem",
+                            cursor: "pointer",
+                            border: isSelected ? "1px solid var(--accent)" : "1px solid var(--border-subtle)",
+                            backgroundColor: isSelected ? "var(--accent-subtle)" : "var(--bg-subtle)",
+                            color: isSelected ? "var(--accent-text)" : "var(--text-muted)",
+                            fontWeight: isSelected ? 600 : 400,
+                            opacity: alreadyExists && !isSelected ? 0.65 : 1,
+                          }}
+                        >
+                          <span>{isSelected ? "✓" : "+"} #{tag}</span>
+                          {alreadyExists && (
+                            <span style={{ fontSize: "0.62rem", opacity: 0.8 }}>已有</span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}>
-                  {suggestedVocab.map((tag) => (
-                    <Badge key={tag} variant="subtle" size="sm" style={{ fontSize: "0.72rem" }}>
-                      #{tag}
-                    </Badge>
-                  ))}
-                </div>
-              </div>
-            )}
+              );
+            })()}
 
             <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
               {taggingConfig.vocabulary.map((tag) => {

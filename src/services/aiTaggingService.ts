@@ -906,18 +906,22 @@ export function buildClassificationFromTabTags(
  */
 export function buildVocabularySuggestionPrompt(
   clusterReport: ClusterCompressionReport,
-  taggingConfig?: Partial<AITaggingConfig>
+  taggingConfig?: Partial<AITaggingConfig>,
+  excludeTags?: string[]
 ): { systemPrompt: string; userPrompt: string } {
   const statusList = Array.from(getStatusTagSet(taggingConfig));
+  const excludeList = normalizeTagVocabulary(excludeTags || []).slice(0, 40);
   const excludeNote =
     statusList.length > 0 ? `不要输出工作流状态词（例如：${statusList.join("、")}）。` : "";
+  const avoidNote =
+    excludeList.length > 0 ? `\n4. 尽量避开以下已有或已看过的词，给出新的互补主题：${excludeList.join("、")}。` : "";
 
   const systemPrompt = `你是浏览器标签页词表设计助手。请根据快照的微簇摘要提炼 10~15 个简洁、可复用的中文主题标签（每个 2~6 字）。${AI_EVIDENCE_POLICY}
 要求：
 1. 覆盖输入中出现的主要领域与主题，不要编造不存在的类别。
 2. 标签之间语义清晰互斥，避免近义词重复。
-3. ${excludeNote}
-4. 仅输出一个合法的 \`\`\`json ["标签1", "标签2", ...] \`\`\` 字符串数组。`;
+3. ${excludeNote}${avoidNote}
+5. 仅输出一个合法的 \`\`\`json ["标签1", "标签2", ...] \`\`\` 字符串数组。`;
 
   const lines = (clusterReport.clusters || [])
     .slice(0, 35)
@@ -966,9 +970,13 @@ export async function generateTagVocabularyWithAI(
   config: AIConfig,
   clusterReport: ClusterCompressionReport,
   taggingConfig?: Partial<AITaggingConfig>,
-  options?: AICallOptions
+  options?: AICallOptions & { excludeTags?: string[] }
 ): Promise<string[]> {
-  const { systemPrompt, userPrompt } = buildVocabularySuggestionPrompt(clusterReport, taggingConfig);
+  const { systemPrompt, userPrompt } = buildVocabularySuggestionPrompt(
+    clusterReport,
+    taggingConfig,
+    options?.excludeTags
+  );
   const raw = await sendAIConversationRequest(
     config,
     systemPrompt,

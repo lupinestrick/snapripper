@@ -405,6 +405,11 @@ export function runAiTaggingTests(): boolean {
   );
 
   const vocabPrompt = buildVocabularySuggestionPrompt(verifyClusterReport, baseConfig);
+  const vocabPromptWithExclude = buildVocabularySuggestionPrompt(
+    verifyClusterReport,
+    baseConfig,
+    ["AI工具", "前端开发"]
+  );
   const parsedVocab = parseVocabularySuggestionResponse(
     `<think>thinking</think>\n\`\`\`json\n["#前端开发", "AI工具", "待读", "前端开发", "文档资料", "视频娱乐"]\n\`\`\``,
     { ...baseConfig, statusTags: ["待读", "待归档"] }
@@ -412,6 +417,8 @@ export function runAiTaggingTests(): boolean {
   assert(
     vocabPrompt.systemPrompt.includes("10~15") &&
       vocabPrompt.userPrompt.includes("docs.example") &&
+      vocabPromptWithExclude.systemPrompt.includes("AI工具") &&
+      vocabPromptWithExclude.systemPrompt.includes("前端开发") &&
       parsedVocab.includes("前端开发") &&
       parsedVocab.includes("AI工具") &&
       !parsedVocab.includes("待读") &&
