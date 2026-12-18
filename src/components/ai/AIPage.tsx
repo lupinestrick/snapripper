@@ -1787,7 +1787,7 @@ export function AIPage() {
                     overflow: "hidden",
                     borderRadius: "0.9rem",
                     display: "grid",
-                    gridTemplateColumns: "minmax(200px, 34%) 1fr",
+                    gridTemplateColumns: "minmax(220px, 38%) 1fr",
                   }}
                 >
                   {/* Left: Calm snapshot telemetry & tag actions */}
@@ -1863,6 +1863,108 @@ export function AIPage() {
                         </div>
                       )}
                     </div>
+
+                    {selectedDirection && (
+                      <div
+                        style={{
+                          borderRadius: "0.65rem",
+                          border: "1px solid var(--border-card)",
+                          backgroundColor: "var(--bg-card)",
+                          padding: "0.55rem 0.65rem",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "0.4rem",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.3rem", flexWrap: "wrap" }}>
+                          <span style={{ fontSize: "0.7rem", fontWeight: 600, color: "var(--text-main)" }}>
+                            目标分类骨架
+                          </span>
+                          <div style={{ display: "flex", alignItems: "center", gap: "0.2rem", flexWrap: "wrap" }}>
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              pill
+                              onClick={() => {
+                                const imported = importSkeletonFromSnapshot(allTabs, rawSnapshot?.panels);
+                                if (imported.length === 0) {
+                                  toast.info("当前快照暂无非主面板或顶级分组可导入");
+                                  return;
+                                }
+                                setUISettings({ aiArchitectActiveSkeletonId: "" });
+                                setSkeletonDraftText(
+                                  imported.map((c) => (c.description ? `${c.name}: ${c.description}` : c.name)).join("\n")
+                                );
+                              }}
+                              style={{ fontSize: "0.65rem", minHeight: "auto", padding: "0.12rem 0.35rem" }}
+                            >
+                              导入
+                            </Button>
+                            {activeSkeletonCategories.length > 0 && (
+                              <Button
+                                variant="ghost"
+                                size="xs"
+                                pill
+                                onClick={() => {
+                                  const presetName = `骨架 ${skeletonPresets.length + 1}`;
+                                  const newPreset: CategorySkeletonPreset = {
+                                    id: `skel_${Date.now()}`,
+                                    name: presetName,
+                                    categories: activeSkeletonCategories,
+                                  };
+                                  setUISettings({
+                                    aiArchitectSkeletonPresets: [...skeletonPresets, newPreset],
+                                    aiArchitectActiveSkeletonId: newPreset.id,
+                                  });
+                                  toast.success(`已保存预设「${presetName}」`);
+                                }}
+                                style={{ fontSize: "0.65rem", minHeight: "auto", padding: "0.12rem 0.35rem" }}
+                              >
+                                保存
+                              </Button>
+                            )}
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              pill
+                              disabled={isGenerating}
+                              onClick={() => {
+                                setSkeletonDraftText("");
+                                setUISettings({ aiArchitectActiveSkeletonId: "" });
+                                handleSendMessage(
+                                  selectedDirection.prompt,
+                                  `跳过骨架，按「${selectedDirection.label}」生成重构方案`,
+                                  undefined,
+                                  undefined,
+                                  false
+                                );
+                              }}
+                              style={{ fontSize: "0.65rem", minHeight: "auto", padding: "0.12rem 0.35rem", color: "var(--accent-text)" }}
+                            >
+                              跳过
+                            </Button>
+                          </div>
+                        </div>
+                        {skeletonPresets.length > 0 && (
+                          <UnifiedSelect
+                            value={activeSkeletonId}
+                            onChange={(val) => setUISettings({ aiArchitectActiveSkeletonId: val })}
+                            controlWidth="100%"
+                            options={[
+                              { value: "", label: "自定义骨架" },
+                              ...skeletonPresets.map((p) => ({ value: p.id, label: p.name })),
+                            ]}
+                          />
+                        )}
+                        <Textarea
+                          rows={2}
+                          value={skeletonDraftText}
+                          onChange={(e) => setSkeletonDraftText(e.target.value)}
+                          placeholder="留空自动规划，或每行写一个分类名"
+                          style={{ width: "100%", fontSize: "0.71rem", resize: "vertical" }}
+                        />
+                      </div>
+                    )}
 
                     {(aiTaggingConfig?.enabled || architectTagSignals.rawTaggedTabCount > 0 || aiTaggingTask.isRunning) && (
                       <div style={{ display: "flex", alignItems: "center", gap: "0.3rem", flexWrap: "wrap" }}>
@@ -1970,107 +2072,6 @@ export function AIPage() {
                       })}
                     </div>
 
-                    {selectedDirection && (
-                      <div
-                        style={{
-                          borderRadius: "0.75rem",
-                          border: "1px solid var(--border-card)",
-                          backgroundColor: "var(--bg-subtle)",
-                          padding: "0.65rem 0.75rem",
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: "0.45rem",
-                        }}
-                      >
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.45rem", flexWrap: "wrap" }}>
-                          <span style={{ fontSize: "0.72rem", fontWeight: 600 }}>
-                            目标分类骨架（可选）
-                          </span>
-                          <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
-                            {skeletonPresets.length > 0 && (
-                              <UnifiedSelect
-                                value={activeSkeletonId}
-                                onChange={(val) => setUISettings({ aiArchitectActiveSkeletonId: val })}
-                                controlWidth="128px"
-                                options={[
-                                  { value: "", label: "自定义骨架" },
-                                  ...skeletonPresets.map((p) => ({ value: p.id, label: p.name })),
-                                ]}
-                              />
-                            )}
-                            <Button
-                              variant="ghost"
-                              size="xs"
-                              pill
-                              onClick={() => {
-                                const imported = importSkeletonFromSnapshot(allTabs, rawSnapshot?.panels);
-                                if (imported.length === 0) {
-                                  toast.info("当前快照暂无非主面板或顶级分组可导入");
-                                  return;
-                                }
-                                setUISettings({ aiArchitectActiveSkeletonId: "" });
-                                setSkeletonDraftText(
-                                  imported.map((c) => (c.description ? `${c.name}: ${c.description}` : c.name)).join("\n")
-                                );
-                              }}
-                              style={{ fontSize: "0.68rem", minHeight: "auto", padding: "0.16rem 0.45rem" }}
-                            >
-                              从快照导入
-                            </Button>
-                            {activeSkeletonCategories.length > 0 && (
-                              <Button
-                                variant="ghost"
-                                size="xs"
-                                pill
-                                onClick={() => {
-                                  const presetName = `骨架 ${skeletonPresets.length + 1}`;
-                                  const newPreset: CategorySkeletonPreset = {
-                                    id: `skel_${Date.now()}`,
-                                    name: presetName,
-                                    categories: activeSkeletonCategories,
-                                  };
-                                  setUISettings({
-                                    aiArchitectSkeletonPresets: [...skeletonPresets, newPreset],
-                                    aiArchitectActiveSkeletonId: newPreset.id,
-                                  });
-                                  toast.success(`已保存预设「${presetName}」`);
-                                }}
-                                style={{ fontSize: "0.68rem", minHeight: "auto", padding: "0.16rem 0.45rem" }}
-                              >
-                                保存预设
-                              </Button>
-                            )}
-                            <Button
-                              variant="ghost"
-                              size="xs"
-                              pill
-                              disabled={isGenerating}
-                              onClick={() => {
-                                setSkeletonDraftText("");
-                                setUISettings({ aiArchitectActiveSkeletonId: "" });
-                                handleSendMessage(
-                                  selectedDirection.prompt,
-                                  `跳过骨架，按「${selectedDirection.label}」生成重构方案`,
-                                  undefined,
-                                  undefined,
-                                  false
-                                );
-                              }}
-                              style={{ fontSize: "0.68rem", minHeight: "auto", padding: "0.16rem 0.5rem", color: "var(--accent-text)" }}
-                            >
-                              跳过并直接开始
-                            </Button>
-                          </div>
-                        </div>
-                        <Textarea
-                          rows={2}
-                          value={skeletonDraftText}
-                          onChange={(e) => setSkeletonDraftText(e.target.value)}
-                          placeholder="留空则由 AI 自动规划；或每行写一个目标分类（如：工作项目: 需求文档与代码库）"
-                          style={{ width: "100%", fontSize: "0.74rem", resize: "vertical" }}
-                        />
-                      </div>
-                    )}
 
                     <div
                       style={{
