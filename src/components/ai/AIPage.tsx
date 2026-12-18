@@ -98,6 +98,9 @@ import {
   ExternalLink,
   Square,
   Copy,
+  GitBranch,
+  FolderKanban,
+  FileText,
 } from "lucide-react";
 
 function schemeGradeColor(grade: SchemeGrade): string {
@@ -1778,439 +1781,354 @@ export function AIPage() {
               {rawSnapshot && clusterReport ? (
                 <Card.Root
                   surface="surface"
-                  padding="1rem 1.15rem"
+                  padding="0"
                   style={{
                     width: "100%",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.85rem",
+                    overflow: "hidden",
+                    borderRadius: "0.9rem",
+                    display: "grid",
+                    gridTemplateColumns: "minmax(200px, 34%) 1fr",
                   }}
                 >
-                  {/* Segment 1: Snapshot Structural Health Telemetry + Inline Tag Signal */}
+                  {/* Left: Calm snapshot telemetry & tag actions */}
                   <div
                     style={{
+                      padding: "1.15rem",
+                      backgroundColor: "var(--bg-subtle)",
+                      borderRight: "1px solid var(--border-subtle)",
                       display: "flex",
                       flexDirection: "column",
-                      gap: "0.45rem",
+                      justifyContent: "space-between",
+                      gap: "1rem",
                     }}
                   >
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        flexWrap: "wrap",
-                        gap: "0.5rem",
-                      }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.86rem", fontWeight: 700, color: "var(--text-main)" }}>
-                        <Compass size={15} style={{ color: "var(--accent)" }} />
-                        <span>快照结构体检（0 Token）</span>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+                      <div style={{ fontSize: "0.74rem", fontWeight: 600, color: "var(--text-muted)" }}>
+                        快照概览
+                      </div>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.65rem" }}>
+                        <div>
+                          <div style={{ fontSize: "1.45rem", fontWeight: 700, lineHeight: 1.1, color: "var(--text-main)" }}>
+                            {clusterReport.clusters.length}
+                          </div>
+                          <div style={{ fontSize: "0.68rem", color: "var(--text-muted)", marginTop: "0.18rem" }}>微簇</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: "1.45rem", fontWeight: 700, lineHeight: 1.1, color: "var(--text-main)" }}>
+                            {clusterReport.nonExemptCount}
+                          </div>
+                          <div style={{ fontSize: "0.68rem", color: "var(--text-muted)", marginTop: "0.18rem" }}>有效页</div>
+                        </div>
                       </div>
 
                       {(aiTaggingConfig?.enabled || architectTagSignals.rawTaggedTabCount > 0 || aiTaggingTask.isRunning) && (
-                        <div style={{ display: "flex", alignItems: "center", gap: "0.3rem", flexWrap: "wrap" }}>
-                          <Button
-                            variant={quickIsTagging ? "subtle" : "outline"}
-                            size="xs"
-                            pill
-                            disabled={isGenerating || !rawSnapshot || allTabs.length === 0}
-                            onClick={() =>
-                              void handleQuickStartTagging(
-                                !quickIsTagging && quickTaggedCount > 0 && quickUntaggedCount > 0
-                              )
-                            }
-                            style={{ fontSize: "0.68rem", minHeight: "auto", padding: "0.18rem 0.55rem" }}
-                            title={
-                              quickIsTagging
-                                ? "中止当前 AI 打标任务"
-                                : quickTaggedCount > 0 && quickUntaggedCount > 0
-                                  ? `增量补标剩余 ${quickUntaggedCount} 个未打标页面`
-                                  : "直接在当前页面运行全局 AI 主题打标"
-                            }
-                          >
-                            {quickIsTagging ? (
-                              <Loader2 size={10} className="animate-spin" />
-                            ) : (
-                              <Tag size={10} />
-                            )}
-                            <span>
-                              {quickIsTagging
-                                ? "中止打标"
-                                : quickTaggedCount > 0 && quickUntaggedCount > 0
-                                  ? `补标 (${quickUntaggedCount})`
-                                  : quickTaggedCount > 0
-                                    ? "重新打标"
-                                    : "快捷打标"}
+                        <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem", fontSize: "0.71rem", color: "var(--text-muted)" }}>
+                          {aiTaggingTask.isRunning ? (
+                            <span style={{ color: "var(--accent-text)", display: "inline-flex", alignItems: "center", gap: "0.25rem" }}>
+                              <Loader2 size={11} className="animate-spin" />
+                              {aiTaggingTask.phase === "verify" ? "自检复核中" : "AI 打标中"} {quickTagProgressText}
                             </span>
-                          </Button>
-                          {architectTagSignals.rawTaggedTabCount > 0 && (
-                            <Button
-                              variant={architectUseAiTags ? "subtle" : "outline"}
-                              size="xs"
-                              pill
-                              disabled={isGenerating}
-                              onClick={() => setUISettings({ aiArchitectUseAiTags: !architectUseAiTags })}
-                              style={{ fontSize: "0.68rem", minHeight: "auto", padding: "0.18rem 0.5rem" }}
-                              title="切换是否将工作台主题标签注入 AI 架构师"
-                            >
-                              {architectUseAiTags ? "联动：开" : "联动：关"}
-                            </Button>
+                          ) : architectTagSignals.enabled && architectTagSignals.taggedTabCount > 0 ? (
+                            <>
+                              <span>
+                                标签覆盖{" "}
+                                {clusterReport.nonExemptCount > 0
+                                  ? Math.round((architectTagSignals.taggedTabCount / clusterReport.nonExemptCount) * 100)
+                                  : 0}
+                                %（{architectTagSignals.taggedTabCount}/{clusterReport.nonExemptCount}）
+                              </span>
+                              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.25rem" }}>
+                                {sharedTagSummaries.slice(0, 3).map((item) => (
+                                  <span
+                                    key={item.tag}
+                                    style={{
+                                      padding: "0.08rem 0.4rem",
+                                      borderRadius: "9999px",
+                                      backgroundColor: "var(--bg-card)",
+                                      border: "1px solid var(--border-subtle)",
+                                      color: "var(--text-main)",
+                                      fontSize: "0.67rem",
+                                    }}
+                                  >
+                                    #{item.tag}
+                                  </span>
+                                ))}
+                              </div>
+                            </>
+                          ) : !architectTagSignals.enabled && architectTagSignals.rawTaggedTabCount > 0 ? (
+                            <span>标签联动已关闭（{architectTagSignals.rawTaggedTabCount} 页）</span>
+                          ) : (
+                            <span>暂无主题标签信号</span>
                           )}
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            pill
-                            onClick={() => setActivePage("workbench")}
-                            style={{ fontSize: "0.68rem", color: "var(--text-muted)", minHeight: "auto", padding: "0.18rem 0.45rem" }}
-                            title="前往工作台查看与筛选标签"
-                          >
-                            <span>工作台</span>
-                            <ExternalLink size={10} />
-                          </Button>
                         </div>
                       )}
                     </div>
 
                     {(aiTaggingConfig?.enabled || architectTagSignals.rawTaggedTabCount > 0 || aiTaggingTask.isRunning) && (
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          flexWrap: "wrap",
-                          gap: "0.3rem",
-                          fontSize: "0.71rem",
-                          color: "var(--text-muted)",
-                        }}
-                      >
-                        <Tag size={12} style={{ color: architectTagSignals.enabled ? "var(--accent)" : "var(--text-muted)", flexShrink: 0 }} />
-                        {aiTaggingTask.isRunning ? (
-                          <span style={{ color: "var(--accent-text)", display: "inline-flex", alignItems: "center", gap: "0.25rem" }}>
-                            <Loader2 size={11} className="animate-spin" />
-                            {aiTaggingTask.phase === "verify" ? "自检复核中" : "AI 打标中"}{" "}
-                            {quickTagProgressText}
+                      <div style={{ display: "flex", alignItems: "center", gap: "0.3rem", flexWrap: "wrap" }}>
+                        <Button
+                          variant={quickIsTagging ? "subtle" : "outline"}
+                          size="xs"
+                          pill
+                          disabled={isGenerating || !rawSnapshot || allTabs.length === 0}
+                          onClick={() =>
+                            void handleQuickStartTagging(
+                              !quickIsTagging && quickTaggedCount > 0 && quickUntaggedCount > 0
+                            )
+                          }
+                          style={{ fontSize: "0.68rem", minHeight: "auto", padding: "0.18rem 0.55rem" }}
+                        >
+                          {quickIsTagging ? <Loader2 size={10} className="animate-spin" /> : <Tag size={10} />}
+                          <span>
+                            {quickIsTagging
+                              ? "中止打标"
+                              : quickTaggedCount > 0 && quickUntaggedCount > 0
+                                ? `补标 (${quickUntaggedCount})`
+                                : quickTaggedCount > 0
+                                  ? "重新打标"
+                                  : "快捷打标"}
                           </span>
-                        ) : architectTagSignals.enabled && architectTagSignals.taggedTabCount > 0 ? (
-                          <>
-                            <span>已注入 {architectTagSignals.taggedTabCount} 页主题标签</span>
-                            {sharedTagSummaries.slice(0, 3).map((item) => (
-                              <span
-                                key={item.tag}
-                                style={{
-                                  padding: "0.08rem 0.4rem",
-                                  borderRadius: "9999px",
-                                  backgroundColor: "var(--bg-card)",
-                                  border: "1px solid var(--border-subtle)",
-                                  color: "var(--text-main)",
-                                  fontSize: "0.68rem",
-                                }}
-                              >
-                                #{item.tag} ({item.count})
-                              </span>
-                            ))}
-                          </>
-                        ) : !architectTagSignals.enabled && architectTagSignals.rawTaggedTabCount > 0 ? (
-                          <span>标签联动已关闭（{architectTagSignals.rawTaggedTabCount} 页未注入）</span>
-                        ) : architectTagSignals.rawTaggedTabCount > 0 ? (
-                          <span>仅含工作流状态标签，未注入主题聚类</span>
-                        ) : (
-                          <span>暂无主题标签信号</span>
+                        </Button>
+                        {architectTagSignals.rawTaggedTabCount > 0 && (
+                          <Button
+                            variant={architectUseAiTags ? "subtle" : "outline"}
+                            size="xs"
+                            pill
+                            disabled={isGenerating}
+                            onClick={() => setUISettings({ aiArchitectUseAiTags: !architectUseAiTags })}
+                            style={{ fontSize: "0.68rem", minHeight: "auto", padding: "0.18rem 0.5rem" }}
+                          >
+                            {architectUseAiTags ? "联动：开" : "联动：关"}
+                          </Button>
                         )}
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          pill
+                          onClick={() => setActivePage("workbench")}
+                          style={{ fontSize: "0.68rem", color: "var(--text-muted)", minHeight: "auto", padding: "0.18rem 0.45rem" }}
+                        >
+                          <span>工作台</span>
+                          <ExternalLink size={10} />
+                        </Button>
                       </div>
                     )}
                   </div>
 
-                  {/* Segment 2: 2x2 Direction Strategy Selector (Click to reveal optional skeleton step, double-click to launch) */}
-                  <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "0.65rem" }}>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", marginBottom: "0.45rem" }}>
-                      <span style={{ fontSize: "0.72rem", fontWeight: 600, color: "var(--text-muted)" }}>
-                        选择整理方向（单击可补充分类骨架，双击直接开始）
-                      </span>
-                      {selectedDirection && (
-                        <button
-                          type="button"
-                          onClick={() => setSelectedDirectionId(null)}
-                          style={{
-                            border: "none",
-                            background: "transparent",
-                            padding: 0,
-                            fontSize: "0.7rem",
-                            color: "var(--accent-text)",
-                            cursor: "pointer",
-                          }}
-                        >
-                          清除选择
-                        </button>
-                      )}
-                    </div>
-                    <div className="sr-cq">
-                      <div className="sr-grid-2" style={{ gap: "0.45rem" }}>
-                        {DEFAULT_ARCHITECT_DIRECTION_CHIPS.map((chip) => {
+                  {/* Right: Stacked direction list, optional progressive skeleton, and action bar */}
+                  <div style={{ padding: "1.05rem 1.15rem", display: "flex", flexDirection: "column", gap: "0.75rem", minWidth: 0 }}>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+                      {DEFAULT_ARCHITECT_DIRECTION_CHIPS.map((chip) => {
                         const selected = selectedDirectionId === chip.id;
+                        const icon =
+                          chip.id === "tree" ? <GitBranch size={14} /> :
+                          chip.id === "panel" ? <FolderKanban size={14} /> :
+                          chip.id === "incremental" ? <Layers size={14} /> :
+                          <FileText size={14} />;
                         return (
                           <button
                             key={chip.id}
                             type="button"
                             aria-pressed={selected}
                             disabled={isGenerating}
-                            onClick={() =>
-                              setSelectedDirectionId((prev) => (prev === chip.id ? null : chip.id))
-                            }
-                            onDoubleClick={() =>
-                              handleSendMessage(chip.prompt, `按「${chip.label}」方向生成重构方案`)
-                            }
+                            onClick={() => setSelectedDirectionId((prev) => (prev === chip.id ? null : chip.id))}
+                            onDoubleClick={() => handleSendMessage(chip.prompt, `按「${chip.label}」方向生成重构方案`)}
                             title="单击设为此轮整理偏好并展开可选骨架；双击立即生成"
                             style={{
                               display: "flex",
                               alignItems: "center",
                               justifyContent: "space-between",
-                              gap: "0.5rem",
-                              padding: "0.58rem 0.75rem",
-                              borderRadius: "0.65rem",
-                              border: selected ? "1.5px solid var(--accent)" : "1px solid var(--border-subtle)",
-                              backgroundColor: selected
-                                ? "color-mix(in srgb, var(--accent) 8%, var(--bg-card))"
-                                : "var(--bg-card)",
+                              gap: "0.6rem",
+                              padding: "0.52rem 0.7rem",
+                              borderRadius: "0.6rem",
+                              border: selected ? "1px solid var(--accent)" : "1px solid transparent",
+                              backgroundColor: selected ? "var(--accent-subtle)" : "var(--bg-subtle)",
                               color: "var(--text-main)",
                               textAlign: "left",
                               cursor: "pointer",
                               transition: "border-color 0.15s ease, background-color 0.15s ease",
                             }}
                           >
-                            <div style={{ display: "flex", flexDirection: "column", gap: "0.14rem", minWidth: 0 }}>
-                              <span
-                                style={{
-                                  fontSize: "0.78rem",
-                                  fontWeight: 600,
-                                  color: selected ? "var(--accent-text)" : "var(--text-main)",
-                                }}
-                              >
-                                {chip.label}
+                            <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", minWidth: 0 }}>
+                              <span style={{ color: selected ? "var(--accent-text)" : "var(--text-muted)", display: "inline-flex", flexShrink: 0 }}>
+                                {icon}
                               </span>
-                              {chip.description && (
-                                <span style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
-                                  {chip.description}
-                                </span>
-                              )}
+                              <div style={{ minWidth: 0 }}>
+                                <div style={{ fontSize: "0.78rem", fontWeight: 600, color: selected ? "var(--accent-text)" : "var(--text-main)" }}>
+                                  {chip.label}
+                                </div>
+                                {chip.description && (
+                                  <div style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
+                                    {chip.description}
+                                  </div>
+                                )}
+                              </div>
                             </div>
-                            <span
-                              style={{
-                                width: 16,
-                                height: 16,
-                                borderRadius: "9999px",
-                                border: selected ? "none" : "1px solid var(--border-subtle)",
-                                backgroundColor: selected ? "var(--accent-solid)" : "transparent",
-                                color: "#fff",
-                                display: "inline-flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                flexShrink: 0,
-                              }}
-                            >
-                              {selected && <Check size={10} />}
-                            </span>
+                            {selected && <Check size={14} style={{ color: "var(--accent-text)", flexShrink: 0 }} />}
                           </button>
                         );
                       })}
-                      </div>
                     </div>
-                  </div>
 
-                  {/* Progressive Step 2: Optional Category Skeleton revealed after clicking a quick-start card */}
-                  {selectedDirection && (
-                    <div
-                      style={{
-                        borderRadius: "0.75rem",
-                        border: "1px solid var(--border-card)",
-                        backgroundColor: "var(--bg-subtle)",
-                        padding: "0.65rem 0.75rem",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "0.45rem",
-                      }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.45rem", flexWrap: "wrap" }}>
-                        <span style={{ fontSize: "0.73rem", fontWeight: 600 }}>
-                          为「{selectedDirection.label}」指定目标分类骨架（可选）
-                        </span>
-                        <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
-                          {skeletonPresets.length > 0 && (
-                            <UnifiedSelect
-                              value={activeSkeletonId}
-                              onChange={(val) => setUISettings({ aiArchitectActiveSkeletonId: val })}
-                              controlWidth="128px"
-                              options={[
-                                { value: "", label: "自定义骨架" },
-                                ...skeletonPresets.map((p) => ({ value: p.id, label: p.name })),
-                              ]}
-                            />
-                          )}
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            pill
-                            onClick={() => {
-                              const imported = importSkeletonFromSnapshot(allTabs, rawSnapshot?.panels);
-                              if (imported.length === 0) {
-                                toast.info("当前快照暂无非主面板或顶级分组可导入");
-                                return;
-                              }
-                              setUISettings({ aiArchitectActiveSkeletonId: "" });
-                              setSkeletonDraftText(
-                                imported.map((c) => (c.description ? `${c.name}: ${c.description}` : c.name)).join("\n")
-                              );
-                            }}
-                            style={{ fontSize: "0.68rem", minHeight: "auto", padding: "0.16rem 0.45rem" }}
-                          >
-                            从快照导入
-                          </Button>
-                          {activeSkeletonCategories.length > 0 && (
+                    {selectedDirection && (
+                      <div
+                        style={{
+                          borderRadius: "0.75rem",
+                          border: "1px solid var(--border-card)",
+                          backgroundColor: "var(--bg-subtle)",
+                          padding: "0.65rem 0.75rem",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "0.45rem",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.45rem", flexWrap: "wrap" }}>
+                          <span style={{ fontSize: "0.72rem", fontWeight: 600 }}>
+                            目标分类骨架（可选）
+                          </span>
+                          <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
+                            {skeletonPresets.length > 0 && (
+                              <UnifiedSelect
+                                value={activeSkeletonId}
+                                onChange={(val) => setUISettings({ aiArchitectActiveSkeletonId: val })}
+                                controlWidth="128px"
+                                options={[
+                                  { value: "", label: "自定义骨架" },
+                                  ...skeletonPresets.map((p) => ({ value: p.id, label: p.name })),
+                                ]}
+                              />
+                            )}
                             <Button
                               variant="ghost"
                               size="xs"
                               pill
                               onClick={() => {
-                                const presetName = `骨架 ${skeletonPresets.length + 1}`;
-                                const newPreset: CategorySkeletonPreset = {
-                                  id: `skel_${Date.now()}`,
-                                  name: presetName,
-                                  categories: activeSkeletonCategories,
-                                };
-                                setUISettings({
-                                  aiArchitectSkeletonPresets: [...skeletonPresets, newPreset],
-                                  aiArchitectActiveSkeletonId: newPreset.id,
-                                });
-                                toast.success(`已保存预设「${presetName}」`);
+                                const imported = importSkeletonFromSnapshot(allTabs, rawSnapshot?.panels);
+                                if (imported.length === 0) {
+                                  toast.info("当前快照暂无非主面板或顶级分组可导入");
+                                  return;
+                                }
+                                setUISettings({ aiArchitectActiveSkeletonId: "" });
+                                setSkeletonDraftText(
+                                  imported.map((c) => (c.description ? `${c.name}: ${c.description}` : c.name)).join("\n")
+                                );
                               }}
                               style={{ fontSize: "0.68rem", minHeight: "auto", padding: "0.16rem 0.45rem" }}
                             >
-                              保存预设
+                              从快照导入
                             </Button>
-                          )}
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            pill
-                            disabled={isGenerating}
-                            onClick={() => {
-                              setSkeletonDraftText("");
-                              setUISettings({ aiArchitectActiveSkeletonId: "" });
-                              handleSendMessage(
-                                selectedDirection.prompt,
-                                `跳过骨架，按「${selectedDirection.label}」生成重构方案`
-                              );
-                            }}
-                            style={{ fontSize: "0.68rem", minHeight: "auto", padding: "0.16rem 0.5rem", color: "var(--accent-text)" }}
-                          >
-                            跳过并直接开始
-                          </Button>
+                            {activeSkeletonCategories.length > 0 && (
+                              <Button
+                                variant="ghost"
+                                size="xs"
+                                pill
+                                onClick={() => {
+                                  const presetName = `骨架 ${skeletonPresets.length + 1}`;
+                                  const newPreset: CategorySkeletonPreset = {
+                                    id: `skel_${Date.now()}`,
+                                    name: presetName,
+                                    categories: activeSkeletonCategories,
+                                  };
+                                  setUISettings({
+                                    aiArchitectSkeletonPresets: [...skeletonPresets, newPreset],
+                                    aiArchitectActiveSkeletonId: newPreset.id,
+                                  });
+                                  toast.success(`已保存预设「${presetName}」`);
+                                }}
+                                style={{ fontSize: "0.68rem", minHeight: "auto", padding: "0.16rem 0.45rem" }}
+                              >
+                                保存预设
+                              </Button>
+                            )}
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              pill
+                              disabled={isGenerating}
+                              onClick={() => {
+                                setSkeletonDraftText("");
+                                setUISettings({ aiArchitectActiveSkeletonId: "" });
+                                handleSendMessage(
+                                  selectedDirection.prompt,
+                                  `跳过骨架，按「${selectedDirection.label}」生成重构方案`,
+                                  undefined,
+                                  undefined,
+                                  false
+                                );
+                              }}
+                              style={{ fontSize: "0.68rem", minHeight: "auto", padding: "0.16rem 0.5rem", color: "var(--accent-text)" }}
+                            >
+                              跳过并直接开始
+                            </Button>
+                          </div>
                         </div>
+                        <Textarea
+                          rows={2}
+                          value={skeletonDraftText}
+                          onChange={(e) => setSkeletonDraftText(e.target.value)}
+                          placeholder="留空则由 AI 自动规划；或每行写一个目标分类（如：工作项目: 需求文档与代码库）"
+                          style={{ width: "100%", fontSize: "0.74rem", resize: "vertical" }}
+                        />
                       </div>
-                      <Textarea
-                        rows={2}
-                        value={skeletonDraftText}
-                        onChange={(e) => setSkeletonDraftText(e.target.value)}
-                        placeholder="留空则由 AI 自动规划；或每行写一个目标分类（如：工作项目: 需求文档与代码库）"
-                        style={{
-                          width: "100%",
-                          fontSize: "0.74rem",
-                          resize: "vertical",
-                        }}
-                      />
-                    </div>
-                  )}
+                    )}
 
-                  {/* Segment 3: Minimal Launch Bar */}
-                  <div
-                    style={{
-                      display: "flex",
-                      flexWrap: "wrap",
-                      justifyContent: "flex-end",
-                      alignItems: "center",
-                      gap: "0.45rem",
-                      borderTop: "1px solid var(--border-subtle)",
-                      paddingTop: "0.65rem",
-                    }}
-                  >
-                    <Button
-                      variant="outline"
-                      size="xs"
-                      pill
-                      onClick={() => handleRunDiagnosis()}
-                      disabled={isGenerating}
-                      style={{ fontSize: "0.76rem" }}
-                    >
-                      <Compass size={13} />
-                      <span>
-                        {selectedDirection
-                          ? `诊断「${selectedDirection.label}」并反问`
-                          : "AI 深度诊断并反问"}
-                      </span>
-                    </Button>
-
-                    <Button
-                      variant="outline"
-                      size="xs"
-                      pill
-                      onClick={() =>
-                        selectedDirection
-                          ? handleSendMessage(
-                              selectedDirection.prompt,
-                              `按「${selectedDirection.label}」方向生成大纲`,
-                              undefined,
-                              undefined,
-                              true
-                            )
-                          : handleSendMessage(
-                              INITIAL_ARCHITECT_ANALYSIS_PROMPT,
-                              "分析当前快照结构并生成分类大纲",
-                              undefined,
-                              undefined,
-                              true
-                            )
-                      }
-                      disabled={isGenerating}
-                      style={{ fontSize: "0.76rem" }}
-                    >
-                      <span>生成大纲</span>
-                    </Button>
-
-                    <Button
-                      variant="solid"
-                      size="xs"
-                      pill
-                      onClick={() =>
-                        selectedDirection
-                          ? handleSendMessage(
-                              selectedDirection.prompt,
-                              `按「${selectedDirection.label}」方向直接生成方案`,
-                              undefined,
-                              undefined,
-                              false
-                            )
-                          : handleSendMessage(
-                              INITIAL_ARCHITECT_ANALYSIS_PROMPT,
-                              "分析当前快照结构并直接生成方案",
-                              undefined,
-                              undefined,
-                              false
-                            )
-                      }
-                      disabled={isGenerating}
+                    <div
                       style={{
-                        backgroundColor: "var(--accent-solid)",
-                        color: "#fff",
-                        fontWeight: 600,
-                        fontSize: "0.78rem",
+                        display: "flex",
+                        justifyContent: "flex-end",
+                        alignItems: "center",
+                        gap: "0.4rem",
+                        flexWrap: "wrap",
+                        borderTop: "1px solid var(--border-subtle)",
+                        paddingTop: "0.65rem",
                       }}
                     >
-                      <Sparkles size={13} />
-                      <span>
-                        {selectedDirection
-                          ? `按「${selectedDirection.label}」生成方案`
-                          : "直接生成重构方案"}
-                      </span>
-                    </Button>
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        pill
+                        onClick={() => handleRunDiagnosis()}
+                        disabled={isGenerating}
+                        style={{ fontSize: "0.74rem" }}
+                      >
+                        <Compass size={12} />
+                        <span>反问</span>
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        pill
+                        onClick={() =>
+                          selectedDirection
+                            ? handleSendMessage(selectedDirection.prompt, `按「${selectedDirection.label}」方向生成大纲`, undefined, undefined, true)
+                            : handleSendMessage(INITIAL_ARCHITECT_ANALYSIS_PROMPT, "分析当前快照结构并生成分类大纲", undefined, undefined, true)
+                        }
+                        disabled={isGenerating}
+                        style={{ fontSize: "0.74rem" }}
+                      >
+                        生成大纲
+                      </Button>
+                      <Button
+                        variant="solid"
+                        size="xs"
+                        pill
+                        onClick={() =>
+                          selectedDirection
+                            ? handleSendMessage(selectedDirection.prompt, `按「${selectedDirection.label}」方向直接生成方案`, undefined, undefined, false)
+                            : handleSendMessage(INITIAL_ARCHITECT_ANALYSIS_PROMPT, "分析当前快照结构并直接生成方案", undefined, undefined, false)
+                        }
+                        disabled={isGenerating}
+                        style={{
+                          backgroundColor: "var(--accent-solid)",
+                          color: "#fff",
+                          fontWeight: 600,
+                          fontSize: "0.76rem",
+                        }}
+                      >
+                        <Sparkles size={12} />
+                        <span>{selectedDirection ? `生成「${selectedDirection.label}」` : "生成方案"}</span>
+                      </Button>
+                    </div>
                   </div>
                 </Card.Root>
               ) : (
