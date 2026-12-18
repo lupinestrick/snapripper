@@ -2037,3 +2037,23 @@ input, button, select, textarea {
     transform: none !important;
   }
 }
+
+/* Grouped rounded cards stack adopted from Settings layout Variant C */
+.sr-settings-stack {
+  max-width: 880px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 1.35rem 1.75rem 70px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+}
+
+.sr-settings-stack > * {
+  margin-bottom: 0 !important;
+  border-radius: 14px !important;
+  border: 1px solid var(--border-card) !important;
+  background-color: var(--bg-card) !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04) !important;
+  padding: 1.15rem 1.35rem !important;
+}

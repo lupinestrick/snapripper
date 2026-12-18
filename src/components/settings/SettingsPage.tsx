@@ -504,7 +504,7 @@ export function SettingsPage() {
 
       {/* Scrollable Body */}
       <div style={{ flex: 1, overflowY: "auto", minHeight: 0 }}>
-        <div style={{ padding: "1.25rem 2.25rem 70px", maxWidth: "1360px", width: "100%", margin: "0 auto" }}>
+        <div className="sr-settings-stack">
 
       {/* Theme Section */}
       <Card.Root
