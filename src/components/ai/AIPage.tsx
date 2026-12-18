@@ -1785,86 +1785,7 @@ export function AIPage() {
                         <span>快照结构体检（0 Token）</span>
                       </div>
 
-                      {(startHealth.looseCount > 0 || startHealth.duplicateCount > 0) && (
-                        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.35rem", fontSize: "0.72rem" }}>
-                          {startHealth.looseCount > 0 && (
-                            <Badge
-                              variant="subtle"
-                              size="sm"
-                              style={{
-                                fontSize: "0.7rem",
-                                backgroundColor: "var(--accent-subtle)",
-                                color: "var(--accent-text)",
-                              }}
-                            >
-                              散页 {startHealth.looseCount}
-                            </Badge>
-                          )}
-                          {startHealth.duplicateCount > 0 && (
-                            <Badge
-                              variant="subtle"
-                              size="sm"
-                              style={{
-                                fontSize: "0.7rem",
-                                backgroundColor: "var(--warning-subtle)",
-                                color: "var(--warning)",
-                              }}
-                            >
-                              重复 {startHealth.duplicateCount}
-                            </Badge>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    {(aiTaggingConfig?.enabled || architectTagSignals.rawTaggedTabCount > 0 || aiTaggingTask.isRunning) && (
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          flexWrap: "wrap",
-                          gap: "0.4rem",
-                          fontSize: "0.71rem",
-                          color: "var(--text-muted)",
-                        }}
-                      >
-                        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.3rem" }}>
-                          <Tag size={12} style={{ color: architectTagSignals.enabled ? "var(--accent)" : "var(--text-muted)", flexShrink: 0 }} />
-                          {aiTaggingTask.isRunning ? (
-                            <span style={{ color: "var(--accent-text)", display: "inline-flex", alignItems: "center", gap: "0.25rem" }}>
-                              <Loader2 size={11} className="animate-spin" />
-                              {aiTaggingTask.phase === "verify" ? "自检复核中" : "AI 打标中"}{" "}
-                              {quickTagProgressText}
-                            </span>
-                          ) : architectTagSignals.enabled && architectTagSignals.taggedTabCount > 0 ? (
-                            <>
-                              <span>已注入 {architectTagSignals.taggedTabCount} 页主题标签</span>
-                              {sharedTagSummaries.slice(0, 3).map((item) => (
-                                <span
-                                  key={item.tag}
-                                  style={{
-                                    padding: "0.08rem 0.4rem",
-                                    borderRadius: "9999px",
-                                    backgroundColor: "var(--bg-card)",
-                                    border: "1px solid var(--border-subtle)",
-                                    color: "var(--text-main)",
-                                    fontSize: "0.68rem",
-                                  }}
-                                >
-                                  #{item.tag} ({item.count})
-                                </span>
-                              ))}
-                            </>
-                          ) : !architectTagSignals.enabled && architectTagSignals.rawTaggedTabCount > 0 ? (
-                            <span>标签联动已关闭（{architectTagSignals.rawTaggedTabCount} 页未注入）</span>
-                          ) : architectTagSignals.rawTaggedTabCount > 0 ? (
-                            <span>仅含工作流状态标签，未注入主题聚类</span>
-                          ) : (
-                            <span>暂无主题标签信号</span>
-                          )}
-                        </div>
-
+                      {(aiTaggingConfig?.enabled || architectTagSignals.rawTaggedTabCount > 0 || aiTaggingTask.isRunning) && (
                         <div style={{ display: "flex", alignItems: "center", gap: "0.3rem", flexWrap: "wrap" }}>
                           <Button
                             variant={quickIsTagging ? "subtle" : "outline"}
@@ -1925,6 +1846,53 @@ export function AIPage() {
                             <ExternalLink size={10} />
                           </Button>
                         </div>
+                      )}
+                    </div>
+
+                    {(aiTaggingConfig?.enabled || architectTagSignals.rawTaggedTabCount > 0 || aiTaggingTask.isRunning) && (
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          flexWrap: "wrap",
+                          gap: "0.3rem",
+                          fontSize: "0.71rem",
+                          color: "var(--text-muted)",
+                        }}
+                      >
+                        <Tag size={12} style={{ color: architectTagSignals.enabled ? "var(--accent)" : "var(--text-muted)", flexShrink: 0 }} />
+                        {aiTaggingTask.isRunning ? (
+                          <span style={{ color: "var(--accent-text)", display: "inline-flex", alignItems: "center", gap: "0.25rem" }}>
+                            <Loader2 size={11} className="animate-spin" />
+                            {aiTaggingTask.phase === "verify" ? "自检复核中" : "AI 打标中"}{" "}
+                            {quickTagProgressText}
+                          </span>
+                        ) : architectTagSignals.enabled && architectTagSignals.taggedTabCount > 0 ? (
+                          <>
+                            <span>已注入 {architectTagSignals.taggedTabCount} 页主题标签</span>
+                            {sharedTagSummaries.slice(0, 3).map((item) => (
+                              <span
+                                key={item.tag}
+                                style={{
+                                  padding: "0.08rem 0.4rem",
+                                  borderRadius: "9999px",
+                                  backgroundColor: "var(--bg-card)",
+                                  border: "1px solid var(--border-subtle)",
+                                  color: "var(--text-main)",
+                                  fontSize: "0.68rem",
+                                }}
+                              >
+                                #{item.tag} ({item.count})
+                              </span>
+                            ))}
+                          </>
+                        ) : !architectTagSignals.enabled && architectTagSignals.rawTaggedTabCount > 0 ? (
+                          <span>标签联动已关闭（{architectTagSignals.rawTaggedTabCount} 页未注入）</span>
+                        ) : architectTagSignals.rawTaggedTabCount > 0 ? (
+                          <span>仅含工作流状态标签，未注入主题聚类</span>
+                        ) : (
+                          <span>暂无主题标签信号</span>
+                        )}
                       </div>
                     )}
                   </div>
