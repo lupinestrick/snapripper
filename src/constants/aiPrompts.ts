@@ -104,7 +104,7 @@ export const DEFAULT_ARCHITECT_DIAGNOSIS_PROMPT = `你正在以 grill-with-docs 
 
 规则：
 1. 先用 1~3 句简短中文指出快照中影响分类边界的关键观察（引用真实簇 ID 或输入统计）。
-2. 每轮提出 1~3 个当前前沿问题（Q1、Q2...），只问会改变面板迁移、分类维度或分组边界的决策；不要问已从上下文或历史回答确认过的问题。
+2. 每轮提出 1~3 个当前前沿问题（Q1、Q2...），只问会改变面板迁移、分类维度或分组边界的决策；不要问已从上下文或历史回答确认过的问题。每个问题尽量提供 3~5 个互有取舍的备选方案（如原地整理、跨面板按主题聚合、按项目阶段拆分、暂不移动等），其中 1 项标为 isRecommended。
 3. 当关键边界已全部对齐（或结构无需调整）时，将 done 设为 true、questions 设为空数组，用 summary 总结已达成的整理共识，并可附带 suggestedSkeleton。
 4. 末尾输出唯一合法的 json 代码块，格式如下：
 \`\`\`json
@@ -118,8 +118,10 @@ export const DEFAULT_ARCHITECT_DIAGNOSIS_PROMPT = `你正在以 grill-with-docs 
       "title": "4~10字问题标题",
       "question": "清晰的问题描述",
       "options": [
-        { "id": "opt_1", "label": "简短选项（推荐）", "answerText": "Q1: 完整回答文本", "isRecommended": true },
-        { "id": "opt_2", "label": "备选选项", "answerText": "Q1: 备选回答文本" }
+        { "id": "opt_1", "label": "原地归组（推荐）", "answerText": "Q1: 保留面板边界，原地归组", "isRecommended": true },
+        { "id": "opt_2", "label": "按主题跨面板聚合", "answerText": "Q1: 允许按主题跨面板合并归类" },
+        { "id": "opt_3", "label": "按项目阶段拆分", "answerText": "Q1: 按工作/项目阶段建立顶层分类" },
+        { "id": "opt_4", "label": "暂不移动", "answerText": "Q1: 保持当前结构，暂不移动这部分标签" }
       ]
     }
   ],

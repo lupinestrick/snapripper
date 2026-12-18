@@ -148,6 +148,16 @@ export function runAiArchitectIntentTests(): void {
   assert.equal(doneGrill.grillRound.done, true);
   assert.equal(doneGrill.grillRound.suggestedSkeleton?.[0]?.name, "工作项目");
 
+  const fiveOptionGrill = extractGrillRoundFromResponse(
+    `请选择策略。\n\`\`\`json\n{\n  "round": 1,\n  "done": false,\n  "questions": [\n    {\n      "id": "Q1",\n      "title": "归组策略",\n      "question": "如何处理散落标签页？",\n      "options": [\n        { "id": "o1", "label": "原地归组", "answerText": "Q1: 原地归组", "isRecommended": true },\n        { "id": "o2", "label": "跨面板聚合", "answerText": "Q1: 跨面板聚合" },\n        { "id": "o3", "label": "按项目拆分", "answerText": "Q1: 按项目拆分" },\n        { "id": "o4", "label": "收拢进待整理", "answerText": "Q1: 收拢进待整理" },\n        { "id": "o5", "label": "暂不移动", "answerText": "Q1: 暂不移动" },\n        { "id": "o6", "label": "按域名分组", "answerText": "Q1: 按域名分组" },\n        { "id": "o7", "label": "超出上限应截断", "answerText": "Q1: 超出上限" }\n      ]\n    }\n  ]\n}\n\`\`\``,
+    1
+  );
+  assert.equal(
+    fiveOptionGrill.grillRound.questions[0].options.length,
+    6,
+    "extractGrillRoundFromResponse keeps up to 6 distinct options per question"
+  );
+
   console.log("AI Architect intent alignment tests passed.");
 }
 

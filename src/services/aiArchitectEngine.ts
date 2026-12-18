@@ -568,7 +568,7 @@ export function extractGrillRoundFromResponse(
     if (!Array.isArray(rawOpts)) return [];
     return rawOpts
       .filter((o) => o && (typeof o.label === "string" || typeof o.answerText === "string"))
-      .slice(0, 4)
+      .slice(0, 6)
       .map((o, idx) => {
         const label = String(o.label || o.answerText || `选项 ${idx + 1}`).trim();
         const answerText = String(o.answerText || `${qId}: ${label}`).trim();
