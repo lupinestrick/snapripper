@@ -68,7 +68,6 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { UnifiedTabs } from "@/components/ui/tabs";
-import { CollapsibleSection } from "@/components/ui/collapsible";
 import { INITIAL_ARCHITECT_ANALYSIS_PROMPT } from "@/constants/aiPrompts";
 import {
   Bot,
@@ -331,7 +330,7 @@ export function AIPage() {
   const [editingTitleValue, setEditingTitleValue] = useState("");
   const [excludedPanelIds, setExcludedPanelIds] = useState<string[]>([]);
   const [selectedDirectionId, setSelectedDirectionId] = useState<string | null>(null);
-  const [showWelcomeAdvanced, setShowWelcomeAdvanced] = useState(false);
+  const [composerControlsOpen, setComposerControlsOpen] = useState(false);
   const [selectedGrillOptions, setSelectedGrillOptions] = useState<Record<string, string>>({});
   const [dismissedGrillMsgId, setDismissedGrillMsgId] = useState<string | null>(null);
   const [blueprintTarget, setBlueprintTarget] = useState<{
@@ -2144,175 +2143,56 @@ export function AIPage() {
                     </div>
                   )}
 
-                  {/* Segment 3: Collapsed Scope Lock, Microcluster Preview & Outline Mode */}
-                  {(clusterReport.activePanels.length > 0 || (scopedClusterReport?.clusters.length || 0) > 0) && (
-                    <CollapsibleSection
-                      open={showWelcomeAdvanced}
-                      onOpenChange={setShowWelcomeAdvanced}
-                      chevronPosition="left"
-                      trigger={
-                        <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
-                          <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
-                            范围与高级选项
-                          </span>
-                          {excludedPanelIds.length > 0 && (
-                            <Badge variant="subtle" size="sm">
-                              已锁定 {excludedPanelIds.length} 面板
-                            </Badge>
-                          )}
-                          {architectSkipOutline && (
-                            <Badge variant="subtle" size="sm">
-                              跳过大纲
-                            </Badge>
-                          )}
-                        </div>
-                      }
-                    >
-                      <div style={{ display: "flex", flexDirection: "column", gap: "0.55rem", paddingTop: "0.45rem" }}>
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.4rem" }}>
-                          <span style={{ fontSize: "0.71rem", fontWeight: 600, color: "var(--text-muted)" }}>
-                            作用范围（点击锁定排除）
-                          </span>
-                          <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
-                            <Button
-                              variant={architectSkipOutline ? "subtle" : "outline"}
-                              size="xs"
-                              pill
-                              onClick={() => setUISettings({ aiArchitectSkipOutline: !architectSkipOutline })}
-                              style={{ fontSize: "0.68rem", minHeight: "auto", padding: "0.15rem 0.45rem" }}
-                              title="开启后跳过第一步大纲确认，直接生成完整方案"
-                            >
-                              {architectSkipOutline ? "跳过大纲：开" : "先出大纲：开"}
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="xs"
-                              pill
-                              onClick={() => setClusterInspectorOpen(true)}
-                              style={{ fontSize: "0.68rem", color: "var(--accent-text)", minHeight: "auto", padding: "0.15rem 0.5rem" }}
-                            >
-                              <Layers size={11} />
-                              <span>微簇明细 ({(scopedClusterReport || clusterReport).clusters.length})</span>
-                            </Button>
-                          </div>
-                        </div>
-
-                        {clusterReport.activePanels.length > 0 && (
-                          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
-                            {clusterReport.activePanels.map((p) => {
-                              const isLocked = excludedPanelIds.includes(p.id);
-                              return (
-                                <Button
-                                  key={p.id}
-                                  variant={isLocked ? "outline" : "subtle"}
-                                  size="xs"
-                                  pill
-                                  aria-pressed={isLocked}
-                                  onClick={() => toggleExcludedPanel(p.id)}
-                                  style={{
-                                    gap: "0.28rem",
-                                    padding: "0.22rem 0.58rem",
-                                    minHeight: "auto",
-                                    fontSize: "0.72rem",
-                                    textDecoration: isLocked ? "line-through" : "none",
-                                    opacity: isLocked ? 0.72 : 1,
-                                  }}
-                                >
-                                  {isLocked ? <Lock size={10} /> : <Unlock size={10} />}
-                                  <span>{p.name}</span>
-                                  <span style={{ opacity: 0.75 }}>{p.count}</span>
-                                </Button>
-                              );
-                            })}
-                          </div>
-                        )}
-
-                        {(scopedClusterReport || clusterReport).clusters.length > 0 && (
-                          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}>
-                            {(scopedClusterReport || clusterReport).clusters.slice(0, 8).map((c) => (
-                              <span
-                                key={c.id}
-                                style={{
-                                  fontSize: "0.7rem",
-                                  padding: "0.18rem 0.55rem",
-                                  borderRadius: "9999px",
-                                  backgroundColor: "var(--bg-card)",
-                                  border: "1px solid var(--border-subtle)",
-                                  color: "var(--text-main)",
-                                }}
-                              >
-                                {c.labelHint} <span style={{ color: "var(--text-muted)" }}>({c.tabCount})</span>
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </CollapsibleSection>
-                  )}
-
-                  {/* Segment 4: Unified Launch Bar */}
+                  {/* Segment 3: Minimal Launch Bar */}
                   <div
                     style={{
                       display: "flex",
                       flexWrap: "wrap",
-                      justifyContent: "space-between",
+                      justifyContent: "flex-end",
                       alignItems: "center",
-                      gap: "0.5rem",
+                      gap: "0.45rem",
                       borderTop: "1px solid var(--border-subtle)",
                       paddingTop: "0.65rem",
                     }}
                   >
                     <Button
-                      variant="ghost"
+                      variant="outline"
                       size="xs"
                       pill
-                      onClick={handleInstantLocalSchemes}
+                      onClick={() => handleRunDiagnosis()}
                       disabled={isGenerating}
-                      style={{ color: "var(--text-muted)", fontSize: "0.76rem" }}
+                      style={{ fontSize: "0.76rem" }}
                     >
-                      <Zap size={13} style={{ color: "var(--accent)" }} />
-                      <span>离线快速方案 (0 Token)</span>
+                      <Compass size={13} />
+                      <span>
+                        {selectedDirection
+                          ? `诊断「${selectedDirection.label}」并反问`
+                          : "AI 深度诊断并反问"}
+                      </span>
                     </Button>
 
-                    <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.45rem" }}>
-                      <Button
-                        variant="outline"
-                        size="xs"
-                        pill
-                        onClick={() => handleRunDiagnosis()}
-                        disabled={isGenerating}
-                        style={{ fontSize: "0.76rem" }}
-                      >
-                        <Compass size={13} />
-                        <span>
-                          {selectedDirection
-                            ? `诊断「${selectedDirection.label}」并反问`
-                            : "AI 深度诊断并反问"}
-                        </span>
-                      </Button>
-
-                      <Button
-                        variant="solid"
-                        size="xs"
-                        pill
-                        onClick={() =>
-                          selectedDirection
-                            ? handleSendMessage(
-                                selectedDirection.prompt,
-                                `按「${selectedDirection.label}」方向生成重构方案`
-                              )
-                            : handleSendMessage(
-                                INITIAL_ARCHITECT_ANALYSIS_PROMPT,
-                                "分析当前快照结构并生成重构选项"
-                              )
-                        }
-                        disabled={isGenerating}
-                        style={{
-                          backgroundColor: "var(--accent-solid)",
-                          color: "#fff",
-                          fontWeight: 600,
-                          fontSize: "0.78rem",
-                        }}
+                    <Button
+                      variant="solid"
+                      size="xs"
+                      pill
+                      onClick={() =>
+                        selectedDirection
+                          ? handleSendMessage(
+                              selectedDirection.prompt,
+                              `按「${selectedDirection.label}」方向生成重构方案`
+                            )
+                          : handleSendMessage(
+                              INITIAL_ARCHITECT_ANALYSIS_PROMPT,
+                              "分析当前快照结构并生成重构选项"
+                            )
+                      }
+                      disabled={isGenerating}
+                      style={{
+                        backgroundColor: "var(--accent-solid)",
+                        color: "#fff",
+                        fontWeight: 600,
+                        fontSize: "0.78rem",
+                      }}
                       >
                         <Sparkles size={13} />
                         <span>
@@ -2321,7 +2201,6 @@ export function AIPage() {
                             : "直接生成重构方案"}
                         </span>
                       </Button>
-                    </div>
                   </div>
                 </Card.Root>
               ) : (
@@ -2896,10 +2775,141 @@ export function AIPage() {
               backgroundColor: "var(--bg-card)",
               border: "1px solid var(--border-card)",
               borderRadius: "1.5rem",
-              padding: "0.5rem 0.65rem 0.5rem 1.1rem",
+              padding: "0.5rem 0.65rem 0.5rem 0.7rem",
               boxShadow: "var(--shadow-sm)",
             }}
           >
+            <Popover.Root
+              open={composerControlsOpen}
+              onOpenChange={(d) => setComposerControlsOpen(d.open)}
+              positioning={{ placement: "top-start", gutter: 8 }}
+              lazyMount
+              unmountOnExit
+            >
+              <Popover.Trigger asChild>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  pill
+                  disabled={!rawSnapshot}
+                  title="本次会话范围与快捷工具"
+                  aria-label="本次会话范围与快捷工具"
+                  style={{
+                    width: "30px",
+                    height: "30px",
+                    padding: 0,
+                    position: "relative",
+                    color: excludedPanelIds.length > 0 ? "var(--accent-text)" : "var(--text-muted)",
+                    flexShrink: 0,
+                  }}
+                >
+                  <SlidersHorizontal size={15} />
+                  {excludedPanelIds.length > 0 && (
+                    <span
+                      style={{
+                        position: "absolute",
+                        top: 4,
+                        right: 4,
+                        width: 6,
+                        height: 6,
+                        borderRadius: "9999px",
+                        backgroundColor: "var(--accent-solid)",
+                      }}
+                    />
+                  )}
+                </Button>
+              </Popover.Trigger>
+              <Popover.Positioner>
+                <Popover.Content
+                  style={{
+                    width: "320px",
+                    maxWidth: "88vw",
+                    padding: "0.75rem",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "0.6rem",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                    <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>本次会话参数</span>
+                    <Button
+                      variant={architectSkipOutline ? "subtle" : "outline"}
+                      size="xs"
+                      pill
+                      onClick={() => setUISettings({ aiArchitectSkipOutline: !architectSkipOutline })}
+                      style={{ fontSize: "0.68rem", minHeight: "auto", padding: "0.15rem 0.5rem" }}
+                    >
+                      {architectSkipOutline ? "跳过大纲：开" : "先出大纲：开"}
+                    </Button>
+                  </div>
+
+                  {clusterReport && clusterReport.activePanels.length > 0 && (
+                    <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+                      <span style={{ fontSize: "0.71rem", color: "var(--text-muted)" }}>
+                        作用范围（点击锁定排除面板）
+                      </span>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}>
+                        {clusterReport.activePanels.map((p) => {
+                          const isLocked = excludedPanelIds.includes(p.id);
+                          return (
+                            <Button
+                              key={p.id}
+                              variant={isLocked ? "outline" : "subtle"}
+                              size="xs"
+                              pill
+                              onClick={() => toggleExcludedPanel(p.id)}
+                              style={{
+                                gap: "0.25rem",
+                                padding: "0.18rem 0.5rem",
+                                minHeight: "auto",
+                                fontSize: "0.7rem",
+                                textDecoration: isLocked ? "line-through" : "none",
+                                opacity: isLocked ? 0.72 : 1,
+                              }}
+                            >
+                              {isLocked ? <Lock size={10} /> : <Unlock size={10} />}
+                              <span>{p.name}</span>
+                              <span style={{ opacity: 0.75 }}>{p.count}</span>
+                            </Button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.35rem", flexWrap: "wrap", borderTop: "1px solid var(--border-subtle)", paddingTop: "0.5rem" }}>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      pill
+                      disabled={isGenerating}
+                      onClick={() => {
+                        setComposerControlsOpen(false);
+                        handleInstantLocalSchemes();
+                      }}
+                      style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}
+                    >
+                      <Zap size={12} style={{ color: "var(--accent)" }} />
+                      <span>离线快速方案 (0 Token)</span>
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      pill
+                      onClick={() => {
+                        setComposerControlsOpen(false);
+                        setClusterInspectorOpen(true);
+                      }}
+                      style={{ fontSize: "0.72rem", color: "var(--accent-text)" }}
+                    >
+                      <Layers size={12} />
+                      <span>微簇明细</span>
+                    </Button>
+                  </div>
+                </Popover.Content>
+              </Popover.Positioner>
+            </Popover.Root>
+
             <textarea
               className="sr-ai-composer-input"
               ref={textareaRef}
