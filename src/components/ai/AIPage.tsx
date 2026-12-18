@@ -68,6 +68,8 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { UnifiedTabs } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/input";
+import { UnifiedSelect } from "@/components/ui/select";
 import { INITIAL_ARCHITECT_ANALYSIS_PROMPT } from "@/constants/aiPrompts";
 import {
   Bot,
@@ -506,6 +508,9 @@ export function AIPage() {
 
   useEffect(() => {
     setSelectedGrillOptions({});
+    if (activeGrillMsg?.id) {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
   }, [activeGrillMsg?.id]);
 
   const appendAnswerToInput = (answerText: string) => {
@@ -1723,7 +1728,7 @@ export function AIPage() {
           overflowY: "auto",
           display: "flex",
           flexDirection: "column",
-          padding: "1.25rem 1rem 5.5rem",
+          padding: "1.25rem 1rem 1.25rem",
         }}
       >
         <div
@@ -1780,42 +1785,36 @@ export function AIPage() {
                         <span>快照结构体检（0 Token）</span>
                       </div>
 
-                      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.35rem", fontSize: "0.72rem" }}>
-                        <Badge
-                          variant="subtle"
-                          size="sm"
-                          style={{
-                            fontSize: "0.7rem",
-                            backgroundColor: startHealth.looseCount > 0 ? "var(--accent-subtle)" : "var(--bg-card)",
-                            color: startHealth.looseCount > 0 ? "var(--accent-text)" : "var(--text-muted)",
-                          }}
-                        >
-                          散页 {startHealth.looseCount}
-                        </Badge>
-                        {startHealth.duplicateCount > 0 && (
-                          <Badge
-                            variant="subtle"
-                            size="sm"
-                            style={{
-                              fontSize: "0.7rem",
-                              backgroundColor: "var(--warning-subtle)",
-                              color: "var(--warning)",
-                            }}
-                          >
-                            重复 {startHealth.duplicateCount}
-                          </Badge>
-                        )}
-                        {startHealth.topPanel && Number(startHealth.topPanel.pct) >= 45 && (
-                          <Badge variant="outline" size="sm" style={{ fontSize: "0.7rem", backgroundColor: "var(--bg-card)" }}>
-                            主面板 {startHealth.topPanel.name} {startHealth.topPanel.pct}
-                          </Badge>
-                        )}
-                        {clusterReport.exemptProtectedCount > 0 && (
-                          <span style={{ color: "var(--text-muted)", paddingLeft: "0.15rem" }}>
-                            · 已豁免 {clusterReport.exemptProtectedCount}
-                          </span>
-                        )}
-                      </div>
+                      {(startHealth.looseCount > 0 || startHealth.duplicateCount > 0) && (
+                        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.35rem", fontSize: "0.72rem" }}>
+                          {startHealth.looseCount > 0 && (
+                            <Badge
+                              variant="subtle"
+                              size="sm"
+                              style={{
+                                fontSize: "0.7rem",
+                                backgroundColor: "var(--accent-subtle)",
+                                color: "var(--accent-text)",
+                              }}
+                            >
+                              散页 {startHealth.looseCount}
+                            </Badge>
+                          )}
+                          {startHealth.duplicateCount > 0 && (
+                            <Badge
+                              variant="subtle"
+                              size="sm"
+                              style={{
+                                fontSize: "0.7rem",
+                                backgroundColor: "var(--warning-subtle)",
+                                color: "var(--warning)",
+                              }}
+                            >
+                              重复 {startHealth.duplicateCount}
+                            </Badge>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     {(aiTaggingConfig?.enabled || architectTagSignals.rawTaggedTabCount > 0 || aiTaggingTask.isRunning) && (
@@ -2045,23 +2044,15 @@ export function AIPage() {
                         </span>
                         <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
                           {skeletonPresets.length > 0 && (
-                            <select
+                            <UnifiedSelect
                               value={activeSkeletonId}
-                              onChange={(e) => setUISettings({ aiArchitectActiveSkeletonId: e.target.value })}
-                              style={{
-                                fontSize: "0.7rem",
-                                padding: "0.15rem 0.4rem",
-                                borderRadius: "var(--radius-sm)",
-                                border: "1px solid var(--border-subtle)",
-                                backgroundColor: "var(--bg-surface)",
-                                color: "var(--text-main)",
-                              }}
-                            >
-                              <option value="">自定义骨架</option>
-                              {skeletonPresets.map((p) => (
-                                <option key={p.id} value={p.id}>{p.name}</option>
-                              ))}
-                            </select>
+                              onChange={(val) => setUISettings({ aiArchitectActiveSkeletonId: val })}
+                              controlWidth="128px"
+                              options={[
+                                { value: "", label: "自定义骨架" },
+                                ...skeletonPresets.map((p) => ({ value: p.id, label: p.name })),
+                              ]}
+                            />
                           )}
                           <Button
                             variant="ghost"
@@ -2124,7 +2115,7 @@ export function AIPage() {
                           </Button>
                         </div>
                       </div>
-                      <textarea
+                      <Textarea
                         rows={2}
                         value={skeletonDraftText}
                         onChange={(e) => setSkeletonDraftText(e.target.value)}
@@ -2132,11 +2123,6 @@ export function AIPage() {
                         style={{
                           width: "100%",
                           fontSize: "0.74rem",
-                          padding: "0.4rem 0.55rem",
-                          borderRadius: "var(--radius-sm)",
-                          border: "1px solid var(--border-subtle)",
-                          backgroundColor: "var(--bg-surface)",
-                          color: "var(--text-main)",
                           resize: "vertical",
                         }}
                       />
@@ -2514,18 +2500,14 @@ export function AIPage() {
         </div>
       </div>
 
-      {/* Floating composer over the scrollable message stream with soft gradient fade backdrop. */}
+      {/* Docked composer below the scrollable message stream so option cards never cover chat text. */}
       <div
         style={{
-          position: "absolute",
-          bottom: 0,
-          left: 0,
-          right: 0,
+          flexShrink: 0,
           zIndex: 10,
-          pointerEvents: "none",
-          padding: "1.15rem 1rem 0.65rem",
-          background:
-            "linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--bg-primary) 88%, transparent) 38%, var(--bg-primary) 100%)",
+          padding: "0.65rem 1rem 0.75rem",
+          backgroundColor: "var(--bg-canvas)",
+          borderTop: "1px solid var(--border-subtle)",
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
@@ -2537,8 +2519,7 @@ export function AIPage() {
             width: "100%",
             display: "flex",
             flexDirection: "column",
-            gap: "0.4rem",
-            pointerEvents: "auto",
+            gap: "0.45rem",
           }}
         >
           {activeGrillMsg?.grillRound && (
@@ -2546,7 +2527,7 @@ export function AIPage() {
               style={{
                 backgroundColor: "var(--bg-card)",
                 border: "1px solid var(--border-card)",
-                borderRadius: "1rem",
+                borderRadius: "0.75rem",
                 padding: "0.65rem 0.85rem",
                 boxShadow: "var(--shadow-sm)",
                 display: "flex",
@@ -2701,7 +2682,7 @@ export function AIPage() {
                                   gap: "0.25rem",
                                   borderRadius: "9999px",
                                   border: isSelected ? "1px solid var(--accent)" : "1px solid var(--border-card)",
-                                  backgroundColor: isSelected ? "var(--accent-soft, var(--bg-surface))" : "var(--bg-surface)",
+                                  backgroundColor: isSelected ? "var(--accent-subtle)" : "var(--bg-surface)",
                                   padding: "0.18rem 0.35rem 0.18rem 0.55rem",
                                 }}
                               >
