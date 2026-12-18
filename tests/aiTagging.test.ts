@@ -10,6 +10,8 @@ import {
   parseTaggingBatchResponseDetailed,
   runBatchTabTagging,
   buildClassificationFromTabTags,
+  buildVocabularySuggestionPrompt,
+  parseVocabularySuggestionResponse,
   summarizeTabTags,
   pruneTabTagsMap,
 } from "../src/services/aiTaggingService";
@@ -400,6 +402,21 @@ export function runAiTaggingTests(): boolean {
       vPrompt.systemPrompt.includes("防从众偏见") &&
       vPrompt.userPrompt.includes("同簇主标签冲突"),
     "Option C parses optional uncertain flags, prioritizes cluster conflicts & uncertain tabs, and includes anti-herd verification rules"
+  );
+
+  const vocabPrompt = buildVocabularySuggestionPrompt(verifyClusterReport, baseConfig);
+  const parsedVocab = parseVocabularySuggestionResponse(
+    `<think>thinking</think>\n\`\`\`json\n["#前端开发", "AI工具", "待读", "前端开发", "文档资料", "视频娱乐"]\n\`\`\``,
+    { ...baseConfig, statusTags: ["待读", "待归档"] }
+  );
+  assert(
+    vocabPrompt.systemPrompt.includes("10~15") &&
+      vocabPrompt.userPrompt.includes("docs.example") &&
+      parsedVocab.includes("前端开发") &&
+      parsedVocab.includes("AI工具") &&
+      !parsedVocab.includes("待读") &&
+      parsedVocab.length === 4,
+    "buildVocabularySuggestionPrompt and parseVocabularySuggestionResponse normalize, deduplicate, and strip status tags"
   );
 
   console.log(`AI Batch Tab Tagging Tests Completed: ${passed} passed, ${failed} failed.\n`);

@@ -3,7 +3,12 @@
 import React, { useState, useRef, useEffect } from "react";
 import { useConfigStore, DEFAULT_AI_TAGGING_CONFIG, DEFAULT_AI_STATUS_TAGS, DEFAULT_UI_SETTINGS, DEFAULT_AI_CALL_SETTINGS, DEFAULT_AI_USAGE_STATS } from "@/store/useConfigStore";
 import { AICallLimitsPanel } from "@/components/ai/AICallLimitsPanel";
-import { normalizeTagVocabulary, getStatusTagSet } from "@/services/aiTaggingService";
+import {
+  normalizeTagVocabulary,
+  getStatusTagSet,
+  generateTagVocabularyWithAI,
+} from "@/services/aiTaggingService";
+import { clusterSnapshotTabs } from "@/services/tabClusterEngine";
 import type { DedupKeepStrategy } from "@/services/treeOperations";
 import { parseCustomExemptPatterns } from "@/utils/urlHelper";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
@@ -24,7 +29,14 @@ import {
   normalizeParkCustomAccent,
 } from "@/constants/themes";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
-import { testAIConnection, fetchAvailableModels, getAPIKeySlot, getOrderedModelsForSlot, getProviderMeta } from "@/services/aiService";
+import {
+  testAIConnection,
+  fetchAvailableModels,
+  getAPIKeySlot,
+  getOrderedModelsForSlot,
+  getProviderMeta,
+  checkAICallLimits,
+} from "@/services/aiService";
 import { AI_PROVIDERS, AIProviderKey, AIProtocolType, BUILTIN_PROVIDER_KEYS } from "@/types/ai";
 import { AddProviderModal } from "@/components/ai/AddProviderModal";
 import { ConfigExportModal } from "@/components/settings/ConfigExportModal";
@@ -208,6 +220,8 @@ export function SettingsPage() {
   const statusTagSet = getStatusTagSet(taggingConfig);
   const [newVocabInput, setNewVocabInput] = useState("");
   const [newStatusTagInput, setNewStatusTagInput] = useState("");
+  const [isGeneratingVocab, setIsGeneratingVocab] = useState(false);
+  const [suggestedVocab, setSuggestedVocab] = useState<string[] | null>(null);
   const [isModelSectionExpanded, setIsModelSectionExpanded] = useState(() => !aiConfig.apiKey);
   const [isCallLimitsExpanded, setIsCallLimitsExpanded] = useState(false);
   const [isPromptsExpanded, setIsPromptsExpanded] = useState(false);
@@ -268,12 +282,41 @@ export function SettingsPage() {
   const [isSearchingModels, setIsSearchingModels] = useState(false);
   const [addProviderOpen, setAddProviderOpen] = useState(false);
   const [fullscreenPromptKey, setFullscreenPromptKey] = useState<PromptTemplateKey | null>(null);
-  const [customExemptInput, setCustomExemptInput] = useState<string>(() =>
-    (uiSettings?.customExemptPatterns || []).join("\n")
-  );
-  useEffect(() => {
-    setCustomExemptInput((uiSettings?.customExemptPatterns || []).join("\n"));
-  }, [uiSettings?.customExemptPatterns]);
+  const [newExemptInput, setNewExemptInput] = useState("");
+  const exemptPatternList = uiSettings?.customExemptPatterns || [];
+  const handleGenerateVocab = async () => {
+    if (isGeneratingVocab) return;
+    if (!taggingSnapshot || taggingAllTabs.length === 0) {
+      toast.warning("请先在工作台导入或加载 Sidebery 快照");
+      return;
+    }
+    const limitCheck = checkAICallLimits(aiCallSettings, aiUsageStats);
+    if (!limitCheck.ok) {
+      toast.warning(limitCheck.reason || "当前触发 AI 调用频率限制，请稍后重试");
+      return;
+    }
+    setIsGeneratingVocab(true);
+    try {
+      const report = clusterSnapshotTabs(taggingAllTabs, taggingSnapshot.panels, "balanced");
+      const suggested = await generateTagVocabularyWithAI(
+        { ...aiConfig, callSettings: aiCallSettings },
+        report,
+        taggingConfig,
+        {
+          onUsage: (u) => useConfigStore.getState().recordAIUsage(u),
+        }
+      );
+      if (suggested.length === 0) {
+        toast.info("AI 未返回有效主题词，请稍后重试");
+        return;
+      }
+      setSuggestedVocab(suggested);
+    } catch (err: any) {
+      toast.error(`生成词表失败: ${err?.message || "请求异常"}`);
+    } finally {
+      setIsGeneratingVocab(false);
+    }
+  };
   const modelDropdownRef = useRef<HTMLDivElement>(null);
 
   const activeFullscreenPrompt = fullscreenPromptKey
@@ -2327,22 +2370,106 @@ export function SettingsPage() {
               <span style={{ fontSize: "0.78rem", fontWeight: 600, color: "var(--text-main)" }}>
                 固定标签词表 ({taggingConfig.vocabulary.length})
               </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                pill
-                onClick={() => {
-                  resetAITaggingConfig();
-                  setAITaggingConfig({ enabled: taggingConfig.enabled });
-                  toast.info("已恢复默认打标参数与词表");
-                }}
-                style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}
-              >
-                <RotateCcw size={11} />
-                <span>恢复默认</span>
-              </Button>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
+                <Button
+                  type="button"
+                  variant="subtle"
+                  size="xs"
+                  pill
+                  disabled={isGeneratingVocab || !taggingSnapshot}
+                  onClick={handleGenerateVocab}
+                  title={!taggingSnapshot ? "请先在工作台加载快照" : "基于当前快照微簇摘要用 AI 提炼 10~15 个主题标签"}
+                  style={{ fontSize: "0.72rem" }}
+                >
+                  {isGeneratingVocab ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />}
+                  <span>{isGeneratingVocab ? "生成中..." : "AI 生成词表"}</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  pill
+                  onClick={() => {
+                    resetAITaggingConfig();
+                    setAITaggingConfig({ enabled: taggingConfig.enabled });
+                    setSuggestedVocab(null);
+                    toast.info("已恢复默认打标参数与词表");
+                  }}
+                  style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}
+                >
+                  <RotateCcw size={11} />
+                  <span>恢复默认</span>
+                </Button>
+              </div>
             </div>
+
+            {suggestedVocab && suggestedVocab.length > 0 && (
+              <div
+                style={{
+                  borderRadius: "var(--radius-sm)",
+                  border: "1px solid var(--border-card)",
+                  backgroundColor: "var(--bg-card)",
+                  padding: "0.6rem 0.7rem",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "0.45rem",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
+                  <span style={{ fontSize: "0.73rem", fontWeight: 600, color: "var(--accent-text)" }}>
+                    AI 建议词表预览 ({suggestedVocab.length})
+                  </span>
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
+                    <Button
+                      type="button"
+                      variant="solid"
+                      size="xs"
+                      pill
+                      onClick={() => {
+                        const merged = normalizeTagVocabulary([...taggingConfig.vocabulary, ...suggestedVocab]);
+                        setAITaggingConfig({ vocabulary: merged });
+                        setSuggestedVocab(null);
+                        toast.success(`已追加合并，当前词表共 ${merged.length} 项`);
+                      }}
+                      style={{ fontSize: "0.7rem", minHeight: "auto", padding: "0.16rem 0.55rem" }}
+                    >
+                      追加合并
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      pill
+                      onClick={() => {
+                        setAITaggingConfig({ vocabulary: suggestedVocab });
+                        setSuggestedVocab(null);
+                        toast.success(`已替换为 ${suggestedVocab.length} 个新词`);
+                      }}
+                      style={{ fontSize: "0.7rem", minHeight: "auto", padding: "0.16rem 0.55rem" }}
+                    >
+                      替换现有
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      pill
+                      onClick={() => setSuggestedVocab(null)}
+                      style={{ fontSize: "0.7rem", minHeight: "auto", padding: "0.16rem 0.45rem", color: "var(--text-muted)" }}
+                    >
+                      取消
+                    </Button>
+                  </div>
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}>
+                  {suggestedVocab.map((tag) => (
+                    <Badge key={tag} variant="subtle" size="sm" style={{ fontSize: "0.72rem" }}>
+                      #{tag}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
               {taggingConfig.vocabulary.map((tag) => {
@@ -2586,21 +2713,27 @@ export function SettingsPage() {
           ))}
           </div>
 
-          <div className="sr-grid-2" style={{ gap: "0.75rem", marginTop: "0.85rem" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem", marginTop: "0.85rem" }}>
             <div
               style={{
-                padding: "0.7rem 0.85rem",
-                borderRadius: "var(--radius-sm)",
+                padding: "0.75rem 0.85rem",
+                borderRadius: "var(--radius-md)",
                 border: "1px solid var(--border-subtle)",
                 backgroundColor: "var(--bg-subtle)",
                 display: "flex",
-                flexDirection: "column",
-                gap: "0.45rem",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "0.75rem",
+                flexWrap: "wrap",
               }}
             >
-              <div style={{ fontSize: "0.82rem", fontWeight: 600 }}>去重保留策略</div>
-              <div style={{ fontSize: "0.73rem", color: "var(--text-muted)" }}>
-                清理重复 URL 时优先保留哪一个副本
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.18rem" }}>
+                <span style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--text-main)" }}>
+                  去重保留策略
+                </span>
+                <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                  清理重复 URL 时优先保留哪一个副本
+                </span>
               </div>
               <SegmentGroup
                 size="sm"
@@ -2616,32 +2749,97 @@ export function SettingsPage() {
 
             <div
               style={{
-                padding: "0.7rem 0.85rem",
-                borderRadius: "var(--radius-sm)",
+                padding: "0.75rem 0.85rem",
+                borderRadius: "var(--radius-md)",
                 border: "1px solid var(--border-subtle)",
                 backgroundColor: "var(--bg-subtle)",
                 display: "flex",
                 flexDirection: "column",
-                gap: "0.45rem",
+                gap: "0.55rem",
               }}
             >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ fontSize: "0.82rem", fontWeight: 600 }}>自定义豁免域名 / 前缀</span>
-                <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
-                  已生效 {(uiSettings?.customExemptPatterns || []).length} 条
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
+                <span style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--text-main)" }}>
+                  自定义豁免域名 / 前缀 ({exemptPatternList.length})
+                </span>
+                <span style={{ fontSize: "0.71rem", color: "var(--text-muted)" }}>
+                  命中后在工作台、规则、去重与 AI 流程中统一跳过
                 </span>
               </div>
-              <Textarea
-                rows={2}
-                value={customExemptInput}
-                onChange={(e) => setCustomExemptInput(e.target.value)}
-                onBlur={() => {
-                  const parsed = parseCustomExemptPatterns(customExemptInput);
-                  setUISettings({ customExemptPatterns: parsed });
-                }}
-                placeholder="每行或逗号分隔，例如 localhost、192.168.、github.com/my-org"
-                style={{ fontSize: "0.76rem", resize: "vertical" }}
-              />
+
+              {exemptPatternList.length > 0 && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                  {exemptPatternList.map((pattern) => (
+                    <Badge
+                      key={pattern}
+                      variant="outline"
+                      size="sm"
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "0.3rem",
+                        padding: "0.2rem 0.55rem",
+                        backgroundColor: "var(--bg-card)",
+                        fontSize: "0.74rem",
+                        color: "var(--text-main)",
+                      }}
+                    >
+                      <span>{pattern}</span>
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        aria-label={`删除豁免规则 ${pattern}`}
+                        onClick={() =>
+                          setUISettings({
+                            customExemptPatterns: exemptPatternList.filter((p) => p !== pattern),
+                          })
+                        }
+                        style={{ padding: 0, minHeight: "auto", color: "var(--text-muted)" }}
+                      >
+                        <X size={11} />
+                      </Button>
+                    </Badge>
+                  ))}
+                </div>
+              )}
+
+              <div style={{ display: "flex", gap: "0.45rem" }}>
+                <Input
+                  type="text"
+                  size="sm"
+                  value={newExemptInput}
+                  onChange={(e) => setNewExemptInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && newExemptInput.trim()) {
+                      e.preventDefault();
+                      const merged = parseCustomExemptPatterns([...exemptPatternList, newExemptInput].join(","));
+                      setUISettings({ customExemptPatterns: merged });
+                      setNewExemptInput("");
+                    }
+                  }}
+                  placeholder="输入域名或前缀（如 localhost、192.168.、github.com/my-org，支持逗号批量添加）..."
+                  style={{
+                    flex: 1,
+                    backgroundColor: "var(--bg-card)",
+                    fontSize: "0.78rem",
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  pill
+                  disabled={!newExemptInput.trim()}
+                  onClick={() => {
+                    const merged = parseCustomExemptPatterns([...exemptPatternList, newExemptInput].join(","));
+                    setUISettings({ customExemptPatterns: merged });
+                    setNewExemptInput("");
+                  }}
+                >
+                  <Plus size={12} />
+                  <span>添加</span>
+                </Button>
+              </div>
             </div>
           </div>
         </div>

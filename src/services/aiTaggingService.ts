@@ -899,3 +899,84 @@ export function buildClassificationFromTabTags(
 
   return { classificationMap, categoryNames };
 }
+
+/**
+ * Builds a lightweight prompt that proposes 10~15 reusable topic tags from a
+ * snapshot's micro-cluster summary. Status tags are explicitly excluded.
+ */
+export function buildVocabularySuggestionPrompt(
+  clusterReport: ClusterCompressionReport,
+  taggingConfig?: Partial<AITaggingConfig>
+): { systemPrompt: string; userPrompt: string } {
+  const statusList = Array.from(getStatusTagSet(taggingConfig));
+  const excludeNote =
+    statusList.length > 0 ? `不要输出工作流状态词（例如：${statusList.join("、")}）。` : "";
+
+  const systemPrompt = `你是浏览器标签页词表设计助手。请根据快照的微簇摘要提炼 10~15 个简洁、可复用的中文主题标签（每个 2~6 字）。${AI_EVIDENCE_POLICY}
+要求：
+1. 覆盖输入中出现的主要领域与主题，不要编造不存在的类别。
+2. 标签之间语义清晰互斥，避免近义词重复。
+3. ${excludeNote}
+4. 仅输出一个合法的 \`\`\`json ["标签1", "标签2", ...] \`\`\` 字符串数组。`;
+
+  const lines = (clusterReport.clusters || [])
+    .slice(0, 35)
+    .map((c) => {
+      const doms = c.domains.slice(0, 3).join(", ");
+      const titles = c.sampleTitles.slice(0, 2).join(" / ");
+      return `- ${c.labelHint} (${c.tabCount}页) [${doms}]${titles ? ` 示例: ${titles}` : ""}`;
+    });
+
+  const userPrompt = `当前快照共 ${clusterReport.nonExemptCount} 个有效标签页，压缩为 ${clusterReport.clusters.length} 个微簇：\n${lines.join("\n")}`;
+  return { systemPrompt, userPrompt };
+}
+
+/**
+ * Parses and cleans AI-suggested tag vocabulary, deduplicating entries and
+ * stripping configured workflow status tags.
+ */
+export function parseVocabularySuggestionResponse(
+  rawResponse: string,
+  taggingConfig?: Partial<AITaggingConfig>,
+  maxTags = 18
+): string[] {
+  const withoutThink = rawResponse.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  const parsed = extractAndParseJSON(withoutThink);
+  const rawArray: unknown[] = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(parsed?.tags)
+      ? parsed.tags
+      : Array.isArray(parsed?.vocabulary)
+        ? parsed.vocabulary
+        : [];
+
+  const stringItems = rawArray
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim());
+  const normalized = normalizeTagVocabulary(stringItems);
+  const statusSet = getStatusTagSet(taggingConfig);
+  return normalized.filter((tag) => !statusSet.has(tag)).slice(0, Math.max(1, maxTags));
+}
+
+/**
+ * Generates candidate fixed tag vocabulary from the current snapshot using the
+ * lightweight batch task policy.
+ */
+export async function generateTagVocabularyWithAI(
+  config: AIConfig,
+  clusterReport: ClusterCompressionReport,
+  taggingConfig?: Partial<AITaggingConfig>,
+  options?: AICallOptions
+): Promise<string[]> {
+  const { systemPrompt, userPrompt } = buildVocabularySuggestionPrompt(clusterReport, taggingConfig);
+  const raw = await sendAIConversationRequest(
+    config,
+    systemPrompt,
+    [{ role: "user", content: userPrompt }],
+    {
+      ...options,
+      taskKind: "light",
+    }
+  );
+  return parseVocabularySuggestionResponse(raw, taggingConfig);
+}
