@@ -1961,7 +1961,7 @@ export function AIPage() {
                           value={skeletonDraftText}
                           onChange={(e) => setSkeletonDraftText(e.target.value)}
                           placeholder="留空自动规划，或每行写一个分类名"
-                          style={{ width: "100%", fontSize: "0.71rem", resize: "vertical" }}
+                          style={{ width: "100%", fontSize: "0.71rem", resize: "none" }}
                         />
                       </div>
                     )}
