@@ -1254,26 +1254,41 @@ export function SettingsPage() {
           </div>
           </div>
 
-          {/* Dialog / Hop-up Style */}
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem", marginTop: "0.85rem" }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
+        </div>
+
+        {/* Dialog / Hop-up Style & Backdrop */}
+        <div className="sr-cq" style={{ marginTop: "0.85rem", paddingTop: "0.85rem", borderTop: "1px solid var(--border-subtle)" }}>
+          <div className="sr-grid-2" style={{ gap: "0.75rem" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
               <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 500 }}>弹窗界面风格</span>
-              <span style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
-                快照多维分析与快照文件中心固定使用经典居中
-              </span>
+              <SegmentGroup
+                fullWidth
+                size="sm"
+                ariaLabel="弹窗界面风格"
+                value={uiSettings?.dialogStyleMode === "classic" ? "classic" : "drawer"}
+                onChange={(val) => setUISettings({ dialogStyleMode: val })}
+                options={[
+                  { value: "drawer", label: "抽屉侧边" },
+                  { value: "classic", label: "经典居中" },
+                ]}
+              />
             </div>
-            <SegmentGroup
-              size="sm"
-              ariaLabel="弹窗界面风格"
-              value={uiSettings?.dialogStyleMode || "drawer"}
-              onChange={(val) => setUISettings({ dialogStyleMode: val })}
-              options={[
-                { value: "drawer", label: "抽屉侧边" },
-                { value: "classic", label: "经典居中" },
-                { value: "glass", label: "毛玻璃" },
-                { value: "sharp", label: "极简方框" },
-              ]}
-            />
+
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+              <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 500 }}>弹窗背景处理</span>
+              <SegmentGroup
+                fullWidth
+                size="sm"
+                ariaLabel="弹窗背景处理"
+                value={uiSettings?.dialogBackdropMode || "blur"}
+                onChange={(val) => setUISettings({ dialogBackdropMode: val })}
+                options={[
+                  { value: "glass", label: "毛玻璃" },
+                  { value: "blur", label: "模糊" },
+                  { value: "dim", label: "背景变黑" },
+                ]}
+              />
+            </div>
           </div>
         </div>
       </Card.Root>

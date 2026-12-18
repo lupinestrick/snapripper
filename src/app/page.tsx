@@ -55,7 +55,8 @@ export default function WorkbenchPage() {
     root.setAttribute("data-theme", activeTheme);
     root.setAttribute("data-accent", accent.id);
     root.setAttribute("data-accent-scope", accent.scope);
-    root.setAttribute("data-dialog-style", uiSettings?.dialogStyleMode || "drawer");
+    root.setAttribute("data-dialog-style", uiSettings?.dialogStyleMode === "classic" ? "classic" : "drawer");
+    root.setAttribute("data-dialog-backdrop", uiSettings?.dialogBackdropMode || "blur");
     if (activeTheme.startsWith("nord-")) {
       root.setAttribute("data-nord-frost", nordFrostAccent || "default");
       root.setAttribute("data-nord-aurora", nordAuroraAccent || "none");
@@ -78,7 +79,7 @@ export default function WorkbenchPage() {
       root.classList.remove("light");
       root.classList.add("dark");
     }
-  }, [theme, catppuccinAccent, parkAccent, parkCustomAccent, nordFrostAccent, nordAuroraAccent, uiSettings?.dialogStyleMode]);
+  }, [theme, catppuccinAccent, parkAccent, parkCustomAccent, nordFrostAccent, nordAuroraAccent, uiSettings?.dialogStyleMode, uiSettings?.dialogBackdropMode]);
 
   const isFileDrag = (e: React.DragEvent) =>
     Array.from(e.dataTransfer?.types || []).includes("Files");

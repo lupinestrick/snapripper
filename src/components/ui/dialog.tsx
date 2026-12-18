@@ -96,6 +96,7 @@ export const Dialog = {
       return (
         <ArkDialog.Backdrop
           ref={ref}
+          data-topmost={isTopmost ? "true" : "false"}
           className={`${classes.backdrop} sr-dialog-backdrop ${className}`}
           style={{
             position: "fixed",

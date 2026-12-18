@@ -41,7 +41,8 @@ export type ProcessScope = "current" | "all" | "selected";
 export type WorkbenchPanelLayout = "vertical" | "horizontal" | "dropdown" | "sidebar";
 export type AIChatHistoryLayout = "horizontal" | "dropdown" | "sidebar";
 export type RulesLayoutMode = "list" | "grid";
-export type DialogStyleMode = "drawer" | "classic" | "glass" | "sharp";
+export type DialogStyleMode = "drawer" | "classic";
+export type DialogBackdropMode = "glass" | "blur" | "dim";
 
 export interface UISettings {
   ruleAssistantActions: import("@/types/sidebery").RuleActionType[];
@@ -61,6 +62,7 @@ export interface UISettings {
   toastPosition?: "top-right" | "top-center" | "bottom-right";
   timeDisplayFormat?: "relative" | "absolute";
   dialogStyleMode?: DialogStyleMode;
+  dialogBackdropMode?: DialogBackdropMode;
   showChangedRowHighlight?: boolean;
   hideSidebarOverviewCard: boolean;
   hideEmptyPanels: boolean;
@@ -103,6 +105,7 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   toastPosition: "top-right",
   timeDisplayFormat: "relative",
   dialogStyleMode: "drawer",
+  dialogBackdropMode: "blur",
   showChangedRowHighlight: true,
   hideSidebarOverviewCard: false,
   hideEmptyPanels: false,
