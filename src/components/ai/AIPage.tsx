@@ -2125,24 +2125,13 @@ export function AIPage() {
                     style={{
                       display: "flex",
                       flexWrap: "wrap",
-                      justifyContent: "space-between",
+                      justifyContent: "flex-end",
                       alignItems: "center",
-                      gap: "0.5rem",
+                      gap: "0.45rem",
                       borderTop: "1px solid var(--border-subtle)",
                       paddingTop: "0.65rem",
                     }}
                   >
-                    <SegmentGroup
-                      size="sm"
-                      value={architectSkipOutline ? "direct" : "outline"}
-                      onChange={(val) => setArchitectFlowMode(val as "outline" | "direct")}
-                      options={[
-                        { value: "outline", label: "先出大纲" },
-                        { value: "direct", label: "直出方案" },
-                      ]}
-                    />
-
-                    <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.45rem" }}>
                     <Button
                       variant="outline"
                       size="xs"
@@ -2160,6 +2149,33 @@ export function AIPage() {
                     </Button>
 
                     <Button
+                      variant="outline"
+                      size="xs"
+                      pill
+                      onClick={() =>
+                        selectedDirection
+                          ? handleSendMessage(
+                              selectedDirection.prompt,
+                              `按「${selectedDirection.label}」方向生成大纲`,
+                              undefined,
+                              undefined,
+                              true
+                            )
+                          : handleSendMessage(
+                              INITIAL_ARCHITECT_ANALYSIS_PROMPT,
+                              "分析当前快照结构并生成分类大纲",
+                              undefined,
+                              undefined,
+                              true
+                            )
+                      }
+                      disabled={isGenerating}
+                      style={{ fontSize: "0.76rem" }}
+                    >
+                      <span>生成大纲</span>
+                    </Button>
+
+                    <Button
                       variant="solid"
                       size="xs"
                       pill
@@ -2167,15 +2183,17 @@ export function AIPage() {
                         selectedDirection
                           ? handleSendMessage(
                               selectedDirection.prompt,
-                              architectSkipOutline
-                                ? `按「${selectedDirection.label}」方向直接生成方案`
-                                : `按「${selectedDirection.label}」方向生成大纲`
+                              `按「${selectedDirection.label}」方向直接生成方案`,
+                              undefined,
+                              undefined,
+                              false
                             )
                           : handleSendMessage(
                               INITIAL_ARCHITECT_ANALYSIS_PROMPT,
-                              architectSkipOutline
-                                ? "分析当前快照结构并直接生成方案"
-                                : "分析当前快照结构并生成分类大纲"
+                              "分析当前快照结构并直接生成方案",
+                              undefined,
+                              undefined,
+                              false
                             )
                       }
                       disabled={isGenerating}
@@ -2185,19 +2203,14 @@ export function AIPage() {
                         fontWeight: 600,
                         fontSize: "0.78rem",
                       }}
-                      >
-                        <Sparkles size={13} />
-                        <span>
-                          {selectedDirection
-                            ? architectSkipOutline
-                              ? `按「${selectedDirection.label}」生成方案`
-                              : `按「${selectedDirection.label}」生成大纲`
-                            : architectSkipOutline
-                              ? "直接生成重构方案"
-                              : "生成分类大纲"}
-                        </span>
-                      </Button>
-                    </div>
+                    >
+                      <Sparkles size={13} />
+                      <span>
+                        {selectedDirection
+                          ? `按「${selectedDirection.label}」生成方案`
+                          : "直接生成重构方案"}
+                      </span>
+                    </Button>
                   </div>
                 </Card.Root>
               ) : (
