@@ -70,6 +70,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { UnifiedTabs } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/input";
 import { UnifiedSelect } from "@/components/ui/select";
+import { SegmentGroup } from "@/components/ui/segment-group";
 import { INITIAL_ARCHITECT_ANALYSIS_PROMPT } from "@/constants/aiPrompts";
 import {
   Bot,
@@ -2779,17 +2780,20 @@ export function AIPage() {
                     gap: "0.6rem",
                   }}
                 >
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
                     <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>本次会话参数</span>
-                    <Button
-                      variant={architectSkipOutline ? "subtle" : "outline"}
-                      size="xs"
-                      pill
-                      onClick={() => setUISettings({ aiArchitectSkipOutline: !architectSkipOutline })}
-                      style={{ fontSize: "0.68rem", minHeight: "auto", padding: "0.15rem 0.5rem" }}
-                    >
-                      {architectSkipOutline ? "跳过大纲：开" : "先出大纲：开"}
-                    </Button>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
+                      <span style={{ fontSize: "0.71rem", color: "var(--text-muted)" }}>生成流程</span>
+                      <SegmentGroup
+                        size="sm"
+                        value={architectSkipOutline ? "direct" : "outline"}
+                        onChange={(val) => setUISettings({ aiArchitectSkipOutline: val === "direct" })}
+                        options={[
+                          { value: "outline", label: "先出大纲" },
+                          { value: "direct", label: "直出方案" },
+                        ]}
+                      />
+                    </div>
                   </div>
 
                   {clusterReport && clusterReport.activePanels.length > 0 && (
