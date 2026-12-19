@@ -47,9 +47,6 @@ import type {
   SideberyTab,
 } from "@/types/sidebery";
 
-const BAND1_HEIGHT = 48;
-const BAND2_HEIGHT = 44;
-
 const ACTION_LABELS: Record<RuleActionType, string> = {
   group: "建组",
   moveToPanel: "移面板",
@@ -70,41 +67,46 @@ const ICON_CENTER: React.CSSProperties = {
 };
 const TINY_MUTED: React.CSSProperties = { fontSize: "0.67rem", color: "var(--text-muted)" };
 
-const BAND_BASE: React.CSSProperties = {
+const LEFT_HEADER_STYLE: React.CSSProperties = {
   boxSizing: "border-box",
   flexShrink: 0,
   display: "flex",
-  alignItems: "center",
-  whiteSpace: "nowrap",
-  overflow: "hidden",
+  flexDirection: "column",
+  gap: "0.42rem",
+  padding: "0.58rem 0.65rem 0.6rem 0.75rem",
   backgroundColor: "var(--bg-surface)",
   borderBottomWidth: 1,
   borderBottomStyle: "solid",
   borderBottomColor: "var(--border-subtle)",
 };
-const LEFT_BAND1_STYLE: React.CSSProperties = {
-  ...BAND_BASE,
-  height: BAND1_HEIGHT,
+const LEFT_TITLE_ROW_STYLE: React.CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
   gap: "0.4rem",
-  padding: "0 0.45rem 0 0.75rem",
+  minWidth: 0,
 };
-const LEFT_BAND2_STYLE: React.CSSProperties = {
-  ...BAND_BASE,
-  height: BAND2_HEIGHT,
+const LEFT_SEARCH_ROW_STYLE: React.CSSProperties = {
+  display: "flex",
+  alignItems: "center",
   gap: "0.45rem",
-  padding: "0 0.75rem",
+  minWidth: 0,
 };
-const RIGHT_BAND1_STYLE: React.CSSProperties = {
-  ...BAND_BASE,
-  height: BAND1_HEIGHT,
-  gap: "0.5rem",
-  padding: "0 0.75rem 0 1.3rem",
-};
-const RIGHT_BAND2_STYLE: React.CSSProperties = {
-  ...BAND_BASE,
-  height: BAND2_HEIGHT,
-  gap: "0.3rem",
-  padding: "0 1.3rem",
+const RIGHT_HEADER_STYLE: React.CSSProperties = {
+  boxSizing: "border-box",
+  flexShrink: 0,
+  minHeight: 54,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  flexWrap: "wrap",
+  gap: "0.4rem 0.75rem",
+  padding: "0.45rem 1.3rem",
+  backgroundColor: "var(--bg-surface)",
+  borderBottomWidth: 1,
+  borderBottomStyle: "solid",
+  borderBottomColor: "var(--border-subtle)",
+  overflow: "visible",
 };
 const LEFT_PANE_STYLE: React.CSSProperties = {
   width: "clamp(300px, 31vw, 360px)",
@@ -199,7 +201,7 @@ const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "全部" },
   { value: "enabled", label: "启用" },
   { value: "disabled", label: "停用" },
-  { value: "conflict", label: "有冲突" },
+  { value: "conflict", label: "被抢占" },
   { value: "zero", label: "零命中" },
 ];
 
@@ -308,6 +310,7 @@ interface HitStatButtonProps {
 }
 
 function HitStatButton({ kind, label, value, disabled, tone = "default", onClick }: HitStatButtonProps) {
+  const [hovered, setHovered] = useState(false);
   const valueColor = disabled
     ? "var(--text-muted)"
     : tone === "accent"
@@ -315,36 +318,56 @@ function HitStatButton({ kind, label, value, disabled, tone = "default", onClick
       : tone === "warning"
         ? "var(--warning)"
         : "var(--text-main)";
+  const bg = disabled
+    ? "var(--bg-subtle)"
+    : tone === "accent"
+      ? "var(--accent-subtle)"
+      : tone === "warning"
+        ? "var(--warning-subtle)"
+        : hovered
+          ? "var(--bg-card)"
+          : "var(--bg-subtle)";
+  const borderColor = disabled
+    ? "transparent"
+    : tone === "accent"
+      ? "var(--accent-border)"
+      : tone === "warning"
+        ? "var(--warning-border)"
+        : hovered
+          ? "var(--border-card)"
+          : "var(--border-subtle)";
   return (
     <button
       type="button"
       data-hit-stat={kind}
       disabled={disabled}
       onClick={onClick}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
       aria-label={`查看${label}命中（${disabled ? "未加载快照" : value}）`}
       title={disabled ? "载入快照后可用" : `查看${label}命中标签`}
       style={{
         display: "inline-flex",
         alignItems: "center",
-        gap: "0.32rem",
-        height: 28,
-        padding: "0 0.55rem",
-        borderRadius: 6,
+        gap: "0.28rem",
+        height: 25,
+        padding: "0 0.52rem",
+        borderRadius: 9999,
         borderWidth: 1,
         borderStyle: "solid",
-        borderColor: "transparent",
-        backgroundColor: "transparent",
+        borderColor,
+        backgroundColor: bg,
         cursor: disabled ? "not-allowed" : "pointer",
-        opacity: disabled ? 0.55 : 1,
+        opacity: disabled ? 0.5 : 1,
         flexShrink: 0,
         whiteSpace: "nowrap",
         transition: "background-color 120ms ease, border-color 120ms ease",
       }}
     >
-      <span style={{ fontSize: "0.72rem", fontWeight: 500, color: "var(--text-muted)" }}>{label}</span>
+      <span style={{ fontSize: "0.69rem", fontWeight: 500, color: "var(--text-muted)" }}>{label}</span>
       <span
         style={{
-          fontSize: "0.86rem",
+          fontSize: "0.78rem",
           fontWeight: 700,
           fontVariantNumeric: "tabular-nums",
           color: valueColor,
@@ -396,6 +419,7 @@ function RuleListRow({
   onMoveByKeyboard,
 }: RuleListRowProps) {
   const [hovered, setHovered] = useState(false);
+  const [handleFocused, setHandleFocused] = useState(false);
   const actionType: RuleActionType = rule.action?.type || "group";
   const dotColor = rule.color || "var(--accent)";
   const hasWarning = rule.enabled && shadowedHits > 0;
@@ -440,7 +464,7 @@ function RuleListRow({
           : selected
             ? "inset 3px 0 0 var(--accent-solid)"
             : "inset 3px 0 0 transparent",
-        opacity: dragging ? 0.45 : rule.enabled ? 1 : 0.68,
+        opacity: dragging ? 0.45 : rule.enabled ? 1 : 0.66,
         transition: "background-color 120ms ease, box-shadow 120ms ease, opacity 120ms ease",
       }}
     >
@@ -451,6 +475,8 @@ function RuleListRow({
         aria-label={`拖动调整规则「${rule.name || "未命名规则"}」优先级`}
         title="拖动或使用上下方向键调整优先级"
         onClick={(e) => e.stopPropagation()}
+        onFocus={() => setHandleFocused(true)}
+        onBlur={() => setHandleFocused(false)}
         onDragStart={(e) => {
           e.stopPropagation();
           if (e.dataTransfer) {
@@ -472,19 +498,21 @@ function RuleListRow({
         style={{
           ...ICON_CENTER,
           alignSelf: "center",
-          width: 24,
-          height: 32,
-          marginLeft: "0.25rem",
+          width: 22,
+          height: 30,
+          marginLeft: "0.22rem",
           padding: 0,
           border: "none",
           borderRadius: 5,
           backgroundColor: "transparent",
           color: "var(--text-muted)",
+          opacity: handleFocused || hovered || selected ? 0.85 : 0.28,
           cursor: "grab",
           flexShrink: 0,
+          transition: "opacity 120ms ease",
         }}
       >
-        <GripVertical size={14} aria-hidden="true" />
+        <GripVertical size={13} aria-hidden="true" />
       </button>
       <button
         type="button"
@@ -496,7 +524,7 @@ function RuleListRow({
           flex: 1,
           minWidth: 0,
           textAlign: "left",
-          padding: "0.56rem 0.8rem 0.56rem 0.12rem",
+          padding: "0.58rem 0.78rem 0.58rem 0.12rem",
           border: "none",
           backgroundColor: "transparent",
           cursor: "pointer",
@@ -504,13 +532,13 @@ function RuleListRow({
           outline: "none",
         }}
       >
-        <span style={{ display: "flex", alignItems: "flex-start", gap: "0.55rem", width: "100%", minWidth: 0 }}>
+        <span style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem", width: "100%", minWidth: 0 }}>
           <span
             aria-hidden="true"
             style={{
-              width: 9,
-              height: 9,
-              marginTop: "0.33rem",
+              width: 8,
+              height: 8,
+              marginTop: "0.35rem",
               borderRadius: "50%",
               flexShrink: 0,
               backgroundColor: rule.enabled ? dotColor : "var(--text-muted)",
@@ -557,11 +585,11 @@ function RuleListRow({
                 lineHeight: 1.3,
               }}
             >
-              <span style={{ flexShrink: 0 }}>{ACTION_LABELS[actionType]}</span>
+              <span style={{ flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>#{originalIndex + 1}</span>
               <span aria-hidden="true" style={{ opacity: 0.55 }}>
                 ·
               </span>
-              <span style={{ flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>#{originalIndex + 1}</span>
+              <span style={{ flexShrink: 0 }}>{ACTION_LABELS[actionType]}</span>
               <span aria-hidden="true" style={{ opacity: 0.55 }}>
                 ·
               </span>
@@ -956,6 +984,13 @@ export function RulesSplitList({
     setDragOverIndex(null);
   };
 
+  const handleMoveAbove = (targetRuleId: string) => {
+    if (!selectedRule || selectedRuleIndex < 0) return;
+    const targetIdx = normalizedRules.findIndex((entry) => entry.rule.id === targetRuleId);
+    if (targetIdx < 0 || selectedRuleIndex <= targetIdx) return;
+    onReorder(selectedRuleIndex, targetIdx);
+  };
+
   // 从检查器中的“抢占明细”等入口选中规则时，清除会隐藏它的筛选。
   const handleSelectRule = (ruleId: string) => {
     setSelectedId(ruleId);
@@ -1129,194 +1164,195 @@ export function RulesSplitList({
         }}
       >
         <aside aria-label="规则列表" style={isNarrow ? LEFT_PANE_NARROW_STYLE : LEFT_PANE_STYLE}>
-          {/* 左 band 1：标题 + 计数 + 批量菜单 */}
-          <div data-band="1" style={LEFT_BAND1_STYLE}>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flex: 1, minWidth: 0 }}>
-              <span style={{ fontSize: "0.75rem", fontWeight: 700, letterSpacing: "0.01em", flexShrink: 0 }}>
-                规则列表
-              </span>
-              <span
-                title={`显示 ${visibleRules.length} 条，共 ${normalizedRules.length} 条`}
-                style={{
-                  ...TINY_MUTED,
-                  fontSize: "0.69rem",
-                  fontVariantNumeric: "tabular-nums",
-                  ...ELLIPSIS,
+          {/* 左头部：标题 + 计数 + 批量菜单 + 搜索筛选 */}
+          <header data-left-header="" style={LEFT_HEADER_STYLE}>
+            <div style={LEFT_TITLE_ROW_STYLE}>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flex: 1, minWidth: 0 }}>
+                <span style={{ fontSize: "0.75rem", fontWeight: 700, letterSpacing: "0.01em", flexShrink: 0 }}>
+                  规则列表
+                </span>
+                <span
+                  title={`显示 ${visibleRules.length} 条，共 ${normalizedRules.length} 条`}
+                  style={{
+                    ...TINY_MUTED,
+                    fontSize: "0.69rem",
+                    fontVariantNumeric: "tabular-nums",
+                    ...ELLIPSIS,
+                  }}
+                >
+                  {visibleRules.length}/{normalizedRules.length}
+                </span>
+              </div>
+              <Menu.Root
+                positioning={{ placement: "bottom-end", gutter: 6 }}
+                onSelect={({ value }) => {
+                  if (value === "sort") onSortByHits();
+                  else if (value === "disable") onDisableZeroHits();
+                  else if (value === "reset") onResetDefaultRules();
                 }}
               >
-                {visibleRules.length}/{normalizedRules.length}
-              </span>
+                <Menu.Trigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    aria-label="规则列表批量操作"
+                    title="规则列表批量操作"
+                    style={{ width: 28, height: 28, padding: 0, flexShrink: 0 }}
+                  >
+                    <MoreHorizontal size={16} aria-hidden="true" />
+                  </Button>
+                </Menu.Trigger>
+                <Menu.Positioner>
+                  <Menu.Content>
+                    <Menu.Item value="sort" disabled={!hasSnapshot}>
+                      <span>按命中数排序</span>
+                    </Menu.Item>
+                    <Menu.Item value="disable" disabled={!hasSnapshot}>
+                      <span>停用零匹配规则</span>
+                    </Menu.Item>
+                    <Menu.Item value="reset" disabled={!hasSnapshot}>
+                      <span>恢复默认规则</span>
+                    </Menu.Item>
+                  </Menu.Content>
+                </Menu.Positioner>
+              </Menu.Root>
             </div>
-            <Menu.Root
-              positioning={{ placement: "bottom-end", gutter: 6 }}
-              onSelect={({ value }) => {
-                if (value === "sort") onSortByHits();
-                else if (value === "disable") onDisableZeroHits();
-                else if (value === "reset") onResetDefaultRules();
-              }}
-            >
-              <Menu.Trigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  aria-label="规则列表批量操作"
-                  title="规则列表批量操作"
-                  style={{ width: 28, height: 28, padding: 0, flexShrink: 0 }}
-                >
-                  <MoreHorizontal size={16} aria-hidden="true" />
-                </Button>
-              </Menu.Trigger>
-              <Menu.Positioner>
-                <Menu.Content>
-                  <Menu.Item value="sort" disabled={!hasSnapshot}>
-                    <span>按命中数排序</span>
-                  </Menu.Item>
-                  <Menu.Item value="disable" disabled={!hasSnapshot}>
-                    <span>停用零匹配规则</span>
-                  </Menu.Item>
-                  <Menu.Item value="reset" disabled={!hasSnapshot}>
-                    <span>恢复默认规则</span>
-                  </Menu.Item>
-                </Menu.Content>
-              </Menu.Positioner>
-            </Menu.Root>
-          </div>
 
-          {/* 左 band 2：搜索 + 筛选弹层 */}
-          <div data-band="2" style={LEFT_BAND2_STYLE}>
-            <div style={{ position: "relative", flex: 1, minWidth: 0, display: "flex" }}>
-              <Search size={13} aria-hidden="true" style={SEARCH_ICON_STYLE} />
-              <Input
-                ref={searchInputRef}
-                type="text"
-                value={ruleSearch}
-                onChange={(e) => setRuleSearch(e.target.value)}
-                placeholder="搜索名称、条件值或目标..."
-                aria-label="搜索规则名称、条件值或目标"
-                style={{
-                  height: 32,
-                  fontSize: "0.76rem",
-                  paddingLeft: "1.9rem",
-                  paddingRight: ruleSearch ? "1.9rem" : "0.65rem",
-                }}
-              />
-              {ruleSearch && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRuleSearch("");
-                    searchInputRef.current?.focus();
+            <div style={LEFT_SEARCH_ROW_STYLE}>
+              <div style={{ position: "relative", flex: 1, minWidth: 0, display: "flex" }}>
+                <Search size={13} aria-hidden="true" style={SEARCH_ICON_STYLE} />
+                <Input
+                  ref={searchInputRef}
+                  type="text"
+                  value={ruleSearch}
+                  onChange={(e) => setRuleSearch(e.target.value)}
+                  placeholder="搜索名称、条件值或目标..."
+                  aria-label="搜索规则名称、条件值或目标"
+                  style={{
+                    height: 30,
+                    fontSize: "0.75rem",
+                    paddingLeft: "1.85rem",
+                    paddingRight: ruleSearch ? "1.85rem" : "0.6rem",
                   }}
-                  title="清空搜索"
-                  aria-label="清空搜索"
-                  style={SEARCH_CLEAR_STYLE}
-                >
-                  <X size={12} aria-hidden="true" />
-                </button>
-              )}
-            </div>
-            <Popover.Root
-              open={filterOpen}
-              onOpenChange={(d) => setFilterOpen(d.open)}
-              positioning={{ placement: "bottom-start", gutter: 6 }}
-              lazyMount
-              unmountOnExit
-            >
-              <Popover.Trigger asChild>
-                <Button
-                  type="button"
-                  variant={activeFilterCount > 0 ? "subtle" : "outline"}
-                  size="xs"
-                  aria-label="筛选规则"
-                  title="筛选规则"
-                  style={{ height: 30, padding: "0 0.55rem", gap: "0.3rem", flexShrink: 0 }}
-                >
-                  <ListFilter size={13} aria-hidden="true" />
-                  <span>筛选</span>
-                  {activeFilterCount > 0 && (
-                    <Badge
-                      variant="solid"
-                      size="sm"
-                      style={{
-                        padding: "0 0.3rem",
-                        minWidth: 16,
-                        height: 16,
-                        justifyContent: "center",
-                        fontSize: "0.6rem",
-                        lineHeight: 1,
-                      }}
-                    >
-                      {activeFilterCount}
-                    </Badge>
-                  )}
-                </Button>
-              </Popover.Trigger>
-              <Popover.Positioner>
-                <Popover.Content style={{ padding: "0.7rem", width: 234 }}>
-                  <div data-filter-popover="" style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-                    <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-                      <span style={{ fontSize: "0.68rem", fontWeight: 600, color: "var(--text-muted)" }}>
-                        状态
-                      </span>
-                      <div
-                        role="radiogroup"
-                        aria-label="按状态筛选规则"
-                        style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}
+                />
+                {ruleSearch && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRuleSearch("");
+                      searchInputRef.current?.focus();
+                    }}
+                    title="清空搜索"
+                    aria-label="清空搜索"
+                    style={SEARCH_CLEAR_STYLE}
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              <Popover.Root
+                open={filterOpen}
+                onOpenChange={(d) => setFilterOpen(d.open)}
+                positioning={{ placement: "bottom-start", gutter: 6 }}
+                lazyMount
+                unmountOnExit
+              >
+                <Popover.Trigger asChild>
+                  <Button
+                    type="button"
+                    variant={activeFilterCount > 0 ? "subtle" : "outline"}
+                    size="xs"
+                    aria-label="筛选规则"
+                    title="筛选规则"
+                    style={{ height: 30, padding: "0 0.55rem", gap: "0.3rem", flexShrink: 0 }}
+                  >
+                    <ListFilter size={13} aria-hidden="true" />
+                    <span>筛选</span>
+                    {activeFilterCount > 0 && (
+                      <Badge
+                        variant="solid"
+                        size="sm"
+                        style={{
+                          padding: "0 0.3rem",
+                          minWidth: 16,
+                          height: 16,
+                          justifyContent: "center",
+                          fontSize: "0.6rem",
+                          lineHeight: 1,
+                        }}
                       >
-                        {STATUS_OPTIONS.map((option) => {
-                          const active = statusFilter === option.value;
-                          const disabled = filterDisabled(option.value);
-                          return (
-                            <button
-                              key={option.value}
-                              type="button"
-                              role="radio"
-                              aria-checked={active}
-                              disabled={disabled}
-                              onClick={() => setStatusFilter(option.value)}
-                              style={{
-                                padding: "3px 9px",
-                                borderRadius: 9999,
-                                fontSize: "0.72rem",
-                                fontWeight: active ? 600 : 500,
-                                cursor: disabled ? "not-allowed" : "pointer",
-                                opacity: disabled ? 0.5 : 1,
-                                borderWidth: 1,
-                                borderStyle: "solid",
-                                borderColor: active ? "var(--accent-border)" : "var(--border-subtle)",
-                                backgroundColor: active ? "var(--accent-subtle)" : "var(--bg-card)",
-                                color: active ? "var(--accent-text)" : "var(--text-main)",
-                                whiteSpace: "nowrap",
-                              }}
-                            >
-                              {option.label}
-                            </button>
-                          );
-                        })}
+                        {activeFilterCount}
+                      </Badge>
+                    )}
+                  </Button>
+                </Popover.Trigger>
+                <Popover.Positioner>
+                  <Popover.Content style={{ padding: "0.7rem", width: 234 }}>
+                    <div data-filter-popover="" style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+                        <span style={{ fontSize: "0.68rem", fontWeight: 600, color: "var(--text-muted)" }}>
+                          状态
+                        </span>
+                        <div
+                          role="radiogroup"
+                          aria-label="按状态筛选规则"
+                          style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}
+                        >
+                          {STATUS_OPTIONS.map((option) => {
+                            const active = statusFilter === option.value;
+                            const disabled = filterDisabled(option.value);
+                            return (
+                              <button
+                                key={option.value}
+                                type="button"
+                                role="radio"
+                                aria-checked={active}
+                                disabled={disabled}
+                                onClick={() => setStatusFilter(option.value)}
+                                style={{
+                                  padding: "3px 9px",
+                                  borderRadius: 9999,
+                                  fontSize: "0.72rem",
+                                  fontWeight: active ? 600 : 500,
+                                  cursor: disabled ? "not-allowed" : "pointer",
+                                  opacity: disabled ? 0.5 : 1,
+                                  borderWidth: 1,
+                                  borderStyle: "solid",
+                                  borderColor: active ? "var(--accent-border)" : "var(--border-subtle)",
+                                  backgroundColor: active ? "var(--accent-subtle)" : "var(--bg-card)",
+                                  color: active ? "var(--accent-text)" : "var(--text-main)",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                {option.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
+                        <SwitchRow
+                          variant="inline"
+                          fontSize="0.75rem"
+                          label="隐藏已停用"
+                          checked={hideDisabled}
+                          onChange={onChangeHideDisabled}
+                        />
+                        <SwitchRow
+                          variant="inline"
+                          fontSize="0.75rem"
+                          label="只看有命中"
+                          checked={onlyWithHits}
+                          onChange={onChangeOnlyWithHits}
+                        />
                       </div>
                     </div>
-                    <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
-                      <SwitchRow
-                        variant="inline"
-                        fontSize="0.75rem"
-                        label="隐藏已停用"
-                        checked={hideDisabled}
-                        onChange={onChangeHideDisabled}
-                      />
-                      <SwitchRow
-                        variant="inline"
-                        fontSize="0.75rem"
-                        label="只看有命中"
-                        checked={onlyWithHits}
-                        onChange={onChangeOnlyWithHits}
-                      />
-                    </div>
-                  </div>
-                </Popover.Content>
-              </Popover.Positioner>
-            </Popover.Root>
-          </div>
+                  </Popover.Content>
+                </Popover.Positioner>
+              </Popover.Root>
+            </div>
+          </header>
 
           {/* 左列表滚动区：草稿行置顶 + 规则行 */}
           <div ref={scrollRef} style={{ ...SCROLL_STYLE, paddingBottom: "2.5rem" }}>
@@ -1394,309 +1430,330 @@ export function RulesSplitList({
         </aside>
 
         <section aria-label="规则检查器" style={RIGHT_PANE_STYLE}>
-          {/* 右 band 1：颜色 + 名称 + 启用/草稿 + 操作菜单 */}
+          {/* 右统一顶栏：颜色 + 名称 + 命中胶囊 + 启用/草稿 + 操作菜单 */}
           <div
             data-band="1"
             style={{
-              ...RIGHT_BAND1_STYLE,
-              padding: isNarrow ? "0 0.75rem" : RIGHT_BAND1_STYLE.padding,
-              ...(nameError ? { overflow: "visible", zIndex: 3 } : null),
+              ...RIGHT_HEADER_STYLE,
+              padding: isNarrow ? "0.45rem 0.75rem" : RIGHT_HEADER_STYLE.padding,
+              ...(nameError ? { zIndex: 3 } : null),
             }}
           >
             {inspectorRule && (selectedDraft || selectedRule) && (
               <>
-                <Popover.Root
-                  open={colorOpen}
-                  onOpenChange={(d) => setColorOpen(d.open)}
-                  positioning={{ placement: "bottom-start", gutter: 6 }}
-                  lazyMount
-                  unmountOnExit
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "0.35rem",
+                    flex: "1 1 220px",
+                    minWidth: 0,
+                  }}
                 >
-                  <Popover.Trigger asChild>
-                    <button
-                      type="button"
-                      aria-label={`选择规则颜色（当前 ${selectedColor}）`}
-                      title="规则颜色"
-                      style={{
-                        ...ICON_CENTER,
-                        width: 24,
-                        height: 28,
-                        padding: 0,
-                        border: "none",
-                        borderRadius: 6,
-                        backgroundColor: "transparent",
-                        cursor: "pointer",
-                        flexShrink: 0,
-                      }}
-                    >
-                      <span
-                        aria-hidden="true"
+                  <Popover.Root
+                    open={colorOpen}
+                    onOpenChange={(d) => setColorOpen(d.open)}
+                    positioning={{ placement: "bottom-start", gutter: 6 }}
+                    lazyMount
+                    unmountOnExit
+                  >
+                    <Popover.Trigger asChild>
+                      <button
+                        type="button"
+                        aria-label={`选择规则颜色（当前 ${selectedColor}）`}
+                        title="规则颜色"
                         style={{
-                          width: 13,
-                          height: 13,
-                          borderRadius: "50%",
-                          backgroundColor: selectedColor,
-                          boxShadow: `0 0 0 3px color-mix(in srgb, ${selectedColor} 16%, transparent)`,
-                        }}
-                      />
-                    </button>
-                  </Popover.Trigger>
-                  <Popover.Positioner>
-                    <Popover.Content style={{ padding: "0.55rem" }}>
-                      <div
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns: "repeat(3, 24px)",
-                          gap: "0.35rem",
+                          ...ICON_CENTER,
+                          width: 24,
+                          height: 28,
+                          padding: 0,
+                          border: "none",
+                          borderRadius: 6,
+                          backgroundColor: "transparent",
+                          cursor: "pointer",
+                          flexShrink: 0,
                         }}
                       >
-                        {RULE_COLOR_SWATCHES.map((color) => {
-                          const active = selectedColor === color;
-                          return (
-                            <button
-                              key={color}
-                              type="button"
-                              aria-label={`颜色 ${color}`}
-                              title={color}
-                              aria-pressed={active}
-                              onClick={() => commitColor(color)}
-                              style={{
-                                width: 24,
-                                height: 24,
-                                padding: 0,
-                                borderRadius: "50%",
-                                backgroundColor: color,
-                                borderWidth: 2,
-                                borderStyle: "solid",
-                                borderColor: active ? "var(--text-main)" : "transparent",
-                                cursor: "pointer",
-                              }}
-                            />
-                          );
-                        })}
-                      </div>
-                    </Popover.Content>
-                  </Popover.Positioner>
-                </Popover.Root>
+                        <span
+                          aria-hidden="true"
+                          style={{
+                            width: 13,
+                            height: 13,
+                            borderRadius: "50%",
+                            backgroundColor: selectedColor,
+                            boxShadow: `0 0 0 3px color-mix(in srgb, ${selectedColor} 16%, transparent)`,
+                          }}
+                        />
+                      </button>
+                    </Popover.Trigger>
+                    <Popover.Positioner>
+                      <Popover.Content style={{ padding: "0.55rem" }}>
+                        <div
+                          style={{
+                            display: "grid",
+                            gridTemplateColumns: "repeat(3, 24px)",
+                            gap: "0.35rem",
+                          }}
+                        >
+                          {RULE_COLOR_SWATCHES.map((color) => {
+                            const active = selectedColor === color;
+                            return (
+                              <button
+                                key={color}
+                                type="button"
+                                aria-label={`颜色 ${color}`}
+                                title={color}
+                                aria-pressed={active}
+                                onClick={() => commitColor(color)}
+                                style={{
+                                  width: 24,
+                                  height: 24,
+                                  padding: 0,
+                                  borderRadius: "50%",
+                                  backgroundColor: color,
+                                  borderWidth: 2,
+                                  borderStyle: "solid",
+                                  borderColor: active ? "var(--text-main)" : "transparent",
+                                  cursor: "pointer",
+                                }}
+                              />
+                            );
+                          })}
+                        </div>
+                      </Popover.Content>
+                    </Popover.Positioner>
+                  </Popover.Root>
+
+                  <div
+                    style={{
+                      position: "relative",
+                      flex: 1,
+                      minWidth: 0,
+                      display: "flex",
+                      alignItems: "center",
+                    }}
+                  >
+                    <Input
+                      ref={nameInputRef}
+                      type="text"
+                      value={nameText}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setNameText(value);
+                        if (selectedDraft) {
+                          setNameError(null);
+                          applyDraftPatch({ name: value });
+                        } else if (nameError) {
+                          setNameError(null);
+                        }
+                      }}
+                      onFocus={() => {
+                        nameFocusedRef.current = true;
+                      }}
+                      onBlur={() => {
+                        nameFocusedRef.current = false;
+                        if (skipNameBlurRef.current) {
+                          skipNameBlurRef.current = false;
+                          return;
+                        }
+                        commitName();
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          commitName();
+                        } else if (e.key === "Escape") {
+                          e.preventDefault();
+                          skipNameBlurRef.current = true;
+                          setNameText(selectedName);
+                          setNameError(null);
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      placeholder={selectedDraft ? "未命名规则" : "请输入规则名称"}
+                      aria-label="规则名称"
+                      aria-invalid={Boolean(nameError)}
+                      title="规则名称"
+                      style={{
+                        height: 30,
+                        fontSize: "0.96rem",
+                        fontWeight: 700,
+                        letterSpacing: "-0.01em",
+                        padding: "0 0.45rem",
+                        backgroundColor: "transparent",
+                        borderColor: nameError ? "var(--danger-border)" : "transparent",
+                        color: selectedRule && !selectedRule.enabled ? "var(--text-muted)" : "var(--text-main)",
+                      }}
+                    />
+                    {nameError && (
+                      <span
+                        role="alert"
+                        style={{
+                          position: "absolute",
+                          top: "100%",
+                          left: 0,
+                          marginTop: 4,
+                          zIndex: 30,
+                          padding: "2px 7px",
+                          borderRadius: 5,
+                          borderWidth: 1,
+                          borderStyle: "solid",
+                          borderColor: "var(--danger-border)",
+                          backgroundColor: "var(--danger-subtle)",
+                          color: "var(--danger)",
+                          fontSize: "0.68rem",
+                          lineHeight: 1.4,
+                          whiteSpace: "nowrap",
+                          pointerEvents: "none",
+                        }}
+                      >
+                        {nameError}
+                      </span>
+                    )}
+                  </div>
+                </div>
 
                 <div
                   style={{
-                    position: "relative",
-                    flex: 1,
-                    minWidth: 0,
                     display: "flex",
                     alignItems: "center",
+                    gap: "0.4rem",
+                    flexWrap: "wrap",
+                    flexShrink: 0,
                   }}
                 >
-                  <Input
-                    ref={nameInputRef}
-                    type="text"
-                    value={nameText}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      setNameText(value);
-                      if (selectedDraft) {
-                        setNameError(null);
-                        applyDraftPatch({ name: value });
-                      } else if (nameError) {
-                        setNameError(null);
-                      }
-                    }}
-                    onFocus={() => {
-                      nameFocusedRef.current = true;
-                    }}
-                    onBlur={() => {
-                      nameFocusedRef.current = false;
-                      if (skipNameBlurRef.current) {
-                        skipNameBlurRef.current = false;
-                        return;
-                      }
-                      commitName();
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        commitName();
-                      } else if (e.key === "Escape") {
-                        e.preventDefault();
-                        skipNameBlurRef.current = true;
-                        setNameText(selectedName);
-                        setNameError(null);
-                        e.currentTarget.blur();
-                      }
-                    }}
-                    placeholder={selectedDraft ? "未命名规则" : "请输入规则名称"}
-                    aria-label="规则名称"
-                    aria-invalid={Boolean(nameError)}
-                    title="规则名称"
-                    style={{
-                      height: 30,
-                      fontSize: "0.98rem",
-                      fontWeight: 700,
-                      letterSpacing: "-0.01em",
-                      padding: "0 0.5rem",
-                      backgroundColor: "transparent",
-                      borderColor: nameError ? "var(--danger-border)" : "transparent",
-                      color: selectedRule && !selectedRule.enabled ? "var(--text-muted)" : "var(--text-main)",
-                    }}
+                  <div
+                    data-hit-stats=""
+                    style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem", flexWrap: "wrap" }}
+                  >
+                    {selectedDraft ? (
+                      <HitStatButton
+                        kind="potential"
+                        label="潜在"
+                        value={draftPotentialHits}
+                        disabled={!hasSnapshot}
+                        onClick={() => onPreview(selectedDraft.id, "all", true)}
+                      />
+                    ) : selectedRule ? (
+                      <>
+                        <HitStatButton
+                          kind="effective"
+                          label="生效"
+                          value={effectiveHits}
+                          disabled={!hasSnapshot}
+                          tone={selectedRule.enabled && effectiveHits > 0 ? "accent" : "default"}
+                          onClick={() => onPreview(selectedRule.id, "effective")}
+                        />
+                        <HitStatButton
+                          kind="potential"
+                          label="潜在"
+                          value={potentialHits}
+                          disabled={!hasSnapshot}
+                          onClick={() => onPreview(selectedRule.id, "all")}
+                        />
+                        <HitStatButton
+                          kind="shadowed"
+                          label="被抢占"
+                          value={shadowedHits}
+                          disabled={!hasSnapshot}
+                          tone={selectedRule.enabled && shadowedHits > 0 ? "warning" : "default"}
+                          onClick={() => onPreview(selectedRule.id, "shadowed")}
+                        />
+                      </>
+                    ) : null}
+                  </div>
+
+                  <span
+                    aria-hidden="true"
+                    style={{ width: 1, height: 15, backgroundColor: "var(--border-subtle)", flexShrink: 0 }}
                   />
-                  {nameError && (
+
+                  {selectedDraft ? (
+                    <Badge variant="subtle" size="sm" style={{ ...DRAFT_BADGE_STYLE, flexShrink: 0 }}>
+                      草稿
+                    </Badge>
+                  ) : selectedRule ? (
                     <span
-                      role="alert"
-                      style={{
-                        position: "absolute",
-                        top: "100%",
-                        left: 0,
-                        marginTop: 4,
-                        zIndex: 30,
-                        padding: "2px 7px",
-                        borderRadius: 5,
-                        borderWidth: 1,
-                        borderStyle: "solid",
-                        borderColor: "var(--danger-border)",
-                        backgroundColor: "var(--danger-subtle)",
-                        color: "var(--danger)",
-                        fontSize: "0.68rem",
-                        lineHeight: 1.4,
-                        whiteSpace: "nowrap",
-                        pointerEvents: "none",
+                      title={selectedRule.enabled ? "停用规则" : "启用规则"}
+                      style={{ display: "inline-flex", alignItems: "center", flexShrink: 0 }}
+                    >
+                      <SwitchRow
+                        variant="inline"
+                        fontSize="0.72rem"
+                        label="启用"
+                        checked={selectedRule.enabled}
+                        onChange={() => onToggle(selectedRule.id)}
+                        style={{ padding: 0 }}
+                      />
+                    </span>
+                  ) : null}
+
+                  {selectedRule && (
+                    <Menu.Root
+                      positioning={{ placement: "bottom-end", gutter: 6 }}
+                      onSelect={({ value }) => {
+                        if (value === "duplicate") {
+                          const result = onDuplicate(selectedRule);
+                          if (typeof result === "string") setSelectedId(result);
+                        } else if (value === "up") {
+                          if (selectedRuleIndex > 0) onReorder(selectedRuleIndex, selectedRuleIndex - 1);
+                        } else if (value === "down") {
+                          if (selectedRuleIndex >= 0 && selectedRuleIndex < normalizedRules.length - 1) {
+                            onReorder(selectedRuleIndex, selectedRuleIndex + 1);
+                          }
+                        } else if (value === "delete") {
+                          onDelete(selectedRule.id);
+                        }
                       }}
                     >
-                      {nameError}
-                    </span>
+                      <Menu.Trigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          aria-label="规则操作"
+                          title="规则操作"
+                          style={{ width: 28, height: 28, padding: 0, flexShrink: 0 }}
+                        >
+                          <MoreHorizontal size={16} aria-hidden="true" />
+                        </Button>
+                      </Menu.Trigger>
+                      <Menu.Positioner>
+                        <Menu.Content>
+                          <Menu.Item value="duplicate">
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
+                              <Copy size={12} aria-hidden="true" />
+                              <span>复制</span>
+                            </span>
+                          </Menu.Item>
+                          <Menu.Item value="up" disabled={selectedRuleIndex <= 0}>
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
+                              <ArrowUp size={12} aria-hidden="true" />
+                              <span>上移</span>
+                            </span>
+                          </Menu.Item>
+                          <Menu.Item
+                            value="down"
+                            disabled={selectedRuleIndex < 0 || selectedRuleIndex >= normalizedRules.length - 1}
+                          >
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
+                              <ArrowDown size={12} aria-hidden="true" />
+                              <span>下移</span>
+                            </span>
+                          </Menu.Item>
+                          <Menu.Item value="delete">
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", color: "var(--danger)" }}>
+                              <Trash2 size={12} aria-hidden="true" />
+                              <span>删除</span>
+                            </span>
+                          </Menu.Item>
+                        </Menu.Content>
+                      </Menu.Positioner>
+                    </Menu.Root>
                   )}
                 </div>
-
-                {selectedDraft ? (
-                  <Badge variant="subtle" size="sm" style={{ ...DRAFT_BADGE_STYLE, flexShrink: 0 }}>
-                    草稿
-                  </Badge>
-                ) : selectedRule ? (
-                  <span
-                    title={selectedRule.enabled ? "停用规则" : "启用规则"}
-                    style={{ display: "inline-flex", alignItems: "center", flexShrink: 0 }}
-                  >
-                    <SwitchRow
-                      variant="inline"
-                      fontSize="0.72rem"
-                      label="启用"
-                      checked={selectedRule.enabled}
-                      onChange={() => onToggle(selectedRule.id)}
-                      style={{ padding: 0 }}
-                    />
-                  </span>
-                ) : null}
-
-                {selectedRule && (
-                  <Menu.Root
-                    positioning={{ placement: "bottom-end", gutter: 6 }}
-                    onSelect={({ value }) => {
-                      if (value === "duplicate") {
-                        const result = onDuplicate(selectedRule);
-                        if (typeof result === "string") setSelectedId(result);
-                      } else if (value === "up") {
-                        if (selectedRuleIndex > 0) onReorder(selectedRuleIndex, selectedRuleIndex - 1);
-                      } else if (value === "down") {
-                        if (selectedRuleIndex >= 0 && selectedRuleIndex < normalizedRules.length - 1) {
-                          onReorder(selectedRuleIndex, selectedRuleIndex + 1);
-                        }
-                      } else if (value === "delete") {
-                        onDelete(selectedRule.id);
-                      }
-                    }}
-                  >
-                    <Menu.Trigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        aria-label="规则操作"
-                        title="规则操作"
-                        style={{ width: 28, height: 28, padding: 0, flexShrink: 0 }}
-                      >
-                        <MoreHorizontal size={16} aria-hidden="true" />
-                      </Button>
-                    </Menu.Trigger>
-                    <Menu.Positioner>
-                      <Menu.Content>
-                        <Menu.Item value="duplicate">
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
-                            <Copy size={12} aria-hidden="true" />
-                            <span>复制</span>
-                          </span>
-                        </Menu.Item>
-                        <Menu.Item value="up" disabled={selectedRuleIndex <= 0}>
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
-                            <ArrowUp size={12} aria-hidden="true" />
-                            <span>上移</span>
-                          </span>
-                        </Menu.Item>
-                        <Menu.Item
-                          value="down"
-                          disabled={selectedRuleIndex < 0 || selectedRuleIndex >= normalizedRules.length - 1}
-                        >
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
-                            <ArrowDown size={12} aria-hidden="true" />
-                            <span>下移</span>
-                          </span>
-                        </Menu.Item>
-                        <Menu.Item value="delete">
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", color: "var(--danger)" }}>
-                            <Trash2 size={12} aria-hidden="true" />
-                            <span>删除</span>
-                          </span>
-                        </Menu.Item>
-                      </Menu.Content>
-                    </Menu.Positioner>
-                  </Menu.Root>
-                )}
               </>
             )}
-          </div>
-
-          {/* 右 band 2：命中统计数字 */}
-          <div
-            data-band="2"
-            style={{
-              ...RIGHT_BAND2_STYLE,
-              padding: isNarrow ? "0 0.75rem" : RIGHT_BAND2_STYLE.padding,
-            }}
-          >
-            {selectedDraft ? (
-              <HitStatButton
-                kind="potential"
-                label="潜在"
-                value={draftPotentialHits}
-                disabled={!hasSnapshot}
-                onClick={() => onPreview(selectedDraft.id, "all", true)}
-              />
-            ) : selectedRule ? (
-              <>
-                <HitStatButton
-                  kind="effective"
-                  label="生效"
-                  value={effectiveHits}
-                  disabled={!hasSnapshot}
-                  tone={selectedRule.enabled && effectiveHits > 0 ? "accent" : "default"}
-                  onClick={() => onPreview(selectedRule.id, "effective")}
-                />
-                <HitStatButton
-                  kind="potential"
-                  label="潜在"
-                  value={potentialHits}
-                  disabled={!hasSnapshot}
-                  onClick={() => onPreview(selectedRule.id, "all")}
-                />
-                <HitStatButton
-                  kind="shadowed"
-                  label="被抢占"
-                  value={shadowedHits}
-                  disabled={!hasSnapshot}
-                  tone={selectedRule.enabled && shadowedHits > 0 ? "warning" : "default"}
-                  onClick={() => onPreview(selectedRule.id, "shadowed")}
-                />
-              </>
-            ) : null}
           </div>
 
           {inspectorRule && (selectedDraft || selectedRule) ? (
@@ -1729,6 +1786,7 @@ export function RulesSplitList({
                       else if (selectedRule) onPreview(selectedRule.id, filter);
                     }}
                     onSelectRule={handleSelectRule}
+                    onMoveAbove={selectedRule ? handleMoveAbove : undefined}
                     onJumpToWorkbench={onJumpToWorkbench}
                   />
                 </div>

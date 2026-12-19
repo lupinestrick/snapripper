@@ -510,36 +510,19 @@ async function main() {
     { message: "initial snapshot preview stats for narrow rule" }
   );
 
-  await check("2. outer pane band heights align at 1280x800 and 1440x900", async () => {
+  await check("2. unified left header and single right inspector header at 1280x800 and 1440x900", async () => {
     for (const [width, height] of [
       [1280, 800],
       [1440, 900],
     ]) {
       await page.setViewportSize({ width, height });
       await delay(180);
-      const boxes = {};
-      for (const [side, paneSelector] of [
-        ["left", 'aside[aria-label="规则列表"]'],
-        ["right", 'section[aria-label="规则检查器"]'],
-      ]) {
-        for (const band of ["1", "2"]) {
-          const box = await page.locator(`${paneSelector} [data-band="${band}"]`).boundingBox();
-          assert.ok(box, `${side} band ${band} bounding box missing at ${width}x${height}`);
-          boxes[`${side}${band}`] = box;
-        }
-      }
-      console.log(
-        `  bands @${width}x${height}: L1=${boxes.left1.height} R1=${boxes.right1.height} ` +
-          `L2=${boxes.left2.height} R2=${boxes.right2.height}`
-      );
-      assert.ok(
-        Math.abs(boxes.left1.height - boxes.right1.height) < 0.5,
-        `band1 height mismatch at ${width}x${height}: left=${boxes.left1.height}, right=${boxes.right1.height}`
-      );
-      assert.ok(
-        Math.abs(boxes.left2.height - boxes.right2.height) < 0.5,
-        `band2 height mismatch at ${width}x${height}: left=${boxes.left2.height}, right=${boxes.right2.height}`
-      );
+      const leftHeader = await page.locator('aside[aria-label="规则列表"] [data-left-header]').boundingBox();
+      const rightHeader = await inspector(page).locator('[data-band="1"]').boundingBox();
+      assert.ok(leftHeader && leftHeader.height > 40, `left header missing at ${width}x${height}`);
+      assert.ok(rightHeader && rightHeader.height >= 48, `right header missing at ${width}x${height}`);
+      assert.equal(await inspector(page).locator('[data-band="2"]').count(), 0, "right band 2 should be removed");
+      console.log(`  headers @${width}x${height}: L=${leftHeader.height} R=${rightHeader.height}`);
     }
     await page.setViewportSize({ width: 1280, height: 800 });
     await delay(120);
@@ -547,7 +530,7 @@ async function main() {
 
   await check("3. hit numbers, hop-up filters, workbench button and exclude-domain undo", async () => {
     await selectRule(page, "broad");
-    const statBand = inspector(page).locator('[data-band="2"]');
+    const statBand = inspector(page).locator('[data-band="1"] [data-hit-stats]');
     const statButtons = statBand.locator("[data-hit-stat]");
     assert.equal(await statButtons.count(), 3, "expected 3 hit number buttons for library rule");
     for (const kind of ["effective", "potential", "shadowed"]) {
@@ -687,8 +670,11 @@ async function main() {
     await selectRule(page, "narrow");
     const beforeAction = { ...((await savedRule(page, "narrow")).action || {}) };
 
-    await page.locator('[title="执行动作"] button').first().click();
-    await page.getByRole("option", { name: "仅移至指定面板", exact: true }).click();
+    await inspector(page)
+      .locator('[aria-label="执行动作"] [data-part="item"]')
+      .filter({ hasText: "仅移至面板" })
+      .first()
+      .click();
 
     const pendingTarget = page.locator('[data-pending-target="true"]');
     await pendingTarget.waitFor();
@@ -772,7 +758,7 @@ async function main() {
 
   await check("7. threshold edit rejects invalid values and accepts valid value", async () => {
     await selectRule(page, "narrow");
-    const thresholdInput = page.getByLabel("成组阈值");
+    const thresholdInput = page.getByLabel("成组阈值", { exact: true });
     await waitUntil(async () => (await thresholdInput.inputValue()) === "2", {
       message: "threshold shows 2",
     });
@@ -807,6 +793,17 @@ async function main() {
     await thresholdInput.press("Enter");
     await waitUntil(async () => (await savedRule(page, "narrow")).minThreshold === 2, {
       message: "threshold restored to 2",
+    });
+
+    await inspector(page).getByRole("button", { name: "增加阈值", exact: true }).click();
+    await waitUntil(async () => (await savedRule(page, "narrow")).minThreshold === 3, {
+      message: "threshold stepped up to 3",
+    });
+    const undoBtn = page.getByRole("button", { name: "撤销规则操作", exact: true });
+    await undoBtn.waitFor();
+    await undoBtn.click();
+    await waitUntil(async () => (await savedRule(page, "narrow")).minThreshold === 2, {
+      message: "threshold restored to 2 after stepper undo",
     });
   });
 
@@ -883,9 +880,10 @@ async function main() {
     assert.match(await draftRow.innerText(), /草稿/);
     assert.match(await inspector(page).locator('[data-band="1"]').innerText(), /草稿/);
     assert.equal(await nameInput.inputValue(), "");
-    const draftStats = inspector(page).locator('[data-band="2"] [data-hit-stat]');
-    assert.equal(await draftStats.count(), 1, "draft band2 should show only 潜在");
+    const draftStats = inspector(page).locator('[data-band="1"] [data-hit-stat]');
+    assert.equal(await draftStats.count(), 1, "draft header should show only 潜在");
     assert.equal(await draftStats.first().getAttribute("data-hit-stat"), "potential");
+    assert.equal(await sectionCard(page, "抢占明细").count(), 0, "empty draft with 0 shadowed hits hides shadow card");
 
     const createButton = footer.getByRole("button", { name: "创建规则", exact: true });
     assert.equal(await createButton.isDisabled(), true, "创建规则 disabled for empty draft");
@@ -966,12 +964,24 @@ async function main() {
     assert.equal(await page.locator(`[data-rule-row="${createdRuleId}"]`).count(), 1, "restored row visible");
   });
 
-  await check("11. shadowed details link selects the shadowing rule", async () => {
+  await check("11. shadowed details list selects shadowing rule and supports move-above undo", async () => {
     await selectRule(page, "broad");
     const shadowSection = sectionCard(page, "抢占明细");
     await shadowSection.waitFor();
-    assert.match(await shadowSection.innerText(), /被更高优先级规则抢占 1 个/);
-    const link = shadowSection.locator('[title="选中规则「narrow」"]');
+    assert.match(await shadowSection.innerText(), /共 1 个标签被更高优先级规则抢占/);
+    const row = shadowSection.locator('[data-shadow-source="narrow"]');
+    await row.waitFor();
+    assert.match(await row.innerText(), /#1/);
+    assert.match(await row.innerText(), /1 个/);
+
+    await row.getByRole("button", { name: "移至其上", exact: true }).click();
+    await waitOrder(page, ["broad", "narrow", "disabled-rule", "example", createdRuleId], "broad moved above narrow");
+    const undoButton = page.getByRole("button", { name: "撤销规则操作", exact: true });
+    await undoButton.waitFor();
+    await undoButton.click();
+    await waitOrder(page, ["narrow", "broad", "disabled-rule", "example", createdRuleId], "order restored after move-above undo");
+
+    const link = row.locator('[title="选中规则「narrow」"]');
     await link.waitFor();
     await link.click();
     await waitUntil(async () => (await nameInput.inputValue()) === "narrow", {
@@ -980,6 +990,23 @@ async function main() {
     assert.equal(
       await page.locator('[data-rule-row="narrow"] button[aria-pressed]').getAttribute("aria-pressed"),
       "true"
+    );
+  });
+
+  await check("11b. inline capsule operator menu changes condition and undoes", async () => {
+    await selectRule(page, "broad");
+    await page.getByRole("button", { name: "条件 1 操作符", exact: true }).click();
+    await page.getByRole("menuitem", { name: "不包含", exact: true }).click();
+    await waitUntil(
+      async () => (await savedRule(page, "broad")).conditions[0].operator === "notContains",
+      { message: "operator updated to notContains via inline capsule" }
+    );
+    const undoButton = page.getByRole("button", { name: "撤销规则操作", exact: true });
+    await undoButton.waitFor();
+    await undoButton.click();
+    await waitUntil(
+      async () => (await savedRule(page, "broad")).conditions[0].operator === "equals",
+      { message: "operator restored after undo" }
     );
   });
 

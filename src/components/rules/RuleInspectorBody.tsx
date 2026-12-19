@@ -2,6 +2,8 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowUp,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -9,6 +11,7 @@ import {
   FlaskConical,
   Info,
   ListFilter,
+  Minus,
   Plus,
   Quote,
   ShieldCheck,
@@ -19,6 +22,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Menu } from "@/components/ui/menu";
+import { SegmentGroup, type SegmentOption } from "@/components/ui/segment-group";
 import { UnifiedSelect, type UnifiedSelectOption } from "@/components/ui/select";
 import {
   normalizeRuleToDSL,
@@ -63,6 +68,7 @@ export interface RuleInspectorBodyProps {
   onCommitRule: (next: CategorizationRule, label: string) => boolean;
   onPreview: (filter: RuleHitFilter) => void;
   onSelectRule: (ruleId: string) => void;
+  onMoveAbove?: (targetRuleId: string) => void;
   onJumpToWorkbench?: (ruleId: string) => void;
 }
 
@@ -75,25 +81,35 @@ const ACTION_LABELS: Record<RuleActionType, string> = {
   exempt: "跳过保护",
 };
 
-const SCOPE_OPTIONS: UnifiedSelectOption[] = [
+const SCOPE_OPTIONS: readonly SegmentOption<RuleScope>[] = [
   { value: "all", label: "全局范围" },
   { value: "panel", label: "限定面板" },
   { value: "container", label: "限定容器" },
 ];
 
-const ACTION_OPTIONS: UnifiedSelectOption[] = [
-  { value: "group", label: "自动建折叠组" },
-  { value: "groupAndMove", label: "建组并移至指定面板" },
-  { value: "moveToPanel", label: "仅移至指定面板" },
-  { value: "exempt", label: "跳过保护（不归类）" },
+const ACTION_OPTIONS: readonly SegmentOption<RuleActionType>[] = [
+  { value: "group", label: "自动建组" },
+  { value: "groupAndMove", label: "建组并移动" },
+  { value: "moveToPanel", label: "仅移至面板" },
+  { value: "exempt", label: "跳过保护" },
 ];
 
-const MATCH_MODE_OPTIONS: UnifiedSelectOption[] = [
-  { value: "all", label: "满足全部 (AND)" },
-  { value: "any", label: "满足任一 (OR)" },
+const MATCH_MODE_OPTIONS: readonly SegmentOption<RuleMatchMode>[] = [
+  { value: "all", label: "全部 AND" },
+  { value: "any", label: "任一 OR" },
 ];
 
-const FIELD_OPTIONS: UnifiedSelectOption[] = [
+interface CapsuleOption<T extends string = string> {
+  value: T;
+  label: string;
+}
+
+interface CapsuleOptionGroup<T extends string = string> {
+  label: string;
+  items: readonly CapsuleOption<T>[];
+}
+
+const FIELD_OPTIONS: readonly CapsuleOption<RuleConditionField>[] = [
   { value: "domain", label: "域名" },
   { value: "urlPath", label: "路径" },
   { value: "title", label: "标题" },
@@ -102,26 +118,58 @@ const FIELD_OPTIONS: UnifiedSelectOption[] = [
   { value: "container", label: "所属容器" },
 ];
 
-const OPERATOR_OPTIONS: UnifiedSelectOption[] = [
-  { value: "contains", label: "包含" },
-  { value: "equals", label: "等于" },
-  { value: "startsWith", label: "开头为" },
-  { value: "regex", label: "正则" },
-  { value: "notContains", label: "不包含" },
-  { value: "notEquals", label: "不等于" },
-  { value: "notStartsWith", label: "不以...开头" },
+const OPERATOR_GROUPS: readonly CapsuleOptionGroup<RuleConditionOperator>[] = [
+  {
+    label: "正向匹配",
+    items: [
+      { value: "contains", label: "包含" },
+      { value: "equals", label: "等于" },
+      { value: "startsWith", label: "开头为" },
+      { value: "regex", label: "正则" },
+    ],
+  },
+  {
+    label: "排除匹配",
+    items: [
+      { value: "notContains", label: "不包含" },
+      { value: "notEquals", label: "不等于" },
+      { value: "notStartsWith", label: "不以…开头" },
+    ],
+  },
 ];
+
+const OPERATOR_LABELS: Record<RuleConditionOperator, string> = {
+  contains: "包含",
+  equals: "等于",
+  startsWith: "开头为",
+  regex: "正则",
+  notContains: "不包含",
+  notEquals: "不等于",
+  notStartsWith: "不以…开头",
+};
+
+const FIELD_LABELS: Record<RuleConditionField, string> = {
+  domain: "域名",
+  urlPath: "路径",
+  title: "标题",
+  url: "完整 URL",
+  panel: "来源面板",
+  container: "所属容器",
+};
+
+function isNegatedOperator(operator: RuleConditionOperator): boolean {
+  return operator === "notContains" || operator === "notEquals" || operator === "notStartsWith";
+}
 
 const MONO_FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace';
 
-/* Shared inline style tokens built from CSS variables. */
+/* Lightweight inline styles aligned with SettingsPage card surface & hairline hierarchy. */
 const CARD: React.CSSProperties = {
   backgroundColor: "var(--bg-card)",
   borderWidth: 1,
   borderStyle: "solid",
-  borderColor: "var(--border-card)",
-  borderRadius: "var(--radius-card, 8px)",
-  boxShadow: "var(--shadow-sm)",
+  borderColor: "var(--border-subtle)",
+  borderRadius: "var(--radius-card, 10px)",
 };
 const HAIRLINE: React.CSSProperties = {
   borderWidth: 1,
@@ -129,8 +177,13 @@ const HAIRLINE: React.CSSProperties = {
   borderColor: "var(--border-subtle)",
 };
 const ELLIPSIS: React.CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
-const ICON_CENTER: React.CSSProperties = { display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 };
-const TINY_MUTED: React.CSSProperties = { fontSize: "0.67rem", color: "var(--text-muted)" };
+const ICON_CENTER: React.CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  flexShrink: 0,
+};
+const TINY_MUTED: React.CSSProperties = { fontSize: "0.68rem", color: "var(--text-muted)" };
 const TINY_BTN: React.CSSProperties = {
   ...ICON_CENTER,
   width: 22,
@@ -152,8 +205,8 @@ const VALIDATION_NOTICE_STYLE: React.CSSProperties = {
   ...HAIRLINE,
   borderColor: "var(--warning-border)",
   backgroundColor: "var(--warning-subtle)",
-  borderRadius: 6,
-  padding: "0.5rem 0.68rem",
+  borderRadius: 8,
+  padding: "0.52rem 0.72rem",
   display: "flex",
   alignItems: "flex-start",
   gap: "0.45rem",
@@ -162,75 +215,63 @@ const VALIDATION_NOTICE_STYLE: React.CSSProperties = {
   color: "var(--text-main)",
   minWidth: 0,
 };
-const INFO_BAR_STYLE: React.CSSProperties = {
-  ...HAIRLINE,
-  borderStyle: "dashed",
+const FIELD_BLOCK_STYLE: React.CSSProperties = {
   display: "flex",
-  alignItems: "center",
-  gap: "0.4rem",
-  padding: "0.45rem 0.65rem",
-  borderRadius: 6,
-  backgroundColor: "var(--bg-subtle)",
-  fontSize: "0.72rem",
-  color: "var(--text-muted)",
-  lineHeight: 1.45,
+  flexDirection: "column",
+  gap: "0.35rem",
+  minWidth: 0,
 };
-const FIELD_ROW_STYLE: React.CSSProperties = { display: "flex", alignItems: "flex-start", flexWrap: "wrap", gap: "0.6rem" };
-const FIELD_BLOCK_STYLE: React.CSSProperties = { display: "flex", flexDirection: "column", gap: "0.2rem", minWidth: 0, flex: "0 1 auto" };
-const FIELD_LABEL_STYLE: React.CSSProperties = { fontSize: "0.67rem", fontWeight: 600, color: "var(--text-muted)" };
+const FIELD_LABEL_STYLE: React.CSSProperties = {
+  fontSize: "0.72rem",
+  fontWeight: 600,
+  color: "var(--text-muted)",
+};
 const CONDITION_ROW_STYLE: React.CSSProperties = {
-  ...HAIRLINE,
-  backgroundColor: "var(--bg-subtle)",
-  borderRadius: 6,
   minWidth: 0,
   display: "flex",
   alignItems: "flex-start",
-  gap: "0.55rem",
-  padding: "0.5rem 0.6rem",
+  gap: "0.5rem",
+  padding: "0.32rem 0",
 };
-const CONDITION_GRID_STYLE: React.CSSProperties = {
-  flex: 1,
-  minWidth: 0,
-  display: "grid",
-  gridTemplateColumns: "minmax(80px, 0.8fr) minmax(80px, 0.8fr) minmax(120px, 1.8fr) 26px",
-  gap: "0.4rem",
-  alignItems: "start",
+const CONNECTOR_DIVIDER_STYLE: React.CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: "0.45rem",
+  margin: "0.1rem 0",
 };
-const CONDITION_GRID_NARROW_STYLE: React.CSSProperties = {
-  flex: 1,
-  minWidth: 0,
-  display: "grid",
-  gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr) 26px",
-  gap: "0.4rem",
-  alignItems: "start",
+const CONNECTOR_LINE_STYLE: React.CSSProperties = {
+  height: 1,
+  backgroundColor: "var(--border-subtle)",
 };
-const CONDITION_VALUE_NARROW_STYLE: React.CSSProperties = { gridColumn: "1 / 3", gridRow: 2 };
-const CONDITION_DELETE_NARROW_STYLE: React.CSSProperties = { gridColumn: 3, gridRow: 1 };
-const CONNECTOR_ROW_STYLE: React.CSSProperties = { display: "flex", alignItems: "center", gap: "0.55rem", paddingLeft: "0.6rem" };
 const CONNECTOR_PILL_STYLE: React.CSSProperties = {
-  ...HAIRLINE,
+  padding: "0 6px",
   borderRadius: 9999,
-  padding: "0 8px",
   backgroundColor: "var(--bg-subtle)",
-  fontSize: "0.6rem",
+  fontSize: "0.58rem",
   fontWeight: 700,
   letterSpacing: "0.06em",
   lineHeight: 1.6,
   color: "var(--text-muted)",
+  flexShrink: 0,
 };
 const CONDITION_INDEX_STYLE: React.CSSProperties = {
   ...ICON_CENTER,
   width: 20,
   height: 20,
-  borderRadius: 5,
+  marginTop: 5,
+  borderRadius: 6,
   fontSize: "0.64rem",
   fontWeight: 700,
   fontVariantNumeric: "tabular-nums",
-  backgroundColor: "var(--accent-subtle)",
-  color: "var(--accent-text)",
-  borderWidth: 1,
-  borderStyle: "solid",
-  borderColor: "var(--accent-border)",
+  backgroundColor: "var(--bg-subtle)",
+  color: "var(--text-muted)",
+};
+const MENU_GROUP_LABEL_STYLE: React.CSSProperties = {
+  padding: "0.22rem 0.55rem 0.14rem",
+  fontSize: "0.62rem",
+  fontWeight: 700,
+  letterSpacing: "0.04em",
+  color: "var(--text-muted)",
 };
 const LINK_BUTTON_STYLE: React.CSSProperties = {
   border: "none",
@@ -245,38 +286,33 @@ const LINK_BUTTON_STYLE: React.CSSProperties = {
   textDecoration: "underline",
   textUnderlineOffset: 2,
 };
-const SHADOW_LINK_STYLE: React.CSSProperties = {
-  border: "none",
-  background: "transparent",
-  padding: 0,
-  margin: 0,
-  color: "var(--accent-text)",
-  fontFamily: "inherit",
-  fontSize: "inherit",
-  fontWeight: 600,
-  cursor: "pointer",
-  textDecoration: "underline",
-  textUnderlineOffset: 2,
-  overflowWrap: "anywhere",
+const STEPPER_SHELL_STYLE: React.CSSProperties = {
+  display: "inline-flex",
+  alignItems: "flex-start",
+  gap: "0.25rem",
 };
-const SAMPLE_BUTTON_STYLE: React.CSSProperties = {
+const STEPPER_BTN_STYLE: React.CSSProperties = {
+  ...ICON_CENTER,
+  width: 28,
+  height: 30,
+  padding: 0,
+  borderRadius: 6,
   ...HAIRLINE,
-  display: "flex",
-  alignItems: "center",
-  gap: "0.45rem",
-  width: "100%",
-  minWidth: 0,
-  textAlign: "left",
-  padding: "0.34rem 0.5rem",
-  borderRadius: 5,
   backgroundColor: "var(--bg-subtle)",
-  fontSize: "0.73rem",
   color: "var(--text-main)",
   fontFamily: "inherit",
-  cursor: "pointer",
 };
-const TESTER_GRID_STYLE: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: "0.45rem" };
-const TESTER_INPUT_STYLE: React.CSSProperties = { height: "32px", fontSize: "0.75rem", padding: "0 0.65rem", backgroundColor: "var(--bg-card)" };
+const TESTER_GRID_STYLE: React.CSSProperties = {
+  display: "grid",
+  gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+  gap: "0.45rem",
+};
+const TESTER_INPUT_STYLE: React.CSSProperties = {
+  height: "32px",
+  fontSize: "0.75rem",
+  padding: "0 0.65rem",
+  backgroundColor: "var(--bg-card)",
+};
 
 interface SectionCardProps {
   title: string;
@@ -289,20 +325,173 @@ interface SectionCardProps {
 
 function SectionCard({ title, icon, iconColor, right, children, style }: SectionCardProps) {
   return (
-    <section style={{ ...CARD, padding: "0.78rem 0.9rem", display: "flex", flexDirection: "column", gap: "0.58rem", minWidth: 0, ...style }}>
+    <section
+      style={{
+        ...CARD,
+        padding: "0.9rem 1.05rem",
+        display: "flex",
+        flexDirection: "column",
+        gap: "0.68rem",
+        minWidth: 0,
+        ...style,
+      }}
+    >
       <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
-        <div style={{ display: "inline-flex", alignItems: "center", gap: "0.38rem", minWidth: 0 }}>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", minWidth: 0 }}>
           {icon && (
             <span aria-hidden="true" style={{ ...ICON_CENTER, color: iconColor || "var(--accent)" }}>
               {icon}
             </span>
           )}
-          <h3 style={{ margin: 0, fontSize: "0.8rem", fontWeight: 700, letterSpacing: "0.01em" }}>{title}</h3>
+          <h3 style={{ margin: 0, fontSize: "0.82rem", fontWeight: 700, letterSpacing: "0.01em" }}>{title}</h3>
         </div>
         {right}
       </header>
       {children}
     </section>
+  );
+}
+
+interface InlineCapsuleSelectProps<T extends string> {
+  value: T;
+  label: string;
+  options?: readonly CapsuleOption<T>[];
+  groups?: readonly CapsuleOptionGroup<T>[];
+  onChange: (value: T) => void;
+  ariaLabel: string;
+  title?: string;
+  tone?: "default" | "warning";
+  dataKind?: "field" | "operator";
+}
+
+function InlineCapsuleSelect<T extends string>({
+  value,
+  label,
+  options,
+  groups,
+  onChange,
+  ariaLabel,
+  title,
+  tone = "default",
+  dataKind,
+}: InlineCapsuleSelectProps<T>) {
+  const [hovered, setHovered] = useState(false);
+  const isWarning = tone === "warning";
+
+  const renderItem = (option: CapsuleOption<T>) => {
+    const active = option.value === value;
+    return (
+      <Menu.Item key={option.value} value={option.value}>
+        <span style={{ fontWeight: active ? 600 : 400 }}>{option.label}</span>
+        {active && <Check size={12} aria-hidden="true" style={{ color: "var(--accent-text)", flexShrink: 0 }} />}
+      </Menu.Item>
+    );
+  };
+
+  return (
+    <Menu.Root
+      positioning={{ placement: "bottom-start", gutter: 4 }}
+      lazyMount
+      unmountOnExit
+      onSelect={({ value: next }) => onChange(next as T)}
+    >
+      <Menu.Trigger asChild>
+        <button
+          type="button"
+          aria-label={ariaLabel}
+          title={title || ariaLabel}
+          data-capsule-select={dataKind}
+          onMouseEnter={() => setHovered(true)}
+          onMouseLeave={() => setHovered(false)}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "0.28rem",
+            height: 30,
+            padding: "0 0.56rem",
+            borderRadius: 7,
+            borderWidth: 1,
+            borderStyle: "solid",
+            borderColor: isWarning
+              ? "var(--warning-border)"
+              : hovered
+                ? "var(--border-card)"
+                : "transparent",
+            backgroundColor: isWarning
+              ? "var(--warning-subtle)"
+              : hovered
+                ? "var(--bg-card)"
+                : "var(--bg-subtle)",
+            color: isWarning ? "var(--warning)" : "var(--text-main)",
+            fontFamily: "inherit",
+            fontSize: "0.75rem",
+            fontWeight: 600,
+            whiteSpace: "nowrap",
+            cursor: "pointer",
+            flexShrink: 0,
+            transition: "background-color 120ms ease, border-color 120ms ease",
+          }}
+        >
+          <span>{label}</span>
+          <ChevronDown size={12} aria-hidden="true" style={{ opacity: 0.7, flexShrink: 0 }} />
+        </button>
+      </Menu.Trigger>
+      <Menu.Positioner>
+        <Menu.Content style={{ minWidth: 142 }}>
+          {groups
+            ? groups.map((group, groupIdx) => (
+                <React.Fragment key={group.label}>
+                  {groupIdx > 0 && <Menu.Separator style={{ height: 1, backgroundColor: "var(--border-subtle)", margin: "2px 4px" }} />}
+                  <div style={MENU_GROUP_LABEL_STYLE}>{group.label}</div>
+                  {group.items.map(renderItem)}
+                </React.Fragment>
+              ))
+            : options?.map(renderItem)}
+        </Menu.Content>
+      </Menu.Positioner>
+    </Menu.Root>
+  );
+}
+
+function SampleHitButton({ title, enabled, onClick }: { title: string; enabled: boolean; onClick: () => void }) {
+  const [hovered, setHovered] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      title="查看全部命中标签"
+      style={{
+        border: "none",
+        display: "flex",
+        alignItems: "center",
+        gap: "0.48rem",
+        width: "100%",
+        minWidth: 0,
+        textAlign: "left",
+        padding: "0.38rem 0.58rem",
+        borderRadius: 6,
+        backgroundColor: hovered ? "var(--accent-subtle)" : "var(--bg-subtle)",
+        fontSize: "0.73rem",
+        color: hovered ? "var(--accent-text)" : "var(--text-main)",
+        fontFamily: "inherit",
+        cursor: "pointer",
+        transition: "background-color 120ms ease, color 120ms ease",
+      }}
+    >
+      <span
+        aria-hidden="true"
+        style={{
+          width: 4,
+          height: 4,
+          borderRadius: "50%",
+          flexShrink: 0,
+          backgroundColor: enabled ? "var(--accent)" : "var(--text-muted)",
+        }}
+      />
+      <span style={{ ...ELLIPSIS, flex: 1, minWidth: 0 }}>{title}</span>
+    </button>
   );
 }
 
@@ -347,7 +536,6 @@ function InlineCommitInput({
   const focusedRef = useRef(false);
   const skipNextBlurCommitRef = useRef(false);
 
-  // External value changes (undo / merge / parent update) sync when not focused.
   useEffect(() => {
     if (!focusedRef.current) {
       setText(value);
@@ -355,7 +543,6 @@ function InlineCommitInput({
     }
   }, [value]);
 
-  // Rule switches always reset local text and failed-commit error.
   useEffect(() => {
     setText(value);
     setError(null);
@@ -523,6 +710,7 @@ export function RuleInspectorBody({
   onCommitRule,
   onPreview,
   onSelectRule,
+  onMoveAbove,
 }: RuleInspectorBodyProps): React.ReactElement {
   const [pendingScope, setPendingScope] = useState<"panel" | "container" | null>(null);
   const [pendingAction, setPendingAction] = useState<"moveToPanel" | "groupAndMove" | null>(null);
@@ -537,8 +725,6 @@ export function RuleInspectorBody({
   const actionTargetWrapRef = useRef<HTMLSpanElement>(null);
   const urlInputRef = useRef<HTMLInputElement>(null);
 
-  // Narrow stacked layout: wrap condition controls into two rows so the value
-  // input and delete button never overflow the clipped right pane.
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 560px)");
     const update = () => setIsNarrowLayout(mq.matches);
@@ -547,7 +733,6 @@ export function RuleInspectorBody({
     return () => mq.removeEventListener("change", update);
   }, []);
 
-  // Switching rules discards uncommitted pending choices and errors.
   useEffect(() => {
     setPendingScope(null);
     setPendingAction(null);
@@ -555,7 +740,6 @@ export function RuleInspectorBody({
     setRangeError(null);
   }, [rule.id]);
 
-  // Clicking outside the 范围与执行 wrapper, or pressing Esc, cancels paired commits.
   useEffect(() => {
     if (!pendingScope && !pendingAction) return;
     const cancelPending = () => {
@@ -566,7 +750,6 @@ export function RuleInspectorBody({
     const handlePointerDown = (event: PointerEvent) => {
       if (!(event.target instanceof Element)) return;
       if (rangeWrapperRef.current?.contains(event.target)) return;
-      // Select dropdowns render in a portal; clicks there belong to the pending target select.
       if (
         event.target.closest(
           '[role="listbox"], [role="option"], [data-scope="select"][data-part="content"], [data-scope="select"][data-part="positioner"]'
@@ -587,7 +770,6 @@ export function RuleInspectorBody({
     };
   }, [pendingScope, pendingAction]);
 
-  // Focus the freshly revealed target select trigger.
   useEffect(() => {
     if (!pendingScope && !pendingAction) return;
     const raf = window.requestAnimationFrame(() => {
@@ -603,7 +785,6 @@ export function RuleInspectorBody({
   const actionType: RuleActionType = action.type || "group";
   const matchMode: RuleMatchMode = normalized.matchMode === "any" ? "any" : "all";
   const connector = matchMode === "all" ? "AND" : "OR";
-  const conditionGridStyle = isNarrowLayout ? CONDITION_GRID_NARROW_STYLE : CONDITION_GRID_STYLE;
   const editLabel = `编辑规则「${rule.name || "未命名"}」`;
 
   const liveIssues = useMemo(
@@ -625,6 +806,12 @@ export function RuleInspectorBody({
     () => Object.entries(containers || {}).map(([id, container]) => ({ value: id, label: container?.name || id })),
     [containers]
   );
+
+  const ruleIndexMap = useMemo(() => {
+    const map = new Map<string, { index: number; color?: string }>();
+    rules.forEach((item, index) => map.set(item.id, { index, color: item.color }));
+    return map;
+  }, [rules]);
 
   const resolvePanelName = (id: string, fallbackName?: string): string => {
     if (!id) return "";
@@ -661,8 +848,7 @@ export function RuleInspectorBody({
   /* 匹配条件 handlers                                                    */
   /* ------------------------------------------------------------------ */
 
-  const handleMatchModeChange = (val: string) => {
-    const nextMode: RuleMatchMode = val === "any" ? "any" : "all";
+  const handleMatchModeChange = (nextMode: RuleMatchMode) => {
     if (nextMode === matchMode) return;
     if (isDraft) {
       applyDraft({ matchMode: nextMode });
@@ -709,7 +895,6 @@ export function RuleInspectorBody({
     return commitCandidate({ ...normalized, conditions: nextConditions }, editLabel, [`conditions[${index}].value`]);
   };
 
-  // Draft mode updates immediately while typing so stats and footer validation stay live.
   const handleDraftConditionValueInput = (index: number, text: string) => {
     if (!isDraft) return;
     if ((conditions[index]?.value || "") === text) return;
@@ -750,7 +935,6 @@ export function RuleInspectorBody({
     };
     const err = commitCandidate(candidate, editLabel, [`conditions[${conditions.length}]`]);
     if (err) return err;
-    // validateRules reports the 50-condition limit on `conditions` rather than the new row.
     const limitIssue = validateRules([cleanRuleForCommit(candidate)], validationContext).issues.find(
       (issue) => issue.severity === "error" && issue.path === "rules[0].conditions"
     );
@@ -766,9 +950,9 @@ export function RuleInspectorBody({
   const scopeValue: RuleScope = !isDraft && pendingScope ? pendingScope : normalized.scope || "all";
   const effectiveActionType: RuleActionType = !isDraft && pendingAction ? pendingAction : actionType;
   const isGrouping = effectiveActionType === "group" || effectiveActionType === "groupAndMove";
+  const requiresTargetPanel = effectiveActionType === "moveToPanel" || effectiveActionType === "groupAndMove";
 
-  const handleScopeChange = (val: string) => {
-    const nextScope = val as RuleScope;
+  const handleScopeChange = (nextScope: RuleScope) => {
     if (nextScope === scopeValue) return;
     setRangeError(null);
     if (isDraft) {
@@ -808,8 +992,7 @@ export function RuleInspectorBody({
     attemptRangeCommit({ ...normalized, targetScopeId: val }, ["targetScopeId"]);
   };
 
-  const handleActionChange = (val: string) => {
-    const nextType = val as RuleActionType;
+  const handleActionChange = (nextType: RuleActionType) => {
     if (nextType === effectiveActionType) return;
     setRangeError(null);
     const requiresTarget = nextType === "moveToPanel" || nextType === "groupAndMove";
@@ -923,7 +1106,6 @@ export function RuleInspectorBody({
       ? Number.isNaN(normalized.minThreshold)
       : currentThreshold === parsed;
     if (isDraft) {
-      // Draft mode never blocks; the footer reports validation errors (including NaN/empty).
       if (unchanged) return null;
       applyDraft({ minThreshold: parsed });
       return null;
@@ -935,7 +1117,6 @@ export function RuleInspectorBody({
     return commitCandidate({ ...normalized, minThreshold: parsed }, editLabel, ["minThreshold"]);
   };
 
-  // Draft mode updates immediately while typing so footer validation stays live.
   const handleDraftThresholdInput = (parsed: number) => {
     if (!isDraft) return;
     const unchanged = Number.isNaN(parsed)
@@ -945,30 +1126,32 @@ export function RuleInspectorBody({
     applyDraft({ minThreshold: parsed });
   };
 
-  const targetPanelId = action.targetPanelId || "";
-  const targetPanelName =
-    (targetPanelId && panels?.[targetPanelId]?.name) || action.targetPanelName || targetPanelId || "";
-  // While a paired action choice is pending, its target is not chosen yet.
-  const effectiveTargetName = pendingAction ? "" : targetPanelName;
-
-  let actionHint: string;
-  if (effectiveActionType === "exempt") {
-    actionHint = "保持原位并跳过后续规则";
-  } else if (effectiveActionType === "moveToPanel") {
-    actionHint = effectiveTargetName ? `移至「${effectiveTargetName}」` : "移至指定面板";
-  } else if (effectiveActionType === "groupAndMove") {
-    const verb = createGroupTabs === false ? "生成分类头" : "建组";
-    actionHint = effectiveTargetName ? `${verb}并移至「${effectiveTargetName}」` : `${verb}并移至指定面板`;
-  } else if (createGroupTabs === false) {
-    actionHint = "生成分类头（不创建折叠组）";
-  } else if (crossPanelMerge !== false) {
-    actionHint = "在标签最多的面板内建组（跨面板合并）";
-  } else {
-    actionHint = "在标签所在面板内建组";
-  }
-
   const thresholdValue =
     typeof normalized.minThreshold === "number" ? normalized.minThreshold : defaultMinThreshold || 2;
+  const safeThreshold = Number.isFinite(thresholdValue) ? Math.min(100, Math.max(1, Math.trunc(thresholdValue))) : defaultMinThreshold || 2;
+
+  const handleStepThreshold = (delta: -1 | 1) => {
+    const next = Math.min(100, Math.max(1, safeThreshold + delta));
+    if (next === safeThreshold && Number.isFinite(normalized.minThreshold)) return;
+    if (isDraft) {
+      applyDraft({ minThreshold: next });
+      return;
+    }
+    commitCandidate({ ...normalized, minThreshold: next }, editLabel, ["minThreshold"]);
+  };
+
+  let rangeCaption: string | null = null;
+  if (effectiveActionType === "group") {
+    if (createGroupTabs === false) {
+      rangeCaption = "全局已关闭自动建组，将仅生成分类头";
+    } else if (crossPanelMerge !== false) {
+      rangeCaption = "跨面板合并已开启，将在命中标签最多的面板内建组";
+    } else {
+      rangeCaption = "按标签所在面板分别建组";
+    }
+  } else if (effectiveActionType === "groupAndMove" && createGroupTabs === false) {
+    rangeCaption = "全局已关闭自动建组，将生成分类头并移至目标面板";
+  }
 
   const isContainerScope = scopeValue === "container";
   const scopeTargetValue = !isDraft && pendingScope ? TARGET_NONE : normalized.targetScopeId || TARGET_NONE;
@@ -1007,7 +1190,7 @@ export function RuleInspectorBody({
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "0.7rem", maxWidth: 1120, minWidth: 0 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", maxWidth: 1120, minWidth: 0 }}>
       {!isDraft && liveIssues.length > 0 && (
         <div aria-live="polite" style={VALIDATION_NOTICE_STYLE}>
           <CircleAlert
@@ -1029,19 +1212,13 @@ export function RuleInspectorBody({
         title="匹配条件"
         icon={<ListFilter size={14} aria-hidden="true" />}
         right={
-          <div style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
-            <span title="条件组合方式" style={{ display: "inline-flex", minWidth: 0 }}>
-              <UnifiedSelect
-                value={matchMode}
-                onChange={handleMatchModeChange}
-                options={MATCH_MODE_OPTIONS}
-                controlWidth="148px"
-              />
-            </span>
-            <span style={{ fontSize: "0.69rem", color: "var(--text-muted)" }}>
-              {conditions.length} 条条件{matchMode === "all" ? "全部满足" : "任一满足"}
-            </span>
-          </div>
+          <SegmentGroup
+            size="sm"
+            ariaLabel="条件组合方式"
+            value={matchMode}
+            onChange={handleMatchModeChange}
+            options={MATCH_MODE_OPTIONS}
+          />
         }
       >
         {conditions.length === 0 && !pendingCondition ? (
@@ -1049,38 +1226,71 @@ export function RuleInspectorBody({
             未配置任何条件，此规则不会命中任何标签页。
           </span>
         ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
+          <div style={{ display: "flex", flexDirection: "column" }}>
             {conditions.map((condition, index) => (
               <React.Fragment key={`${rule.id}_${condition.id || index}`}>
                 {index > 0 && (
-                  <div style={CONNECTOR_ROW_STYLE}>
-                    <span aria-hidden="true" style={{ width: 20, display: "inline-flex", justifyContent: "center", flexShrink: 0 }}>
-                      <span style={{ width: 1, height: 16, backgroundColor: "var(--border-subtle)" }} />
-                    </span>
+                  <div style={CONNECTOR_DIVIDER_STYLE}>
+                    <span aria-hidden="true" style={{ ...CONNECTOR_LINE_STYLE, width: 16 }} />
                     <span style={CONNECTOR_PILL_STYLE}>{connector}</span>
+                    <span aria-hidden="true" style={{ ...CONNECTOR_LINE_STYLE, flex: 1 }} />
                   </div>
                 )}
                 <div style={CONDITION_ROW_STYLE}>
                   <span aria-hidden="true" style={CONDITION_INDEX_STYLE}>
                     {index + 1}
                   </span>
-                  <div style={conditionGridStyle}>
-                    <span title="条件字段" style={{ display: "flex", minWidth: 0 }}>
-                      <UnifiedSelect
+                  <div
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      display: "flex",
+                      flexDirection: isNarrowLayout ? "column" : "row",
+                      alignItems: isNarrowLayout ? "stretch" : "flex-start",
+                      gap: "0.38rem",
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexShrink: 0 }}>
+                      <InlineCapsuleSelect
                         value={condition.field}
-                        onChange={(val) => handleConditionFieldChange(index, val as RuleConditionField)}
+                        label={FIELD_LABELS[condition.field] || condition.field}
                         options={FIELD_OPTIONS}
-                        controlWidth="100%"
+                        onChange={(val) => handleConditionFieldChange(index, val)}
+                        ariaLabel={`条件 ${index + 1} 字段`}
+                        title="条件字段"
+                        dataKind="field"
                       />
-                    </span>
-                    <span title="条件操作符" style={{ display: "flex", minWidth: 0 }}>
-                      <UnifiedSelect
+                      <InlineCapsuleSelect
                         value={condition.operator}
-                        onChange={(val) => handleConditionOperatorChange(index, val as RuleConditionOperator)}
-                        options={OPERATOR_OPTIONS}
-                        controlWidth="100%"
+                        label={OPERATOR_LABELS[condition.operator] || condition.operator}
+                        groups={OPERATOR_GROUPS}
+                        onChange={(val) => handleConditionOperatorChange(index, val)}
+                        ariaLabel={`条件 ${index + 1} 操作符`}
+                        title="条件操作符"
+                        tone={isNegatedOperator(condition.operator) ? "warning" : "default"}
+                        dataKind="operator"
                       />
-                    </span>
+                      {isNarrowLayout && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          disabled={conditions.length <= 1}
+                          title={conditions.length <= 1 ? "规则至少保留一条条件" : "删除条件"}
+                          aria-label={`删除条件 ${index + 1}`}
+                          onClick={() => handleDeleteCondition(index)}
+                          style={{
+                            marginLeft: "auto",
+                            width: 26,
+                            height: 26,
+                            padding: 0,
+                            color: conditions.length <= 1 ? "var(--text-muted)" : "var(--danger)",
+                          }}
+                        >
+                          <Trash2 size={13} aria-hidden="true" />
+                        </Button>
+                      )}
+                    </div>
                     <InlineCommitInput
                       value={condition.value || ""}
                       onCommit={(text) => handleConditionValueCommit(index, text)}
@@ -1088,70 +1298,92 @@ export function RuleInspectorBody({
                       ariaLabel={`条件 ${index + 1} 的值`}
                       placeholder={condition.operator === "regex" ? "正则表达式" : "值（多值用逗号分隔）"}
                       resetKey={rule.id}
-                      wrapperStyle={isNarrowLayout ? CONDITION_VALUE_NARROW_STYLE : undefined}
-                      style={{ fontFamily: MONO_FONT, fontSize: "0.74rem", height: 30, padding: "0.26rem 0.5rem" }}
+                      style={{ fontFamily: MONO_FONT, fontSize: "0.74rem", height: 30, padding: "0.26rem 0.52rem" }}
                     />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      disabled={conditions.length <= 1}
-                      title={conditions.length <= 1 ? "规则至少保留一条条件" : "删除条件"}
-                      aria-label={`删除条件 ${index + 1}`}
-                      onClick={() => handleDeleteCondition(index)}
-                      style={{
-                        width: 26,
-                        height: 26,
-                        padding: 0,
-                        color: conditions.length <= 1 ? "var(--text-muted)" : "var(--danger)",
-                        ...(isNarrowLayout ? CONDITION_DELETE_NARROW_STYLE : null),
-                      }}
-                    >
-                      <Trash2 size={13} aria-hidden="true" />
-                    </Button>
+                    {!isNarrowLayout && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        disabled={conditions.length <= 1}
+                        title={conditions.length <= 1 ? "规则至少保留一条条件" : "删除条件"}
+                        aria-label={`删除条件 ${index + 1}`}
+                        onClick={() => handleDeleteCondition(index)}
+                        style={{
+                          width: 26,
+                          height: 26,
+                          marginTop: 2,
+                          padding: 0,
+                          flexShrink: 0,
+                          color: conditions.length <= 1 ? "var(--text-muted)" : "var(--danger)",
+                        }}
+                      >
+                        <Trash2 size={13} aria-hidden="true" />
+                      </Button>
+                    )}
                   </div>
                 </div>
               </React.Fragment>
             ))}
+
             {pendingCondition && (
               <>
                 {conditions.length > 0 && (
-                  <div style={CONNECTOR_ROW_STYLE}>
-                    <span aria-hidden="true" style={{ width: 20, display: "inline-flex", justifyContent: "center", flexShrink: 0 }}>
-                      <span style={{ width: 1, height: 16, backgroundColor: "var(--border-subtle)" }} />
-                    </span>
+                  <div style={CONNECTOR_DIVIDER_STYLE}>
+                    <span aria-hidden="true" style={{ ...CONNECTOR_LINE_STYLE, width: 16 }} />
                     <span style={CONNECTOR_PILL_STYLE}>{connector}</span>
+                    <span aria-hidden="true" style={{ ...CONNECTOR_LINE_STYLE, flex: 1 }} />
                   </div>
                 )}
                 <div style={CONDITION_ROW_STYLE} data-pending-condition="true">
                   <span aria-hidden="true" style={CONDITION_INDEX_STYLE}>
                     {conditions.length + 1}
                   </span>
-                  <div style={conditionGridStyle}>
-                    <span title="条件字段" style={{ display: "flex", minWidth: 0 }}>
-                      <UnifiedSelect
+                  <div
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      display: "flex",
+                      flexDirection: isNarrowLayout ? "column" : "row",
+                      alignItems: isNarrowLayout ? "stretch" : "flex-start",
+                      gap: "0.38rem",
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexShrink: 0 }}>
+                      <InlineCapsuleSelect
                         value={pendingCondition.field}
-                        onChange={(val) =>
-                          setPendingCondition((prev) =>
-                            prev ? { ...prev, field: val as RuleConditionField } : prev
-                          )
-                        }
+                        label={FIELD_LABELS[pendingCondition.field] || pendingCondition.field}
                         options={FIELD_OPTIONS}
-                        controlWidth="100%"
+                        onChange={(val) => setPendingCondition((prev) => (prev ? { ...prev, field: val } : prev))}
+                        ariaLabel="待添加条件字段"
+                        title="条件字段"
+                        dataKind="field"
                       />
-                    </span>
-                    <span title="条件操作符" style={{ display: "flex", minWidth: 0 }}>
-                      <UnifiedSelect
+                      <InlineCapsuleSelect
                         value={pendingCondition.operator}
-                        onChange={(val) =>
-                          setPendingCondition((prev) =>
-                            prev ? { ...prev, operator: val as RuleConditionOperator } : prev
-                          )
-                        }
-                        options={OPERATOR_OPTIONS}
-                        controlWidth="100%"
+                        label={OPERATOR_LABELS[pendingCondition.operator] || pendingCondition.operator}
+                        groups={OPERATOR_GROUPS}
+                        onChange={(val) => setPendingCondition((prev) => (prev ? { ...prev, operator: val } : prev))}
+                        ariaLabel="待添加条件操作符"
+                        title="条件操作符"
+                        tone={isNegatedOperator(pendingCondition.operator) ? "warning" : "default"}
+                        dataKind="operator"
                       />
-                    </span>
+                      {isNarrowLayout && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          title="取消添加条件"
+                          aria-label="取消添加条件"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => setPendingCondition(null)}
+                          style={{ marginLeft: "auto", width: 26, height: 26, padding: 0, color: "var(--text-muted)" }}
+                        >
+                          <X size={13} aria-hidden="true" />
+                        </Button>
+                      )}
+                    </div>
                     <InlineCommitInput
                       value=""
                       onCommit={handlePendingConditionCommit}
@@ -1159,27 +1391,29 @@ export function RuleInspectorBody({
                       ariaLabel="待添加条件的值"
                       placeholder={pendingCondition.operator === "regex" ? "正则表达式" : "值（多值用逗号分隔）"}
                       resetKey={`${rule.id}_pending`}
-                      wrapperStyle={isNarrowLayout ? CONDITION_VALUE_NARROW_STYLE : undefined}
-                      style={{ fontFamily: MONO_FONT, fontSize: "0.74rem", height: 30, padding: "0.26rem 0.5rem" }}
+                      style={{ fontFamily: MONO_FONT, fontSize: "0.74rem", height: 30, padding: "0.26rem 0.52rem" }}
                     />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      title="取消添加条件"
-                      aria-label="取消添加条件"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => setPendingCondition(null)}
-                      style={{
-                        width: 26,
-                        height: 26,
-                        padding: 0,
-                        color: "var(--text-muted)",
-                        ...(isNarrowLayout ? CONDITION_DELETE_NARROW_STYLE : null),
-                      }}
-                    >
-                      <X size={13} aria-hidden="true" />
-                    </Button>
+                    {!isNarrowLayout && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        title="取消添加条件"
+                        aria-label="取消添加条件"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => setPendingCondition(null)}
+                        style={{
+                          width: 26,
+                          height: 26,
+                          marginTop: 2,
+                          padding: 0,
+                          flexShrink: 0,
+                          color: "var(--text-muted)",
+                        }}
+                      >
+                        <X size={13} aria-hidden="true" />
+                      </Button>
+                    )}
                   </div>
                 </div>
               </>
@@ -1211,98 +1445,133 @@ export function RuleInspectorBody({
             setRangeError(null);
           }
         }}
-        style={{ display: "flex", flexDirection: "column", gap: "0.7rem", minWidth: 0 }}
+        style={{ display: "flex", flexDirection: "column", gap: "0.75rem", minWidth: 0 }}
       >
         <SectionCard title="范围与执行" icon={<ShieldCheck size={14} aria-hidden="true" />}>
-          <div style={FIELD_ROW_STYLE}>
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.78rem", minWidth: 0 }}>
             <div style={FIELD_BLOCK_STYLE}>
               <span style={FIELD_LABEL_STYLE}>适用范围</span>
-              <span title="适用范围" style={{ display: "inline-flex", minWidth: 0 }}>
-                <UnifiedSelect
+              <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
+                <SegmentGroup
+                  size="sm"
+                  ariaLabel="适用范围"
                   value={scopeValue}
                   onChange={handleScopeChange}
                   options={SCOPE_OPTIONS}
-                  controlWidth="140px"
                 />
-              </span>
-            </div>
-            {scopeValue !== "all" && (
-              <div style={FIELD_BLOCK_STYLE}>
-                <span style={FIELD_LABEL_STYLE}>{scopeValue === "container" ? "作用域容器" : "作用域面板"}</span>
-                <span
-                  ref={scopeTargetWrapRef}
-                  data-pending-target={!isDraft && pendingScope ? "true" : undefined}
-                  title={scopeValue === "container" ? "作用域容器" : "作用域面板"}
-                  style={{ display: "inline-flex", minWidth: 0 }}
-                >
-                  <UnifiedSelect
-                    value={scopeTargetValue}
-                    onChange={handleScopeTargetChange}
-                    options={scopeTargetOptions}
-                    controlWidth="180px"
-                  />
-                </span>
+                {scopeValue !== "all" && (
+                  <span
+                    ref={scopeTargetWrapRef}
+                    data-pending-target={!isDraft && pendingScope ? "true" : undefined}
+                    title={scopeValue === "container" ? "作用域容器" : "作用域面板"}
+                    style={{ display: "inline-flex", minWidth: 0 }}
+                  >
+                    <UnifiedSelect
+                      value={scopeTargetValue}
+                      onChange={handleScopeTargetChange}
+                      options={scopeTargetOptions}
+                      controlWidth="190px"
+                    />
+                  </span>
+                )}
               </div>
-            )}
-          </div>
+            </div>
 
-          <div style={FIELD_ROW_STYLE}>
             <div style={FIELD_BLOCK_STYLE}>
               <span style={FIELD_LABEL_STYLE}>执行动作</span>
-              <span title="执行动作" style={{ display: "inline-flex", minWidth: 0 }}>
-                <UnifiedSelect
+              <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
+                <SegmentGroup
+                  size="sm"
+                  ariaLabel="执行动作"
                   value={effectiveActionType}
                   onChange={handleActionChange}
                   options={ACTION_OPTIONS}
-                  controlWidth="190px"
                 />
-              </span>
+              </div>
             </div>
-            {(effectiveActionType === "moveToPanel" || effectiveActionType === "groupAndMove") && (
-              <div style={FIELD_BLOCK_STYLE}>
-                <span style={FIELD_LABEL_STYLE}>目标面板</span>
-                <span
-                  ref={actionTargetWrapRef}
-                  data-pending-target={!isDraft && pendingAction ? "true" : undefined}
-                  title="目标面板"
-                  style={{ display: "inline-flex", minWidth: 0 }}
-                >
-                  <UnifiedSelect
-                    value={actionTargetValue}
-                    onChange={handleActionTargetChange}
-                    options={actionTargetOptions}
-                    controlWidth="180px"
-                  />
-                </span>
+
+            {(requiresTargetPanel || isGrouping) && (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "flex-start",
+                  flexWrap: "wrap",
+                  gap: "0.65rem 1.1rem",
+                  paddingTop: "0.15rem",
+                }}
+              >
+                {requiresTargetPanel && (
+                  <div style={FIELD_BLOCK_STYLE}>
+                    <span style={FIELD_LABEL_STYLE}>目标面板</span>
+                    <span
+                      ref={actionTargetWrapRef}
+                      data-pending-target={!isDraft && pendingAction ? "true" : undefined}
+                      title="目标面板"
+                      style={{ display: "inline-flex", minWidth: 0 }}
+                    >
+                      <UnifiedSelect
+                        value={actionTargetValue}
+                        onChange={handleActionTargetChange}
+                        options={actionTargetOptions}
+                        controlWidth="190px"
+                      />
+                    </span>
+                  </div>
+                )}
+
+                {isGrouping && (
+                  <div style={FIELD_BLOCK_STYLE}>
+                    <span style={FIELD_LABEL_STYLE}>成组阈值</span>
+                    <div style={STEPPER_SHELL_STYLE}>
+                      <button
+                        type="button"
+                        aria-label="减少阈值"
+                        title="减少成组阈值"
+                        disabled={safeThreshold <= 1}
+                        onClick={() => handleStepThreshold(-1)}
+                        style={{
+                          ...STEPPER_BTN_STYLE,
+                          cursor: safeThreshold <= 1 ? "not-allowed" : "pointer",
+                          opacity: safeThreshold <= 1 ? 0.45 : 1,
+                        }}
+                      >
+                        <Minus size={12} aria-hidden="true" />
+                      </button>
+                      <InlineCommitNumberInput
+                        key={rule.id}
+                        value={thresholdValue}
+                        onCommit={handleThresholdCommit}
+                        onChangeValue={handleDraftThresholdInput}
+                        ariaLabel="成组阈值"
+                        placeholder="1-100"
+                        title="最低成组数量（1–100 的整数）"
+                        resetKey={rule.id}
+                        wrapperStyle={{ flex: "0 0 auto", minWidth: 56 }}
+                        style={{ width: 58, textAlign: "center", fontSize: "0.76rem", height: 30, padding: "0.28rem 0.3rem" }}
+                      />
+                      <button
+                        type="button"
+                        aria-label="增加阈值"
+                        title="增加成组阈值"
+                        disabled={safeThreshold >= 100}
+                        onClick={() => handleStepThreshold(1)}
+                        style={{
+                          ...STEPPER_BTN_STYLE,
+                          cursor: safeThreshold >= 100 ? "not-allowed" : "pointer",
+                          opacity: safeThreshold >= 100 ? 0.45 : 1,
+                        }}
+                      >
+                        <Plus size={12} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
-            <div style={FIELD_BLOCK_STYLE}>
-              <span style={FIELD_LABEL_STYLE}>成组阈值</span>
-              {isGrouping ? (
-                <InlineCommitNumberInput
-                  key={rule.id}
-                  value={thresholdValue}
-                  onCommit={handleThresholdCommit}
-                  onChangeValue={handleDraftThresholdInput}
-                  ariaLabel="成组阈值"
-                  placeholder="1-100"
-                  title="最低成组数量（1–100 的整数）"
-                  resetKey={rule.id}
-                  wrapperStyle={{ minWidth: 120 }}
-                  style={{ width: 86, textAlign: "center", fontSize: "0.76rem", height: 30, padding: "0.28rem 0.4rem" }}
-                />
-              ) : (
-                <span style={{ fontSize: "0.74rem", color: "var(--text-muted)", lineHeight: "30px" }}>
-                  不适用（仅建组类动作使用）
-                </span>
-              )}
-            </div>
+
+            {rangeCaption && <span style={{ ...TINY_MUTED, lineHeight: 1.45 }}>{rangeCaption}</span>}
           </div>
 
-          <div style={INFO_BAR_STYLE}>
-            <Info size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
-            <span>{actionHint}</span>
-          </div>
           {rangeError && (
             <span role="alert" style={{ fontSize: "0.67rem", lineHeight: 1.35, color: "var(--danger)" }}>
               {rangeError}
@@ -1317,52 +1586,159 @@ export function RuleInspectorBody({
           icon={<TriangleAlert size={14} aria-hidden="true" />}
           iconColor="var(--warning)"
           style={{ borderColor: "var(--warning-border)" }}
+          right={
+            <div style={{ display: "inline-flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>
+              <span style={{ ...TINY_MUTED, fontVariantNumeric: "tabular-nums" }}>
+                共 {shadowedHits} 个标签被更高优先级规则抢占
+              </span>
+              <button
+                type="button"
+                onClick={() => onPreview("shadowed")}
+                title="查看被抢占标签"
+                style={LINK_BUTTON_STYLE}
+              >
+                查看被抢占标签
+              </button>
+            </div>
+          }
         >
-          <div
+          <ul
             style={{
+              listStyle: "none",
+              margin: 0,
+              padding: 0,
               display: "flex",
-              alignItems: "center",
-              flexWrap: "wrap",
-              gap: "0.1rem",
-              fontSize: "0.75rem",
-              lineHeight: 1.55,
-              color: "var(--text-main)",
-              minWidth: 0,
+              flexDirection: "column",
+              gap: "0.3rem",
             }}
           >
-            <span>被更高优先级规则抢占 {shadowedHits} 个：</span>
-            {shadowedBy.map((source, index) => (
-              <React.Fragment key={source.ruleId}>
-                {index > 0 && <span aria-hidden="true">、</span>}
-                <button
-                  type="button"
-                  onClick={() => onSelectRule(source.ruleId)}
-                  title={`选中规则「${source.ruleName}」`}
-                  style={SHADOW_LINK_STYLE}
+            {shadowedBy.map((source) => {
+              const info = ruleIndexMap.get(source.ruleId);
+              const rank = info ? `#${info.index + 1}` : "#?";
+              const dotColor = info?.color || "var(--warning)";
+              const denom = potentialHits > 0 ? potentialHits : Math.max(1, shadowedHits);
+              const barPct = Math.max(6, Math.min(100, Math.round((source.count / denom) * 100)));
+              const canMoveAbove = Boolean(onMoveAbove && info !== undefined);
+
+              return (
+                <li
+                  key={source.ruleId}
+                  data-shadow-source={source.ruleId}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "0.4rem",
+                    minWidth: 0,
+                  }}
                 >
-                  「{source.ruleName}」×{source.count}
-                </button>
-              </React.Fragment>
-            ))}
-          </div>
+                  <button
+                    type="button"
+                    onClick={() => onSelectRule(source.ruleId)}
+                    title={`选中规则「${source.ruleName}」`}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.5rem",
+                      padding: "0.38rem 0.56rem",
+                      border: "none",
+                      borderRadius: 6,
+                      backgroundColor: "var(--bg-subtle)",
+                      color: "var(--text-main)",
+                      fontFamily: "inherit",
+                      fontSize: "0.75rem",
+                      textAlign: "left",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        width: 7,
+                        height: 7,
+                        borderRadius: "50%",
+                        flexShrink: 0,
+                        backgroundColor: dotColor,
+                      }}
+                    />
+                    <span
+                      style={{
+                        fontSize: "0.67rem",
+                        fontWeight: 700,
+                        fontVariantNumeric: "tabular-nums",
+                        color: "var(--text-muted)",
+                        flexShrink: 0,
+                      }}
+                    >
+                      {rank}
+                    </span>
+                    <span style={{ ...ELLIPSIS, flex: 1, minWidth: 0, fontWeight: 600 }}>{source.ruleName}</span>
+                    {!isNarrowLayout && (
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          width: 68,
+                          height: 5,
+                          borderRadius: 9999,
+                          backgroundColor: "var(--bg-card)",
+                          overflow: "hidden",
+                          flexShrink: 0,
+                        }}
+                      >
+                        <span
+                          style={{
+                            display: "block",
+                            width: `${barPct}%`,
+                            height: "100%",
+                            borderRadius: 9999,
+                            backgroundColor: "var(--warning)",
+                          }}
+                        />
+                      </span>
+                    )}
+                    <span
+                      style={{
+                        fontSize: "0.72rem",
+                        fontWeight: 700,
+                        fontVariantNumeric: "tabular-nums",
+                        color: "var(--warning)",
+                        flexShrink: 0,
+                      }}
+                    >
+                      {source.count} 个
+                    </span>
+                  </button>
+                  {canMoveAbove && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      aria-label="移至其上"
+                      onClick={() => onMoveAbove?.(source.ruleId)}
+                      title={`将当前规则移至「${source.ruleName}」之前`}
+                      style={{ height: 28, padding: "0 0.5rem", gap: "0.22rem", flexShrink: 0 }}
+                    >
+                      <ArrowUp size={12} aria-hidden="true" />
+                      <span>移至其上</span>
+                    </Button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         </SectionCard>
       )}
 
-      {isDraft && hasSnapshot && (
+      {isDraft && hasSnapshot && draftShadowedCount > 0 && (
         <SectionCard
           title="抢占明细"
           icon={<TriangleAlert size={14} aria-hidden="true" />}
-          iconColor={draftShadowedCount > 0 ? "var(--warning)" : "var(--text-muted)"}
-          style={draftShadowedCount > 0 ? { borderColor: "var(--warning-border)" } : undefined}
+          iconColor="var(--warning)"
+          style={{ borderColor: "var(--warning-border)" }}
         >
-          <span
-            style={{
-              fontSize: "0.75rem",
-              lineHeight: 1.55,
-              color: draftShadowedCount > 0 ? "var(--text-main)" : "var(--text-muted)",
-            }}
-          >
-            创建后将排在列表末尾，{draftShadowedCount} 个会被现有规则抢占
+          <span style={{ fontSize: "0.75rem", lineHeight: 1.55, color: "var(--text-main)" }}>
+            创建后将排在列表末尾，预计有 {draftShadowedCount} 个标签会被现有规则抢占
           </span>
         </SectionCard>
       )}
@@ -1386,33 +1762,20 @@ export function RuleInspectorBody({
         }
       >
         {!hasSnapshot ? (
-          <div style={{ ...INFO_BAR_STYLE, borderStyle: "solid", backgroundColor: "transparent" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.72rem", color: "var(--text-muted)" }}>
             <Info size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
             <span>载入快照后显示命中示例</span>
           </div>
         ) : sampleTitles.length > 0 ? (
           <>
-            <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "0.3rem" }}>
+            <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "0.28rem" }}>
               {sampleTitles.map((title, index) => (
                 <li key={`${title}_${index}`}>
-                  <button
-                    type="button"
+                  <SampleHitButton
+                    title={title}
+                    enabled={Boolean(normalized.enabled)}
                     onClick={() => onPreview("all")}
-                    title="查看全部命中标签"
-                    style={SAMPLE_BUTTON_STYLE}
-                  >
-                    <span
-                      aria-hidden="true"
-                      style={{
-                        width: 4,
-                        height: 4,
-                        borderRadius: "50%",
-                        flexShrink: 0,
-                        backgroundColor: normalized.enabled ? "var(--accent)" : "var(--text-muted)",
-                      }}
-                    />
-                    <span style={{ ...ELLIPSIS, flex: 1, minWidth: 0 }}>{title}</span>
-                  </button>
+                  />
                 </li>
               ))}
             </ul>
@@ -1445,7 +1808,7 @@ export function RuleInspectorBody({
             alignItems: "center",
             justifyContent: "space-between",
             gap: "0.5rem",
-            padding: "0.62rem 0.9rem",
+            padding: "0.72rem 1.05rem",
           }}
         >
           <button
@@ -1474,7 +1837,7 @@ export function RuleInspectorBody({
             <span aria-hidden="true" style={{ ...ICON_CENTER, color: "var(--accent)" }}>
               <FlaskConical size={14} aria-hidden="true" />
             </span>
-            <span style={{ fontSize: "0.8rem", fontWeight: 700, letterSpacing: "0.01em", flexShrink: 0 }}>规则试跑</span>
+            <span style={{ fontSize: "0.82rem", fontWeight: 700, letterSpacing: "0.01em", flexShrink: 0 }}>规则试跑</span>
             <span style={{ ...TINY_MUTED, ...ELLIPSIS }}>按优先级求值全部已启用规则</span>
           </button>
           {testerOpen && testerHasInput && (
@@ -1493,7 +1856,7 @@ export function RuleInspectorBody({
         {testerOpen && (
           <div
             id="rule-tester-panel"
-            style={{ padding: "0 0.9rem 0.8rem", display: "flex", flexDirection: "column", gap: "0.58rem" }}
+            style={{ padding: "0 1.05rem 0.9rem", display: "flex", flexDirection: "column", gap: "0.58rem" }}
           >
             <div style={TESTER_GRID_STYLE}>
               <Input
@@ -1575,7 +1938,7 @@ export function RuleInspectorBody({
                             maxWidth: "100%",
                             padding: "1px 8px",
                             borderRadius: 9999,
-                            backgroundColor: "var(--bg-card)",
+                            backgroundColor: "var(--bg-subtle)",
                             fontSize: "0.69rem",
                             lineHeight: 1.5,
                             color: "var(--text-muted)",
@@ -1600,18 +1963,9 @@ export function RuleInspectorBody({
                 )}
               </div>
             ) : (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "0.4rem",
-                  fontSize: "0.73rem",
-                  color: "var(--text-muted)",
-                }}
-              >
-                <CircleAlert size={13} aria-hidden="true" />
+              <span style={{ fontSize: "0.73rem", color: "var(--text-muted)" }}>
                 未命中任何已启用规则
-              </div>
+              </span>
             )}
           </div>
         )}

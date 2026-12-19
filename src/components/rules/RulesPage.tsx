@@ -226,7 +226,7 @@ const RuleGridCard = React.memo(function RuleGridCard({
               }}
             >
               命中 {displayHits}
-              {rule.enabled && stats.shadowedHits > 0 ? ` (冲突 ${stats.shadowedHits})` : ""}
+              {rule.enabled && stats.shadowedHits > 0 ? ` (被抢占 ${stats.shadowedHits})` : ""}
             </Button>
           )}
         </div>
@@ -944,7 +944,7 @@ export function RulesPage() {
                   options={[
                     { value: "all", label: "全部" },
                     { value: "zeroHits", label: "0 命中" },
-                    { value: "shadowed", label: "有冲突" },
+                    { value: "shadowed", label: "被抢占" },
                   ]}
                   size="sm"
                   ariaLabel="规则筛选"
