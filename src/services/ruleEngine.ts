@@ -8,7 +8,7 @@ import {
   RuleConditionField,
   RuleConditionOperator,
 } from "@/types/sidebery";
-import { extractDomain, isExemptUrl } from "@/utils/urlHelper";
+import { extractDomain, getCustomExemptPatterns, isExemptUrl } from "@/utils/urlHelper";
 import { isGroupTab } from "./snapshotParser";
 import { createIdAllocator, collectIdsFromNodes } from "@/utils/idAllocator";
 
@@ -214,14 +214,51 @@ interface CachedRuleMatchResult {
   sampleTitles: string[];
 }
 
-const eligibleTabsCache = new WeakMap<SideberyTab[], SideberyTab[]>();
+export interface RuleEligibilityOptions {
+  exemptPinned?: boolean;
+  exemptInternalPages?: boolean;
+}
+
+/**
+ * 判断标签是否可被规则引擎认领（与 diffEngine.isTabExempted 保持一致：分组标签永不参与，
+ * 置顶页与内部页/自定义豁免页按当前豁免开关决定）
+ */
+export function isTabEligibleForRules(
+  tab: SideberyTab,
+  options: RuleEligibilityOptions = {}
+): boolean {
+  const exemptPinned = options.exemptPinned ?? true;
+  const exemptInternal = options.exemptInternalPages ?? true;
+  if (isGroupTab(tab)) return false;
+  if (tab.pinned) return !exemptPinned;
+  if (exemptInternal && isExemptUrl(tab.url, false)) return false;
+  return true;
+}
+
+const eligibleTabsCache = new WeakMap<SideberyTab[], Map<string, SideberyTab[]>>();
 const ruleMatchCache = new WeakMap<SideberyTab[], Map<string, CachedRuleMatchResult>>();
 
-function getEligibleTabsForPreview(tabs: SideberyTab[]): SideberyTab[] {
-  let cached = eligibleTabsCache.get(tabs);
+function getEligibilityKey(options: RuleEligibilityOptions = {}): string {
+  const exemptPinned = options.exemptPinned ?? true;
+  const exemptInternal = options.exemptInternalPages ?? true;
+  const customPatterns = getCustomExemptPatterns().join(",");
+  return `${exemptPinned ? 1 : 0}|${exemptInternal ? 1 : 0}|${customPatterns}`;
+}
+
+function getEligibleTabsForPreview(
+  tabs: SideberyTab[],
+  options: RuleEligibilityOptions = {}
+): SideberyTab[] {
+  const eligKey = getEligibilityKey(options);
+  let perTabs = eligibleTabsCache.get(tabs);
+  if (!perTabs) {
+    perTabs = new Map();
+    eligibleTabsCache.set(tabs, perTabs);
+  }
+  let cached = perTabs.get(eligKey);
   if (!cached) {
-    cached = tabs.filter((tab) => !tab.pinned && !isExemptUrl(tab.url, tab.pinned) && !isGroupTab(tab));
-    eligibleTabsCache.set(tabs, cached);
+    cached = tabs.filter((tab) => isTabEligibleForRules(tab, options));
+    perTabs.set(eligKey, cached);
   }
   return cached;
 }
@@ -239,7 +276,8 @@ function getRuleMatchSignature(rule: CategorizationRule): string {
 function getOrComputeRuleMatch(
   tabsKey: SideberyTab[],
   eligibleTabs: SideberyTab[],
-  rule: CategorizationRule
+  rule: CategorizationRule,
+  eligKey: string
 ): CachedRuleMatchResult {
   let perTabCache = ruleMatchCache.get(tabsKey);
   if (!perTabCache) {
@@ -247,7 +285,7 @@ function getOrComputeRuleMatch(
     ruleMatchCache.set(tabsKey, perTabCache);
   }
 
-  const sig = getRuleMatchSignature(rule);
+  const sig = `${eligKey}|${getRuleMatchSignature(rule)}`;
   const hit = perTabCache.get(sig);
   if (hit) return hit;
 
@@ -275,15 +313,17 @@ function getOrComputeRuleMatch(
  */
 export function previewRulesOnTabs(
   tabs: SideberyTab[],
-  rules: CategorizationRule[]
+  rules: CategorizationRule[],
+  options: RuleEligibilityOptions = {}
 ): Map<string, RulePreviewStats> {
   const statsMap = new Map<string, RulePreviewStats>();
-  const eligibleTabs = getEligibleTabsForPreview(tabs);
+  const eligKey = getEligibilityKey(options);
+  const eligibleTabs = getEligibleTabsForPreview(tabs, options);
   const claimedByRuleIdx = new Int32Array(eligibleTabs.length).fill(-1);
 
   for (let rIdx = 0; rIdx < rules.length; rIdx++) {
     const r = rules[rIdx];
-    const { matchedIndices, sampleTitles: cachedSamples } = getOrComputeRuleMatch(tabs, eligibleTabs, r);
+    const { matchedIndices, sampleTitles: cachedSamples } = getOrComputeRuleMatch(tabs, eligibleTabs, r, eligKey);
 
     if (!r.enabled) {
       statsMap.set(r.id, {
@@ -338,6 +378,64 @@ export function previewRulesOnTabs(
   return statsMap;
 }
 
+export type RuleHitStatus = "effective" | "shadowed" | "disabled" | "draft";
+
+export interface RuleHitRow {
+  tab: SideberyTab;
+  status: RuleHitStatus;
+  ownerRuleId?: string;
+  ownerRuleName?: string;
+}
+
+export interface RuleHitDetails {
+  rows: RuleHitRow[];      // 按 tabs 顺序排列的可参与规则命中标签
+  excludedMatches: number; // 条件满足但不可参与规则归类（置顶/内部/自定义豁免/分组）的标签数
+}
+
+/**
+ * 收集单条规则的命中明细（用于命中详情弹层：区分生效、被抢占、已停用与草稿状态）
+ */
+export function collectRuleHitDetails(
+  tabs: SideberyTab[],
+  rules: CategorizationRule[],
+  targetRule: CategorizationRule,
+  options: RuleEligibilityOptions = {},
+  opts: { draft?: boolean } = {}
+): RuleHitDetails {
+  const evalRule: CategorizationRule = { ...normalizeRuleToDSL(targetRule), enabled: true };
+  const rows: RuleHitRow[] = [];
+  let excludedMatches = 0;
+
+  for (const tab of tabs) {
+    const eligible = isTabEligibleForRules(tab, options);
+    if (!eligible) {
+      if (matchTabWithRule(tab, evalRule)) excludedMatches++;
+      continue;
+    }
+    if (!matchTabWithRule(tab, evalRule)) continue;
+
+    if (opts.draft) {
+      rows.push({ tab, status: "draft" });
+    } else if (!targetRule.enabled) {
+      rows.push({ tab, status: "disabled" });
+    } else {
+      const owner = explainTabMatch(tab, rules).matchedRule;
+      if (owner && owner.id !== targetRule.id) {
+        rows.push({
+          tab,
+          status: "shadowed",
+          ownerRuleId: owner.id,
+          ownerRuleName: owner.name,
+        });
+      } else {
+        rows.push({ tab, status: "effective" });
+      }
+    }
+  }
+
+  return { rows, excludedMatches };
+}
+
 const FIELD_LABELS: Record<RuleConditionField, string> = {
   domain: "域名",
   urlPath: "路径",
@@ -374,7 +472,8 @@ export function applyRulesToTreeNodes(
   nodes: TabTreeNode[],
   settings: RulesSettings,
   extensionBaseUrl = "moz-extension://sidebery-placeholder",
-  decisions?: ReadonlyMap<string, CategorizationRule | null>
+  decisions?: ReadonlyMap<string, CategorizationRule | null>,
+  options: RuleEligibilityOptions = {}
 ): {
   newNodes: TabTreeNode[];
   matchedCount: number;
@@ -396,7 +495,7 @@ export function applyRulesToTreeNodes(
   let matchedCount = 0;
 
   for (const node of nodes) {
-    if (node.isPinned || isExemptUrl(node.tab.url, node.tab.pinned)) {
+    if (!isTabEligibleForRules(node.tab, options)) {
       unassignedNodes.push(node);
       continue;
     }
@@ -552,7 +651,8 @@ export function buildUnmatchedSnapshotContext(
   tabs: SideberyTab[],
   rules: CategorizationRule[],
   panels: Record<string, any> = {},
-  containers: Record<string, any> = {}
+  containers: Record<string, any> = {},
+  options: RuleEligibilityOptions = {}
 ): {
   eligibleCount: number;
   unmatchedCount: number;
@@ -564,7 +664,7 @@ export function buildUnmatchedSnapshotContext(
   let unmatchedCount = 0;
 
   for (const tab of tabs) {
-    if (tab.pinned || isExemptUrl(tab.url, tab.pinned) || isGroupTab(tab)) continue;
+    if (!isTabEligibleForRules(tab, options)) continue;
     eligibleCount++;
     const { matchedRule } = explainTabMatch(tab, rules);
     if (!matchedRule) {
@@ -616,8 +716,12 @@ export function buildUnmatchedSnapshotContext(
 /**
  * 判断单个标签是否属于“可整理且未被任何已启用规则命中”
  */
-export function isTabUnmatchedByRules(tab: SideberyTab, rules: CategorizationRule[]): boolean {
-  if (tab.pinned || isExemptUrl(tab.url, tab.pinned) || isGroupTab(tab)) return false;
+export function isTabUnmatchedByRules(
+  tab: SideberyTab,
+  rules: CategorizationRule[],
+  options: RuleEligibilityOptions = {}
+): boolean {
+  if (!isTabEligibleForRules(tab, options)) return false;
   return !explainTabMatch(tab, rules).matchedRule;
 }
 
@@ -626,17 +730,18 @@ export function isTabUnmatchedByRules(tab: SideberyTab, rules: CategorizationRul
  */
 export function buildWorkbenchRulePredicate(
   rules: CategorizationRule[],
-  options: { ruleId?: string | null; onlyUnmatched?: boolean }
+  options: { ruleId?: string | null; onlyUnmatched?: boolean; eligibility?: RuleEligibilityOptions }
 ): ((tab: SideberyTab) => boolean) | undefined {
   if (options.onlyUnmatched) {
-    return (tab) => isTabUnmatchedByRules(tab, rules);
+    return (tab) => isTabUnmatchedByRules(tab, rules, options.eligibility);
   }
   if (options.ruleId) {
     const targetRule = rules.find((r) => r.id === options.ruleId);
     if (!targetRule) return () => false;
     // Allow inspecting a selected rule in the workbench filter even if currently disabled.
     const evaluableRule = targetRule.enabled ? targetRule : { ...targetRule, enabled: true };
-    return (tab) => !isGroupTab(tab) && matchTabWithRule(tab, evaluableRule);
+    return (tab) =>
+      isTabEligibleForRules(tab, options.eligibility) && matchTabWithRule(tab, evaluableRule);
   }
   return undefined;
 }

@@ -51,6 +51,8 @@ export function SearchFilter() {
     setCascadeSelectChildren,
     uiSettings,
     rulesSettings,
+    exemptPinned,
+    exemptInternalPages,
   } = useConfigStore();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -136,8 +138,9 @@ export function SearchFilter() {
       buildWorkbenchRulePredicate(rulesSettings.rules, {
         ruleId: ruleFilter,
         onlyUnmatched: onlyUnmatchedByRules,
+        eligibility: { exemptPinned, exemptInternalPages },
       }),
-    [rulesSettings.rules, ruleFilter, onlyUnmatchedByRules]
+    [rulesSettings.rules, ruleFilter, onlyUnmatchedByRules, exemptPinned, exemptInternalPages]
   );
   const combinedPredicate = React.useMemo(() => {
     if (!rulePredicate && !aiTagFilter) return undefined;

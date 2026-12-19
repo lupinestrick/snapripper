@@ -36,9 +36,37 @@ _Avoid_: Final scheme, draft diff
 The structural health and **Topic Tag** coherence evaluation of a **Reorganization Scheme** used to detect fragmentation, mixed catch-all categories, and misassignments.
 _Avoid_: Rule validation
 
+**Rule**:
+A user-authored, priority-ordered statement that claims the tabs matching its conditions and applies one action to them; evaluated by the **Rule Engine**.
+_Avoid_: Filter, classifier, category
+
 **Rule Engine**:
 Deterministic user-authored matching rules kept separate from **AI Architect** by default, and optionally exposed as read-only soft priors when enabled.
 _Avoid_: AI classifier
+
+**Rule Library**:
+The ordered set of **Rules** the **Rule Engine** evaluates; earlier rules have higher priority.
+_Avoid_: Rule set, rule list
+
+**Rule Draft**:
+A new **Rule** being composed before it joins the **Rule Library**; the **Rule Engine** never evaluates it.
+_Avoid_: Pending rule, unsaved rule
+
+**Eligible Tab**:
+A tab the **Rule Engine** may claim: not exempted by the current exemption settings (pinned tabs and internal or custom-exempted pages), and not a group tab.
+_Avoid_: Active tab, matched tab
+
+**Potential Hit**:
+An **Eligible Tab** whose fields satisfy a **Rule**'s conditions, whether or not the rule is enabled or a higher-priority rule claims the tab first.
+_Avoid_: Match, raw hit
+
+**Effective Hit**:
+A **Potential Hit** that an enabled **Rule** claims because no higher-priority enabled rule matches the tab.
+_Avoid_: Hit, actual hit
+
+**Shadowed Hit**:
+A **Potential Hit** of an enabled **Rule** that a higher-priority enabled **Rule** claims instead.
+_Avoid_: Conflict, overlap
 
 **Exempt Tab**:
 A tab protected from reorganization, deduplication, and grouping by being pinned, an internal browser page, matched by custom exempt patterns, or claimed by an `exempt` rule.

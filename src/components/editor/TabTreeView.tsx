@@ -31,6 +31,8 @@ export function TabTreeView() {
   const rowActionsMode = useConfigStore(state => state.uiSettings.workbenchRowActionsMode || "dynamic");
   const showChangedRowHighlight = useConfigStore(state => state.uiSettings.showChangedRowHighlight ?? true);
   const rules = useConfigStore(state => state.rulesSettings.rules);
+  const exemptPinned = useConfigStore(state => state.exemptPinned);
+  const exemptInternalPages = useConfigStore(state => state.exemptInternalPages);
   const aiTaggingEnabled = useConfigStore(state => state.aiTaggingConfig?.enabled);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const {
@@ -63,8 +65,13 @@ export function TabTreeView() {
   } = useSnapshotStore();
 
   const rulePredicate = React.useMemo(
-    () => buildWorkbenchRulePredicate(rules, { ruleId: ruleFilter, onlyUnmatched: onlyUnmatchedByRules }),
-    [rules, ruleFilter, onlyUnmatchedByRules]
+    () =>
+      buildWorkbenchRulePredicate(rules, {
+        ruleId: ruleFilter,
+        onlyUnmatched: onlyUnmatchedByRules,
+        eligibility: { exemptPinned, exemptInternalPages },
+      }),
+    [rules, ruleFilter, onlyUnmatchedByRules, exemptPinned, exemptInternalPages]
   );
 
   const combinedPredicate = React.useMemo(() => {

@@ -1,15 +1,19 @@
 import type { CategorizationRule, SideberyTab } from "@/types/sidebery";
-import { explainTabMatch, matchTabWithRule, previewRulesOnTabs } from "./ruleEngine";
-import { isGroupTab } from "./snapshotParser";
-import { isExemptUrl } from "@/utils/urlHelper";
+import {
+  explainTabMatch,
+  isTabEligibleForRules,
+  matchTabWithRule,
+  previewRulesOnTabs,
+  type RuleEligibilityOptions,
+} from "./ruleEngine";
 
-function eligibleTabs(tabs: SideberyTab[]) {
-  return tabs.filter(tab => !tab.pinned && !isExemptUrl(tab.url, tab.pinned) && !isGroupTab(tab));
-}
-
-export function planDisableZeroHitRules(tabs: SideberyTab[], rules: CategorizationRule[]) {
-  const stats = previewRulesOnTabs(tabs, rules);
-  const canEvaluate = eligibleTabs(tabs).length > 0;
+export function planDisableZeroHitRules(
+  tabs: SideberyTab[],
+  rules: CategorizationRule[],
+  options: RuleEligibilityOptions = {}
+) {
+  const stats = previewRulesOnTabs(tabs, rules, options);
+  const canEvaluate = tabs.some(tab => isTabEligibleForRules(tab, options));
   const candidates = rules.filter(rule => canEvaluate && rule.enabled && stats.get(rule.id)?.potentialHits === 0 && !tabs.some(tab => matchTabWithRule(tab, rule)));
   const shadowedRules = rules.filter(rule => rule.enabled && (stats.get(rule.id)?.shadowedHits || 0) > 0 && stats.get(rule.id)?.effectiveHits === 0);
   const ids = new Set(candidates.map(rule => rule.id));
@@ -25,13 +29,18 @@ export interface RuleOwnershipChange {
   toRuleName: string;
 }
 
-export function planRulesSort(tabs: SideberyTab[], rules: CategorizationRule[]) {
-  const stats = previewRulesOnTabs(tabs, rules);
+export function planRulesSort(
+  tabs: SideberyTab[],
+  rules: CategorizationRule[],
+  options: RuleEligibilityOptions = {}
+) {
+  const stats = previewRulesOnTabs(tabs, rules, options);
   const sorted = rules.map((rule, index) => ({ rule, index })).sort((a, b) =>
     (stats.get(b.rule.id)?.effectiveHits || 0) - (stats.get(a.rule.id)?.effectiveHits || 0) || a.index - b.index
   ).map(item => item.rule);
   const changes: RuleOwnershipChange[] = [];
-  for (const tab of eligibleTabs(tabs)) {
+  for (const tab of tabs) {
+    if (!isTabEligibleForRules(tab, options)) continue;
     const before = explainTabMatch(tab, rules).matchedRule;
     const after = explainTabMatch(tab, sorted).matchedRule;
     if (before?.id !== after?.id) changes.push({ tabId: String(tab.id), title: tab.title || tab.url,

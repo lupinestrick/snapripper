@@ -11,6 +11,7 @@ import { flattenTabTree } from "@/services/snapshotParser";
 import {
   buildUnmatchedSnapshotContext,
   formatRuleConditionsCompact,
+  isTabEligibleForRules,
   matchTabWithRule,
   mergeRuleConditions,
   previewRulesOnTabs,
@@ -141,6 +142,8 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
     rulesSettings,
     uiSettings, setUISettings,
     setRulesSettings,
+    exemptPinned,
+    exemptInternalPages,
   } = useConfigStore();
   const { rawSnapshot, rootNodes, activePanelId } = useSnapshotStore();
   const { ruleAssistantActions: actions, ruleAssistantLimit: limit, ruleAssistantCurrentPanel: currentOnly,
@@ -197,9 +200,10 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
       tabs,
       rulesSettings.rules,
       currentOnly ? Object.fromEntries(Object.entries(rawSnapshot.panels || {}).filter(([id]) => id === activePanelId)) : rawSnapshot.panels,
-      currentOnly ? Object.fromEntries(Object.entries(rawSnapshot.containers || {}).filter(([id]) => containerIds.has(id))) : rawSnapshot.containers
+      currentOnly ? Object.fromEntries(Object.entries(rawSnapshot.containers || {}).filter(([id]) => containerIds.has(id))) : rawSnapshot.containers,
+      { exemptPinned, exemptInternalPages }
     );
-  }, [rawSnapshot, allTabs, rulesSettings.rules, activePanelId, currentOnly]);
+  }, [rawSnapshot, allTabs, rulesSettings.rules, activePanelId, currentOnly, exemptPinned, exemptInternalPages]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -272,8 +276,8 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
   const drafts = useMemo(() => (batch?.suggestedRules || []).map((rule, i) => ({ ...rule, id: `${batch!.id}_${i}` })), [batch]);
   const selected = useMemo(() => drafts.filter(rule => !excluded.has(rule.id) && !addedRuleKeys.has(rule.id)), [drafts, excluded, addedRuleKeys]);
   const stats = useMemo(() => isOpen && rawSnapshot && selected.length
-    ? previewRulesOnTabs(allTabs, [...rulesSettings.rules, ...selected.map(rule => saveDisabled ? { ...rule, enabled: true } : rule)]) : null,
-    [isOpen, rawSnapshot, selected, allTabs, rulesSettings.rules, saveDisabled]);
+    ? previewRulesOnTabs(allTabs, [...rulesSettings.rules, ...selected.map(rule => saveDisabled ? { ...rule, enabled: true } : rule)], { exemptPinned, exemptInternalPages }) : null,
+    [isOpen, rawSnapshot, selected, allTabs, rulesSettings.rules, saveDisabled, exemptPinned, exemptInternalPages]);
   const visibleDrafts = onlyNewHits && rawSnapshot ? drafts.filter(rule => (stats?.get(rule.id)?.effectiveHits || 0) > 0) : drafts;
   const hiddenSelected = selected.length - visibleDrafts.filter(rule => !excluded.has(rule.id) && !addedRuleKeys.has(rule.id)).length;
 
@@ -1421,7 +1425,11 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                         </div>
 
                         {previewRuleId === rule.id && (() => {
-                          const matchedTabs = allTabs.filter((t) => matchTabWithRule(t, rule));
+                          const matchedTabs = allTabs.filter(
+                            (t) =>
+                              isTabEligibleForRules(t, { exemptPinned, exemptInternalPages }) &&
+                              matchTabWithRule(t, rule)
+                          );
                           const sample = matchedTabs.slice(0, 15);
                           return (
                             <div

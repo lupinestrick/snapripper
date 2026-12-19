@@ -1,22 +1,19 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import type { SideberyTab } from "@/types/sidebery";
-import { planDisableZeroHitRules, planRulesSort } from "@/services/ruleOperations";
-import { useRulesUndoStore } from "@/store/useRulesUndoStore";
 import { RuleUndoButton } from "./RuleUndoButton";
-import { RuleBatchReviewModal, type PendingRuleChange } from "./RuleBatchReviewModal";
+import { RuleBatchReviewModal } from "./RuleBatchReviewModal";
+import { useRuleBatchActions } from "./useRuleBatchActions";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SwitchRow } from "@/components/ui/switch";
 import { useConfigStore, RulesLayoutMode } from "@/store/useConfigStore";
-import { confirmAction, toast } from "@/store/useFeedbackStore";
-import { DEFAULT_RULES_SETTINGS } from "@/services/ruleEngine";
 import {
   X,
   SlidersHorizontal,
-  List,
+  Columns2,
   LayoutGrid,
   ArrowDownWideNarrow,
   EyeOff,
@@ -47,47 +44,20 @@ export function RulesSettingsHopup({
     setExemptInternalPages,
   } = useConfigStore();
 
-  const [review, setReview] = useState<PendingRuleChange | null>(null);
+  const {
+    review,
+    closeReview,
+    confirmReview,
+    handleSortByHits,
+    handleDisableZeroHits,
+    handleResetDefaultRules,
+  } = useRuleBatchActions(tabs);
 
   if (!isOpen) return null;
 
-  const closeSettings = () => { setReview(null); onClose(); };
+  const closeSettings = () => { closeReview(); onClose(); };
 
   const currentLayout: RulesLayoutMode = uiSettings?.rulesLayoutMode || "list";
-
-  const handleSortByHits = () => {
-    const plan = planRulesSort(tabs, rulesSettings.rules);
-    if (plan.rules.every((rule, i) => rule.id === rulesSettings.rules[i].id)) { toast.info("当前规则已按命中数排序"); return; }
-    setReview({ kind: "sort", before: rulesSettings, tabs, plan });
-  };
-
-  const handleDisableZeroHits = () => {
-    const plan = planDisableZeroHitRules(tabs, rulesSettings.rules);
-    if (!plan.candidates.length) { toast.info("没有可停用的零匹配规则，被遮蔽的规则会保留"); return; }
-    setReview({ kind: "disable", before: rulesSettings, tabs, plan });
-  };
-
-  const confirmReview = () => {
-    if (!review) return;
-    if (review.tabs !== tabs || JSON.stringify(useConfigStore.getState().rulesSettings) !== JSON.stringify(review.before)) {
-      setReview(null); toast.warning("快照或规则已变化，请重新预览操作"); return;
-    }
-    useRulesUndoStore.getState().applyChange({ ...review.before, rules: review.plan.rules }, review.kind === "sort" ? "按命中数排序" : "停用零匹配规则");
-    setReview(null);
-    toast.success("规则已更新，可撤销本次操作");
-  };
-  const handleResetDefaultRules = async () => {
-    const confirmed = await confirmAction({
-      title: "恢复默认规则",
-      message: "确定恢复为默认预设规则列表？当前自定义规则将被替换。",
-      confirmLabel: "恢复默认",
-      destructive: true,
-    });
-    if (confirmed) {
-      setRulesSettings({ rules: DEFAULT_RULES_SETTINGS.rules });
-      toast.success("已恢复默认预设规则");
-    }
-  };
 
   return (
     <>
@@ -149,7 +119,7 @@ export function RulesSettingsHopup({
               <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "0.45rem", marginBottom: "0.6rem" }}>
                 {(
                   [
-                    { id: "list" as RulesLayoutMode, label: "紧凑列表", icon: <List size={14} /> },
+                    { id: "list" as RulesLayoutMode, label: "双栏主从", icon: <Columns2 size={14} /> },
                     { id: "grid" as RulesLayoutMode, label: "多列卡片", icon: <LayoutGrid size={14} /> },
                   ] as const
                 ).map((opt) => {
@@ -341,7 +311,7 @@ export function RulesSettingsHopup({
         </Dialog.Content>
       </Dialog.Positioner>
     </Dialog.Root>
-    <RuleBatchReviewModal review={review} onClose={() => setReview(null)} onConfirm={confirmReview} />
+    <RuleBatchReviewModal review={review} onClose={closeReview} onConfirm={confirmReview} />
     </>
   );
 }

@@ -2,12 +2,12 @@
 
 import { RuleImportModal } from "./RuleImportModal";
 import { RuleUndoButton } from "./RuleUndoButton";
-import { getRuleValidationContext } from "@/services/ruleValidation";
+import { getRuleValidationContext, validateRules } from "@/services/ruleValidation";
 
 import React, { useState, useRef, useMemo, useDeferredValue, useCallback, useEffect } from "react";
 import { useConfigStore } from "@/store/useConfigStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
-import { toast } from "@/store/useFeedbackStore";
+import { confirmAction, toast } from "@/store/useFeedbackStore";
 import { CategorizationRule, RuleActionType } from "@/types/sidebery";
 import { flattenTabTree } from "@/services/snapshotParser";
 import {
@@ -21,14 +21,29 @@ import {
 import { AIRulesChatModal } from "./AIRulesChatModal";
 import { RuleEditorModal } from "./RuleEditorModal";
 import { RulesSettingsHopup } from "./RulesSettingsHopup";
+import { RulesSplitList } from "./RulesSplitList";
+import { RuleHitHopup, type RuleHitFilter } from "./RuleHitHopup";
+import { RuleBatchReviewModal } from "./RuleBatchReviewModal";
+import { useRuleBatchActions } from "./useRuleBatchActions";
+import {
+  cleanRuleForCommit,
+  commitRuleAdd,
+  commitRuleDelete,
+  commitRuleDuplicate,
+  commitRuleExcludeDomain,
+  commitRuleMergeDraft,
+  commitRuleReorder,
+  commitRuleReplace,
+  commitRuleToggle,
+  createRuleDraft,
+  isRuleDraftEmpty,
+  normalizeRuleDraft,
+} from "./ruleCommitActions";
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
-import { Dialog } from "@/components/ui/dialog";
-import { matchTabWithRule } from "@/services/ruleEngine";
 import { buildRulesBackupEnvelope, buildRulesBackupFilename, parseBackupJson, serializeRulesBackup } from "@/services/configBackup";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Checkbox } from "@/components/ui/checkbox";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import {
@@ -41,9 +56,6 @@ import {
   Eye,
   X,
   Copy,
-  Ban,
-  ArrowUp,
-  ArrowDown,
   Settings,
   GripVertical,
   Search,
@@ -361,17 +373,34 @@ export function RulesPage() {
     toggleRule,
     reorderRules,
     setActivePage,
+    setUISettings,
+    exemptPinned,
+    exemptInternalPages,
+    crossPanelMerge: configCrossPanelMerge,
+    createGroupTabs: configCreateGroupTabs,
   } = useConfigStore();
 
-  const { rawSnapshot, rootNodes, setRuleFilter, pendingDraftRule, setPendingDraftRule } = useSnapshotStore();
+  const {
+    rawSnapshot,
+    rootNodes,
+    setRuleFilter,
+    pendingDraftRule,
+    setPendingDraftRule,
+    ruleDraft,
+    setRuleDraft,
+  } = useSnapshotStore();
   const panels = rawSnapshot?.panels || {};
   const containers = rawSnapshot?.containers || {};
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const pendingDraftHandlingRef = useRef(false);
 
   const [importSource, setImportSource] = useState<{ name: string; json: string } | null>(null);
   const [isAIChatOpen, setIsAIChatOpen] = useState(false);
-  const [previewingRule, setPreviewingRule] = useState<CategorizationRule | null>(null);
-  const [previewSearch, setPreviewSearch] = useState("");
+  const [previewState, setPreviewState] = useState<{
+    ruleId: string;
+    isDraft?: boolean;
+    filter: RuleHitFilter;
+  } | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [ruleSearch, setRuleSearch] = useState("");
   const [ruleFilterMode, setRuleFilterMode] = useState<"all" | "zeroHits" | "shadowed">("all");
@@ -392,12 +421,56 @@ export function RulesPage() {
     [rawSnapshot, rootNodes]
   );
 
+  const eligibility = useMemo(
+    () => ({ exemptPinned, exemptInternalPages }),
+    [exemptPinned, exemptInternalPages]
+  );
+
+  const validationContext = useMemo(
+    () => getRuleValidationContext(rawSnapshot),
+    [rawSnapshot]
+  );
+
   const deferredRules = useDeferredValue(rulesSettings.rules);
 
   const previewStats = useMemo(
-    () => previewRulesOnTabs(allTabs, deferredRules),
-    [allTabs, deferredRules]
+    () => previewRulesOnTabs(allTabs, deferredRules, eligibility),
+    [allTabs, deferredRules, eligibility]
   );
+
+  const {
+    review,
+    closeReview,
+    confirmReview,
+    handleSortByHits,
+    handleDisableZeroHits,
+    handleResetDefaultRules,
+  } = useRuleBatchActions(allTabs);
+
+  const layoutMode = uiSettings?.rulesLayoutMode || "list";
+  const hideDisabled = Boolean(uiSettings?.rulesHideDisabled);
+  const onlyWithHits = Boolean(uiSettings?.rulesOnlyWithHits);
+  const showSampleTitles = Boolean(uiSettings?.rulesShowSampleTitles);
+  const crossPanelMerge = rulesSettings.crossPanelMerge ?? configCrossPanelMerge;
+  const createGroupTabs = rulesSettings.createGroupTabs ?? configCreateGroupTabs;
+
+  const handlingPendingDraft = (pending: Omit<CategorizationRule, "id">) => {
+    const nextDraft = normalizeRuleDraft(pending, rulesSettings.defaultMinThreshold || 2);
+    const currentDraft = useSnapshotStore.getState().ruleDraft;
+    if (currentDraft && !isRuleDraftEmpty(currentDraft)) {
+      return confirmAction({
+        title: "替换草稿",
+        message: "当前有未完成的草稿，用新草稿替换？",
+        confirmLabel: "替换",
+        cancelLabel: "取消",
+        destructive: true,
+      }).then((replace) => {
+        if (replace) setRuleDraft(nextDraft);
+      });
+    }
+    setRuleDraft(nextDraft);
+    return Promise.resolve();
+  };
 
   const handleOpenEdit = useCallback(
     (rule: CategorizationRule) => {
@@ -405,6 +478,10 @@ export function RulesPage() {
     },
     []
   );
+
+  const handleGridPreview = useCallback((rule: CategorizationRule) => {
+    setPreviewState({ ruleId: rule.id, filter: "all" });
+  }, []);
 
   const handleDuplicateRule = useCallback(
     (rule: CategorizationRule) => {
@@ -420,18 +497,30 @@ export function RulesPage() {
 
   useEffect(() => {
     if (!pendingDraftRule) return;
-    setEditorState({
-      isOpen: true,
-      isNew: true,
-      rule: pendingDraftRule,
-    });
+    if (layoutMode === "grid") {
+      setEditorState({
+        isOpen: true,
+        isNew: true,
+        rule: pendingDraftRule,
+      });
+      setPendingDraftRule(null);
+      return;
+    }
+    if (pendingDraftHandlingRef.current) return;
+    pendingDraftHandlingRef.current = true;
+    const pending = pendingDraftRule;
     setPendingDraftRule(null);
-  }, [pendingDraftRule, setPendingDraftRule]);
+    void handlingPendingDraft(pending).finally(() => {
+      pendingDraftHandlingRef.current = false;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingDraftRule, layoutMode, setPendingDraftRule]);
 
   const handleJumpToWorkbench = useCallback(
     (ruleId: string) => {
       setRuleFilter(ruleId);
       setActivePage("workbench");
+      setPreviewState(null);
     },
     [setRuleFilter, setActivePage]
   );
@@ -459,6 +548,11 @@ export function RulesPage() {
     for (const s of previewStats.values()) sum += s.effectiveHits;
     return sum;
   }, [previewStats]);
+
+  const enabledRuleCount = useMemo(
+    () => rulesSettings.rules.filter((rule) => rule.enabled).length,
+    [rulesSettings.rules]
+  );
 
   const handleExport = () => {
     const envelope = buildRulesBackupEnvelope(rulesSettings);
@@ -515,14 +609,6 @@ export function RulesPage() {
     });
   };
 
-  const openEditModal = (rule: CategorizationRule) => {
-    setEditorState({
-      isOpen: true,
-      isNew: false,
-      rule,
-    });
-  };
-
   const handleSaveModal = (saved: Omit<CategorizationRule, "id"> | CategorizationRule) => {
     if (editorState.isNew) {
       addRule(saved as Omit<CategorizationRule, "id">);
@@ -539,10 +625,123 @@ export function RulesPage() {
     toast.success(`已将条件合并到「${target.name}」`);
   };
 
-  const layoutMode = uiSettings?.rulesLayoutMode || "list";
-  const hideDisabled = Boolean(uiSettings?.rulesHideDisabled);
-  const onlyWithHits = Boolean(uiSettings?.rulesOnlyWithHits);
-  const showSampleTitles = Boolean(uiSettings?.rulesShowSampleTitles);
+  /* ------------------------------------------------------------------ */
+  /* Split layout callbacks (undoable commits)                           */
+  /* ------------------------------------------------------------------ */
+
+  const handleSplitCommitRule = useCallback(
+    (nextRule: CategorizationRule, label: string) => commitRuleReplace(nextRule, label),
+    []
+  );
+
+  const handleSplitToggle = useCallback((ruleId: string) => {
+    commitRuleToggle(ruleId);
+  }, []);
+
+  const handleSplitReorder = useCallback((fromIndex: number, toIndex: number) => {
+    commitRuleReorder(fromIndex, toIndex);
+  }, []);
+
+  const handleSplitDuplicate = useCallback((rule: CategorizationRule): string | undefined => {
+    const copy = commitRuleDuplicate(rule);
+    if (!copy) return undefined;
+    toast.success(`已复制规则「${rule.name}」`);
+    return copy.id;
+  }, []);
+
+  const handleSplitDelete = useCallback(async (ruleId: string) => {
+    const rule = useConfigStore.getState().rulesSettings.rules.find((r) => r.id === ruleId);
+    if (!rule) return;
+    const confirmed = await confirmAction({
+      title: "删除规则",
+      message: `删除规则「${rule.name}」？删除后可用撤销按钮恢复。`,
+      confirmLabel: "删除",
+      cancelLabel: "取消",
+      destructive: true,
+    });
+    if (!confirmed) return;
+    commitRuleDelete(ruleId, `删除规则「${rule.name}」`);
+    toast.success(`已删除规则「${rule.name}」`);
+  }, []);
+
+  const handleSplitPreview = useCallback(
+    (ruleId: string, filter: RuleHitFilter, isDraft?: boolean) => {
+      setPreviewState({ ruleId, filter, isDraft });
+    },
+    []
+  );
+
+  const handleSplitCreateDraft = useCallback(async () => {
+    const currentDraft = useSnapshotStore.getState().ruleDraft;
+    if (currentDraft && !isRuleDraftEmpty(currentDraft)) {
+      const confirmed = await confirmAction({
+        title: "替换草稿",
+        message: "当前有未完成的草稿，用新草稿替换？",
+        confirmLabel: "替换",
+        cancelLabel: "取消",
+        destructive: true,
+      });
+      if (!confirmed) return;
+    }
+    setRuleDraft(createRuleDraft(rulesSettings.defaultMinThreshold || 2));
+  }, [rulesSettings.defaultMinThreshold, setRuleDraft]);
+
+  const handleSplitDraftChange = useCallback(
+    (nextDraft: CategorizationRule) => {
+      setRuleDraft(nextDraft);
+    },
+    [setRuleDraft]
+  );
+
+  const handleSplitCreateFromDraft = useCallback(
+    (draft: CategorizationRule): string | null => {
+      const cleaned = cleanRuleForCommit({ ...draft, enabled: true });
+      const validation = validateRules([cleaned], validationContext);
+      if (!validation.valid) return null;
+      const created = commitRuleAdd(cleaned, `创建规则「${cleaned.name}」`);
+      if (created) {
+        setRuleDraft(null);
+        toast.success(`已创建规则「${created.name}」`);
+        return created.id;
+      }
+      return null;
+    },
+    [validationContext, setRuleDraft]
+  );
+
+  const handleSplitMergeDraft = useCallback(
+    (targetRuleId: string, draft: CategorizationRule) => {
+      const merged = commitRuleMergeDraft(targetRuleId, draft);
+      if (merged) {
+        setRuleDraft(null);
+        toast.success(`已将条件合并到「${merged.name}」`);
+      }
+    },
+    [setRuleDraft]
+  );
+
+  const handleSplitDiscardDraft = useCallback(async () => {
+    const currentDraft = useSnapshotStore.getState().ruleDraft;
+    if (currentDraft && !isRuleDraftEmpty(currentDraft)) {
+      const confirmed = await confirmAction({
+        title: "放弃草稿",
+        message: "确定放弃当前未完成的草稿？此操作无法撤销。",
+        confirmLabel: "放弃草稿",
+        cancelLabel: "取消",
+        destructive: true,
+      });
+      if (!confirmed) return;
+    }
+    setRuleDraft(null);
+  }, [setRuleDraft]);
+
+  const previewingRule = previewState
+    ? previewState.isDraft
+      ? ruleDraft && ruleDraft.id === previewState.ruleId
+        ? ruleDraft
+        : null
+      : rulesSettings.rules.find((r) => r.id === previewState.ruleId) ?? null
+    : null;
 
   const visibleRulesWithIndex = useMemo(() => {
     const q = ruleSearch.trim().toLowerCase();
@@ -611,28 +810,56 @@ export function RulesPage() {
           <h1 style={{ fontSize: "1.05rem", fontWeight: 700, letterSpacing: "-0.02em", margin: 0 }}>
             规则管理
           </h1>
-          <span style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>
-            {rulesSettings.rules.length} 条规则
-            {allTabs.length > 0 && (
-              <>
-                {" · "}命中 <strong style={{ color: "var(--accent-text)" }}>{totalEffectiveHits}</strong> / {allTabs.length}
-              </>
-            )}
-          </span>
+          {layoutMode === "grid" ? (
+            <span style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>
+              {rulesSettings.rules.length} 条规则
+              {allTabs.length > 0 && (
+                <>
+                  {" · "}命中 <strong style={{ color: "var(--accent-text)" }}>{totalEffectiveHits}</strong> / {allTabs.length}
+                </>
+              )}
+            </span>
+          ) : (
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "0.35rem",
+                flexWrap: "wrap",
+                fontSize: "0.76rem",
+                color: "var(--text-muted)",
+                fontVariantNumeric: "tabular-nums",
+              }}
+            >
+              <span>{rulesSettings.rules.length} 条规则</span>
+              <span aria-hidden="true" style={{ opacity: 0.55 }}>·</span>
+              <span>{enabledRuleCount} 启用</span>
+              <span aria-hidden="true" style={{ opacity: 0.55 }}>·</span>
+              {allTabs.length > 0 ? (
+                <span>
+                  命中 <strong style={{ color: "var(--accent-text)", fontWeight: 700 }}>{totalEffectiveHits}</strong> / {allTabs.length} 标签
+                </span>
+              ) : (
+                <span>未载入快照</span>
+              )}
+            </span>
+          )}
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
           <RuleUndoButton />
-          <Button
-            variant={isTesterOpen ? "subtle" : "outline"}
-            size="xs"
-            pill
-            onClick={() => setIsTesterOpen((v) => !v)}
-            title="单条 URL / 标题规则测试"
-          >
-            <FlaskConical size={12} />
-            <span>测试</span>
-          </Button>
+          {layoutMode === "grid" && (
+            <Button
+              variant={isTesterOpen ? "subtle" : "outline"}
+              size="xs"
+              pill
+              onClick={() => setIsTesterOpen((v) => !v)}
+              title="单条 URL / 标题规则测试"
+            >
+              <FlaskConical size={12} />
+              <span>测试</span>
+            </Button>
+          )}
           <Button variant="subtle" size="xs" pill onClick={() => setIsAIChatOpen(true)}>
             <Sparkles size={12} />
             <span>AI 生成</span>
@@ -649,7 +876,15 @@ export function RulesPage() {
             <span>导出</span>
           </Button>
 
-          <Button variant="solid" size="xs" pill onClick={openCreateModal}>
+          <Button
+            variant="solid"
+            size="xs"
+            pill
+            onClick={() => {
+              if (layoutMode === "grid") openCreateModal();
+              else void handleSplitCreateDraft();
+            }}
+          >
             <Plus size={12} />
             <span>添加规则</span>
           </Button>
@@ -667,428 +902,201 @@ export function RulesPage() {
         </div>
       </div>
 
-      {/* Scrollable Body */}
-      <div style={{ flex: 1, overflowY: "auto", minHeight: 0 }}>
-        <div
-          style={{
-            padding: "1.25rem 2rem 70px",
-            maxWidth: layoutMode === "grid" ? "100%" : "920px",
-            width: "100%",
-            margin: "0 auto",
-          }}
-        >
-      {/* Search, Filter & Rule Tester Bar */}
-      {rulesSettings.rules.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem", marginBottom: "0.85rem" }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
-            <div style={{ position: "relative", flex: "1 1 220px", maxWidth: "340px" }}>
-              <Search
-                size={13}
-                style={{
-                  position: "absolute",
-                  left: "0.65rem",
-                  top: "50%",
-                  transform: "translateY(-50%)",
-                  color: "var(--text-muted)",
-                  pointerEvents: "none",
-                }}
-              />
-              <Input
-                type="text"
-                value={ruleSearch}
-                onChange={(e) => setRuleSearch(e.target.value)}
-                placeholder="搜索规则名称、域名或关键词..."
-                style={{ paddingLeft: "1.9rem", fontSize: "0.76rem", height: "30px" }}
-              />
-            </div>
+      {/* Main Content */}
+      {layoutMode === "grid" ? (
+        <div style={{ flex: 1, overflowY: "auto", minHeight: 0 }}>
+          <div
+            style={{
+              padding: "1.25rem 2rem 70px",
+              maxWidth: "100%",
+              width: "100%",
+              margin: "0 auto",
+            }}
+          >
+          {/* Search, Filter & Rule Tester Bar */}
+          {rulesSettings.rules.length > 0 && (
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem", marginBottom: "0.85rem" }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
+                <div style={{ position: "relative", flex: "1 1 220px", maxWidth: "340px" }}>
+                  <Search
+                    size={13}
+                    style={{
+                      position: "absolute",
+                      left: "0.65rem",
+                      top: "50%",
+                      transform: "translateY(-50%)",
+                      color: "var(--text-muted)",
+                      pointerEvents: "none",
+                    }}
+                  />
+                  <Input
+                    type="text"
+                    value={ruleSearch}
+                    onChange={(e) => setRuleSearch(e.target.value)}
+                    placeholder="搜索规则名称、域名或关键词..."
+                    style={{ paddingLeft: "1.9rem", fontSize: "0.76rem", height: "30px" }}
+                  />
+                </div>
 
-            <SegmentGroup
-              value={ruleFilterMode}
-              onChange={setRuleFilterMode}
-              options={[
-                { value: "all", label: "全部" },
-                { value: "zeroHits", label: "0 命中" },
-                { value: "shadowed", label: "有冲突" },
-              ]}
-              size="sm"
-              ariaLabel="规则筛选"
-            />
-          </div>
+                <SegmentGroup
+                  value={ruleFilterMode}
+                  onChange={setRuleFilterMode}
+                  options={[
+                    { value: "all", label: "全部" },
+                    { value: "zeroHits", label: "0 命中" },
+                    { value: "shadowed", label: "有冲突" },
+                  ]}
+                  size="sm"
+                  ariaLabel="规则筛选"
+                />
+              </div>
 
-          {isTesterOpen && (
-            <div
-              style={{
-                padding: "0.75rem 0.9rem",
-                borderRadius: "0.75rem",
-                backgroundColor: "var(--bg-card)",
-                border: "1px solid var(--accent-border)",
-                display: "flex",
-                flexDirection: "column",
-                gap: "0.55rem",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
-                <span style={{ fontSize: "0.76rem", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
-                  <FlaskConical size={13} style={{ color: "var(--accent)" }} />
-                  单条 URL 规则测试（按优先级顺序求值）
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setIsTesterOpen(false)}
-                  style={{ background: "transparent", border: "none", color: "var(--text-muted)", cursor: "pointer", padding: "2px" }}
+              {isTesterOpen && (
+                <div
+                  style={{
+                    padding: "0.75rem 0.9rem",
+                    borderRadius: "0.75rem",
+                    backgroundColor: "var(--bg-card)",
+                    border: "1px solid var(--accent-border)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "0.55rem",
+                  }}
                 >
-                  <X size={13} />
-                </button>
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "minmax(220px, 2fr) minmax(160px, 1fr)", gap: "0.5rem" }}>
-                <Input
-                  type="text"
-                  value={testUrl}
-                  onChange={(e) => setTestUrl(e.target.value)}
-                  placeholder="粘贴测试 URL，例如 https://github.com/vercel/next.js/issues"
-                  style={{ fontSize: "0.75rem", height: "30px" }}
-                />
-                <Input
-                  type="text"
-                  value={testTitle}
-                  onChange={(e) => setTestTitle(e.target.value)}
-                  placeholder="可选：测试标题"
-                  style={{ fontSize: "0.75rem", height: "30px" }}
-                />
-              </div>
-              {ruleTestResult && (
-                <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.4rem", fontSize: "0.73rem" }}>
-                  {ruleTestResult.winningRule ? (
-                    <>
-                      <Badge variant="subtle" size="sm" style={{ backgroundColor: "var(--accent-subtle)", color: "var(--accent-text)" }}>
-                        优先命中：#{ruleTestResult.winningIndex + 1} {ruleTestResult.winningRule.name}（
-                        {ACTION_LABELS[ruleTestResult.winningRule.action?.type || "group"]}）
-                      </Badge>
-                      {ruleTestResult.matchedRules.length > 1 && (
-                        <span style={{ color: "var(--text-muted)" }}>
-                          同时匹配但被抢占：
-                          {ruleTestResult.matchedRules
-                            .slice(1)
-                            .map((m) => `#${m.index + 1} ${m.rule.name}`)
-                            .join("、")}
-                        </span>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
+                    <span style={{ fontSize: "0.76rem", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+                      <FlaskConical size={13} style={{ color: "var(--accent)" }} />
+                      单条 URL 规则测试（按优先级顺序求值）
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setIsTesterOpen(false)}
+                      style={{ background: "transparent", border: "none", color: "var(--text-muted)", cursor: "pointer", padding: "2px" }}
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "minmax(220px, 2fr) minmax(160px, 1fr)", gap: "0.5rem" }}>
+                    <Input
+                      type="text"
+                      value={testUrl}
+                      onChange={(e) => setTestUrl(e.target.value)}
+                      placeholder="粘贴测试 URL，例如 https://github.com/vercel/next.js/issues"
+                      style={{ fontSize: "0.75rem", height: "30px" }}
+                    />
+                    <Input
+                      type="text"
+                      value={testTitle}
+                      onChange={(e) => setTestTitle(e.target.value)}
+                      placeholder="可选：测试标题"
+                      style={{ fontSize: "0.75rem", height: "30px" }}
+                    />
+                  </div>
+                  {ruleTestResult && (
+                    <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.4rem", fontSize: "0.73rem" }}>
+                      {ruleTestResult.winningRule ? (
+                        <>
+                          <Badge variant="subtle" size="sm" style={{ backgroundColor: "var(--accent-subtle)", color: "var(--accent-text)" }}>
+                            优先命中：#{ruleTestResult.winningIndex + 1} {ruleTestResult.winningRule.name}（
+                            {ACTION_LABELS[ruleTestResult.winningRule.action?.type || "group"]}）
+                          </Badge>
+                          {ruleTestResult.matchedRules.length > 1 && (
+                            <span style={{ color: "var(--text-muted)" }}>
+                              同时匹配但被抢占：
+                              {ruleTestResult.matchedRules
+                                .slice(1)
+                                .map((m) => `#${m.index + 1} ${m.rule.name}`)
+                                .join("、")}
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span style={{ color: "var(--text-muted)" }}>未命中任何已启用规则</span>
                       )}
-                    </>
-                  ) : (
-                    <span style={{ color: "var(--text-muted)" }}>未命中任何已启用规则</span>
+                    </div>
                   )}
                 </div>
               )}
             </div>
           )}
-        </div>
-      )}
 
-      {/* Rules List or Grid */}
-      {visibleRulesWithIndex.length === 0 ? (
-        <EmptyState bordered title="当前筛选条件下暂无规则" />
-      ) : layoutMode === "grid" ? (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(215px, 1fr))",
-            gap: "0.75rem",
-          }}
-        >
-          {visibleRulesWithIndex.map(({ rawRule, originalIndex }) => (
-            <RuleGridCard
-              key={rawRule.id}
-              rawRule={rawRule}
-              originalIndex={originalIndex}
-              stats={previewStats.get(rawRule.id)}
-              hasTabs={allTabs.length > 0}
-              showSampleTitles={showSampleTitles}
-              isDragReady={dragReadyIdx === originalIndex}
-              isDragging={draggedRuleIdx === originalIndex}
-              isDragTarget={dragOverRuleIdx === originalIndex && draggedRuleIdx !== originalIndex}
-              onToggle={toggleRule}
-              onPreview={setPreviewingRule}
-              onEdit={handleOpenEdit}
-              onDuplicate={handleDuplicateRule}
-              onDelete={deleteRule}
-              onJumpToWorkbench={handleJumpToWorkbench}
-              onDragReadyChange={setDragReadyIdx}
-              onDragStartIdx={setDraggedRuleIdx}
-              onDragOverIdx={(idx) => {
-                if (draggedRuleIdx !== null) setDragOverRuleIdx(idx);
-              }}
-              onDropIdx={handleDropRuleAt}
-              onDragEnd={handleDragEnd}
-            />
-          ))}
+
+            {visibleRulesWithIndex.length === 0 ? (
+              <EmptyState bordered title="当前筛选条件下暂无规则" />
+            ) : (
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fill, minmax(215px, 1fr))",
+              gap: "0.75rem",
+            }}
+          >
+            {visibleRulesWithIndex.map(({ rawRule, originalIndex }) => (
+              <RuleGridCard
+                key={rawRule.id}
+                rawRule={rawRule}
+                originalIndex={originalIndex}
+                stats={previewStats.get(rawRule.id)}
+                hasTabs={allTabs.length > 0}
+                showSampleTitles={showSampleTitles}
+                isDragReady={dragReadyIdx === originalIndex}
+                isDragging={draggedRuleIdx === originalIndex}
+                isDragTarget={dragOverRuleIdx === originalIndex && draggedRuleIdx !== originalIndex}
+                onToggle={toggleRule}
+                onPreview={handleGridPreview}
+                onEdit={handleOpenEdit}
+                onDuplicate={handleDuplicateRule}
+                onDelete={deleteRule}
+                onJumpToWorkbench={handleJumpToWorkbench}
+                onDragReadyChange={setDragReadyIdx}
+                onDragStartIdx={setDraggedRuleIdx}
+                onDragOverIdx={(idx) => {
+                  if (draggedRuleIdx !== null) setDragOverRuleIdx(idx);
+                }}
+                onDropIdx={handleDropRuleAt}
+                onDragEnd={handleDragEnd}
+              />
+            ))}
+          </div>
+            )}
+          </div>
         </div>
       ) : (
-        <div
-          style={{
-            borderRadius: "0.9rem",
-            border: "1px solid var(--border-card)",
-            backgroundColor: "var(--bg-surface)",
-            overflow: "hidden",
+        <RulesSplitList
+          rules={rulesSettings.rules}
+          previewStats={previewStats}
+          hasSnapshot={allTabs.length > 0}
+          tabs={allTabs}
+          panels={rawSnapshot?.panels}
+          containers={rawSnapshot?.containers}
+          defaultMinThreshold={rulesSettings.defaultMinThreshold || 2}
+          validationContext={validationContext}
+          eligibility={eligibility}
+          crossPanelMerge={crossPanelMerge}
+          createGroupTabs={createGroupTabs}
+          hideDisabled={hideDisabled}
+          onlyWithHits={onlyWithHits}
+          onChangeHideDisabled={(value) => setUISettings({ rulesHideDisabled: value })}
+          onChangeOnlyWithHits={(value) => setUISettings({ rulesOnlyWithHits: value })}
+          draft={ruleDraft}
+          onDraftChange={handleSplitDraftChange}
+          onCreateDraft={() => {
+            void handleSplitCreateDraft();
           }}
-        >
-          {visibleRulesWithIndex.map(({ rawRule, originalIndex }, idx) => {
-            const rule = normalizeRuleToDSL(rawRule);
-            const stats = previewStats.get(rule.id);
-            const chips = formatRuleConditionsCompact(rule);
-            const actionType: RuleActionType = rule.action?.type || "group";
-            const isDragTarget = dragOverRuleIdx === originalIndex && draggedRuleIdx !== originalIndex;
-
-            return (
-              <div
-                key={rule.id}
-                draggable={dragReadyIdx === originalIndex}
-                onDragStart={(e) => {
-                  if (dragReadyIdx !== originalIndex) {
-                    e.preventDefault();
-                    return;
-                  }
-                  e.dataTransfer.effectAllowed = "move";
-                  e.dataTransfer.setData("text/plain", rule.id);
-                  setDraggedRuleIdx(originalIndex);
-                }}
-                onDragOver={(e) => {
-                  if (draggedRuleIdx === null) return;
-                  e.preventDefault();
-                  setDragOverRuleIdx(originalIndex);
-                }}
-                onDragLeave={() => {
-                  if (dragOverRuleIdx === originalIndex) {
-                    setDragOverRuleIdx(null);
-                  }
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  if (draggedRuleIdx !== null && draggedRuleIdx !== originalIndex) {
-                    reorderRules(draggedRuleIdx, originalIndex);
-                  }
-                  setDraggedRuleIdx(null);
-                  setDragOverRuleIdx(null);
-                  setDragReadyIdx(null);
-                }}
-                onDragEnd={() => {
-                  setDraggedRuleIdx(null);
-                  setDragOverRuleIdx(null);
-                  setDragReadyIdx(null);
-                }}
-                style={{
-                  padding: "0.8rem 1rem",
-                  borderTop: idx === 0 ? "none" : "1px solid var(--border-subtle)",
-                  borderBottom: isDragTarget ? "2px solid var(--accent-solid)" : "2px solid transparent",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "0.75rem",
-                  opacity: draggedRuleIdx === originalIndex ? 0.45 : rule.enabled ? 1 : 0.55,
-                  backgroundColor: isDragTarget
-                    ? "var(--accent-subtle)"
-                    : rule.enabled
-                      ? "var(--bg-card)"
-                      : "transparent",
-                  transition: "background-color 0.12s ease, opacity 0.12s ease",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: "0.65rem", minWidth: 0, flex: 1 }}>
-                  <span
-                    onMouseDown={() => setDragReadyIdx(originalIndex)}
-                    onMouseUp={() => setDragReadyIdx(null)}
-                    title="按住拖拽调整优先级"
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      color: "var(--text-muted)",
-                      cursor: "grab",
-                      padding: "2px",
-                      flexShrink: 0,
-                    }}
-                  >
-                    <GripVertical size={15} />
-                  </span>
-
-                  <Checkbox
-                    checked={rule.enabled}
-                    onChange={() => toggleRule(rule.id)}
-                    size="sm"
-                    ariaLabel={`启用规则 ${rule.name}`}
-                    onClick={(e) => e.stopPropagation()}
-                    style={{ flexShrink: 0 }}
-                  />
-
-                  <span
-                    style={{
-                      width: 10,
-                      height: 10,
-                      borderRadius: "50%",
-                      backgroundColor: rule.color || "var(--accent)",
-                      flexShrink: 0,
-                    }}
-                  />
-
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.35rem" }}>
-                      <span style={{ fontWeight: 600, fontSize: "0.88rem", color: "var(--text-main)" }}>
-                        {rule.name}
-                      </span>
-
-                      <Badge variant="subtle" size="sm" style={{ fontSize: "0.66rem" }}>
-                        {ACTION_LABELS[actionType]}
-                      </Badge>
-
-                      <Badge variant="outline" size="sm" style={{ fontSize: "0.65rem" }}>
-                        {rule.matchMode === "all" ? "AND" : "OR"}
-                      </Badge>
-
-                      {allTabs.length > 0 && stats && (
-                        <Button
-                          variant={rule.enabled && stats.effectiveHits > 0 ? "subtle" : "outline"}
-                          size="xs"
-                          pill
-                          disabled={(rule.enabled ? stats.effectiveHits : stats.potentialHits) === 0}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleJumpToWorkbench(rule.id);
-                          }}
-                          title={
-                            [
-                              (rule.enabled ? stats.effectiveHits : stats.potentialHits) > 0
-                                ? "点击在工作台筛选命中标签页"
-                                : "",
-                              rule.enabled && stats.shadowedBy && stats.shadowedBy.length > 0
-                                ? `被高优先级规则抢占：${stats.shadowedBy
-                                    .map((s) => `${s.ruleName} (${s.count})`)
-                                    .join("、")}`
-                                : "",
-                            ]
-                              .filter(Boolean)
-                              .join(" · ") || undefined
-                          }
-                          style={{
-                            fontSize: "0.66rem",
-                            minHeight: "auto",
-                            padding: "0.14rem 0.5rem",
-                            opacity: rule.enabled ? 1 : 0.75,
-                          }}
-                        >
-                          命中 {rule.enabled ? stats.effectiveHits : stats.potentialHits}
-                          {rule.enabled && stats.shadowedHits > 0 ? ` (冲突 ${stats.shadowedHits})` : ""}
-                        </Button>
-                      )}
-                    </div>
-
-                    {chips.length > 0 && (
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.25rem", marginTop: "0.35rem" }}>
-                        {chips.slice(0, 4).map((chip, cIdx) => (
-                          <span
-                            key={cIdx}
-                            style={{
-                              fontSize: "0.67rem",
-                              padding: "1px 6px",
-                              borderRadius: "4px",
-                              backgroundColor: "var(--bg-subtle)",
-                              color: "var(--text-muted)",
-                              maxWidth: "280px",
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                            }}
-                            title={chip}
-                          >
-                            {chip}
-                          </span>
-                        ))}
-                        {chips.length > 4 && (
-                          <span style={{ fontSize: "0.67rem", color: "var(--text-muted)" }}>
-                            +{chips.length - 4}
-                          </span>
-                        )}
-                      </div>
-                    )}
-
-                    {showSampleTitles && stats && stats.sampleTitles.length > 0 && (
-                      <div style={{ fontSize: "0.68rem", color: "var(--text-muted)", marginTop: "0.3rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        示例：{stats.sampleTitles.slice(0, 2).join(" / ")}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Priority & Edit/Delete Controls */}
-                <div style={{ display: "flex", alignItems: "center", gap: "0.15rem", flexShrink: 0 }}>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    pill
-                    disabled={originalIndex === 0}
-                    onClick={() => reorderRules(originalIndex, originalIndex - 1)}
-                    style={{ padding: "0.3rem" }}
-                    title="上移优先级"
-                  >
-                    <ArrowUp size={13} />
-                  </Button>
-
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    pill
-                    disabled={originalIndex === rulesSettings.rules.length - 1}
-                    onClick={() => reorderRules(originalIndex, originalIndex + 1)}
-                    style={{ padding: "0.3rem" }}
-                    title="下移优先级"
-                  >
-                    <ArrowDown size={13} />
-                  </Button>
-
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    pill
-                    onClick={() => setPreviewingRule(rule)}
-                    style={{ padding: "0.35rem" }}
-                    title="查看命中标签"
-                  >
-                    <Eye size={14} />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    pill
-                    onClick={() => handleDuplicateRule(rule)}
-                    style={{ padding: "0.35rem" }}
-                    title="复制规则"
-                  >
-                    <Copy size={14} />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    pill
-                    onClick={() => openEditModal(rule)}
-                    style={{ padding: "0.35rem" }}
-                    title="编辑"
-                  >
-                    <Edit3 size={14} />
-                  </Button>
-
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    pill
-                    onClick={() => deleteRule(rule.id)}
-                    style={{ padding: "0.35rem", color: "var(--text-muted)" }}
-                    title="删除"
-                  >
-                    <Trash2 size={14} />
-                  </Button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+          onCreateFromDraft={handleSplitCreateFromDraft}
+          onMergeDraft={handleSplitMergeDraft}
+          onDiscardDraft={handleSplitDiscardDraft}
+          onCommitRule={handleSplitCommitRule}
+          onToggle={handleSplitToggle}
+          onReorder={handleSplitReorder}
+          onDuplicate={handleSplitDuplicate}
+          onDelete={handleSplitDelete}
+          onPreview={handleSplitPreview}
+          onJumpToWorkbench={handleJumpToWorkbench}
+          onSortByHits={handleSortByHits}
+          onDisableZeroHits={handleDisableZeroHits}
+          onResetDefaultRules={handleResetDefaultRules}
+        />
       )}
 
       {importSource && <RuleImportModal source={importSource} onClose={() => setImportSource(null)} />}
@@ -1101,7 +1109,7 @@ export function RulesPage() {
         panels={panels}
         containers={containers}
         snapshotTabs={allTabs}
-        validationContext={getRuleValidationContext(rawSnapshot)}
+        validationContext={validationContext}
         existingRules={rulesSettings.rules}
         onClose={() => setEditorState({ isOpen: false, isNew: true, rule: null })}
         onSave={handleSaveModal}
@@ -1118,236 +1126,32 @@ export function RulesPage() {
         hasSnapshot={allTabs.length > 0}
         tabs={allTabs}
       />
-        </div>
-      </div>
-      {/* Rule Matched Tabs Hop-up Modal */}
-      {previewingRule && (
-        <Dialog.Root
-          open
-          onOpenChange={(open) => {
-            if (!open) {
-              setPreviewingRule(null);
-              setPreviewSearch("");
-            }
-          }}
-        >
-          <Dialog.Backdrop style={{ zIndex: 130 }} />
-          <Dialog.Positioner style={{ zIndex: 140 }}>
-            <Dialog.Content
-              style={{
-                width: "min(600px, 92vw)",
-                maxHeight: "82vh",
-                borderRadius: "1rem",
-                display: "flex",
-                flexDirection: "column",
-                overflow: "hidden",
-                border: "1px solid var(--border-card)",
-                backgroundColor: "var(--bg-card)",
-                boxShadow: "0 20px 44px rgba(0, 0, 0, 0.45)",
-              }}
-            >
-              <header
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "0.65rem",
-                  padding: "0.9rem 1.25rem",
-                  background: "var(--bg-surface)",
-                  borderBottom: "1px solid var(--border-subtle)",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", minWidth: 0 }}>
-                  <div
-                    style={{
-                      width: 28,
-                      height: 28,
-                      borderRadius: "0.55rem",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      backgroundColor: "color-mix(in srgb, var(--accent) 12%, transparent)",
-                      color: "var(--accent)",
-                      flexShrink: 0,
-                    }}
-                  >
-                    <Eye size={14} />
-                  </div>
-                  <Dialog.Title style={{ fontSize: "0.95rem", fontWeight: 700, color: "var(--text-main)", margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {previewingRule.name} · 命中标签
-                  </Dialog.Title>
-                </div>
-                <Dialog.CloseTrigger asChild>
-                  <Button variant="ghost" size="xs" title="关闭" style={{ width: 28, height: 28, padding: 0 }}>
-                    <X size={16} />
-                  </Button>
-                </Dialog.CloseTrigger>
-              </header>
 
-              {(() => {
-                const evaluablePreviewRule = { ...previewingRule, enabled: true };
-                const allMatched = allTabs.filter((tab) => matchTabWithRule(tab, evaluablePreviewRule));
-                const q = previewSearch.trim().toLowerCase();
-                const filtered = q
-                  ? allMatched.filter(
-                      (t) =>
-                        (t.title || "").toLowerCase().includes(q) ||
-                        (t.url || "").toLowerCase().includes(q)
-                    )
-                  : allMatched;
-                const panelNameMap = new Map<string, string>(
-                  Object.values(rawSnapshot?.panels || {}).map((p: any) => [p.id, p.name])
-                );
-
-                return (
-                  <>
-                    <div
-                      style={{
-                        padding: "0.75rem 1.25rem",
-                        borderBottom: "1px solid var(--border-subtle)",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "0.6rem",
-                        backgroundColor: "var(--bg-card)",
-                      }}
-                    >
-                      <Input
-                        type="text"
-                        size="sm"
-                        value={previewSearch}
-                        onChange={(e) => setPreviewSearch(e.target.value)}
-                        placeholder="按标题或 URL 搜索命中标签..."
-                        style={{ flex: 1, fontSize: "0.78rem" }}
-                      />
-                      <Badge variant="subtle" size="sm">
-                        {q ? `${filtered.length} / ${allMatched.length}` : `${allMatched.length} 页`}
-                      </Badge>
-                    </div>
-
-                    <div
-                      style={{
-                        padding: "1rem 1.25rem",
-                        overflowY: "auto",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "0.5rem",
-                      }}
-                    >
-                      {filtered.length === 0 ? (
-                        <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", textAlign: "center", padding: "1.5rem 0" }}>
-                          {allMatched.length === 0 ? "当前快照中没有命中该规则的标签页" : "没有符合搜索条件的标签页"}
-                        </div>
-                      ) : (
-                        filtered.map((tab, idx) => {
-                          let domain = "";
-                          try {
-                            domain = new URL(tab.url).hostname.replace(/^www\./, "");
-                          } catch {
-                            domain = "";
-                          }
-                          const panelLabel = panelNameMap.get(tab.panelId) || tab.panelId || "默认";
-
-                          return (
-                            <div
-                              key={`${tab.id}_${idx}`}
-                              style={{
-                                padding: "0.65rem 0.85rem",
-                                borderRadius: "0.65rem",
-                                border: "1px solid var(--border-subtle)",
-                                backgroundColor: "var(--bg-surface)",
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "space-between",
-                                gap: "0.75rem",
-                              }}
-                            >
-                              <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "0.2rem" }}>
-                                <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", minWidth: 0 }}>
-                                  <span
-                                    title={tab.title || "(无标题)"}
-                                    style={{
-                                      fontSize: "0.8rem",
-                                      fontWeight: 600,
-                                      color: "var(--text-main)",
-                                      overflow: "hidden",
-                                      textOverflow: "ellipsis",
-                                      whiteSpace: "nowrap",
-                                    }}
-                                  >
-                                    {tab.title || "(无标题)"}
-                                  </span>
-                                  <Badge variant="subtle" size="sm" style={{ fontSize: "0.65rem", flexShrink: 0 }}>
-                                    {panelLabel}
-                                  </Badge>
-                                </div>
-                                <div
-                                  title={tab.url}
-                                  style={{
-                                    fontSize: "0.72rem",
-                                    color: "var(--text-muted)",
-                                    overflow: "hidden",
-                                    textOverflow: "ellipsis",
-                                    whiteSpace: "nowrap",
-                                  }}
-                                >
-                                  {tab.url}
-                                </div>
-                              </div>
-
-                              <div style={{ display: "flex", alignItems: "center", gap: "0.25rem", flexShrink: 0 }}>
-                                <Button
-                                  variant="ghost"
-                                  size="xs"
-                                  title="复制 URL"
-                                  onClick={() => {
-                                    navigator.clipboard?.writeText(tab.url);
-                                    toast.success("已复制 URL");
-                                  }}
-                                  style={{ width: 26, height: 26, padding: 0 }}
-                                >
-                                  <Copy size={13} />
-                                </Button>
-                                {domain && (
-                                  <Button
-                                    variant="ghost"
-                                    size="xs"
-                                    title={`排除域名 ${domain}`}
-                                    onClick={() => {
-                                      const nextConditions = [
-                                        ...(previewingRule.conditions || []),
-                                        {
-                                          id: `cond_${Date.now()}`,
-                                          field: "domain" as const,
-                                          operator: "notContains" as const,
-                                          value: domain,
-                                        },
-                                      ];
-                                      const updated: CategorizationRule = {
-                                        ...previewingRule,
-                                        conditions: nextConditions,
-                                      };
-                                      updateRule(previewingRule.id, updated);
-                                      setPreviewingRule(updated);
-                                      toast.success(`已将 ${domain} 加入排除条件`);
-                                    }}
-                                    style={{ width: 26, height: 26, padding: 0, color: "var(--danger)" }}
-                                  >
-                                    <Ban size={13} />
-                                  </Button>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })
-                      )}
-                    </div>
-                  </>
-                );
-              })()}
-            </Dialog.Content>
-          </Dialog.Positioner>
-        </Dialog.Root>
+      {/* Rule Matched Tabs Hop-up */}
+      {previewState && previewingRule && (
+        <RuleHitHopup
+          key={`${previewState.ruleId}:${previewState.filter}`}
+          rule={previewingRule}
+          rules={rulesSettings.rules}
+          tabs={allTabs}
+          panels={rawSnapshot?.panels}
+          eligibility={eligibility}
+          isDraft={Boolean(previewState.isDraft)}
+          initialFilter={previewState.filter}
+          onClose={() => setPreviewState(null)}
+          onJumpToWorkbench={previewState.isDraft ? undefined : handleJumpToWorkbench}
+          onExcludeDomain={
+            previewState.isDraft
+              ? undefined
+              : (domain) => {
+                  const updated = commitRuleExcludeDomain(previewingRule.id, domain);
+                  if (updated) toast.success(`已将 ${domain} 加入排除条件`);
+                }
+          }
+        />
       )}
+
+      <RuleBatchReviewModal review={review} onClose={closeReview} onConfirm={confirmReview} />
     </div>
   );
 }

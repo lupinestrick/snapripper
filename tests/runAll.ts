@@ -8,6 +8,8 @@ import { runClusterRefineTests } from "./clusterRefine.test";
 import { runSchemeQualityTests } from "./schemeQuality.test";
 import { runAiArchitectIntentTests } from "./aiArchitectIntent.test";
 import { runRuleReliabilityTests } from "./ruleReliability.test";
+import { runRuleEligibilityTests } from "./ruleEligibility.test";
+import { runRuleSplitCommitTests } from "./ruleSplitCommit.test";
 import { runAiPromptPolicyTests } from "./aiPromptPolicy.test";
 import { runAiTaggingTests, runAiTaggingVerificationLoopTest } from "./aiTagging.test";
 import { runConfigBackupTests } from "./configBackup.test";
@@ -34,13 +36,17 @@ const p8 = runConfigBackupImportTests();
 const p9 = runSnapshotDataBackupTests();
 
 let p11 = false;
+let p12 = false;
+let p13 = false;
 runAiPromptPolicyTests()
   .then(() => runAiTaggingVerificationLoopTest())
   .then((ok) => { p11 = ok; })
   .then(() => runRuleReliabilityTests())
+  .then(() => { p12 = runRuleEligibilityTests(); })
+  .then(() => { p13 = runRuleSplitCommitTests(); })
   .then(() => runCredentialBackupTests())
   .then((p10) => {
-  if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11) {
+  if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13) {
     console.log("\n🎉 ALL TESTS PASSED SUCCESSFULLY!");
     process.exit(0);
   } else {

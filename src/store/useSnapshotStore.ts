@@ -246,6 +246,7 @@ interface SnapshotStoreState {
   activeMergeReport: AIMergeReport | null;
   isOverviewHopupOpen: boolean;
   pendingDraftRule: Omit<CategorizationRule, "id"> | null;
+  ruleDraft: CategorizationRule | null;
 
   undoStack: SideberySnapshot[];
   redoStack: SideberySnapshot[];
@@ -338,6 +339,7 @@ interface SnapshotStoreState {
   setActiveMergeReport: (report: AIMergeReport | null) => void;
   setIsOverviewHopupOpen: (open: boolean) => void;
   setPendingDraftRule: (rule: Omit<CategorizationRule, "id"> | null) => void;
+  setRuleDraft: (draft: CategorizationRule | null) => void;
   updateProcessedTreeTarget: (
     targetMode: "tree" | "panel",
     targetPanelId?: string,
@@ -509,6 +511,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
   activeMergeReport: null,
   isOverviewHopupOpen: false,
   pendingDraftRule: null,
+  ruleDraft: null,
 
   undoStack: [],
   redoStack: [],
@@ -637,10 +640,12 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
       duplicateUrls,
     } = get();
     const all = new Set<string>();
-    const rulePredicate = buildWorkbenchRulePredicate(
-      useConfigStore.getState().rulesSettings.rules,
-      { ruleId: ruleFilter, onlyUnmatched: onlyUnmatchedByRules }
-    );
+    const cfg = useConfigStore.getState();
+    const rulePredicate = buildWorkbenchRulePredicate(cfg.rulesSettings.rules, {
+      ruleId: ruleFilter,
+      onlyUnmatched: onlyUnmatchedByRules,
+      eligibility: { exemptPinned: cfg.exemptPinned, exemptInternalPages: cfg.exemptInternalPages },
+    });
     const combinedPredicate =
       rulePredicate || aiTagFilter
         ? (tab: SideberyTab) =>
@@ -1424,6 +1429,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
   setActiveMergeReport: (report: AIMergeReport | null) => set({ activeMergeReport: report }),
   setIsOverviewHopupOpen: (open) => set({ isOverviewHopupOpen: open }),
   setPendingDraftRule: (rule) => set({ pendingDraftRule: rule }),
+  setRuleDraft: (draft) => set({ ruleDraft: draft }),
 
   updateProcessedTreeTarget: (targetMode, targetPanelId, options) => {
     const { aiProcessedCache } = get();

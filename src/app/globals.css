@@ -206,6 +206,13 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   flex-direction: column;
   gap: 2px;
 }
+/* Closed Ark menus/popovers stay mounted with the [hidden] attribute; the flex
+   display above would otherwise override it and leave the closed panel
+   intercepting pointer events (e.g. over a confirm dialog's buttons). */
+.sr-menu[data-part="content"][hidden],
+.sr-popover[data-part="content"][hidden] {
+  display: none;
+}
 .sr-menu [data-part="item"] {
   display: flex;
   align-items: center;

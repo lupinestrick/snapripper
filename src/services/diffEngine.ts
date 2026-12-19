@@ -389,7 +389,7 @@ export function computeSnapshotDiff(
       dedupByPanel.set(panelId, result.removedCount);
     }
     if (options.enableRules) {
-      const result = applyRulesToTreeNodes(currentTree, rulesSettings, extensionBaseUrl, decisions);
+      const result = applyRulesToTreeNodes(currentTree, rulesSettings, extensionBaseUrl, decisions, options);
       currentTree = result.newNodes;
       totalGroupsCreated += result.groupsCreated;
     }

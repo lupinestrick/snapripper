@@ -19,7 +19,7 @@ interface WorkbenchFilterModalProps {
 }
 
 export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalProps) {
-  const { rulesSettings, aiTaggingConfig } = useConfigStore();
+  const { rulesSettings, aiTaggingConfig, exemptPinned, exemptInternalPages } = useConfigStore();
   const {
     rawSnapshot,
     rootNodes,
@@ -47,8 +47,11 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
   const allTabs = useMemo(() => flattenTabTree(rootNodes), [rootNodes]);
 
   const unmatchedCount = useMemo(
-    () => allTabs.filter((t) => isTabUnmatchedByRules(t, rulesSettings.rules)).length,
-    [allTabs, rulesSettings.rules]
+    () =>
+      allTabs.filter((t) =>
+        isTabUnmatchedByRules(t, rulesSettings.rules, { exemptPinned, exemptInternalPages })
+      ).length,
+    [allTabs, rulesSettings.rules, exemptPinned, exemptInternalPages]
   );
 
   const containerOptions = useMemo(

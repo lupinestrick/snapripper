@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
 import { flattenTabTree, isGroupTab } from "@/services/snapshotParser";
-import { previewRulesOnTabs } from "@/services/ruleEngine";
+import { isTabEligibleForRules, previewRulesOnTabs } from "@/services/ruleEngine";
 import { clusterSnapshotTabs } from "@/services/tabClusterEngine";
 import { summarizeTabTags } from "@/services/aiTaggingService";
 import { compareSnapshotsBaseline } from "@/services/snapshotDataService";
@@ -52,7 +52,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
     setOnlyUnmatchedByRules,
     setAiTagFilter,
   } = useSnapshotStore();
-  const { rulesSettings, setActivePage } = useConfigStore();
+  const { rulesSettings, setActivePage, exemptPinned, exemptInternalPages } = useConfigStore();
   const rules = rulesSettings?.rules || [];
   const [activeTab, setActiveTab] = useState<OverviewTab>("overview");
 
@@ -148,7 +148,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
 
     const clusterReport = clusterSnapshotTabs(allTabs, panels, "balanced");
 
-    const ruleStatsMap = previewRulesOnTabs(allTabs, rules);
+    const ruleStatsMap = previewRulesOnTabs(allTabs, rules, { exemptPinned, exemptInternalPages });
     let ruleMatchedTotal = 0;
     const ruleHits = rules
       .map((r) => {
@@ -168,7 +168,9 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
       .filter((r) => r.hits > 0 || r.shadowed > 0)
       .sort((a, b) => b.hits - a.hits);
 
-    const ruleEligibleCount = allTabs.filter(t => !isExemptUrl(t.url, t.pinned) && !isGroupTab(t)).length;
+    const ruleEligibleCount = allTabs.filter((t) =>
+      isTabEligibleForRules(t, { exemptPinned, exemptInternalPages })
+    ).length;
     const ruleCoveragePct =
       ruleEligibleCount > 0 ? Math.min(100, Math.round((ruleMatchedTotal / ruleEligibleCount) * 100)) : 0;
     const unmatchedRuleCount = Math.max(0, ruleEligibleCount - ruleMatchedTotal);
@@ -226,7 +228,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
       baselineDiff,
       healthScore,
     };
-  }, [isOpen, rawSnapshot, initialSnapshot, activeWindowId, rootNodes, duplicateUrls, rules, aiTabTags]);
+  }, [isOpen, rawSnapshot, initialSnapshot, activeWindowId, rootNodes, duplicateUrls, rules, aiTabTags, exemptPinned, exemptInternalPages]);
 
   if (!isOpen) return null;
 
