@@ -756,9 +756,9 @@ function ShadowedSourcesCard({
       iconColor="var(--warning)"
       style={{ borderColor: "var(--warning-border)" }}
       right={
-        <div style={{ display: "inline-flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
           <span style={{ ...TINY_MUTED, fontVariantNumeric: "tabular-nums" }}>
-            共 {shadowedHits} 个标签被更高优先级规则抢占
+            被抢占 {shadowedHits} 个
           </span>
           <button
             type="button"
@@ -847,7 +847,7 @@ function ShadowedSourcesCard({
                   <span
                     aria-hidden="true"
                     style={{
-                      width: 68,
+                      width: 44,
                       height: 5,
                       borderRadius: 9999,
                       backgroundColor: "var(--bg-card)",
@@ -2018,89 +2018,93 @@ export function RuleInspectorBody({
         </SectionCard>
       </div>
 
-      {!isDraft && normalized.enabled && shadowedBy.length > 0 && (
-        <ShadowedSourcesCard
-          shadowedBy={shadowedBy}
-          shadowedHits={shadowedHits}
-          potentialHits={potentialHits}
-          ruleIndexMap={ruleIndexMap}
-          isNarrowLayout={isNarrowLayout}
-          onPreviewShadowed={() => onPreview("shadowed")}
-          onSelectRule={onSelectRule}
-          onMoveAbove={onMoveAbove}
-        />
-      )}
+      <div className="sr-cq">
+        <div className="sr-inspector-pair">
+          {!isDraft && normalized.enabled && shadowedBy.length > 0 && (
+            <ShadowedSourcesCard
+              shadowedBy={shadowedBy}
+              shadowedHits={shadowedHits}
+              potentialHits={potentialHits}
+              ruleIndexMap={ruleIndexMap}
+              isNarrowLayout={isNarrowLayout}
+              onPreviewShadowed={() => onPreview("shadowed")}
+              onSelectRule={onSelectRule}
+              onMoveAbove={onMoveAbove}
+            />
+          )}
 
-      {isDraft && hasSnapshot && draftShadowedCount > 0 && (
-        <SectionCard
-          title="抢占明细"
-          icon={<TriangleAlert size={14} aria-hidden="true" />}
-          iconColor="var(--warning)"
-          style={{ borderColor: "var(--warning-border)" }}
-        >
-          <span style={{ fontSize: "0.75rem", lineHeight: 1.55, color: "var(--text-main)" }}>
-            创建后将排在列表末尾，预计有 {draftShadowedCount} 个标签会被现有规则抢占
-          </span>
-        </SectionCard>
-      )}
-
-      <SectionCard
-        title="命中示例"
-        icon={<Quote size={14} aria-hidden="true" />}
-        right={
-          showSampleAll ? (
-            <button
-              type="button"
-              onClick={() => onPreview("all")}
-              title="查看全部命中标签"
-              style={LINK_BUTTON_STYLE}
+          {isDraft && hasSnapshot && draftShadowedCount > 0 && (
+            <SectionCard
+              title="抢占明细"
+              icon={<TriangleAlert size={14} aria-hidden="true" />}
+              iconColor="var(--warning)"
+              style={{ borderColor: "var(--warning-border)" }}
             >
-              查看全部
-            </button>
-          ) : hasSnapshot && stats ? (
-            <span style={TINY_MUTED}>来自当前快照</span>
-          ) : undefined
-        }
-      >
-        {!hasSnapshot ? (
-          <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.72rem", color: "var(--text-muted)" }}>
-            <Info size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
-            <span>载入快照后显示命中示例</span>
-          </div>
-        ) : sampleTitles.length > 0 ? (
-          <>
-            <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "0.28rem" }}>
-              {sampleTitles.map((title, index) => (
-                <li key={`${title}_${index}`}>
-                  <SampleHitButton
-                    title={title}
-                    enabled={Boolean(normalized.enabled)}
-                    onClick={() => onPreview("all")}
-                  />
-                </li>
-              ))}
-            </ul>
-            {!normalized.enabled && (
-              <span style={{ ...TINY_MUTED, lineHeight: 1.45 }}>
-                规则已停用；以上为启用后预计可命中的示例。
+              <span style={{ fontSize: "0.75rem", lineHeight: 1.55, color: "var(--text-main)" }}>
+                创建后将排在列表末尾，预计有 {draftShadowedCount} 个标签会被现有规则抢占
+              </span>
+            </SectionCard>
+          )}
+
+          <SectionCard
+            title="命中示例"
+            icon={<Quote size={14} aria-hidden="true" />}
+            right={
+              showSampleAll ? (
+                <button
+                  type="button"
+                  onClick={() => onPreview("all")}
+                  title="查看全部命中标签"
+                  style={LINK_BUTTON_STYLE}
+                >
+                  查看全部
+                </button>
+              ) : hasSnapshot && stats ? (
+                <span style={TINY_MUTED}>来自当前快照</span>
+              ) : undefined
+            }
+          >
+            {!hasSnapshot ? (
+              <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                <Info size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
+                <span>载入快照后显示命中示例</span>
+              </div>
+            ) : sampleTitles.length > 0 ? (
+              <>
+                <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "0.28rem" }}>
+                  {sampleTitles.map((title, index) => (
+                    <li key={`${title}_${index}`}>
+                      <SampleHitButton
+                        title={title}
+                        enabled={Boolean(normalized.enabled)}
+                        onClick={() => onPreview("all")}
+                      />
+                    </li>
+                  ))}
+                </ul>
+                {!normalized.enabled && (
+                  <span style={{ ...TINY_MUTED, lineHeight: 1.45 }}>
+                    规则已停用；以上为启用后预计可命中的示例。
+                  </span>
+                )}
+                {normalized.enabled && effectiveHits > sampleTitles.length && (
+                  <span style={{ ...TINY_MUTED, lineHeight: 1.45 }}>
+                    仅展示前 {sampleTitles.length} 条，共 {effectiveHits} 条生效命中。
+                  </span>
+                )}
+              </>
+            ) : (
+              <span style={{ fontSize: "0.74rem", color: "var(--text-muted)", lineHeight: 1.45 }}>
+                {potentialHits > 0
+                  ? normalized.enabled && effectiveHits === 0
+                    ? "匹配到的标签均被更高优先级规则抢占。"
+                    : "命中的标签页暂无可用标题。"
+                  : "当前快照中没有匹配该条件的标签页。"}
               </span>
             )}
-            {normalized.enabled && effectiveHits > sampleTitles.length && (
-              <span style={{ ...TINY_MUTED, lineHeight: 1.45 }}>
-                仅展示前 {sampleTitles.length} 条，共 {effectiveHits} 条生效命中。
-              </span>
-            )}
-          </>
-        ) : (
-          <span style={{ fontSize: "0.74rem", color: "var(--text-muted)", lineHeight: 1.45 }}>
-            {potentialHits > 0
-              ? normalized.enabled && effectiveHits === 0
-                ? "匹配到的标签均被更高优先级规则抢占。"
-                : "命中的标签页暂无可用标题。"
-              : "当前快照中没有匹配该条件的标签页。"}
-          </span>
-        )}
-      </SectionCard>
+          </SectionCard>
+        </div>
+      </div>
 
       <section style={{ ...CARD, overflow: "hidden" }}>
         <div

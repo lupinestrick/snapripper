@@ -979,7 +979,15 @@ async function main() {
     await selectRule(page, "broad");
     const shadowSection = sectionCard(page, "抢占明细");
     await shadowSection.waitFor();
-    assert.match(await shadowSection.innerText(), /共 1 个标签被更高优先级规则抢占/);
+    assert.match(await shadowSection.innerText(), /被抢占 1 个/);
+    const samplesSection = sectionCard(page, "命中示例");
+    await samplesSection.waitFor();
+    const shadowBox = await shadowSection.boundingBox();
+    const samplesBox = await samplesSection.boundingBox();
+    assert.ok(
+      shadowBox && samplesBox && Math.abs(shadowBox.y - samplesBox.y) < 2 && shadowBox.x < samplesBox.x,
+      "shadowed details and sample hits should sit side-by-side at 1280x800"
+    );
     const row = shadowSection.locator('[data-shadow-source="narrow"]');
     await row.waitFor();
     assert.match(await row.innerText(), /#1/);

@@ -2052,6 +2052,22 @@ input, button, select, textarea {
   }
 }
 
+.sr-inspector-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: stretch;
+}
+
+@container (min-width: 620px) {
+  .sr-inspector-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sr-inspector-pair > :only-child {
+    grid-column: 1 / -1;
+  }
+}
+
 .sr-stepper {
   display: inline-flex;
   align-items: stretch;
