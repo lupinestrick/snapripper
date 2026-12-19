@@ -518,7 +518,7 @@ async function main() {
       await page.setViewportSize({ width, height });
       await delay(180);
       const leftHeader = await page.locator('aside[aria-label="规则列表"] [data-left-header]').boundingBox();
-      const rightHeader = await inspector(page).locator('[data-band="1"]').boundingBox();
+      const rightHeader = await inspector(page).locator('[data-right-header]').boundingBox();
       assert.ok(leftHeader && leftHeader.height > 40, `left header missing at ${width}x${height}`);
       assert.ok(rightHeader && rightHeader.height >= 48, `right header missing at ${width}x${height}`);
       assert.equal(await inspector(page).locator('[data-band="2"]').count(), 0, "right band 2 should be removed");
@@ -530,7 +530,7 @@ async function main() {
 
   await check("3. hit numbers, hop-up filters, workbench button and exclude-domain undo", async () => {
     await selectRule(page, "broad");
-    const statBand = inspector(page).locator('[data-band="1"] [data-hit-stats]');
+    const statBand = inspector(page).locator('[data-right-header] [data-hit-stats]');
     const statButtons = statBand.locator("[data-hit-stat]");
     assert.equal(await statButtons.count(), 3, "expected 3 hit number buttons for library rule");
     for (const kind of ["effective", "potential", "shadowed"]) {
@@ -675,6 +675,7 @@ async function main() {
       .filter({ hasText: "仅移至面板" })
       .first()
       .click();
+    assert.equal(await page.getByLabel("成组阈值", { exact: true }).count(), 0, "threshold hidden on moveToPanel");
 
     const pendingTarget = page.locator('[data-pending-target="true"]');
     await pendingTarget.waitFor();
@@ -878,9 +879,9 @@ async function main() {
     const firstRuleBox = await page.locator("[data-rule-row]").first().boundingBox();
     assert.ok(draftBox && firstRuleBox && draftBox.y < firstRuleBox.y, "draft row should render above rule rows");
     assert.match(await draftRow.innerText(), /草稿/);
-    assert.match(await inspector(page).locator('[data-band="1"]').innerText(), /草稿/);
+    assert.match(await inspector(page).locator('[data-right-header]').innerText(), /草稿/);
     assert.equal(await nameInput.inputValue(), "");
-    const draftStats = inspector(page).locator('[data-band="1"] [data-hit-stat]');
+    const draftStats = inspector(page).locator('[data-right-header] [data-hit-stat]');
     assert.equal(await draftStats.count(), 1, "draft header should show only 潜在");
     assert.equal(await draftStats.first().getAttribute("data-hit-stat"), "potential");
     assert.equal(await sectionCard(page, "抢占明细").count(), 0, "empty draft with 0 shadowed hits hides shadow card");
@@ -981,6 +982,13 @@ async function main() {
     await undoButton.click();
     await waitOrder(page, ["narrow", "broad", "disabled-rule", "example", createdRuleId], "order restored after move-above undo");
 
+    await shadowSection.getByRole("button", { name: "查看被抢占标签", exact: true }).click();
+    const hopup = hopupLocator(page);
+    await hopup.waitFor();
+    assert.equal(await segmentItem(hopup, "被抢占").getAttribute("data-state"), "checked");
+    await hopup.getByRole("button", { name: "关闭", exact: true }).click();
+    await waitUntil(async () => (await hopupLocator(page).count()) === 0, { message: "shadow hopup closed" });
+
     const link = row.locator('[title="选中规则「narrow」"]');
     await link.waitFor();
     await link.click();
@@ -993,7 +1001,7 @@ async function main() {
     );
   });
 
-  await check("11b. inline capsule operator menu changes condition and undoes", async () => {
+  await check("11b. inline capsule operator menu, matchMode SegmentGroup & connector divider", async () => {
     await selectRule(page, "broad");
     await page.getByRole("button", { name: "条件 1 操作符", exact: true }).click();
     await page.getByRole("menuitem", { name: "不包含", exact: true }).click();
@@ -1008,6 +1016,26 @@ async function main() {
       async () => (await savedRule(page, "broad")).conditions[0].operator === "equals",
       { message: "operator restored after undo" }
     );
+
+    // Switch to narrow (2 conditions) to verify matchMode SegmentGroup & hairline OR divider.
+    await selectRule(page, "narrow");
+    const connector = inspector(page).locator("[data-condition-connector]").first();
+    await connector.waitFor();
+    assert.equal(await connector.innerText(), "AND");
+    await inspector(page)
+      .locator('[aria-label="条件组合方式"] [data-part="item"]')
+      .filter({ hasText: "任一 OR" })
+      .first()
+      .click();
+    await waitUntil(async () => (await savedRule(page, "narrow")).matchMode === "any", {
+      message: "matchMode switched to any via SegmentGroup",
+    });
+    assert.equal(await connector.innerText(), "OR");
+    await undoButton.waitFor();
+    await undoButton.click();
+    await waitUntil(async () => (await savedRule(page, "narrow")).matchMode === "all", {
+      message: "matchMode restored after undo",
+    });
   });
 
   await check("12. sample title click opens hop-up", async () => {

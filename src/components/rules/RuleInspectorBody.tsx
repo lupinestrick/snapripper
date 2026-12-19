@@ -29,6 +29,7 @@ import {
   normalizeRuleToDSL,
   testTabAgainstRules,
   type RulePreviewStats,
+  type RuleShadowSource,
 } from "@/services/ruleEngine";
 import { validateRules, type RuleValidationContext } from "@/services/ruleValidation";
 import {
@@ -73,6 +74,8 @@ export interface RuleInspectorBodyProps {
 }
 
 const TARGET_NONE = "__none__";
+const MIN_THRESHOLD = 1;
+const MAX_THRESHOLD = 100;
 
 const ACTION_LABELS: Record<RuleActionType, string> = {
   group: "建组",
@@ -102,10 +105,12 @@ const MATCH_MODE_OPTIONS: readonly SegmentOption<RuleMatchMode>[] = [
 interface CapsuleOption<T extends string = string> {
   value: T;
   label: string;
+  tone?: "default" | "warning";
 }
 
 interface CapsuleOptionGroup<T extends string = string> {
   label: string;
+  tone?: "default" | "warning";
   items: readonly CapsuleOption<T>[];
 }
 
@@ -121,6 +126,7 @@ const FIELD_OPTIONS: readonly CapsuleOption<RuleConditionField>[] = [
 const OPERATOR_GROUPS: readonly CapsuleOptionGroup<RuleConditionOperator>[] = [
   {
     label: "正向匹配",
+    tone: "default",
     items: [
       { value: "contains", label: "包含" },
       { value: "equals", label: "等于" },
@@ -130,6 +136,7 @@ const OPERATOR_GROUPS: readonly CapsuleOptionGroup<RuleConditionOperator>[] = [
   },
   {
     label: "排除匹配",
+    tone: "warning",
     items: [
       { value: "notContains", label: "不包含" },
       { value: "notEquals", label: "不等于" },
@@ -138,24 +145,10 @@ const OPERATOR_GROUPS: readonly CapsuleOptionGroup<RuleConditionOperator>[] = [
   },
 ];
 
-const OPERATOR_LABELS: Record<RuleConditionOperator, string> = {
-  contains: "包含",
-  equals: "等于",
-  startsWith: "开头为",
-  regex: "正则",
-  notContains: "不包含",
-  notEquals: "不等于",
-  notStartsWith: "不以…开头",
-};
-
-const FIELD_LABELS: Record<RuleConditionField, string> = {
-  domain: "域名",
-  urlPath: "路径",
-  title: "标题",
-  url: "完整 URL",
-  panel: "来源面板",
-  container: "所属容器",
-};
+const FIELD_LABEL_MAP = new Map<RuleConditionField, string>(FIELD_OPTIONS.map((opt) => [opt.value, opt.label]));
+const OPERATOR_LABEL_MAP = new Map<RuleConditionOperator, string>(
+  OPERATOR_GROUPS.flatMap((group) => group.items.map((opt) => [opt.value, opt.label]))
+);
 
 function isNegatedOperator(operator: RuleConditionOperator): boolean {
   return operator === "notContains" || operator === "notEquals" || operator === "notStartsWith";
@@ -291,17 +284,6 @@ const STEPPER_SHELL_STYLE: React.CSSProperties = {
   alignItems: "flex-start",
   gap: "0.25rem",
 };
-const STEPPER_BTN_STYLE: React.CSSProperties = {
-  ...ICON_CENTER,
-  width: 28,
-  height: 30,
-  padding: 0,
-  borderRadius: 6,
-  ...HAIRLINE,
-  backgroundColor: "var(--bg-subtle)",
-  color: "var(--text-main)",
-  fontFamily: "inherit",
-};
 const TESTER_GRID_STYLE: React.CSSProperties = {
   display: "grid",
   gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
@@ -352,37 +334,43 @@ function SectionCard({ title, icon, iconColor, right, children, style }: Section
   );
 }
 
-interface InlineCapsuleSelectProps<T extends string> {
+type InlineCapsuleSource<T extends string> =
+  | { kind: "flat"; options: readonly CapsuleOption<T>[] }
+  | { kind: "grouped"; groups: readonly CapsuleOptionGroup<T>[] };
+
+type InlineCapsuleSelectProps<T extends string> = InlineCapsuleSource<T> & {
   value: T;
   label: string;
-  options?: readonly CapsuleOption<T>[];
-  groups?: readonly CapsuleOptionGroup<T>[];
   onChange: (value: T) => void;
   ariaLabel: string;
   title?: string;
   tone?: "default" | "warning";
   dataKind?: "field" | "operator";
-}
+};
 
-function InlineCapsuleSelect<T extends string>({
-  value,
-  label,
-  options,
-  groups,
-  onChange,
-  ariaLabel,
-  title,
-  tone = "default",
-  dataKind,
-}: InlineCapsuleSelectProps<T>) {
+function InlineCapsuleSelect<T extends string>(props: InlineCapsuleSelectProps<T>) {
+  const { value, label, onChange, ariaLabel, title, tone = "default", dataKind } = props;
   const [hovered, setHovered] = useState(false);
   const isWarning = tone === "warning";
 
-  const renderItem = (option: CapsuleOption<T>) => {
+  const flatOptions = useMemo<readonly CapsuleOption<T>[]>(
+    () => (props.kind === "flat" ? props.options : props.groups.flatMap((group) => group.items)),
+    [props]
+  );
+
+  const renderItem = (option: CapsuleOption<T>, groupTone?: "default" | "warning") => {
     const active = option.value === value;
+    const itemTone = option.tone ?? groupTone ?? "default";
     return (
       <Menu.Item key={option.value} value={option.value}>
-        <span style={{ fontWeight: active ? 600 : 400 }}>{option.label}</span>
+        <span
+          style={{
+            fontWeight: active ? 600 : 400,
+            color: itemTone === "warning" ? "var(--warning)" : undefined,
+          }}
+        >
+          {option.label}
+        </span>
         {active && <Check size={12} aria-hidden="true" style={{ color: "var(--accent-text)", flexShrink: 0 }} />}
       </Menu.Item>
     );
@@ -393,7 +381,10 @@ function InlineCapsuleSelect<T extends string>({
       positioning={{ placement: "bottom-start", gutter: 4 }}
       lazyMount
       unmountOnExit
-      onSelect={({ value: next }) => onChange(next as T)}
+      onSelect={({ value: next }) => {
+        const matched = flatOptions.find((option) => option.value === next);
+        if (matched) onChange(matched.value);
+      }}
     >
       <Menu.Trigger asChild>
         <button
@@ -437,19 +428,383 @@ function InlineCapsuleSelect<T extends string>({
         </button>
       </Menu.Trigger>
       <Menu.Positioner>
-        <Menu.Content style={{ minWidth: 142 }}>
-          {groups
-            ? groups.map((group, groupIdx) => (
-                <React.Fragment key={group.label}>
-                  {groupIdx > 0 && <Menu.Separator style={{ height: 1, backgroundColor: "var(--border-subtle)", margin: "2px 4px" }} />}
-                  <div style={MENU_GROUP_LABEL_STYLE}>{group.label}</div>
-                  {group.items.map(renderItem)}
-                </React.Fragment>
+        <Menu.Content style={{ minWidth: 146 }}>
+          {props.kind === "grouped"
+            ? props.groups.map((group, groupIdx) => (
+                <Menu.ItemGroup key={group.label}>
+                  {groupIdx > 0 && (
+                    <Menu.Separator style={{ height: 1, backgroundColor: "var(--border-subtle)", margin: "2px 4px" }} />
+                  )}
+                  <Menu.ItemGroupLabel style={MENU_GROUP_LABEL_STYLE}>{group.label}</Menu.ItemGroupLabel>
+                  {group.items.map((option) => renderItem(option, group.tone))}
+                </Menu.ItemGroup>
               ))
-            : options?.map(renderItem)}
+            : props.options.map((option) => renderItem(option))}
         </Menu.Content>
       </Menu.Positioner>
     </Menu.Root>
+  );
+}
+
+function ConditionConnectorDivider({ connector }: { connector: "AND" | "OR" }) {
+  return (
+    <div style={CONNECTOR_DIVIDER_STYLE}>
+      <span aria-hidden="true" style={{ ...CONNECTOR_LINE_STYLE, width: 16 }} />
+      <span data-condition-connector="" style={CONNECTOR_PILL_STYLE}>
+        {connector}
+      </span>
+      <span aria-hidden="true" style={{ ...CONNECTOR_LINE_STYLE, flex: 1 }} />
+    </div>
+  );
+}
+
+interface ConditionRowProps {
+  indexNumber: number;
+  field: RuleConditionField;
+  operator: RuleConditionOperator;
+  value: string;
+  resetKey: string;
+  isNarrowLayout: boolean;
+  isPending?: boolean;
+  deleteDisabled?: boolean;
+  deleteTitle: string;
+  deleteAriaLabel: string;
+  fieldAriaLabel: string;
+  operatorAriaLabel: string;
+  valueAriaLabel: string;
+  onFieldChange: (field: RuleConditionField) => void;
+  onOperatorChange: (operator: RuleConditionOperator) => void;
+  onValueCommit: (text: string) => string | null;
+  onValueChangeText?: (text: string) => void;
+  onValueEscape?: () => void;
+  onDelete: () => void;
+}
+
+function ConditionRow({
+  indexNumber,
+  field,
+  operator,
+  value,
+  resetKey,
+  isNarrowLayout,
+  isPending,
+  deleteDisabled,
+  deleteTitle,
+  deleteAriaLabel,
+  fieldAriaLabel,
+  operatorAriaLabel,
+  valueAriaLabel,
+  onFieldChange,
+  onOperatorChange,
+  onValueCommit,
+  onValueChangeText,
+  onValueEscape,
+  onDelete,
+}: ConditionRowProps) {
+  const removeButton = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="xs"
+      disabled={deleteDisabled}
+      title={deleteTitle}
+      aria-label={deleteAriaLabel}
+      onMouseDown={isPending ? (e) => e.preventDefault() : undefined}
+      onClick={onDelete}
+      style={{
+        width: 26,
+        height: 26,
+        padding: 0,
+        flexShrink: 0,
+        ...(isNarrowLayout ? { marginLeft: "auto" } : { marginTop: 2 }),
+        color: isPending || deleteDisabled ? "var(--text-muted)" : "var(--danger)",
+      }}
+    >
+      {isPending ? <X size={13} aria-hidden="true" /> : <Trash2 size={13} aria-hidden="true" />}
+    </Button>
+  );
+
+  return (
+    <div style={CONDITION_ROW_STYLE} data-pending-condition={isPending ? "true" : undefined}>
+      <span aria-hidden="true" style={CONDITION_INDEX_STYLE}>
+        {indexNumber}
+      </span>
+      <div
+        style={{
+          flex: 1,
+          minWidth: 0,
+          display: "flex",
+          flexDirection: isNarrowLayout ? "column" : "row",
+          alignItems: isNarrowLayout ? "stretch" : "flex-start",
+          gap: "0.38rem",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexShrink: 0 }}>
+          <InlineCapsuleSelect
+            kind="flat"
+            value={field}
+            label={FIELD_LABEL_MAP.get(field) || field}
+            options={FIELD_OPTIONS}
+            onChange={onFieldChange}
+            ariaLabel={fieldAriaLabel}
+            title="条件字段"
+            dataKind="field"
+          />
+          <InlineCapsuleSelect
+            kind="grouped"
+            value={operator}
+            label={OPERATOR_LABEL_MAP.get(operator) || operator}
+            groups={OPERATOR_GROUPS}
+            onChange={onOperatorChange}
+            ariaLabel={operatorAriaLabel}
+            title="条件操作符"
+            tone={isNegatedOperator(operator) ? "warning" : "default"}
+            dataKind="operator"
+          />
+          {isNarrowLayout && removeButton}
+        </div>
+        <InlineCommitInput
+          value={value}
+          onCommit={onValueCommit}
+          onChangeText={onValueChangeText}
+          onEscape={onValueEscape}
+          ariaLabel={valueAriaLabel}
+          placeholder={operator === "regex" ? "正则表达式" : "值（多值用逗号分隔）"}
+          resetKey={resetKey}
+          style={{ fontFamily: MONO_FONT, fontSize: "0.74rem", height: 30, padding: "0.26rem 0.52rem" }}
+        />
+        {!isNarrowLayout && removeButton}
+      </div>
+    </div>
+  );
+}
+
+interface ThresholdStepperProps {
+  ruleId: string;
+  value: number;
+  safeValue: number;
+  onStep: (delta: -1 | 1) => void;
+  onCommit: (value: number) => string | null;
+  onChangeValue: (value: number) => void;
+}
+
+function ThresholdStepper({ ruleId, value, safeValue, onStep, onCommit, onChangeValue }: ThresholdStepperProps) {
+  const stepButtons: { delta: -1 | 1; label: string; disabled: boolean; icon: React.ReactNode }[] = [
+    { delta: -1, label: "减少阈值", disabled: safeValue <= MIN_THRESHOLD, icon: <Minus size={12} aria-hidden="true" /> },
+    { delta: 1, label: "增加阈值", disabled: safeValue >= MAX_THRESHOLD, icon: <Plus size={12} aria-hidden="true" /> },
+  ];
+
+  return (
+    <div style={STEPPER_SHELL_STYLE}>
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        aria-label={stepButtons[0].label}
+        title={stepButtons[0].label}
+        disabled={stepButtons[0].disabled}
+        onClick={() => onStep(stepButtons[0].delta)}
+        style={{ width: 28, height: 30, padding: 0 }}
+      >
+        {stepButtons[0].icon}
+      </Button>
+      <InlineCommitNumberInput
+        key={ruleId}
+        value={value}
+        onCommit={onCommit}
+        onChangeValue={onChangeValue}
+        ariaLabel="成组阈值"
+        placeholder={`${MIN_THRESHOLD}-${MAX_THRESHOLD}`}
+        title={`最低成组数量（${MIN_THRESHOLD}–${MAX_THRESHOLD} 的整数）`}
+        resetKey={ruleId}
+        wrapperStyle={{ flex: "0 0 auto", minWidth: 56 }}
+        style={{ width: 58, textAlign: "center", fontSize: "0.76rem", height: 30, padding: "0.28rem 0.3rem" }}
+      />
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        aria-label={stepButtons[1].label}
+        title={stepButtons[1].label}
+        disabled={stepButtons[1].disabled}
+        onClick={() => onStep(stepButtons[1].delta)}
+        style={{ width: 28, height: 30, padding: 0 }}
+      >
+        {stepButtons[1].icon}
+      </Button>
+    </div>
+  );
+}
+
+interface ShadowedSourcesCardProps {
+  shadowedBy: RuleShadowSource[];
+  shadowedHits: number;
+  potentialHits: number;
+  ruleIndexMap: Map<string, { index: number; color?: string }>;
+  isNarrowLayout: boolean;
+  onPreviewShadowed: () => void;
+  onSelectRule: (ruleId: string) => void;
+  onMoveAbove?: (targetRuleId: string) => void;
+}
+
+function ShadowedSourcesCard({
+  shadowedBy,
+  shadowedHits,
+  potentialHits,
+  ruleIndexMap,
+  isNarrowLayout,
+  onPreviewShadowed,
+  onSelectRule,
+  onMoveAbove,
+}: ShadowedSourcesCardProps) {
+  return (
+    <SectionCard
+      title="抢占明细"
+      icon={<TriangleAlert size={14} aria-hidden="true" />}
+      iconColor="var(--warning)"
+      style={{ borderColor: "var(--warning-border)" }}
+      right={
+        <div style={{ display: "inline-flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>
+          <span style={{ ...TINY_MUTED, fontVariantNumeric: "tabular-nums" }}>
+            共 {shadowedHits} 个标签被更高优先级规则抢占
+          </span>
+          <button
+            type="button"
+            onClick={onPreviewShadowed}
+            title="查看被抢占标签"
+            style={LINK_BUTTON_STYLE}
+          >
+            查看被抢占标签
+          </button>
+        </div>
+      }
+    >
+      <ul
+        style={{
+          listStyle: "none",
+          margin: 0,
+          padding: 0,
+          display: "flex",
+          flexDirection: "column",
+          gap: "0.3rem",
+        }}
+      >
+        {shadowedBy.map((source) => {
+          const info = ruleIndexMap.get(source.ruleId);
+          const rank = info ? `#${info.index + 1}` : "#?";
+          const dotColor = info?.color || "var(--warning)";
+          const denom = potentialHits > 0 ? potentialHits : Math.max(1, shadowedHits);
+          const barPct = Math.max(6, Math.min(100, Math.round((source.count / denom) * 100)));
+          const canMoveAbove = Boolean(onMoveAbove && info !== undefined);
+
+          return (
+            <li
+              key={source.ruleId}
+              data-shadow-source={source.ruleId}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "0.4rem",
+                minWidth: 0,
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => onSelectRule(source.ruleId)}
+                title={`选中规则「${source.ruleName}」`}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "0.5rem",
+                  padding: "0.38rem 0.56rem",
+                  border: "none",
+                  borderRadius: 6,
+                  backgroundColor: "var(--bg-subtle)",
+                  color: "var(--text-main)",
+                  fontFamily: "inherit",
+                  fontSize: "0.75rem",
+                  textAlign: "left",
+                  cursor: "pointer",
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: "50%",
+                    flexShrink: 0,
+                    backgroundColor: dotColor,
+                  }}
+                />
+                <span
+                  style={{
+                    fontSize: "0.67rem",
+                    fontWeight: 700,
+                    fontVariantNumeric: "tabular-nums",
+                    color: "var(--text-muted)",
+                    flexShrink: 0,
+                  }}
+                >
+                  {rank}
+                </span>
+                <span style={{ ...ELLIPSIS, flex: 1, minWidth: 0, fontWeight: 600 }}>{source.ruleName}</span>
+                {!isNarrowLayout && (
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: 68,
+                      height: 5,
+                      borderRadius: 9999,
+                      backgroundColor: "var(--bg-card)",
+                      overflow: "hidden",
+                      flexShrink: 0,
+                    }}
+                  >
+                    <span
+                      style={{
+                        display: "block",
+                        width: `${barPct}%`,
+                        height: "100%",
+                        borderRadius: 9999,
+                        backgroundColor: "var(--warning)",
+                      }}
+                    />
+                  </span>
+                )}
+                <span
+                  style={{
+                    fontSize: "0.72rem",
+                    fontWeight: 700,
+                    fontVariantNumeric: "tabular-nums",
+                    color: "var(--warning)",
+                    flexShrink: 0,
+                  }}
+                >
+                  {source.count} 个
+                </span>
+              </button>
+              {canMoveAbove && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  aria-label="移至其上"
+                  onClick={() => onMoveAbove?.(source.ruleId)}
+                  title={`将当前规则移至「${source.ruleName}」之前`}
+                  style={{ height: 28, padding: "0 0.5rem", gap: "0.22rem", flexShrink: 0 }}
+                >
+                  <ArrowUp size={12} aria-hidden="true" />
+                  <span>移至其上</span>
+                </Button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </SectionCard>
   );
 }
 
@@ -536,6 +891,7 @@ function InlineCommitInput({
   const focusedRef = useRef(false);
   const skipNextBlurCommitRef = useRef(false);
 
+  // External value changes (undo / merge / parent update) sync when not focused.
   useEffect(() => {
     if (!focusedRef.current) {
       setText(value);
@@ -543,6 +899,7 @@ function InlineCommitInput({
     }
   }, [value]);
 
+  // Rule switches always reset local text and failed-commit error.
   useEffect(() => {
     setText(value);
     setError(null);
@@ -649,8 +1006,8 @@ function InlineCommitNumberInput({
     <InlineCommitInput
       type="number"
       inputMode="numeric"
-      min={1}
-      max={100}
+      min={MIN_THRESHOLD}
+      max={MAX_THRESHOLD}
       step={1}
       value={Number.isFinite(value) ? String(value) : ""}
       onCommit={(text) => {
@@ -725,6 +1082,8 @@ export function RuleInspectorBody({
   const actionTargetWrapRef = useRef<HTMLSpanElement>(null);
   const urlInputRef = useRef<HTMLInputElement>(null);
 
+  // Narrow stacked layout: wrap condition controls into two rows so the value
+  // input and delete button never overflow the clipped right pane.
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 560px)");
     const update = () => setIsNarrowLayout(mq.matches);
@@ -733,6 +1092,7 @@ export function RuleInspectorBody({
     return () => mq.removeEventListener("change", update);
   }, []);
 
+  // Switching rules discards uncommitted pending choices and errors.
   useEffect(() => {
     setPendingScope(null);
     setPendingAction(null);
@@ -740,6 +1100,7 @@ export function RuleInspectorBody({
     setRangeError(null);
   }, [rule.id]);
 
+  // Clicking outside the 范围与执行 wrapper, or pressing Esc, cancels paired commits.
   useEffect(() => {
     if (!pendingScope && !pendingAction) return;
     const cancelPending = () => {
@@ -770,6 +1131,7 @@ export function RuleInspectorBody({
     };
   }, [pendingScope, pendingAction]);
 
+  // Focus the freshly revealed target select trigger.
   useEffect(() => {
     if (!pendingScope && !pendingAction) return;
     const raf = window.requestAnimationFrame(() => {
@@ -784,7 +1146,7 @@ export function RuleInspectorBody({
   const action: RuleAction = normalized.action || { type: "group", createGroup: true };
   const actionType: RuleActionType = action.type || "group";
   const matchMode: RuleMatchMode = normalized.matchMode === "any" ? "any" : "all";
-  const connector = matchMode === "all" ? "AND" : "OR";
+  const connector: "AND" | "OR" = matchMode === "all" ? "AND" : "OR";
   const editLabel = `编辑规则「${rule.name || "未命名"}」`;
 
   const liveIssues = useMemo(
@@ -895,6 +1257,7 @@ export function RuleInspectorBody({
     return commitCandidate({ ...normalized, conditions: nextConditions }, editLabel, [`conditions[${index}].value`]);
   };
 
+  // Draft mode updates immediately while typing so stats and footer validation stay live.
   const handleDraftConditionValueInput = (index: number, text: string) => {
     if (!isDraft) return;
     if ((conditions[index]?.value || "") === text) return;
@@ -1106,6 +1469,7 @@ export function RuleInspectorBody({
       ? Number.isNaN(normalized.minThreshold)
       : currentThreshold === parsed;
     if (isDraft) {
+      // Draft mode never blocks; the footer reports validation errors (including NaN/empty).
       if (unchanged) return null;
       applyDraft({ minThreshold: parsed });
       return null;
@@ -1117,6 +1481,7 @@ export function RuleInspectorBody({
     return commitCandidate({ ...normalized, minThreshold: parsed }, editLabel, ["minThreshold"]);
   };
 
+  // Draft mode updates immediately while typing so footer validation stays live.
   const handleDraftThresholdInput = (parsed: number) => {
     if (!isDraft) return;
     const unchanged = Number.isNaN(parsed)
@@ -1128,10 +1493,12 @@ export function RuleInspectorBody({
 
   const thresholdValue =
     typeof normalized.minThreshold === "number" ? normalized.minThreshold : defaultMinThreshold || 2;
-  const safeThreshold = Number.isFinite(thresholdValue) ? Math.min(100, Math.max(1, Math.trunc(thresholdValue))) : defaultMinThreshold || 2;
+  const safeThreshold = Number.isFinite(thresholdValue)
+    ? Math.min(MAX_THRESHOLD, Math.max(MIN_THRESHOLD, Math.trunc(thresholdValue)))
+    : defaultMinThreshold || 2;
 
   const handleStepThreshold = (delta: -1 | 1) => {
-    const next = Math.min(100, Math.max(1, safeThreshold + delta));
+    const next = Math.min(MAX_THRESHOLD, Math.max(MIN_THRESHOLD, safeThreshold + delta));
     if (next === safeThreshold && Number.isFinite(normalized.minThreshold)) return;
     if (isDraft) {
       applyDraft({ minThreshold: next });
@@ -1229,193 +1596,55 @@ export function RuleInspectorBody({
           <div style={{ display: "flex", flexDirection: "column" }}>
             {conditions.map((condition, index) => (
               <React.Fragment key={`${rule.id}_${condition.id || index}`}>
-                {index > 0 && (
-                  <div style={CONNECTOR_DIVIDER_STYLE}>
-                    <span aria-hidden="true" style={{ ...CONNECTOR_LINE_STYLE, width: 16 }} />
-                    <span style={CONNECTOR_PILL_STYLE}>{connector}</span>
-                    <span aria-hidden="true" style={{ ...CONNECTOR_LINE_STYLE, flex: 1 }} />
-                  </div>
-                )}
-                <div style={CONDITION_ROW_STYLE}>
-                  <span aria-hidden="true" style={CONDITION_INDEX_STYLE}>
-                    {index + 1}
-                  </span>
-                  <div
-                    style={{
-                      flex: 1,
-                      minWidth: 0,
-                      display: "flex",
-                      flexDirection: isNarrowLayout ? "column" : "row",
-                      alignItems: isNarrowLayout ? "stretch" : "flex-start",
-                      gap: "0.38rem",
-                    }}
-                  >
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexShrink: 0 }}>
-                      <InlineCapsuleSelect
-                        value={condition.field}
-                        label={FIELD_LABELS[condition.field] || condition.field}
-                        options={FIELD_OPTIONS}
-                        onChange={(val) => handleConditionFieldChange(index, val)}
-                        ariaLabel={`条件 ${index + 1} 字段`}
-                        title="条件字段"
-                        dataKind="field"
-                      />
-                      <InlineCapsuleSelect
-                        value={condition.operator}
-                        label={OPERATOR_LABELS[condition.operator] || condition.operator}
-                        groups={OPERATOR_GROUPS}
-                        onChange={(val) => handleConditionOperatorChange(index, val)}
-                        ariaLabel={`条件 ${index + 1} 操作符`}
-                        title="条件操作符"
-                        tone={isNegatedOperator(condition.operator) ? "warning" : "default"}
-                        dataKind="operator"
-                      />
-                      {isNarrowLayout && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="xs"
-                          disabled={conditions.length <= 1}
-                          title={conditions.length <= 1 ? "规则至少保留一条条件" : "删除条件"}
-                          aria-label={`删除条件 ${index + 1}`}
-                          onClick={() => handleDeleteCondition(index)}
-                          style={{
-                            marginLeft: "auto",
-                            width: 26,
-                            height: 26,
-                            padding: 0,
-                            color: conditions.length <= 1 ? "var(--text-muted)" : "var(--danger)",
-                          }}
-                        >
-                          <Trash2 size={13} aria-hidden="true" />
-                        </Button>
-                      )}
-                    </div>
-                    <InlineCommitInput
-                      value={condition.value || ""}
-                      onCommit={(text) => handleConditionValueCommit(index, text)}
-                      onChangeText={(text) => handleDraftConditionValueInput(index, text)}
-                      ariaLabel={`条件 ${index + 1} 的值`}
-                      placeholder={condition.operator === "regex" ? "正则表达式" : "值（多值用逗号分隔）"}
-                      resetKey={rule.id}
-                      style={{ fontFamily: MONO_FONT, fontSize: "0.74rem", height: 30, padding: "0.26rem 0.52rem" }}
-                    />
-                    {!isNarrowLayout && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        disabled={conditions.length <= 1}
-                        title={conditions.length <= 1 ? "规则至少保留一条条件" : "删除条件"}
-                        aria-label={`删除条件 ${index + 1}`}
-                        onClick={() => handleDeleteCondition(index)}
-                        style={{
-                          width: 26,
-                          height: 26,
-                          marginTop: 2,
-                          padding: 0,
-                          flexShrink: 0,
-                          color: conditions.length <= 1 ? "var(--text-muted)" : "var(--danger)",
-                        }}
-                      >
-                        <Trash2 size={13} aria-hidden="true" />
-                      </Button>
-                    )}
-                  </div>
-                </div>
+                {index > 0 && <ConditionConnectorDivider connector={connector} />}
+                <ConditionRow
+                  indexNumber={index + 1}
+                  field={condition.field}
+                  operator={condition.operator}
+                  value={condition.value || ""}
+                  resetKey={rule.id}
+                  isNarrowLayout={isNarrowLayout}
+                  deleteDisabled={conditions.length <= 1}
+                  deleteTitle={conditions.length <= 1 ? "规则至少保留一条条件" : "删除条件"}
+                  deleteAriaLabel={`删除条件 ${index + 1}`}
+                  fieldAriaLabel={`条件 ${index + 1} 字段`}
+                  operatorAriaLabel={`条件 ${index + 1} 操作符`}
+                  valueAriaLabel={`条件 ${index + 1} 的值`}
+                  onFieldChange={(val) => handleConditionFieldChange(index, val)}
+                  onOperatorChange={(val) => handleConditionOperatorChange(index, val)}
+                  onValueCommit={(text) => handleConditionValueCommit(index, text)}
+                  onValueChangeText={(text) => handleDraftConditionValueInput(index, text)}
+                  onDelete={() => handleDeleteCondition(index)}
+                />
               </React.Fragment>
             ))}
 
             {pendingCondition && (
               <>
-                {conditions.length > 0 && (
-                  <div style={CONNECTOR_DIVIDER_STYLE}>
-                    <span aria-hidden="true" style={{ ...CONNECTOR_LINE_STYLE, width: 16 }} />
-                    <span style={CONNECTOR_PILL_STYLE}>{connector}</span>
-                    <span aria-hidden="true" style={{ ...CONNECTOR_LINE_STYLE, flex: 1 }} />
-                  </div>
-                )}
-                <div style={CONDITION_ROW_STYLE} data-pending-condition="true">
-                  <span aria-hidden="true" style={CONDITION_INDEX_STYLE}>
-                    {conditions.length + 1}
-                  </span>
-                  <div
-                    style={{
-                      flex: 1,
-                      minWidth: 0,
-                      display: "flex",
-                      flexDirection: isNarrowLayout ? "column" : "row",
-                      alignItems: isNarrowLayout ? "stretch" : "flex-start",
-                      gap: "0.38rem",
-                    }}
-                  >
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexShrink: 0 }}>
-                      <InlineCapsuleSelect
-                        value={pendingCondition.field}
-                        label={FIELD_LABELS[pendingCondition.field] || pendingCondition.field}
-                        options={FIELD_OPTIONS}
-                        onChange={(val) => setPendingCondition((prev) => (prev ? { ...prev, field: val } : prev))}
-                        ariaLabel="待添加条件字段"
-                        title="条件字段"
-                        dataKind="field"
-                      />
-                      <InlineCapsuleSelect
-                        value={pendingCondition.operator}
-                        label={OPERATOR_LABELS[pendingCondition.operator] || pendingCondition.operator}
-                        groups={OPERATOR_GROUPS}
-                        onChange={(val) => setPendingCondition((prev) => (prev ? { ...prev, operator: val } : prev))}
-                        ariaLabel="待添加条件操作符"
-                        title="条件操作符"
-                        tone={isNegatedOperator(pendingCondition.operator) ? "warning" : "default"}
-                        dataKind="operator"
-                      />
-                      {isNarrowLayout && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="xs"
-                          title="取消添加条件"
-                          aria-label="取消添加条件"
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => setPendingCondition(null)}
-                          style={{ marginLeft: "auto", width: 26, height: 26, padding: 0, color: "var(--text-muted)" }}
-                        >
-                          <X size={13} aria-hidden="true" />
-                        </Button>
-                      )}
-                    </div>
-                    <InlineCommitInput
-                      value=""
-                      onCommit={handlePendingConditionCommit}
-                      onEscape={() => setPendingCondition(null)}
-                      ariaLabel="待添加条件的值"
-                      placeholder={pendingCondition.operator === "regex" ? "正则表达式" : "值（多值用逗号分隔）"}
-                      resetKey={`${rule.id}_pending`}
-                      style={{ fontFamily: MONO_FONT, fontSize: "0.74rem", height: 30, padding: "0.26rem 0.52rem" }}
-                    />
-                    {!isNarrowLayout && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        title="取消添加条件"
-                        aria-label="取消添加条件"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => setPendingCondition(null)}
-                        style={{
-                          width: 26,
-                          height: 26,
-                          marginTop: 2,
-                          padding: 0,
-                          flexShrink: 0,
-                          color: "var(--text-muted)",
-                        }}
-                      >
-                        <X size={13} aria-hidden="true" />
-                      </Button>
-                    )}
-                  </div>
-                </div>
+                {conditions.length > 0 && <ConditionConnectorDivider connector={connector} />}
+                <ConditionRow
+                  isPending
+                  indexNumber={conditions.length + 1}
+                  field={pendingCondition.field}
+                  operator={pendingCondition.operator}
+                  value=""
+                  resetKey={`${rule.id}_pending`}
+                  isNarrowLayout={isNarrowLayout}
+                  deleteTitle="取消添加条件"
+                  deleteAriaLabel="取消添加条件"
+                  fieldAriaLabel="待添加条件字段"
+                  operatorAriaLabel="待添加条件操作符"
+                  valueAriaLabel="待添加条件的值"
+                  onFieldChange={(val) =>
+                    setPendingCondition((prev) => (prev ? { ...prev, field: val } : prev))
+                  }
+                  onOperatorChange={(val) =>
+                    setPendingCondition((prev) => (prev ? { ...prev, operator: val } : prev))
+                  }
+                  onValueCommit={handlePendingConditionCommit}
+                  onValueEscape={() => setPendingCondition(null)}
+                  onDelete={() => setPendingCondition(null)}
+                />
               </>
             )}
           </div>
@@ -1522,48 +1751,14 @@ export function RuleInspectorBody({
                 {isGrouping && (
                   <div style={FIELD_BLOCK_STYLE}>
                     <span style={FIELD_LABEL_STYLE}>成组阈值</span>
-                    <div style={STEPPER_SHELL_STYLE}>
-                      <button
-                        type="button"
-                        aria-label="减少阈值"
-                        title="减少成组阈值"
-                        disabled={safeThreshold <= 1}
-                        onClick={() => handleStepThreshold(-1)}
-                        style={{
-                          ...STEPPER_BTN_STYLE,
-                          cursor: safeThreshold <= 1 ? "not-allowed" : "pointer",
-                          opacity: safeThreshold <= 1 ? 0.45 : 1,
-                        }}
-                      >
-                        <Minus size={12} aria-hidden="true" />
-                      </button>
-                      <InlineCommitNumberInput
-                        key={rule.id}
-                        value={thresholdValue}
-                        onCommit={handleThresholdCommit}
-                        onChangeValue={handleDraftThresholdInput}
-                        ariaLabel="成组阈值"
-                        placeholder="1-100"
-                        title="最低成组数量（1–100 的整数）"
-                        resetKey={rule.id}
-                        wrapperStyle={{ flex: "0 0 auto", minWidth: 56 }}
-                        style={{ width: 58, textAlign: "center", fontSize: "0.76rem", height: 30, padding: "0.28rem 0.3rem" }}
-                      />
-                      <button
-                        type="button"
-                        aria-label="增加阈值"
-                        title="增加成组阈值"
-                        disabled={safeThreshold >= 100}
-                        onClick={() => handleStepThreshold(1)}
-                        style={{
-                          ...STEPPER_BTN_STYLE,
-                          cursor: safeThreshold >= 100 ? "not-allowed" : "pointer",
-                          opacity: safeThreshold >= 100 ? 0.45 : 1,
-                        }}
-                      >
-                        <Plus size={12} aria-hidden="true" />
-                      </button>
-                    </div>
+                    <ThresholdStepper
+                      ruleId={rule.id}
+                      value={thresholdValue}
+                      safeValue={safeThreshold}
+                      onStep={handleStepThreshold}
+                      onCommit={handleThresholdCommit}
+                      onChangeValue={handleDraftThresholdInput}
+                    />
                   </div>
                 )}
               </div>
@@ -1581,153 +1776,16 @@ export function RuleInspectorBody({
       </div>
 
       {!isDraft && normalized.enabled && shadowedBy.length > 0 && (
-        <SectionCard
-          title="抢占明细"
-          icon={<TriangleAlert size={14} aria-hidden="true" />}
-          iconColor="var(--warning)"
-          style={{ borderColor: "var(--warning-border)" }}
-          right={
-            <div style={{ display: "inline-flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>
-              <span style={{ ...TINY_MUTED, fontVariantNumeric: "tabular-nums" }}>
-                共 {shadowedHits} 个标签被更高优先级规则抢占
-              </span>
-              <button
-                type="button"
-                onClick={() => onPreview("shadowed")}
-                title="查看被抢占标签"
-                style={LINK_BUTTON_STYLE}
-              >
-                查看被抢占标签
-              </button>
-            </div>
-          }
-        >
-          <ul
-            style={{
-              listStyle: "none",
-              margin: 0,
-              padding: 0,
-              display: "flex",
-              flexDirection: "column",
-              gap: "0.3rem",
-            }}
-          >
-            {shadowedBy.map((source) => {
-              const info = ruleIndexMap.get(source.ruleId);
-              const rank = info ? `#${info.index + 1}` : "#?";
-              const dotColor = info?.color || "var(--warning)";
-              const denom = potentialHits > 0 ? potentialHits : Math.max(1, shadowedHits);
-              const barPct = Math.max(6, Math.min(100, Math.round((source.count / denom) * 100)));
-              const canMoveAbove = Boolean(onMoveAbove && info !== undefined);
-
-              return (
-                <li
-                  key={source.ruleId}
-                  data-shadow-source={source.ruleId}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.4rem",
-                    minWidth: 0,
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => onSelectRule(source.ruleId)}
-                    title={`选中规则「${source.ruleName}」`}
-                    style={{
-                      flex: 1,
-                      minWidth: 0,
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "0.5rem",
-                      padding: "0.38rem 0.56rem",
-                      border: "none",
-                      borderRadius: 6,
-                      backgroundColor: "var(--bg-subtle)",
-                      color: "var(--text-main)",
-                      fontFamily: "inherit",
-                      fontSize: "0.75rem",
-                      textAlign: "left",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <span
-                      aria-hidden="true"
-                      style={{
-                        width: 7,
-                        height: 7,
-                        borderRadius: "50%",
-                        flexShrink: 0,
-                        backgroundColor: dotColor,
-                      }}
-                    />
-                    <span
-                      style={{
-                        fontSize: "0.67rem",
-                        fontWeight: 700,
-                        fontVariantNumeric: "tabular-nums",
-                        color: "var(--text-muted)",
-                        flexShrink: 0,
-                      }}
-                    >
-                      {rank}
-                    </span>
-                    <span style={{ ...ELLIPSIS, flex: 1, minWidth: 0, fontWeight: 600 }}>{source.ruleName}</span>
-                    {!isNarrowLayout && (
-                      <span
-                        aria-hidden="true"
-                        style={{
-                          width: 68,
-                          height: 5,
-                          borderRadius: 9999,
-                          backgroundColor: "var(--bg-card)",
-                          overflow: "hidden",
-                          flexShrink: 0,
-                        }}
-                      >
-                        <span
-                          style={{
-                            display: "block",
-                            width: `${barPct}%`,
-                            height: "100%",
-                            borderRadius: 9999,
-                            backgroundColor: "var(--warning)",
-                          }}
-                        />
-                      </span>
-                    )}
-                    <span
-                      style={{
-                        fontSize: "0.72rem",
-                        fontWeight: 700,
-                        fontVariantNumeric: "tabular-nums",
-                        color: "var(--warning)",
-                        flexShrink: 0,
-                      }}
-                    >
-                      {source.count} 个
-                    </span>
-                  </button>
-                  {canMoveAbove && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      aria-label="移至其上"
-                      onClick={() => onMoveAbove?.(source.ruleId)}
-                      title={`将当前规则移至「${source.ruleName}」之前`}
-                      style={{ height: 28, padding: "0 0.5rem", gap: "0.22rem", flexShrink: 0 }}
-                    >
-                      <ArrowUp size={12} aria-hidden="true" />
-                      <span>移至其上</span>
-                    </Button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </SectionCard>
+        <ShadowedSourcesCard
+          shadowedBy={shadowedBy}
+          shadowedHits={shadowedHits}
+          potentialHits={potentialHits}
+          ruleIndexMap={ruleIndexMap}
+          isNarrowLayout={isNarrowLayout}
+          onPreviewShadowed={() => onPreview("shadowed")}
+          onSelectRule={onSelectRule}
+          onMoveAbove={onMoveAbove}
+        />
       )}
 
       {isDraft && hasSnapshot && draftShadowedCount > 0 && (
@@ -1963,9 +2021,19 @@ export function RuleInspectorBody({
                 )}
               </div>
             ) : (
-              <span style={{ fontSize: "0.73rem", color: "var(--text-muted)" }}>
-                未命中任何已启用规则
-              </span>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "0.4rem",
+                  fontSize: "0.73rem",
+                  color: "var(--text-muted)",
+                  lineHeight: 1.45,
+                }}
+              >
+                <CircleAlert size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
+                <span>未命中任何已启用规则</span>
+              </div>
             )}
           </div>
         )}

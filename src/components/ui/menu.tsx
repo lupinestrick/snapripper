@@ -48,5 +48,7 @@ export const Menu = {
     />
   ),
   ItemText: ArkMenu.ItemText,
+  ItemGroup: ArkMenu.ItemGroup,
+  ItemGroupLabel: ArkMenu.ItemGroupLabel,
   Separator: ArkMenu.Separator,
 };

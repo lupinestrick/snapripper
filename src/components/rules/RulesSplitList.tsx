@@ -309,33 +309,26 @@ interface HitStatButtonProps {
   onClick: () => void;
 }
 
+const HIT_STAT_PALETTES: Record<
+  NonNullable<HitStatButtonProps["tone"]>,
+  { color: string; bg: string; border: string }
+> = {
+  default: { color: "var(--text-main)", bg: "var(--bg-subtle)", border: "var(--border-subtle)" },
+  accent: { color: "var(--accent-text)", bg: "var(--accent-subtle)", border: "var(--accent-border)" },
+  warning: { color: "var(--warning)", bg: "var(--warning-subtle)", border: "var(--warning-border)" },
+};
+
+function getHitStatPalette(disabled: boolean, tone: NonNullable<HitStatButtonProps["tone"]>, hovered: boolean) {
+  if (disabled) return { color: "var(--text-muted)", bg: "var(--bg-subtle)", border: "transparent" };
+  if (tone === "default" && hovered) {
+    return { color: "var(--text-main)", bg: "var(--bg-card)", border: "var(--border-card)" };
+  }
+  return HIT_STAT_PALETTES[tone];
+}
+
 function HitStatButton({ kind, label, value, disabled, tone = "default", onClick }: HitStatButtonProps) {
   const [hovered, setHovered] = useState(false);
-  const valueColor = disabled
-    ? "var(--text-muted)"
-    : tone === "accent"
-      ? "var(--accent-text)"
-      : tone === "warning"
-        ? "var(--warning)"
-        : "var(--text-main)";
-  const bg = disabled
-    ? "var(--bg-subtle)"
-    : tone === "accent"
-      ? "var(--accent-subtle)"
-      : tone === "warning"
-        ? "var(--warning-subtle)"
-        : hovered
-          ? "var(--bg-card)"
-          : "var(--bg-subtle)";
-  const borderColor = disabled
-    ? "transparent"
-    : tone === "accent"
-      ? "var(--accent-border)"
-      : tone === "warning"
-        ? "var(--warning-border)"
-        : hovered
-          ? "var(--border-card)"
-          : "var(--border-subtle)";
+  const palette = getHitStatPalette(disabled, tone, hovered);
   return (
     <button
       type="button"
@@ -355,8 +348,8 @@ function HitStatButton({ kind, label, value, disabled, tone = "default", onClick
         borderRadius: 9999,
         borderWidth: 1,
         borderStyle: "solid",
-        borderColor,
-        backgroundColor: bg,
+        borderColor: palette.border,
+        backgroundColor: palette.bg,
         cursor: disabled ? "not-allowed" : "pointer",
         opacity: disabled ? 0.5 : 1,
         flexShrink: 0,
@@ -370,7 +363,7 @@ function HitStatButton({ kind, label, value, disabled, tone = "default", onClick
           fontSize: "0.78rem",
           fontWeight: 700,
           fontVariantNumeric: "tabular-nums",
-          color: valueColor,
+          color: palette.color,
         }}
       >
         {disabled ? "—" : value}
@@ -1371,7 +1364,7 @@ export function RulesSplitList({
                 bordered
                 icon={<Inbox size={24} aria-hidden="true" />}
                 style={EMPTY_ART_STYLE}
-                title={<EmptyCopy title="还没有分类规则" hint="新建第一条规则后，即可检查条件、命中与冲突。" />}
+                title={<EmptyCopy title="还没有分类规则" hint="新建第一条规则后，即可检查条件、命中与抢占情况。" />}
                 action={
                   <Button type="button" variant="solid" size="xs" onClick={onCreateDraft}>
                     <Plus size={12} aria-hidden="true" />
@@ -1432,7 +1425,7 @@ export function RulesSplitList({
         <section aria-label="规则检查器" style={RIGHT_PANE_STYLE}>
           {/* 右统一顶栏：颜色 + 名称 + 命中胶囊 + 启用/草稿 + 操作菜单 */}
           <div
-            data-band="1"
+            data-right-header=""
             style={{
               ...RIGHT_HEADER_STYLE,
               padding: isNarrow ? "0.45rem 0.75rem" : RIGHT_HEADER_STYLE.padding,
