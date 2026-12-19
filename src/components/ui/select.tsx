@@ -13,6 +13,7 @@ interface UnifiedSelectProps {
   options: UnifiedSelectOption[];
   onChange: (value: string) => void;
   placeholder?: string;
+  ariaLabel?: string;
   disabled?: boolean;
   controlWidth?: string;
   stackVertical?: boolean;
@@ -31,6 +32,7 @@ export function UnifiedSelect({
   options,
   onChange,
   placeholder,
+  ariaLabel,
   disabled,
   controlWidth,
   stackVertical,
@@ -66,7 +68,7 @@ export function UnifiedSelect({
         label && <ArkSelect.Label>{label}</ArkSelect.Label>
       )}
       <ArkSelect.Control style={stackVertical ? { width: "100%" } : controlWidth ? { width: controlWidth } : undefined}>
-        <ArkSelect.Trigger type="button" disabled={disabled}>
+        <ArkSelect.Trigger type="button" disabled={disabled} aria-label={ariaLabel}>
           <ArkSelect.ValueText placeholder={placeholder || label} />
           <ArkSelect.Indicator>
             <ChevronDown size={14} aria-hidden="true" />

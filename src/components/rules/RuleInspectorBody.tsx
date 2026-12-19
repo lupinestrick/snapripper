@@ -33,6 +33,9 @@ import {
 } from "@/services/ruleEngine";
 import { validateRules, type RuleValidationContext } from "@/services/ruleValidation";
 import {
+  TARGET_NONE,
+  buildConditionTargetOptions,
+  buildTargetOptions,
   cleanRuleForCommit,
   createEmptyRuleCondition,
   createRuleId,
@@ -73,9 +76,10 @@ export interface RuleInspectorBodyProps {
   onJumpToWorkbench?: (ruleId: string) => void;
 }
 
-const TARGET_NONE = "__none__";
 const MIN_THRESHOLD = 1;
 const MAX_THRESHOLD = 100;
+const PORTAL_DROPDOWN_SELECTOR =
+  '[role="listbox"], [role="option"], [role="menuitem"], [data-scope="select"][data-part="content"], [data-scope="select"][data-part="positioner"], [data-scope="menu"][data-part="content"]';
 
 const ACTION_LABELS: Record<RuleActionType, string> = {
   group: "建组",
@@ -458,6 +462,14 @@ function ConditionConnectorDivider({ connector }: { connector: "AND" | "OR" }) {
   );
 }
 
+interface ConditionTargetSelectProps {
+  value: string;
+  options: UnifiedSelectOption[];
+  pending?: boolean;
+  pendingRef?: React.RefObject<HTMLSpanElement | null>;
+  onChange: (value: string) => void;
+}
+
 interface ConditionRowProps {
   indexNumber: number;
   field: RuleConditionField;
@@ -472,6 +484,7 @@ interface ConditionRowProps {
   fieldAriaLabel: string;
   operatorAriaLabel: string;
   valueAriaLabel: string;
+  targetSelect?: ConditionTargetSelectProps;
   onFieldChange: (field: RuleConditionField) => void;
   onOperatorChange: (operator: RuleConditionOperator) => void;
   onValueCommit: (text: string) => string | null;
@@ -494,6 +507,7 @@ function ConditionRow({
   fieldAriaLabel,
   operatorAriaLabel,
   valueAriaLabel,
+  targetSelect,
   onFieldChange,
   onOperatorChange,
   onValueCommit,
@@ -563,16 +577,32 @@ function ConditionRow({
           />
           {isNarrowLayout && removeButton}
         </div>
-        <InlineCommitInput
-          value={value}
-          onCommit={onValueCommit}
-          onChangeText={onValueChangeText}
-          onEscape={onValueEscape}
-          ariaLabel={valueAriaLabel}
-          placeholder={operator === "regex" ? "正则表达式" : "值（多值用逗号分隔）"}
-          resetKey={resetKey}
-          style={{ fontFamily: MONO_FONT, fontSize: "0.74rem", height: 30, padding: "0.26rem 0.52rem" }}
-        />
+        {targetSelect ? (
+          <span
+            ref={targetSelect.pendingRef}
+            data-pending-condition-target={targetSelect.pending ? "true" : undefined}
+            style={{ display: "flex", flex: "1 1 auto", minWidth: 0 }}
+          >
+            <UnifiedSelect
+              value={targetSelect.value}
+              onChange={targetSelect.onChange}
+              options={targetSelect.options}
+              ariaLabel={valueAriaLabel}
+              controlWidth="100%"
+            />
+          </span>
+        ) : (
+          <InlineCommitInput
+            value={value}
+            onCommit={onValueCommit}
+            onChangeText={onValueChangeText}
+            onEscape={onValueEscape}
+            ariaLabel={valueAriaLabel}
+            placeholder={operator === "regex" ? "正则表达式" : "值（多值用逗号分隔）"}
+            resetKey={resetKey}
+            style={{ fontFamily: MONO_FONT, fontSize: "0.74rem", height: 30, padding: "0.26rem 0.52rem" }}
+          />
+        )}
         {!isNarrowLayout && removeButton}
       </div>
     </div>
@@ -1033,19 +1063,6 @@ function InlineCommitNumberInput({
   );
 }
 
-function buildTargetOptions(
-  base: UnifiedSelectOption[],
-  current: string,
-  fallbackLabel: string,
-  placeholderLabel: string
-): UnifiedSelectOption[] {
-  const options: UnifiedSelectOption[] = [{ value: TARGET_NONE, label: placeholderLabel }, ...base];
-  if (current && !options.some((option) => option.value === current)) {
-    options.push({ value: current, label: fallbackLabel || current });
-  }
-  return options;
-}
-
 /**
  * 规则检查器主体：匹配条件、范围与执行、抢占明细、命中示例与规则试跑。
  * 库内规则全部通过受校验的即时提交写入撤销栈；草稿模式直接透传 onDraftChange。
@@ -1071,12 +1088,15 @@ export function RuleInspectorBody({
 }: RuleInspectorBodyProps): React.ReactElement {
   const [pendingScope, setPendingScope] = useState<"panel" | "container" | null>(null);
   const [pendingAction, setPendingAction] = useState<"moveToPanel" | "groupAndMove" | null>(null);
+  const [pendingFieldEdit, setPendingFieldEdit] = useState<{ index: number; field: "panel" | "container" } | null>(null);
   const [pendingCondition, setPendingCondition] = useState<RuleCondition | null>(null);
   const [rangeError, setRangeError] = useState<string | null>(null);
   const [testerOpen, setTesterOpen] = useState(false);
   const [testUrl, setTestUrl] = useState("");
   const [testTitle, setTestTitle] = useState("");
   const [isNarrowLayout, setIsNarrowLayout] = useState(false);
+  const conditionsWrapperRef = useRef<HTMLDivElement>(null);
+  const pendingFieldWrapRef = useRef<HTMLSpanElement>(null);
   const rangeWrapperRef = useRef<HTMLDivElement>(null);
   const scopeTargetWrapRef = useRef<HTMLSpanElement>(null);
   const actionTargetWrapRef = useRef<HTMLSpanElement>(null);
@@ -1096,6 +1116,7 @@ export function RuleInspectorBody({
   useEffect(() => {
     setPendingScope(null);
     setPendingAction(null);
+    setPendingFieldEdit(null);
     setPendingCondition(null);
     setRangeError(null);
   }, [rule.id]);
@@ -1111,13 +1132,7 @@ export function RuleInspectorBody({
     const handlePointerDown = (event: PointerEvent) => {
       if (!(event.target instanceof Element)) return;
       if (rangeWrapperRef.current?.contains(event.target)) return;
-      if (
-        event.target.closest(
-          '[role="listbox"], [role="option"], [data-scope="select"][data-part="content"], [data-scope="select"][data-part="positioner"]'
-        )
-      ) {
-        return;
-      }
+      if (event.target.closest(PORTAL_DROPDOWN_SELECTOR)) return;
       cancelPending();
     };
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -1131,6 +1146,27 @@ export function RuleInspectorBody({
     };
   }, [pendingScope, pendingAction]);
 
+  // Clicking outside 匹配条件 or pressing Esc cancels pending panel/container field switch.
+  useEffect(() => {
+    if (!pendingFieldEdit) return;
+    const cancelFieldPending = () => setPendingFieldEdit(null);
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!(event.target instanceof Element)) return;
+      if (conditionsWrapperRef.current?.contains(event.target)) return;
+      if (event.target.closest(PORTAL_DROPDOWN_SELECTOR)) return;
+      cancelFieldPending();
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") cancelFieldPending();
+    };
+    document.addEventListener("pointerdown", handlePointerDown, true);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown, true);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [pendingFieldEdit]);
+
   // Focus the freshly revealed target select trigger.
   useEffect(() => {
     if (!pendingScope && !pendingAction) return;
@@ -1140,6 +1176,14 @@ export function RuleInspectorBody({
     });
     return () => window.cancelAnimationFrame(raf);
   }, [pendingScope, pendingAction]);
+
+  useEffect(() => {
+    if (!pendingFieldEdit) return;
+    const raf = window.requestAnimationFrame(() => {
+      pendingFieldWrapRef.current?.querySelector("button")?.focus();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [pendingFieldEdit]);
 
   const normalized = useMemo(() => normalizeRuleToDSL(rule), [rule]);
   const conditions = useMemo<RuleCondition[]>(() => normalized.conditions || [], [normalized]);
@@ -1219,17 +1263,80 @@ export function RuleInspectorBody({
     commitCandidate({ ...normalized, matchMode: nextMode }, editLabel, ["matchMode"]);
   };
 
+  const resolveConditionTargetOptions = (field: "panel" | "container", currentValue: string): UnifiedSelectOption[] =>
+    buildConditionTargetOptions(
+      field,
+      field === "container" ? containerOptions : panelOptions,
+      currentValue,
+      panels,
+      containers
+    );
+
   const handleConditionFieldChange = (index: number, field: RuleConditionField) => {
-    if (conditions[index]?.field === field) return;
-    const nextConditions = conditions.map((condition, i) => (i === index ? { ...condition, field } : condition));
+    const current = conditions[index];
+    if (!current) return;
+    const isTargetField = field === "panel" || field === "container";
+
+    if (!isTargetField) {
+      if (pendingFieldEdit?.index === index) setPendingFieldEdit(null);
+      if (current.field === field) return;
+      const nextConditions = conditions.map((condition, i) => (i === index ? { ...condition, field } : condition));
+      if (isDraft) {
+        applyDraft({ conditions: nextConditions });
+        return;
+      }
+      commitCandidate({ ...normalized, conditions: nextConditions }, editLabel, [`conditions[${index}].field`]);
+      return;
+    }
+
+    const validOptions = field === "container" ? containerOptions : panelOptions;
+    const hasValidCurrentValue = Boolean(current.value) && validOptions.some((opt) => opt.value === current.value);
+
+    if (isDraft) {
+      setPendingFieldEdit(null);
+      if (current.field === field && (hasValidCurrentValue || current.value === "")) return;
+      const nextConditions = conditions.map((condition, i) =>
+        i === index ? { ...condition, field, value: hasValidCurrentValue ? current.value : "" } : condition
+      );
+      applyDraft({ conditions: nextConditions });
+      return;
+    }
+
+    if (current.field === field && pendingFieldEdit?.index !== index) return;
+    if (pendingFieldEdit?.index === index && field === current.field) {
+      setPendingFieldEdit(null);
+      return;
+    }
+    if (hasValidCurrentValue || current.operator === "regex") {
+      setPendingFieldEdit(null);
+      const nextConditions = conditions.map((condition, i) => (i === index ? { ...condition, field } : condition));
+      commitCandidate({ ...normalized, conditions: nextConditions }, editLabel, [`conditions[${index}].field`]);
+      return;
+    }
+    setPendingFieldEdit({ index, field });
+  };
+
+  const handleConditionTargetSelect = (index: number, val: string) => {
+    if (val === TARGET_NONE) return;
+    const current = conditions[index];
+    if (!current) return;
+    const nextField = pendingFieldEdit?.index === index ? pendingFieldEdit.field : current.field;
+    if (pendingFieldEdit?.index === index) setPendingFieldEdit(null);
+    if (current.field === nextField && current.value === val) return;
+    const nextConditions = conditions.map((condition, i) =>
+      i === index ? { ...condition, field: nextField, value: val } : condition
+    );
     if (isDraft) {
       applyDraft({ conditions: nextConditions });
       return;
     }
-    commitCandidate({ ...normalized, conditions: nextConditions }, editLabel, [`conditions[${index}].field`]);
+    commitCandidate({ ...normalized, conditions: nextConditions }, editLabel, [`conditions[${index}]`]);
   };
 
   const handleConditionOperatorChange = (index: number, operator: RuleConditionOperator) => {
+    if (operator === "regex" && pendingFieldEdit?.index === index) {
+      setPendingFieldEdit(null);
+    }
     if (conditions[index]?.operator === operator) return;
     const nextConditions = conditions.map((condition, i) => (i === index ? { ...condition, operator } : condition));
     if (isDraft) {
@@ -1575,94 +1682,148 @@ export function RuleInspectorBody({
         </div>
       )}
 
-      <SectionCard
-        title="匹配条件"
-        icon={<ListFilter size={14} aria-hidden="true" />}
-        right={
-          <SegmentGroup
-            size="sm"
-            ariaLabel="条件组合方式"
-            value={matchMode}
-            onChange={handleMatchModeChange}
-            options={MATCH_MODE_OPTIONS}
-          />
-        }
+      <div
+        ref={conditionsWrapperRef}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && pendingFieldEdit) {
+            e.preventDefault();
+            setPendingFieldEdit(null);
+          }
+        }}
       >
-        {conditions.length === 0 && !pendingCondition ? (
-          <span style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>
-            未配置任何条件，此规则不会命中任何标签页。
-          </span>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column" }}>
-            {conditions.map((condition, index) => (
-              <React.Fragment key={`${rule.id}_${condition.id || index}`}>
-                {index > 0 && <ConditionConnectorDivider connector={connector} />}
-                <ConditionRow
-                  indexNumber={index + 1}
-                  field={condition.field}
-                  operator={condition.operator}
-                  value={condition.value || ""}
-                  resetKey={rule.id}
-                  isNarrowLayout={isNarrowLayout}
-                  deleteDisabled={conditions.length <= 1}
-                  deleteTitle={conditions.length <= 1 ? "规则至少保留一条条件" : "删除条件"}
-                  deleteAriaLabel={`删除条件 ${index + 1}`}
-                  fieldAriaLabel={`条件 ${index + 1} 字段`}
-                  operatorAriaLabel={`条件 ${index + 1} 操作符`}
-                  valueAriaLabel={`条件 ${index + 1} 的值`}
-                  onFieldChange={(val) => handleConditionFieldChange(index, val)}
-                  onOperatorChange={(val) => handleConditionOperatorChange(index, val)}
-                  onValueCommit={(text) => handleConditionValueCommit(index, text)}
-                  onValueChangeText={(text) => handleDraftConditionValueInput(index, text)}
-                  onDelete={() => handleDeleteCondition(index)}
-                />
-              </React.Fragment>
-            ))}
+        <SectionCard
+          title="匹配条件"
+          icon={<ListFilter size={14} aria-hidden="true" />}
+          right={
+            <SegmentGroup
+              size="sm"
+              ariaLabel="条件组合方式"
+              value={matchMode}
+              onChange={handleMatchModeChange}
+              options={MATCH_MODE_OPTIONS}
+            />
+          }
+        >
+          {conditions.length === 0 && !pendingCondition ? (
+            <span style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>
+              未配置任何条件，此规则不会命中任何标签页。
+            </span>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column" }}>
+              {conditions.map((condition, index) => {
+                const isPendingTarget = !isDraft && pendingFieldEdit?.index === index;
+                const effectiveField: RuleConditionField = isPendingTarget ? pendingFieldEdit.field : condition.field;
+                const showDropdown =
+                  (effectiveField === "panel" || effectiveField === "container") && condition.operator !== "regex";
+                const dropdownValue = isPendingTarget ? TARGET_NONE : condition.value || TARGET_NONE;
 
-            {pendingCondition && (
-              <>
-                {conditions.length > 0 && <ConditionConnectorDivider connector={connector} />}
-                <ConditionRow
-                  isPending
-                  indexNumber={conditions.length + 1}
-                  field={pendingCondition.field}
-                  operator={pendingCondition.operator}
-                  value=""
-                  resetKey={`${rule.id}_pending`}
-                  isNarrowLayout={isNarrowLayout}
-                  deleteTitle="取消添加条件"
-                  deleteAriaLabel="取消添加条件"
-                  fieldAriaLabel="待添加条件字段"
-                  operatorAriaLabel="待添加条件操作符"
-                  valueAriaLabel="待添加条件的值"
-                  onFieldChange={(val) =>
-                    setPendingCondition((prev) => (prev ? { ...prev, field: val } : prev))
-                  }
-                  onOperatorChange={(val) =>
-                    setPendingCondition((prev) => (prev ? { ...prev, operator: val } : prev))
-                  }
-                  onValueCommit={handlePendingConditionCommit}
-                  onValueEscape={() => setPendingCondition(null)}
-                  onDelete={() => setPendingCondition(null)}
-                />
-              </>
-            )}
+                return (
+                  <React.Fragment key={`${rule.id}_${condition.id || index}`}>
+                    {index > 0 && <ConditionConnectorDivider connector={connector} />}
+                    <ConditionRow
+                      indexNumber={index + 1}
+                      field={effectiveField}
+                      operator={condition.operator}
+                      value={condition.value || ""}
+                      resetKey={rule.id}
+                      isNarrowLayout={isNarrowLayout}
+                      deleteDisabled={conditions.length <= 1}
+                      deleteTitle={conditions.length <= 1 ? "规则至少保留一条条件" : "删除条件"}
+                      deleteAriaLabel={`删除条件 ${index + 1}`}
+                      fieldAriaLabel={`条件 ${index + 1} 字段`}
+                      operatorAriaLabel={`条件 ${index + 1} 操作符`}
+                      valueAriaLabel={`条件 ${index + 1} 的值`}
+                      targetSelect={
+                        showDropdown
+                          ? {
+                              value: dropdownValue,
+                              options: resolveConditionTargetOptions(
+                                effectiveField,
+                                dropdownValue === TARGET_NONE ? "" : dropdownValue
+                              ),
+                              pending: isPendingTarget,
+                              pendingRef: isPendingTarget ? pendingFieldWrapRef : undefined,
+                              onChange: (val) => handleConditionTargetSelect(index, val),
+                            }
+                          : undefined
+                      }
+                      onFieldChange={(val) => handleConditionFieldChange(index, val)}
+                      onOperatorChange={(val) => handleConditionOperatorChange(index, val)}
+                      onValueCommit={(text) => handleConditionValueCommit(index, text)}
+                      onValueChangeText={(text) => handleDraftConditionValueInput(index, text)}
+                      onDelete={() => handleDeleteCondition(index)}
+                    />
+                  </React.Fragment>
+                );
+              })}
+
+              {pendingCondition && (
+                <>
+                  {conditions.length > 0 && <ConditionConnectorDivider connector={connector} />}
+                  <ConditionRow
+                    isPending
+                    indexNumber={conditions.length + 1}
+                    field={pendingCondition.field}
+                    operator={pendingCondition.operator}
+                    value={pendingCondition.value}
+                    resetKey={`${rule.id}_pending`}
+                    isNarrowLayout={isNarrowLayout}
+                    deleteTitle="取消添加条件"
+                    deleteAriaLabel="取消添加条件"
+                    fieldAriaLabel="待添加条件字段"
+                    operatorAriaLabel="待添加条件操作符"
+                    valueAriaLabel="待添加条件的值"
+                    targetSelect={
+                      (pendingCondition.field === "panel" || pendingCondition.field === "container") &&
+                      pendingCondition.operator !== "regex"
+                        ? {
+                            value: pendingCondition.value || TARGET_NONE,
+                            options: resolveConditionTargetOptions(pendingCondition.field, pendingCondition.value),
+                            onChange: (val) => {
+                              if (val === TARGET_NONE) return;
+                              handlePendingConditionCommit(val);
+                            },
+                          }
+                        : undefined
+                    }
+                    onFieldChange={(val) =>
+                      setPendingCondition((prev) => {
+                        if (!prev) return prev;
+                        const wasTarget = prev.field === "panel" || prev.field === "container";
+                        const isTarget = val === "panel" || val === "container";
+                        return {
+                          ...prev,
+                          field: val,
+                          value: (wasTarget || isTarget) && prev.field !== val ? "" : prev.value,
+                        };
+                      })
+                    }
+                    onOperatorChange={(val) =>
+                      setPendingCondition((prev) => (prev ? { ...prev, operator: val } : prev))
+                    }
+                    onValueCommit={handlePendingConditionCommit}
+                    onValueEscape={() => setPendingCondition(null)}
+                    onDelete={() => setPendingCondition(null)}
+                  />
+                </>
+              )}
+            </div>
+          )}
+          <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={handleAddCondition}
+              disabled={!isDraft && pendingCondition !== null}
+              title={!isDraft && pendingCondition ? "请先填写当前待添加条件" : "添加条件"}
+            >
+              <Plus size={12} aria-hidden="true" />
+              <span>添加条件</span>
+            </Button>
           </div>
-        )}
-        <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={handleAddCondition}
-            disabled={!isDraft && pendingCondition !== null}
-            title={!isDraft && pendingCondition ? "请先填写当前待添加条件" : "添加条件"}
-          >
-            <Plus size={12} aria-hidden="true" />
-            <span>添加条件</span>
-          </Button>
-        </div>
-      </SectionCard>
+        </SectionCard>
+      </div>
 
       <div
         ref={rangeWrapperRef}

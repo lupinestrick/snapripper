@@ -16,10 +16,11 @@ import { validateRules, type RuleValidationContext, type RuleValidationIssue } f
 import { toast } from "@/store/useFeedbackStore";
 import { isExemptUrl } from "@/utils/urlHelper";
 import { isGroupTab } from "@/services/snapshotParser";
+import { TARGET_NONE, buildConditionTargetOptions } from "./ruleCommitActions";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { UnifiedSelect } from "@/components/ui/select";
+import { UnifiedSelect, type UnifiedSelectOption } from "@/components/ui/select";
 import { X, Plus, Trash2, Check, Eye, Copy, GitMerge } from "lucide-react";
 
 interface RuleEditorModalProps {
@@ -99,13 +100,34 @@ export function RuleEditorModal({
     );
   }, [draft, snapshotTabs]);
 
+  const panelOptions = useMemo<UnifiedSelectOption[]>(
+    () => Object.entries(panels || {}).map(([id, p]: [string, any]) => ({ value: id, label: p?.name || id })),
+    [panels]
+  );
+  const containerOptions = useMemo<UnifiedSelectOption[]>(
+    () => Object.entries(containers || {}).map(([id, c]: [string, any]) => ({ value: id, label: c?.name || id })),
+    [containers]
+  );
+
   if (!isOpen || !draft) return null;
 
   const conditions = draft.conditions || [];
   const actionType: RuleActionType = draft.action?.type || "group";
 
   const handleUpdateCondition = (idx: number, partial: Partial<RuleCondition>) => {
-    const next = conditions.map((c, i) => (i === idx ? { ...c, ...partial } : c));
+    const next = conditions.map((c, i) => {
+      if (i !== idx) return c;
+      const merged = { ...c, ...partial };
+      if (partial.field && partial.field !== c.field) {
+        if (partial.field === "panel" || partial.field === "container") {
+          const validOptions = partial.field === "container" ? containerOptions : panelOptions;
+          if (!validOptions.some((opt) => opt.value === merged.value)) {
+            merged.value = "";
+          }
+        }
+      }
+      return merged;
+    });
     setDraft({ ...draft, conditions: next });
   };
 
@@ -408,17 +430,36 @@ export function RuleEditorModal({
                     ]}
                   />
 
-                  <Input
-                    type="text"
-                    value={cond.value}
-                    onChange={(e) => handleUpdateCondition(idx, { value: e.target.value })}
-                    placeholder={
-                      cond.operator === "regex"
-                        ? "正则表达式"
-                        : "值（多值用逗号分隔）"
-                    }
-                    style={{ fontSize: "0.76rem", padding: "0.32rem 0.55rem" }}
-                  />
+                  {(cond.field === "panel" || cond.field === "container") && cond.operator !== "regex" ? (
+                    <UnifiedSelect
+                      value={cond.value || TARGET_NONE}
+                      onChange={(val) =>
+                        handleUpdateCondition(idx, { value: val === TARGET_NONE ? "" : val })
+                      }
+                      controlWidth="100%"
+                      ariaLabel={`条件 ${idx + 1} 的值`}
+                      options={buildConditionTargetOptions(
+                        cond.field,
+                        cond.field === "container" ? containerOptions : panelOptions,
+                        cond.value,
+                        panels,
+                        containers
+                      )}
+                    />
+                  ) : (
+                    <Input
+                      type="text"
+                      value={cond.value}
+                      onChange={(e) => handleUpdateCondition(idx, { value: e.target.value })}
+                      aria-label={`条件 ${idx + 1} 的值`}
+                      placeholder={
+                        cond.operator === "regex"
+                          ? "正则表达式"
+                          : "值（多值用逗号分隔）"
+                      }
+                      style={{ fontSize: "0.76rem", padding: "0.32rem 0.55rem" }}
+                    />
+                  )}
 
                   <Button
                     type="button"

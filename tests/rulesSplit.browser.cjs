@@ -1038,6 +1038,59 @@ async function main() {
     });
   });
 
+  await check("11c. panel condition uses dropdown selector for existing and pending conditions", async () => {
+    await selectRule(page, "broad");
+    await page.getByRole("button", { name: "条件 1 字段", exact: true }).click();
+    await page.getByRole("menuitem", { name: "来源面板", exact: true }).click();
+
+    const pendingCondTarget = page.locator('[data-pending-condition-target="true"]');
+    await pendingCondTarget.waitFor();
+    assert.equal((await savedRule(page, "broad")).conditions[0].field, "domain", "pending field edit not committed yet");
+
+    await pendingCondTarget.locator("button").first().click();
+    await page.getByRole("option", { name: "Research", exact: true }).click();
+    await waitUntil(
+      async () => {
+        const c = (await savedRule(page, "broad")).conditions[0];
+        return c.field === "panel" && c.value === "research";
+      },
+      { message: "condition 1 committed with panel research" }
+    );
+
+    const undoButton = page.getByRole("button", { name: "撤销规则操作", exact: true });
+    await undoButton.waitFor();
+    await undoButton.click();
+    await waitUntil(
+      async () => {
+        const c = (await savedRule(page, "broad")).conditions[0];
+        return c.field === "domain" && c.value === "github.com";
+      },
+      { message: "condition 1 restored after panel undo" }
+    );
+
+    // Pending new condition: switch to 来源面板 and pick Main to commit immediately.
+    await page.getByRole("button", { name: "添加条件", exact: true }).click();
+    const pendingRow = page.locator('[data-pending-condition="true"]');
+    await pendingRow.waitFor();
+    await page.getByRole("button", { name: "待添加条件字段", exact: true }).click();
+    await page.getByRole("menuitem", { name: "来源面板", exact: true }).click();
+    await pendingRow.getByRole("combobox", { name: "待添加条件的值", exact: true }).click();
+    await page.getByRole("option", { name: "Main", exact: true }).click();
+    await waitUntil(
+      async () => ((await savedRule(page, "broad"))?.conditions || []).length === 2,
+      { message: "pending panel condition committed on select" }
+    );
+    const addedCond = (await savedRule(page, "broad")).conditions[1];
+    assert.equal(addedCond.field, "panel");
+    assert.equal(addedCond.value, "main");
+    await undoButton.waitFor();
+    await undoButton.click();
+    await waitUntil(
+      async () => ((await savedRule(page, "broad"))?.conditions || []).length === 1,
+      { message: "pending panel condition removed after undo" }
+    );
+  });
+
   await check("12. sample title click opens hop-up", async () => {
     await selectRule(page, "broad");
     const samplesSection = sectionCard(page, "命中示例");

@@ -14,6 +14,50 @@ import {
 import { useConfigStore } from "@/store/useConfigStore";
 import { useRulesUndoStore } from "@/store/useRulesUndoStore";
 
+export const TARGET_NONE = "__none__";
+
+export interface TargetSelectOption {
+  value: string;
+  label: string;
+}
+
+/** Build dropdown options preserving any existing custom/legacy value when not present in base options. */
+export function buildTargetOptions(
+  base: readonly TargetSelectOption[],
+  current: string,
+  fallbackLabel: string,
+  placeholderLabel: string
+): TargetSelectOption[] {
+  const options: TargetSelectOption[] = [{ value: TARGET_NONE, label: placeholderLabel }, ...base];
+  if (current && !options.some((option) => option.value === current)) {
+    options.push({ value: current, label: fallbackLabel || current });
+  }
+  return options;
+}
+
+/** Build dropdown options for `panel` or `container` rule conditions. */
+export function buildConditionTargetOptions(
+  field: "panel" | "container",
+  base: readonly TargetSelectOption[],
+  currentValue: string,
+  panels?: Record<string, { name?: string }>,
+  containers?: Record<string, { name?: string }>
+): TargetSelectOption[] {
+  const isContainer = field === "container";
+  const placeholder =
+    base.length === 0
+      ? isContainer
+        ? "暂无可用容器（请载入快照）"
+        : "暂无可用面板（请载入快照）"
+      : isContainer
+        ? "选择容器..."
+        : "选择面板...";
+  const fallback = isContainer
+    ? containers?.[currentValue]?.name || currentValue
+    : panels?.[currentValue]?.name || currentValue;
+  return buildTargetOptions(base, currentValue, fallback, placeholder);
+}
+
 export const RULE_COLOR_SWATCHES: string[] = [
   "#3b82f6",
   "#10b981",
