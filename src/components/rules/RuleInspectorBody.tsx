@@ -626,36 +626,53 @@ function ThresholdStepper({ ruleId, value, safeValue, onStep, onCommit, onChange
     setStepError(null);
   }, [ruleId]);
 
-  const decDisabled = safeValue <= MIN_THRESHOLD;
-  const incDisabled = safeValue >= MAX_THRESHOLD;
+  const errorDisplay = useMemo<InlineErrorDisplay>(
+    () => ({ kind: "external", onChange: setStepError }),
+    []
+  );
+
+  const controls: readonly { delta: -1 | 1; label: string; isDisabled: boolean; icon: React.ReactNode }[] = [
+    {
+      delta: -1,
+      label: "减少阈值",
+      isDisabled: safeValue <= MIN_THRESHOLD,
+      icon: <Minus size={12} aria-hidden="true" />,
+    },
+    {
+      delta: 1,
+      label: "增加阈值",
+      isDisabled: safeValue >= MAX_THRESHOLD,
+      icon: <Plus size={12} aria-hidden="true" />,
+    },
+  ];
+
+  const renderStepButton = (control: (typeof controls)[number]) => (
+    <button
+      type="button"
+      className="sr-stepper-btn"
+      aria-label={control.label}
+      title={control.label}
+      disabled={control.isDisabled}
+      onClick={() => {
+        setStepError(null);
+        onStep(control.delta);
+      }}
+    >
+      {control.icon}
+    </button>
+  );
 
   return (
     <div style={{ display: "inline-flex", flexDirection: "column", gap: "0.18rem", alignItems: "flex-start" }}>
-      <div
-        className="sr-stepper"
-        style={stepError ? { borderColor: "var(--danger)" } : undefined}
-      >
-        <button
-          type="button"
-          className="sr-stepper-btn"
-          aria-label="减少阈值"
-          title="减少阈值"
-          disabled={decDisabled}
-          onClick={() => {
-            setStepError(null);
-            onStep(-1);
-          }}
-        >
-          <Minus size={12} aria-hidden="true" />
-        </button>
+      <div className="sr-stepper" style={stepError ? { borderColor: "var(--danger)" } : undefined}>
+        {renderStepButton(controls[0])}
         <span aria-hidden="true" style={STEPPER_DIVIDER_STYLE} />
         <InlineCommitNumberInput
           key={ruleId}
           value={value}
           onCommit={onCommit}
           onChangeValue={onChangeValue}
-          onErrorChange={setStepError}
-          hideInlineError
+          errorDisplay={errorDisplay}
           ariaLabel="成组阈值"
           placeholder={`${MIN_THRESHOLD}-${MAX_THRESHOLD}`}
           title={`最低成组数量（${MIN_THRESHOLD}–${MAX_THRESHOLD} 的整数）`}
@@ -675,25 +692,38 @@ function ThresholdStepper({ ruleId, value, safeValue, onStep, onCommit, onChange
           }}
         />
         <span aria-hidden="true" style={STEPPER_DIVIDER_STYLE} />
-        <button
-          type="button"
-          className="sr-stepper-btn"
-          aria-label="增加阈值"
-          title="增加阈值"
-          disabled={incDisabled}
-          onClick={() => {
-            setStepError(null);
-            onStep(1);
-          }}
-        >
-          <Plus size={12} aria-hidden="true" />
-        </button>
+        {renderStepButton(controls[1])}
       </div>
       {stepError && (
         <span role="alert" style={{ fontSize: "0.66rem", lineHeight: 1.35, color: "var(--danger)" }}>
           {stepError}
         </span>
       )}
+    </div>
+  );
+}
+
+interface TargetSelectFieldProps {
+  label: string;
+  value: string;
+  options: UnifiedSelectOption[];
+  isPending: boolean;
+  wrapRef: React.RefObject<HTMLSpanElement | null>;
+  onChange: (value: string) => void;
+}
+
+function TargetSelectField({ label, value, options, isPending, wrapRef, onChange }: TargetSelectFieldProps) {
+  return (
+    <div style={FIELD_BLOCK_STYLE}>
+      <span style={FIELD_LABEL_STYLE}>{label}</span>
+      <span
+        ref={wrapRef}
+        data-pending-target={isPending ? "true" : undefined}
+        title={label}
+        style={{ display: "inline-flex", minWidth: 0 }}
+      >
+        <UnifiedSelect value={value} onChange={onChange} options={options} controlWidth="190px" />
+      </span>
     </div>
   );
 }
@@ -912,6 +942,12 @@ function SampleHitButton({ title, enabled, onClick }: { title: string; enabled: 
   );
 }
 
+type InlineErrorDisplay =
+  | { kind: "inline" }
+  | { kind: "external"; onChange: (error: string | null) => void };
+
+const INLINE_ERROR_DISPLAY: InlineErrorDisplay = { kind: "inline" };
+
 interface InlineCommitInputProps {
   value: string;
   onCommit: (text: string) => string | null;
@@ -927,8 +963,7 @@ interface InlineCommitInputProps {
   title?: string;
   onEscape?: () => void;
   onChangeText?: (text: string) => void;
-  onErrorChange?: (error: string | null) => void;
-  hideInlineError?: boolean;
+  errorDisplay?: InlineErrorDisplay;
   resetKey?: string | number;
 }
 
@@ -947,8 +982,7 @@ function InlineCommitInput({
   title,
   onEscape,
   onChangeText,
-  onErrorChange,
-  hideInlineError,
+  errorDisplay = INLINE_ERROR_DISPLAY,
   resetKey,
 }: InlineCommitInputProps) {
   const [text, setText] = useState(value);
@@ -956,10 +990,11 @@ function InlineCommitInput({
   const inputRef = useRef<HTMLInputElement>(null);
   const focusedRef = useRef(false);
   const skipNextBlurCommitRef = useRef(false);
+  const isExternalError = errorDisplay.kind === "external";
 
   const updateError = (nextError: string | null) => {
     setError(nextError);
-    onErrorChange?.(nextError);
+    if (errorDisplay.kind === "external") errorDisplay.onChange(nextError);
   };
 
   // External value changes (undo / merge / parent update) sync when not focused.
@@ -1039,10 +1074,10 @@ function InlineCommitInput({
           fontSize: "0.76rem",
           padding: "0.28rem 0.55rem",
           ...style,
-          ...(error && !hideInlineError ? { borderColor: "var(--danger)" } : null),
+          ...(error && !isExternalError ? { borderColor: "var(--danger)" } : null),
         }}
       />
-      {error && !hideInlineError && (
+      {error && !isExternalError && (
         <span role="alert" style={{ fontSize: "0.66rem", lineHeight: 1.35, color: "var(--danger)", overflowWrap: "anywhere" }}>
           {error}
         </span>
@@ -1055,8 +1090,7 @@ interface InlineCommitNumberInputProps {
   value: number;
   onCommit: (value: number) => string | null;
   onChangeValue?: (value: number) => void;
-  onErrorChange?: (error: string | null) => void;
-  hideInlineError?: boolean;
+  errorDisplay?: InlineErrorDisplay;
   ariaLabel?: string;
   placeholder?: string;
   title?: string;
@@ -1069,8 +1103,7 @@ function InlineCommitNumberInput({
   value,
   onCommit,
   onChangeValue,
-  onErrorChange,
-  hideInlineError,
+  errorDisplay,
   ariaLabel,
   placeholder,
   title,
@@ -1099,8 +1132,7 @@ function InlineCommitNumberInput({
             }
           : undefined
       }
-      onErrorChange={onErrorChange}
-      hideInlineError={hideInlineError}
+      errorDisplay={errorDisplay}
       placeholder={placeholder}
       ariaLabel={ariaLabel}
       title={title}
@@ -1917,48 +1949,32 @@ export function RuleInspectorBody({
               <div
                 style={{
                   display: "flex",
-                  alignItems: "flex-end",
+                  alignItems: "flex-start",
                   flexWrap: "wrap",
                   gap: "0.65rem 1rem",
                   paddingTop: "0.1rem",
                 }}
               >
                 {scopeValue !== "all" && (
-                  <div style={FIELD_BLOCK_STYLE}>
-                    <span style={FIELD_LABEL_STYLE}>{scopeValue === "container" ? "作用域容器" : "作用域面板"}</span>
-                    <span
-                      ref={scopeTargetWrapRef}
-                      data-pending-target={!isDraft && pendingScope ? "true" : undefined}
-                      title={scopeValue === "container" ? "作用域容器" : "作用域面板"}
-                      style={{ display: "inline-flex", minWidth: 0 }}
-                    >
-                      <UnifiedSelect
-                        value={scopeTargetValue}
-                        onChange={handleScopeTargetChange}
-                        options={scopeTargetOptions}
-                        controlWidth="190px"
-                      />
-                    </span>
-                  </div>
+                  <TargetSelectField
+                    label={scopeValue === "container" ? "作用域容器" : "作用域面板"}
+                    value={scopeTargetValue}
+                    options={scopeTargetOptions}
+                    isPending={!isDraft && Boolean(pendingScope)}
+                    wrapRef={scopeTargetWrapRef}
+                    onChange={handleScopeTargetChange}
+                  />
                 )}
 
                 {requiresTargetPanel && (
-                  <div style={FIELD_BLOCK_STYLE}>
-                    <span style={FIELD_LABEL_STYLE}>目标面板</span>
-                    <span
-                      ref={actionTargetWrapRef}
-                      data-pending-target={!isDraft && pendingAction ? "true" : undefined}
-                      title="目标面板"
-                      style={{ display: "inline-flex", minWidth: 0 }}
-                    >
-                      <UnifiedSelect
-                        value={actionTargetValue}
-                        onChange={handleActionTargetChange}
-                        options={actionTargetOptions}
-                        controlWidth="190px"
-                      />
-                    </span>
-                  </div>
+                  <TargetSelectField
+                    label="目标面板"
+                    value={actionTargetValue}
+                    options={actionTargetOptions}
+                    isPending={!isDraft && Boolean(pendingAction)}
+                    wrapRef={actionTargetWrapRef}
+                    onChange={handleActionTargetChange}
+                  />
                 )}
 
                 {isGrouping && (
@@ -1979,9 +1995,12 @@ export function RuleInspectorBody({
                   <span
                     style={{
                       ...TINY_MUTED,
-                      lineHeight: "30px",
-                      marginLeft:
-                        scopeValue === "all" && !requiresTargetPanel && !isNarrowLayout ? "auto" : undefined,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      minHeight: 30,
+                      lineHeight: 1.45,
+                      alignSelf: "flex-end",
+                      marginLeft: isNarrowLayout ? undefined : "auto",
                     }}
                   >
                     {rangeCaption}

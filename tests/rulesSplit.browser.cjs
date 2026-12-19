@@ -522,10 +522,14 @@ async function main() {
       assert.ok(leftHeader && leftHeader.height > 40, `left header missing at ${width}x${height}`);
       assert.ok(rightHeader && rightHeader.height >= 48, `right header missing at ${width}x${height}`);
       assert.equal(await inspector(page).locator('[data-band="2"]').count(), 0, "right band 2 should be removed");
-      const scopeSeg = await inspector(page).locator('[aria-label="适用范围"]').boundingBox();
-      const actionSeg = await inspector(page).locator('[aria-label="执行动作"]').boundingBox();
+      const scopeGroupBox = await inspector(page).locator('[aria-label="适用范围"]').boundingBox();
+      const actionGroupBox = await inspector(page).locator('[aria-label="执行动作"]').boundingBox();
+      const rowAlignmentTolerancePx = 2;
       assert.ok(
-        scopeSeg && actionSeg && Math.abs(scopeSeg.y - actionSeg.y) < 2 && scopeSeg.x < actionSeg.x,
+        scopeGroupBox &&
+          actionGroupBox &&
+          Math.abs(scopeGroupBox.y - actionGroupBox.y) < rowAlignmentTolerancePx &&
+          scopeGroupBox.x < actionGroupBox.x,
         `scope and action should sit side-by-side at ${width}x${height}`
       );
       console.log(`  headers @${width}x${height}: L=${leftHeader.height} R=${rightHeader.height}`);
