@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
 import { computeSnapshotDiff } from "@/services/diffEngine";
@@ -24,9 +24,18 @@ import {
 } from "@/services/aiTaggingService";
 import { toast } from "@/store/useFeedbackStore";
 import { PanelDiffResult, SideberySnapshot } from "@/types/sidebery";
-import { ClusterGranularity, ClusterCompressionReport } from "@/types/ai";
+import {
+  CLUSTER_POLICY_PRESETS,
+  ClusterGranularity,
+  ClusterCompressionReport,
+  ClusterPolicy,
+  matchClusterPolicyPreset,
+  normalizeClusterPolicy,
+} from "@/types/ai";
 import { DiffHopupModal } from "./DiffHopupModal";
 import { DiffSettingsModal } from "./DiffSettingsModal";
+import { ClusterSettingsModal } from "./ClusterSettingsModal";
+import { MicroClusterInspectorModal } from "./MicroClusterInspectorModal";
 import { flattenTabTree } from "@/services/snapshotParser";
 import { getDuplicateUrlSet } from "@/services/treeOperations";
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
@@ -38,6 +47,7 @@ import { SwitchRow } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SegmentGroup } from "@/components/ui/segment-group";
+import { ProcessBentoView } from "./ProcessBentoView";
 import {
   Trash2,
   FolderPlus,
@@ -118,6 +128,7 @@ export function ProcessPage() {
     setActivePage,
     uiSettings, setUISettings,
     aiTaggingConfig,
+    setAITaggingConfig,
     aiConfig,
     aiCallSettings,
     aiUsageStats,
@@ -134,11 +145,31 @@ export function ProcessPage() {
   const [acceptedMerges, setAcceptedMerges] = useState<number[]>([]);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [clusterSettings, setClusterSettings] = useState<"local" | "ai" | null>(null);
+  const [clusterInspectorOpen, setClusterInspectorOpen] = useState(false);
+  const [processRefineNames, setProcessRefineNames] = useState<Map<string, string>>(() => new Map());
+  const [processManualNames, setProcessManualNames] = useState<Map<string, string>>(() => new Map());
+  const [processExcludedClusterIds, setProcessExcludedClusterIds] = useState<string[]>([]);
   const [nameEdits, setNameEdits] = useState(new Map<string, string>());
   const [syncTagsOnRefineApply, setSyncTagsOnRefineApply] = useState(true);
   const [tailSelection, setTailSelection] = useState<{ parent: ClusterCompressionReport; id: string } | null>(null);
   const [appliedNotification, setAppliedNotification] = useState<string | null>(null);
-  const [clusterGranularity, setClusterGranularity] = useState<ClusterGranularity>("balanced");
+  const clusterPolicy = useMemo(
+    () => normalizeClusterPolicy(uiSettings.clusterPolicy),
+    [uiSettings.clusterPolicy]
+  );
+  const matchedClusterPreset = matchClusterPolicyPreset(clusterPolicy);
+  const clusterGranularity: ClusterGranularity =
+    matchedClusterPreset === "custom" ? "balanced" : matchedClusterPreset;
+  const isCustomClusterPolicy = matchedClusterPreset === "custom";
+  const setClusterGranularity = (g: ClusterGranularity) => {
+    setUISettings({ clusterPolicy: { ...CLUSTER_POLICY_PRESETS[g] } });
+  };
+  const setClusterPolicy = (next: ClusterPolicy) => {
+    setUISettings({ clusterPolicy: normalizeClusterPolicy(next) });
+  };
+  const includeTailInRefine = Boolean(uiSettings.refineIncludeTailClusters);
+  const protectHubDomains = uiSettings.refineProtectHubDomains ?? true;
+  const defaultSyncTagsOnRefine = uiSettings.refineDefaultSyncTags ?? true;
   const [activePresetId, setActivePresetId] = useState<PipelinePresetId | null>("cleanup");
 
   const [pipeline, setPipeline] = useState<PipelineStepState>({
@@ -180,6 +211,10 @@ export function ProcessPage() {
 
   const scopedTabs = useMemo(() => selectRefineTabs(allTabs, processScope, activePanelId, selectedProcessPanelIds),
     [allTabs, processScope, activePanelId, selectedProcessPanelIds]);
+  const tabById = useMemo(
+    () => new Map(allTabs.map((t) => [String(t.id), t])),
+    [allTabs]
+  );
   const couplingEnabled = aiTaggingConfig?.clusterCoupling ?? true;
   const architectTagSignals = useMemo(
     () => buildArchitectTagSignals(scopedTabs, aiTabTags, aiTaggingConfig, { enabled: true }),
@@ -187,8 +222,34 @@ export function ProcessPage() {
   );
   const effectiveTopicTags = couplingEnabled ? architectTagSignals.topicTagsByTab : undefined;
   const clusterReport = useMemo(() => rawSnapshot && scopedTabs.length
-    ? clusterSnapshotTabs(scopedTabs, rawSnapshot.panels, clusterGranularity, effectiveTopicTags) : null,
-    [rawSnapshot, scopedTabs, clusterGranularity, effectiveTopicTags]);
+    ? clusterSnapshotTabs(scopedTabs, rawSnapshot.panels, clusterGranularity, effectiveTopicTags, clusterPolicy) : null,
+    [rawSnapshot, scopedTabs, clusterGranularity, effectiveTopicTags, clusterPolicy]);
+  useEffect(() => {
+    setProcessRefineNames(new Map());
+    setProcessManualNames(new Map());
+    setProcessExcludedClusterIds([]);
+  }, [clusterReport]);
+  const effectiveClusterReport = useMemo<ClusterCompressionReport | null>(() => {
+    if (!clusterReport) return null;
+    const hasOverrides =
+      processRefineNames.size > 0 ||
+      processManualNames.size > 0 ||
+      processExcludedClusterIds.length > 0;
+    if (!hasOverrides) return clusterReport;
+    const excludedSet = new Set(processExcludedClusterIds);
+    const nextClusters = clusterReport.clusters
+      .filter((c) => !excludedSet.has(c.id))
+      .map((c) => {
+        const overrideName = processManualNames.get(c.id) ?? processRefineNames.get(c.id);
+        return overrideName ? { ...c, labelHint: overrideName } : c;
+      });
+    const nonExemptCount = nextClusters.reduce((sum, c) => sum + c.tabCount, 0);
+    return {
+      ...clusterReport,
+      clusters: nextClusters,
+      nonExemptCount,
+    };
+  }, [clusterReport, processRefineNames, processManualNames, processExcludedClusterIds]);
   const tailReport = useMemo(() => tailSelection && clusterReport === tailSelection.parent
     ? inspectTailCluster(clusterReport, tailSelection.id, scopedTabs, rawSnapshot?.panels, effectiveTopicTags) : null,
     [clusterReport, tailSelection, scopedTabs, rawSnapshot, effectiveTopicTags]);
@@ -204,9 +265,10 @@ export function ProcessPage() {
         existingTabTags: aiTabTags,
         taggingConfig: aiTaggingConfig,
         tabs: scopedTabs,
+        protectHubDomains,
       }
     );
-  }, [refineSession, acceptedMerges, nameEdits, effectiveTopicTags, aiTabTags, aiTaggingConfig, scopedTabs]);
+  }, [refineSession, acceptedMerges, nameEdits, effectiveTopicTags, aiTabTags, aiTaggingConfig, scopedTabs, protectHubDomains]);
 
   if (!rawSnapshot) {
     return (
@@ -257,8 +319,13 @@ export function ProcessPage() {
   const totalTabs = allTabs.length;
   const activeRulesCount = rulesSettings.rules.filter((r) => r.enabled).length;
   const multiTabClustersCount =
-    (clusterReport && localMicroClusters(clusterReport))?.filter((c) => c.tabCount >= 2 && c.cohesionReason !== "tail_misc")
-      .length || 0;
+    (clusterReport && localMicroClusters(clusterReport))?.filter(
+      (c) => c.tabCount >= clusterPolicy.minClusterSize && c.cohesionReason !== "tail_misc"
+    ).length || 0;
+  const tailTabCount =
+    clusterReport?.clusters
+      .filter((c) => c.cohesionReason === "tail_misc")
+      .reduce((sum, c) => sum + c.tabCount, 0) || 0;
 
   const panelsList = rawSnapshot.panels
     ? Object.entries(rawSnapshot.panels).map(([id, p]) => ({ id, name: p.name || id }))
@@ -271,7 +338,9 @@ export function ProcessPage() {
         ? `已选 ${selectedProcessPanelIds.length} 面板`
         : "全部面板";
   const scopedTabCount = scopedTabs.length;
-  const refineCount = clusterReport ? refineCandidates(clusterReport).length : 0;
+  const refineCount = clusterReport
+    ? refineCandidates(clusterReport, { includeTailClusters: includeTailInRefine }).length
+    : 0;
 
   const runDiffComputation = (
     options: PipelineStepState,
@@ -305,6 +374,9 @@ export function ProcessPage() {
         domainMergeConfig: currentConfig.domainMergeConfig,
         enableLocalCluster: options.enableLocalCluster,
         clusterGranularity: granularityOverride ?? clusterGranularity,
+        clusterPolicy: granularityOverride
+          ? { ...CLUSTER_POLICY_PRESETS[granularityOverride], protectGroupSubtrees: clusterPolicy.protectGroupSubtrees, protectTreeSubtrees: clusterPolicy.protectTreeSubtrees }
+          : clusterPolicy,
         enableAICategorize: options.enableAI,
         aiClassificationMap: aiMap,
         aiCategoryNames: aiCats,
@@ -327,7 +399,7 @@ export function ProcessPage() {
   };
 
   const handleRunAIClusterRefine = async (report: ClusterCompressionReport | null, steps?: PipelineStepState) => {
-    if (!rawSnapshot || isRefiningClusters || !clusterReport || !report || !refineCandidates(report).length) return;
+    if (!rawSnapshot || isRefiningClusters || !clusterReport || !report || !refineCandidates(report, { includeTailClusters: includeTailInRefine }).length) return;
     const scopeKey = currentScopeKey();
     const currentConfig = useConfigStore.getState();
     const limitCheck = checkAICallLimits(currentConfig.aiCallSettings, currentConfig.aiUsageStats);
@@ -346,6 +418,7 @@ export function ProcessPage() {
         currentConfig.uiSettings,
         {
           topicTagsByTab: effectiveTopicTags,
+          includeTailClusters: includeTailInRefine,
           onUsage: (u) => {
             usageRecorded = true;
             currentConfig.recordAIUsage(u);
@@ -365,7 +438,10 @@ export function ProcessPage() {
       setRefineSession({ base: rawSnapshot, scopeKey, report, parentReport: clusterReport, plan, steps, cachedAssignments });
       setAcceptedMerges([]);
       setNameEdits(new Map());
-      setSyncTagsOnRefineApply(currentConfig.aiTaggingConfig?.clusterCoupling ?? true);
+      setSyncTagsOnRefineApply(
+        Boolean(currentConfig.aiTaggingConfig?.clusterCoupling ?? true) &&
+          (currentConfig.uiSettings.refineDefaultSyncTags ?? true)
+      );
       setDiffModalOpen(false);
       setClusterSettings(null);
       setReviewOpen(true);
@@ -956,257 +1032,134 @@ export function ProcessPage() {
 
       {/* Scrollable Body */}
       <div style={{ flex: 1, overflowY: "auto", minHeight: 0 }}>
-        <div style={{ padding: "1.25rem 2rem 3rem", maxWidth: "920px", margin: "0 auto" }}>
-
-      {/* Compact Telemetry + Quick Strategy Strip */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          flexWrap: "wrap",
-          gap: "0.75rem",
-          padding: "0.65rem 1rem",
-          borderRadius: "0.75rem",
-          backgroundColor: "var(--bg-surface)",
-          border: "1px solid var(--border-subtle)",
-          marginBottom: "1rem",
-          fontSize: "0.78rem",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "1rem" }}>
-          <span>
-            标签 <strong style={{ color: "var(--text-main)", fontVariantNumeric: "tabular-nums" }}>{totalTabs}</strong>
-          </span>
-          <span>
-            重复{" "}
-            <strong style={{ color: totalDuplicateTabs > 0 ? "var(--danger)" : "var(--success)", fontVariantNumeric: "tabular-nums" }}>
-              {totalDuplicateTabs}
-            </strong>
-          </span>
-          <span>
-            规则 <strong style={{ color: "var(--text-main)", fontVariantNumeric: "tabular-nums" }}>{activeRulesCount}</strong>
-          </span>
-          <span>
-            微簇 <strong style={{ color: "var(--accent-text)", fontVariantNumeric: "tabular-nums" }}>{multiTabClustersCount}</strong>
-          </span>
-        </div>
-
-        <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
-          {[
-            {
-              label: "跨面板聚合",
-              active: crossPanelMerge,
-              onClick: () => setCrossPanelMerge(!crossPanelMerge),
-            },
-            {
-              label: "原生折叠组",
-              active: createGroupTabs,
-              onClick: () => setCreateGroupTabs(!createGroupTabs),
-            },
-          ].map((opt) => (
-            <button
-              key={opt.label}
-              type="button"
-              onClick={opt.onClick}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "0.28rem",
-                padding: "2px 8px",
-                borderRadius: "9999px",
-                fontSize: "var(--font-caption)",
-                border: "1px solid",
-                borderColor: opt.active ? "var(--accent-border)" : "var(--border-subtle)",
-                backgroundColor: opt.active ? "var(--accent-subtle)" : "var(--bg-card)",
-                color: opt.active ? "var(--accent-text)" : "var(--text-muted)",
-                cursor: "pointer",
-                transition: "all 0.12s ease",
-              }}
-            >
-              <Check size={10} style={{ opacity: opt.active ? 1 : 0.25 }} />
-              <span>{opt.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Applied Notification */}
-      {appliedNotification && (
         <div
-          className="sr-popover-in"
           style={{
-            padding: "0.6rem 1rem",
-            borderRadius: "0.75rem",
-            backgroundColor: "var(--success-subtle)",
-            border: "1px solid var(--success-border)",
-            marginBottom: "1rem",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "0.75rem",
+            padding: "1.25rem 2rem 3rem",
+            maxWidth: "1060px",
+            margin: "0 auto",
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.82rem" }}>
-            <CheckCircle2 size={15} style={{ color: "var(--success)" }} />
-            <span>{appliedNotification}</span>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
-            <Button variant="solid" size="xs" pill onClick={() => setActivePage("workbench")}>
-              查看工作台
-            </Button>
-            <Button
-              variant="ghost"
-              size="xs"
-              pill
-              onClick={() => setAppliedNotification(null)}
-              style={{ padding: "4px" }}
-            >
-              <X size={13} />
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* Standalone Feature Cards (Click directly to preview & apply) */}
-      <div className="sr-cq">
-        <div
-          className="sr-grid-balanced"
-          style={{ gap: "0.85rem" }}
-        >
-        {[
-          ...pipelineRows.slice(0, 4),
-          {
-            key: "refine" as const,
-            title: "AI 微簇精炼",
-            icon: <Sparkles size={16} />,
-            description: "为当前范围的微簇命名，可选合并建议，确认后再应用。",
-            badge: <Badge variant="subtle" size="sm">{isRefiningClusters ? "精炼中…" : `${refineCount} 个摘要`}</Badge>,
-            disabled: refineUnavailable,
-          },
-          ...(aiTaggingConfig?.enabled
-            ? [
-                {
-                  key: "tagGroup" as const,
-                  title: "AI 标签建组",
-                  icon: <Tag size={16} />,
-                  description: couplingEnabled
-                    ? "结合微簇先验命名高纯度簇，再定向补标长尾页并按主标签建组预览。"
-                    : "按设置中的固定词表逐页打标，再按主标签自动区分并建组预览。",
-                  badge: (
-                    <Badge variant="subtle" size="sm">
-                      {isRefiningClusters
-                        ? "簇先验中…"
-                        : isRunningTagGroup
-                          ? aiTaggingTask.phase === "verify"
-                            ? "复核中…"
-                            : "打标中…"
-                          : Object.keys(aiTabTags || {}).length > 0
-                            ? `已打标 ${Object.keys(aiTabTags || {}).length} 页`
-                            : couplingEnabled
-                              ? aiTaggingConfig?.verifyLowConfidenceTags
-                                ? "三阶自检打标"
-                                : "双相打标建组"
-                              : "点击打标并建组"}
-                    </Badge>
-                  ),
-                  disabled: !rawSnapshot || isRunningTagGroup || isRefiningClusters,
-                },
-              ]
-            : []),
-          ...pipelineRows.slice(4),
-        ].map((row) => {
-          const isAICardNoCache = row.key === "enableAI" && !aiProcessedCache;
-          const card = (
-            <button
-              key={row.key}
-              type="button"
-              disabled={row.disabled && !isAICardNoCache}
-              onClick={() => {
-                if (isAICardNoCache) {
-                  setActivePage("ai");
-                } else if (row.key === "refine") {
-                  void handleRunAIClusterRefine(clusterReport);
-                } else if (row.key === "tagGroup") {
-                  void handleRunAITagGrouping();
-                } else if (!row.disabled) {
-                  runDiffComputation({
-                    enableDedup: row.key === "enableDedup",
-                    enableRules: row.key === "enableRules",
-                    enableDomainMerge: row.key === "enableDomainMerge",
-                    enableLocalCluster: row.key === "enableLocalCluster",
-                    enableAI: row.key === "enableAI",
-                  });
-                }
-              }}
+          {appliedNotification && (
+            <div
+              className="sr-popover-in"
               style={{
-                padding: "1rem 1.1rem",
-                textAlign: "left",
-                color: "var(--text-main)",
-                opacity: row.disabled && !isAICardNoCache ? 0.6 : 1,
-                borderRadius: "0.9rem",
-                border: "1px solid var(--border-card)",
-                backgroundColor: "var(--bg-surface)",
+                padding: "0.6rem 1rem",
+                borderRadius: "0.75rem",
+                backgroundColor: "var(--success-subtle)",
+                border: "1px solid var(--success-border)",
+                marginBottom: "1rem",
                 display: "flex",
-                flexDirection: "column",
+                alignItems: "center",
                 justifyContent: "space-between",
-                gap: "0.85rem",
-                cursor: "pointer",
-                transition: "border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease",
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.borderColor = "var(--accent-border)";
-                e.currentTarget.style.backgroundColor = "var(--bg-card)";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.borderColor = "var(--border-card)";
-                e.currentTarget.style.backgroundColor = "var(--bg-surface)";
+                gap: "0.75rem",
               }}
             >
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", minWidth: 0 }}>
-                    <span
-                      style={{
-                        width: "30px",
-                        height: "30px",
-                        borderRadius: "9999px",
-                        backgroundColor: row.disabled ? "var(--bg-subtle)" : "var(--accent-subtle)",
-                        color: row.disabled ? "var(--text-muted)" : "var(--accent)",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        flexShrink: 0,
-                      }}
-                    >
-                      {row.icon}
-                    </span>
-                    <span style={{ fontSize: "0.92rem", fontWeight: 700, color: "var(--text-main)" }}>
-                      {row.title}
-                    </span>
-                  </div>
-                  {row.badge}
-                </div>
-
-                <p style={{ fontSize: "0.76rem", color: "var(--text-muted)", lineHeight: 1.5, margin: 0, paddingRight: row.key === "refine" || row.key === "enableLocalCluster" ? 24 : undefined }}>
-                  {row.description}
-                </p>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.82rem" }}>
+                <CheckCircle2 size={15} style={{ color: "var(--success)" }} />
+                <span>{appliedNotification}</span>
               </div>
-            </button>
-          );
-          if (row.key !== "refine" && row.key !== "enableLocalCluster") return card;
-          return (
-            <div key={row.key} style={{ position: "relative", display: "grid" }}>
-              {card}
-              <Button variant="ghost" title={row.key === "refine" ? "微簇精炼设置" : "本地微簇设置"} aria-haspopup="dialog" onClick={() => setClusterSettings(row.key === "refine" ? "ai" : "local")}
-                style={{ position: "absolute", right: 6, bottom: 6, width: 32, height: 32, padding: 0 }}>
-                <Settings size={15} />
-              </Button>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+                <Button variant="solid" size="xs" pill onClick={() => setActivePage("workbench")}>
+                  查看工作台
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  pill
+                  onClick={() => setAppliedNotification(null)}
+                  style={{ padding: "4px" }}
+                >
+                  <X size={13} />
+                </Button>
+              </div>
             </div>
-          );
-        })}
-        </div>
-      </div>
+          )}
+
+          <ProcessBentoView
+            totalTabs={totalTabs}
+            totalDuplicateTabs={totalDuplicateTabs}
+            activeRulesCount={activeRulesCount}
+            multiTabClustersCount={multiTabClustersCount}
+            domainMinThreshold={domainMergeConfig.minThreshold || 2}
+            scopeLabel={scopeLabel}
+            crossPanelMerge={crossPanelMerge}
+            onToggleCrossPanelMerge={() => setCrossPanelMerge(!crossPanelMerge)}
+            createGroupTabs={createGroupTabs}
+            onToggleCreateGroupTabs={() => setCreateGroupTabs(!createGroupTabs)}
+            clusterMode={clusterMode}
+            onChangeClusterMode={(mode) => setClusterMode(mode)}
+            clusterGranularity={clusterGranularity}
+            isCustomClusterPolicy={isCustomClusterPolicy}
+            onChangeClusterGranularity={setClusterGranularity}
+            refineCount={refineCount}
+            refineUnavailable={refineUnavailable}
+            isRefiningClusters={isRefiningClusters}
+            onOpenClusterSettings={(tab) => setClusterSettings(tab)}
+            onOpenClusterInspector={() => setClusterInspectorOpen(true)}
+            onRunClusterAction={() => {
+              if (clusterMode === "ai") {
+                void handleRunAIClusterRefine(clusterReport);
+              } else {
+                runDiffComputation({
+                  enableDedup: false,
+                  enableRules: false,
+                  enableDomainMerge: false,
+                  enableLocalCluster: true,
+                  enableAI: false,
+                });
+              }
+            }}
+            onRunDedup={() =>
+              runDiffComputation({
+                enableDedup: true,
+                enableRules: false,
+                enableDomainMerge: false,
+                enableLocalCluster: false,
+                enableAI: false,
+              })
+            }
+            onRunRules={() =>
+              runDiffComputation({
+                enableDedup: false,
+                enableRules: true,
+                enableDomainMerge: false,
+                enableLocalCluster: false,
+                enableAI: false,
+              })
+            }
+            onRunDomainMerge={() =>
+              runDiffComputation({
+                enableDedup: false,
+                enableRules: false,
+                enableDomainMerge: true,
+                enableLocalCluster: false,
+                enableAI: false,
+              })
+            }
+            onRunAIMap={() =>
+              runDiffComputation({
+                enableDedup: false,
+                enableRules: false,
+                enableDomainMerge: false,
+                enableLocalCluster: false,
+                enableAI: true,
+              })
+            }
+            onGoToArchitect={() => setActivePage("ai")}
+            hasAICache={!!aiProcessedCache}
+            aiCacheCategoryCount={aiProcessedCache?.categoryNames?.length || 0}
+            aiTaggingEnabled={!!aiTaggingConfig?.enabled}
+            aiTaggingCoupled={couplingEnabled}
+            aiTaggingVerify={!!aiTaggingConfig?.verifyLowConfidenceTags}
+            aiTaggedPageCount={Object.keys(aiTabTags || {}).length}
+            isRunningTagGroup={isRunningTagGroup}
+            aiTaggingPhase={aiTaggingTask.phase || ""}
+            onRunTagGroup={() => void handleRunAITagGrouping()}
+            hasSnapshot={!!rawSnapshot}
+            presets={pipelinePresets}
+            onRunPreset={(preset) => runDiffComputation(preset.steps)}
+            onOpenPipelineModal={() => setPipelineModalOpen(true)}
+          />
 
       {/* Pipeline Hop-up Modal (Top Presets + 5-Step Checklist) */}
       <Dialog.Root open={pipelineModalOpen} onOpenChange={(open) => !open && setPipelineModalOpen(false)}>
@@ -1474,158 +1427,125 @@ export function ProcessPage() {
         </Dialog.Positioner>
       </Dialog.Root>
 
-      {/* Refine Settings Modal */}
-      <Dialog.Root open={clusterSettings !== null} onOpenChange={open => !open && setClusterSettings(null)}>
-        <Dialog.Backdrop style={{ zIndex: 130 }} />
-        <Dialog.Positioner style={{ zIndex: 140 }}>
-          <Dialog.Content
-            style={{
-              width: "min(460px, 92vw)",
-              maxHeight: "85vh",
-              borderRadius: "1rem",
-              display: "flex",
-              flexDirection: "column",
-              overflow: "hidden",
-              border: "1px solid var(--border-card)",
-              backgroundColor: "var(--bg-card)",
-              boxShadow: "0 18px 48px rgba(0, 0, 0, 0.16)",
-            }}
-          >
-            <header
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "0.65rem",
-                padding: "0.9rem 1.25rem",
-                background: "var(--bg-surface)",
-                borderBottom: "1px solid var(--border-subtle)",
-              }}
-            >
-              <div
-                style={{
-                  width: 30,
-                  height: 30,
-                  borderRadius: "0.6rem",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: "color-mix(in srgb, var(--accent) 12%, transparent)",
-                  color: "var(--accent)",
-                  flexShrink: 0,
-                }}
-              >
-                <Settings size={15} />
-              </div>
-              <Dialog.Title style={{ flex: 1, fontSize: "0.95rem", fontWeight: 700, color: "var(--text-main)", margin: 0 }}>
-                {clusterSettings === "local" ? "本地微簇设置" : "微簇精炼设置"}
-              </Dialog.Title>
-              <Dialog.CloseTrigger asChild>
-                <Button variant="ghost" size="xs" title="关闭设置" style={{ width: 28, height: 28, padding: 0 }}>
-                  <X size={16} />
-                </Button>
-              </Dialog.CloseTrigger>
-            </header>
+      {/* Micro-Cluster Inspector Modal (shared with AI Architect) */}
+      {clusterReport && (
+        <MicroClusterInspectorModal
+          open={clusterInspectorOpen}
+          onClose={() => setClusterInspectorOpen(false)}
+          clusterReport={clusterReport}
+          effectiveClusterReport={effectiveClusterReport}
+          tabById={tabById}
+          granularity={clusterGranularity}
+          onChangeGranularity={setClusterGranularity}
+          isCustomClusterPolicy={isCustomClusterPolicy}
+          onOpenClusterSettings={() => setClusterSettings("local")}
+          refineNames={processRefineNames}
+          manualNames={processManualNames}
+          excludedClusterIds={processExcludedClusterIds}
+          onRenameCluster={(clusterId, name) =>
+            setProcessManualNames((prev) => new Map(prev).set(clusterId, name))
+          }
+          onToggleExcludeCluster={(clusterId) =>
+            setProcessExcludedClusterIds((prev) =>
+              prev.includes(clusterId)
+                ? prev.filter((id) => id !== clusterId)
+                : [...prev, clusterId]
+            )
+          }
+          onResetOverrides={() => {
+            setProcessRefineNames(new Map());
+            setProcessManualNames(new Map());
+            setProcessExcludedClusterIds([]);
+            toast.info("已还原为本地微簇默认状态");
+          }}
+          isRefining={isRefiningClusters}
+          refineDisabled={refineUnavailable}
+          onRunAIRefine={() => {
+            if (!clusterReport || isRefiningClusters || refineUnavailable) return;
+            const currentConfig = useConfigStore.getState();
+            const limitCheck = checkAICallLimits(currentConfig.aiCallSettings, currentConfig.aiUsageStats);
+            if (!limitCheck.ok) {
+              toast.warning(limitCheck.reason || "已触发 AI 调用限制");
+              return;
+            }
+            setIsRefiningClusters(true);
+            void (async () => {
+              try {
+                let usageRecorded = false;
+                const plan = await refineMicroClustersWithAI(
+                  { ...currentConfig.aiConfig, callSettings: currentConfig.aiCallSettings },
+                  clusterReport,
+                  currentConfig.uiSettings,
+                  {
+                    topicTagsByTab: effectiveTopicTags,
+                    includeTailClusters: includeTailInRefine,
+                    onUsage: (u) => {
+                      usageRecorded = true;
+                      currentConfig.recordAIUsage(u);
+                    },
+                  }
+                );
+                if (!usageRecorded) {
+                  currentConfig.recordAIUsage({ promptTokens: 0, completionTokens: 0 });
+                }
+                if (plan.names.size > 0) {
+                  setProcessRefineNames((prev) => {
+                    const next = new Map(prev);
+                    for (const [id, name] of plan.names) {
+                      next.set(id, name);
+                    }
+                    return next;
+                  });
+                  toast.success(`已完成 ${plan.names.size} 个微簇 AI 语义命名`);
+                } else {
+                  toast.info("AI 未返回可采纳的新命名建议");
+                }
+              } catch (err: any) {
+                toast.error(`AI 微簇精炼失败: ${err?.message || "请求异常"}`);
+              } finally {
+                setIsRefiningClusters(false);
+              }
+            })();
+          }}
+        />
+      )}
 
-            <div style={{ padding: "1.25rem", overflowY: "auto", display: "flex", flexDirection: "column", gap: "1.15rem" }}>
-              {clusterSettings === "local" ? <><fieldset style={{ border: "none", margin: 0, padding: 0 }}>
-                <legend style={{ fontSize: "0.8rem", fontWeight: 600, marginBottom: 8 }}>聚拢粒度</legend>
-                {pipelineRows.find(row => row.key === "enableLocalCluster")?.extraControl}
-                <p aria-live="polite" style={{ marginTop: 12, fontSize: "0.78rem", color: "var(--text-muted)" }}>当前范围内有 {multiTabClustersCount} 个包含多个标签页的微簇。</p>
-              </fieldset>
-              {clusterReport?.clusters.some(c => c.cohesionReason === "tail_misc") && <section style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "1rem", display: "grid", gap: 8, fontSize: "0.8rem" }}>
-                <h3 style={{ fontWeight: 600 }}>单独细分零散页面（本地）</h3>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                  {clusterReport.clusters.filter(c => c.cohesionReason === "tail_misc").map(c => {
-                    const selected = !!tailReport && tailSelection?.id === c.id;
-                    return <Button key={c.id} variant={selected ? "subtle" : "outline"} disabled={isRefiningClusters} aria-pressed={selected}
-                      onClick={() => setTailSelection(selected ? null : { parent: clusterReport, id: c.id })}>{c.labelHint} · {c.tabCount} 项</Button>;
-                  })}
-                </div>
-                {tailReport && <>
-                  <details><summary>查看本地细分：{tailReport.clusters.length} 簇 · {tailReport.totalTabs} 项</summary>
-                    <ul style={{ maxHeight: 160, overflowY: "auto", color: "var(--text-muted)" }}>
-                      {tailReport.clusters.map(c => <li key={c.id}>{c.labelHint} · {c.tabCount} 项</li>)}
-                    </ul>
-                  </details>
-                  <Button disabled={isRefiningClusters || !refineCandidates(tailReport).length} onClick={() => handleRunAIClusterRefine(tailReport)}>
-                    {isRefiningClusters ? "AI 精炼中…" : `用 AI 精炼此簇（发送 ${refineCandidates(tailReport).length} 个摘要）`}
-                  </Button>
-                </>}
-              </section>}
-              </> : <>
-              <fieldset style={{ border: "none", padding: 0, margin: 0 }}>
-                <legend style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--text-main)", marginBottom: "0.6rem" }}>
-                  精炼目标
-                </legend>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.6rem" }}>
-                  {(
-                    [
-                      { key: "names", title: "仅命名", desc: "仅优化微簇名称，保持原分组" },
-                      { key: "names-and-merges", title: "命名并建议合并", desc: "优化名称并给出合并建议" },
-                    ] as const
-                  ).map((goal) => {
-                    const active = uiSettings.refineGoal === goal.key;
-                    return (
-                      <button
-                        key={goal.key}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => setUISettings({ refineGoal: goal.key })}
-                        style={{
-                          textAlign: "left",
-                          padding: "0.7rem 0.85rem",
-                          borderRadius: "0.75rem",
-                          border: active ? "1.5px solid var(--accent)" : "1px solid var(--border-subtle)",
-                          backgroundColor: active ? "color-mix(in srgb, var(--accent) 8%, transparent)" : "var(--bg-surface)",
-                          cursor: "pointer",
-                          transition: "all 0.15s ease",
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: "0.25rem",
-                        }}
-                      >
-                        <span style={{ fontSize: "0.82rem", fontWeight: 600, color: active ? "var(--accent)" : "var(--text-main)" }}>
-                          {goal.title}
-                        </span>
-                        <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", lineHeight: 1.35 }}>
-                          {goal.desc}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </fieldset>
-
-              <SwitchRow
-                label="发送样例页面标题"
-                description="关闭后不发送页面标题，仍会发送域名和面板名。"
-                checked={uiSettings.refineIncludeTitles}
-                onChange={(checked) => setUISettings({ refineIncludeTitles: checked })}
-              />
-              </>}
-            </div>
-
-            <footer
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 12,
-                padding: "0.85rem 1.25rem",
-                background: "var(--bg-surface)",
-                borderTop: "1px solid var(--border-subtle)",
-              }}
-            >
-              <Dialog.Description style={{ margin: 0, fontSize: "0.74rem", color: "var(--text-muted)" }}>
-                {clusterSettings === "local" ? "调整粒度只更新本地预览，不调用 AI，也不修改快照。" : "自动保存在本机，下次精炼时生效。"}
-              </Dialog.Description>
-              <Button variant="solid" size="sm" onClick={() => setClusterSettings(null)}>
-                完成
-              </Button>
-            </footer>
-          </Dialog.Content>
-        </Dialog.Positioner>
-      </Dialog.Root>
+      {/* Unified Micro-Cluster Settings Modal */}
+      <ClusterSettingsModal
+        open={clusterSettings !== null}
+        onClose={() => setClusterSettings(null)}
+        policy={clusterPolicy}
+        onChangePolicy={setClusterPolicy}
+        refineGoal={uiSettings.refineGoal}
+        onChangeRefineGoal={(goal) => setUISettings({ refineGoal: goal })}
+        refineIncludeTitles={uiSettings.refineIncludeTitles}
+        onChangeRefineIncludeTitles={(checked) => setUISettings({ refineIncludeTitles: checked })}
+        refineIncludeTailClusters={includeTailInRefine}
+        onChangeRefineIncludeTailClusters={(checked) => setUISettings({ refineIncludeTailClusters: checked })}
+        refineProtectHubDomains={protectHubDomains}
+        onChangeRefineProtectHubDomains={(checked) => setUISettings({ refineProtectHubDomains: checked })}
+        refineDefaultSyncTags={defaultSyncTagsOnRefine}
+        onChangeRefineDefaultSyncTags={(checked) => setUISettings({ refineDefaultSyncTags: checked })}
+        clusterCoupling={couplingEnabled}
+        onChangeClusterCoupling={(checked) => setAITaggingConfig({ clusterCoupling: checked })}
+        clusterReport={clusterReport}
+        multiTabClustersCount={multiTabClustersCount}
+        refineCount={refineCount}
+        tailTabCount={tailTabCount}
+        tailReport={tailReport}
+        tailSelectionId={tailSelection?.id ?? null}
+        onToggleTailSelection={(id) =>
+          setTailSelection(
+            tailReport && tailSelection?.id === id
+              ? null
+              : clusterReport
+                ? { parent: clusterReport, id }
+                : null
+          )
+        }
+        isRefiningClusters={isRefiningClusters}
+        onRefineTailCluster={(report) => void handleRunAIClusterRefine(report)}
+      />
       {refineSession && reviewOpen && (
         <Dialog.Root open onOpenChange={(open) => !open && setReviewOpen(false)}>
           <Dialog.Backdrop style={{ zIndex: 110 }} />

@@ -3,7 +3,6 @@
 import React, { useMemo, useState } from "react";
 import { useConfigStore, DEFAULT_AI_DROPDOWN_SETTINGS } from "@/store/useConfigStore";
 import { getAPIKeySlot, getOrderedModelsForSlot, getProviderMeta } from "@/services/aiService";
-import { BUILTIN_PROVIDER_KEYS } from "@/types/ai";
 import { Popover } from "@/components/ui/popover";
 import { Check, ChevronDown, Pin, SlidersHorizontal } from "lucide-react";
 
@@ -34,12 +33,10 @@ export function AIModelDropdown({
   const currentProviderDef = getProviderMeta(aiConfig, aiConfig.provider);
   const dropdownCfg = aiDropdownSettings || DEFAULT_AI_DROPDOWN_SETTINGS;
   const allProviderKeys = useMemo(
-    () => [
-      ...BUILTIN_PROVIDER_KEYS,
-      ...(aiConfig.customProviders || []).map((c) => c.id),
-    ],
+    () => (aiConfig.customProviders || []).map((c) => c.id),
     [aiConfig.customProviders]
   );
+  const hasProviders = allProviderKeys.length > 0;
   const visibleProviders = dropdownCfg.visibleProviders?.length
     ? dropdownCfg.visibleProviders.filter((id) => allProviderKeys.includes(id))
     : allProviderKeys;
@@ -80,18 +77,20 @@ export function AIModelDropdown({
           }}
           title="切换供应商与模型"
         >
-          <span>{currentProviderDef.name}</span>
-          <span
-            style={{
-              fontSize: compact ? "0.72rem" : "0.74rem",
-              color: "var(--text-muted)",
-              fontWeight: 400,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-            }}
-          >
-            ({aiConfig.model || currentProviderDef.model})
-          </span>
+          <span>{hasProviders ? currentProviderDef.name : "未添加供应商"}</span>
+          {hasProviders && (
+            <span
+              style={{
+                fontSize: compact ? "0.72rem" : "0.74rem",
+                color: "var(--text-muted)",
+                fontWeight: 400,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+              }}
+            >
+              ({aiConfig.model || currentProviderDef.model})
+            </span>
+          )}
           <ChevronDown
             size={13}
             style={{
@@ -128,7 +127,28 @@ export function AIModelDropdown({
               供应商
             </span>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "0.25rem" }}>
-              {visibleProviders.map((pKey) => {
+              {!hasProviders ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    onOpenSettings?.();
+                  }}
+                  style={{
+                    padding: "4px 10px",
+                    borderRadius: "9999px",
+                    fontSize: "0.72rem",
+                    border: "1px dashed var(--accent-border)",
+                    backgroundColor: "var(--accent-subtle)",
+                    color: "var(--accent-text)",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  + 前往添加供应商
+                </button>
+              ) : (
+                visibleProviders.map((pKey) => {
                 const active = aiConfig.provider === pKey;
                 const pMeta = getProviderMeta(aiConfig, pKey);
                 return (
@@ -151,7 +171,8 @@ export function AIModelDropdown({
                     {pMeta.name}
                   </button>
                 );
-              })}
+              })
+              )}
             </div>
           </div>
 

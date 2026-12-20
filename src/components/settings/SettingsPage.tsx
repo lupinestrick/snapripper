@@ -37,7 +37,7 @@ import {
   getProviderMeta,
   checkAICallLimits,
 } from "@/services/aiService";
-import { AI_PROVIDERS, AIProviderKey, AIProtocolType, BUILTIN_PROVIDER_KEYS } from "@/types/ai";
+import { AIProviderKey, AIProtocolType } from "@/types/ai";
 import { AddProviderModal } from "@/components/ai/AddProviderModal";
 import { ConfigExportModal } from "@/components/settings/ConfigExportModal";
 import { ConfigImportModal } from "@/components/settings/ConfigImportModal";
@@ -1345,48 +1345,70 @@ export function SettingsPage() {
             接口提供方
           </label>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.45rem" }}>
-            {BUILTIN_PROVIDER_KEYS.map((key) => {
-              const preset = AI_PROVIDERS[key];
-              const isSelected = aiConfig.provider === key;
-              return (
+            {(aiConfig.customProviders || []).length === 0 ? (
+              <div
+                style={{
+                  width: "100%",
+                  padding: "1.1rem 1.25rem",
+                  borderRadius: "0.85rem",
+                  border: "1px dashed var(--border-subtle)",
+                  backgroundColor: "var(--bg-surface)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  flexWrap: "wrap",
+                  gap: "0.75rem",
+                }}
+              >
+                <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
+                  <span style={{ fontSize: "0.84rem", fontWeight: 600, color: "var(--text-main)" }}>
+                    尚未添加 AI 供应商
+                  </span>
+                  <span style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>
+                    点击添加，可通过快捷模板一键填入 DeepSeek、Claude、OpenAI、Gemini 或 Ollama。
+                  </span>
+                </div>
                 <Button
-                  key={key}
                   type="button"
-                  variant={isSelected ? "solid" : "outline"}
+                  variant="solid"
                   size="xs"
-                  onClick={() => handleSelectProvider(key)}
+                  pill
+                  onClick={() => setAddProviderOpen(true)}
                 >
-                  {preset.name}
+                  <Plus size={13} />
+                  <span>添加供应商</span>
                 </Button>
-              );
-            })}
+              </div>
+            ) : (
+              <>
+                {(aiConfig.customProviders || []).map((cp) => {
+                  const isSelected = aiConfig.provider === cp.id;
+                  return (
+                    <Button
+                      key={cp.id}
+                      type="button"
+                      variant={isSelected ? "solid" : "outline"}
+                      size="xs"
+                      onClick={() => handleSelectProvider(cp.id)}
+                    >
+                      {cp.name}
+                    </Button>
+                  );
+                })}
 
-            {(aiConfig.customProviders || []).map((cp) => {
-              const isSelected = aiConfig.provider === cp.id;
-              return (
                 <Button
-                  key={cp.id}
                   type="button"
-                  variant={isSelected ? "solid" : "outline"}
+                  variant="outline"
                   size="xs"
-                  onClick={() => handleSelectProvider(cp.id)}
+                  pill
+                  onClick={() => setAddProviderOpen(true)}
+                  title="添加新的自定义供应商"
+                  style={{ borderStyle: "dashed" }}
                 >
-                  {cp.name}
+                  <Plus size={13} />
                 </Button>
-              );
-            })}
-
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              pill
-              onClick={() => setAddProviderOpen(true)}
-              title="添加新的自定义供应商"
-              style={{ borderStyle: "dashed" }}
-            >
-              <Plus size={13} />
-            </Button>
+              </>
+            )}
           </div>
 
           {/* Selected Custom Provider Quick Metadata Editor */}
@@ -1447,7 +1469,9 @@ export function SettingsPage() {
           })()}
         </div>
 
-        {/* Form Inputs */}
+        {/* Form Inputs (hidden when no provider exists) */}
+        {(aiConfig.customProviders || []).length > 0 && (
+        <>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
           <div>
             <div
@@ -2065,6 +2089,8 @@ export function SettingsPage() {
             );
           })()}
         </div>
+        </>
+        )}
       </CollapsibleSection>
 
       {/* Section 2: AI Prompt Templates Configuration */}

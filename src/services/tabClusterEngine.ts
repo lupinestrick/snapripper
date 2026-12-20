@@ -1,9 +1,13 @@
 import { SideberyPanel, SideberyTab, TabTreeNode } from "@/types/sidebery";
 import {
+  CLUSTER_POLICY_PRESETS,
   ClusterCohesionReason,
   ClusterCompressionReport,
   ClusterGranularity,
+  ClusterPathBucketMode,
+  ClusterPolicy,
   TabMicroCluster,
+  normalizeClusterPolicy,
 } from "@/types/ai";
 import { extractDomain, isExemptUrl } from "@/utils/urlHelper";
 import { buildTabTree, getGroupTitle, isGroupTab } from "./snapshotParser";
@@ -117,8 +121,8 @@ export function tokenizeTabText(text: string): string[] {
   return Array.from(new Set(tokens));
 }
 
-function extractPathBucket(url: string, domain: string, granularity: ClusterGranularity): string {
-  if (granularity === "coarse") return domain;
+function extractPathBucket(url: string, domain: string, pathBucketMode: ClusterPathBucketMode): string {
+  if (pathBucketMode === "domain") return domain;
   try {
     const parsed = new URL(url);
     const segments = parsed.pathname.split("/").filter(Boolean);
@@ -140,7 +144,7 @@ function extractPathBucket(url: string, domain: string, granularity: ClusterGran
     if (domain === "bilibili.com" && (segments[0] === "video" || segments[0] === "read")) {
       return `bilibili.com/${segments[0]}`;
     }
-    if (granularity === "fine" && segments[0] && segments[0].length <= 24) {
+    if (pathBucketMode === "segment" && segments[0] && segments[0].length <= 24) {
       return `${domain}/${segments[0].toLowerCase()}`;
     }
     return domain;
@@ -312,8 +316,13 @@ export function clusterSnapshotTabs(
   tabs: SideberyTab[],
   panels?: Record<string, SideberyPanel>,
   granularity: ClusterGranularity = "balanced",
-  tabTags?: Record<string, string[]>
+  tabTags?: Record<string, string[]>,
+  policy?: Partial<ClusterPolicy>
 ): ClusterCompressionReport {
+  const basePreset = CLUSTER_POLICY_PRESETS[granularity] || CLUSTER_POLICY_PRESETS.balanced;
+  const effectivePolicy = policy
+    ? normalizeClusterPolicy({ ...basePreset, ...policy })
+    : basePreset;
   const totalTabs = tabs.length;
   const panelMeta: Record<string, { name: string; count: number }> = {};
 
@@ -397,9 +406,13 @@ export function clusterSnapshotTabs(
     if (subtreeTabs.length === 0) continue;
 
     // 原生 Group 且含子节点，或者有子树的父页面（2~25 个标签）作为锁定微簇保留树结构
-    const isNativeGroupSubtree = root.isGroup && subtreeTabs.length >= 2;
+    const isNativeGroupSubtree =
+      effectivePolicy.protectGroupSubtrees && root.isGroup && subtreeTabs.length >= 2;
     const isCompactTreeSubtree =
-      !root.isGroup && subtreeTabs.length >= 2 && subtreeTabs.length <= 25;
+      effectivePolicy.protectTreeSubtrees &&
+      !root.isGroup &&
+      subtreeTabs.length >= 2 &&
+      subtreeTabs.length <= 25;
 
     if (isNativeGroupSubtree || isCompactTreeSubtree) {
       const reason: ClusterCohesionReason = isNativeGroupSubtree ? "group_subtree" : "tree_subtree";
@@ -442,7 +455,7 @@ export function clusterSnapshotTabs(
   const bucketMap = new Map<string, AtomicClusterUnit[]>();
   for (const u of looseUnits) {
     const domain = u.domains[0] || "other";
-    const key = extractPathBucket(u.tabs[0]?.url || "", domain, granularity);
+    const key = extractPathBucket(u.tabs[0]?.url || "", domain, effectivePolicy.pathBucketMode);
     if (!bucketMap.has(key)) bucketMap.set(key, []);
     bucketMap.get(key)!.push(u);
   }
@@ -451,7 +464,10 @@ export function clusterSnapshotTabs(
   const rolledUpBuckets = new Map<string, AtomicClusterUnit[]>();
   for (const [key, units] of bucketMap.entries()) {
     const domain = units[0]?.domains[0] || key;
-    const targetKey = units.length === 1 && key !== domain && granularity !== "fine" ? domain : key;
+    const targetKey =
+      units.length === 1 && key !== domain && effectivePolicy.pathBucketMode !== "segment"
+        ? domain
+        : key;
     if (!rolledUpBuckets.has(targetKey)) rolledUpBuckets.set(targetKey, []);
     rolledUpBuckets.get(targetKey)!.push(...units);
   }
@@ -492,14 +508,14 @@ export function clusterSnapshotTabs(
   const smallCandidates: AtomicClusterUnit[] = [];
 
   for (const units of refinedBuckets) {
-    if (units.length >= 2) {
+    if (units.length >= effectivePolicy.minClusterSize) {
       rawWorkingGroups.push({ units, reason: "domain_path" });
     } else {
       smallCandidates.push(...units);
     }
   }
 
-  const simThreshold = granularity === "coarse" ? 0.2 : granularity === "fine" ? 0.35 : 0.25;
+  const simThreshold = effectivePolicy.simThreshold;
   // The same loose pages should form the same groups after a sidebar reorder.
   smallCandidates.sort((a, b) =>
     stableClusterKey(a).localeCompare(stableClusterKey(b))
@@ -543,10 +559,10 @@ export function clusterSnapshotTabs(
       }
     }
 
-    if (group.length >= 2) {
+    if (group.length >= effectivePolicy.minClusterSize) {
       rawWorkingGroups.push({ units: group, reason: "semantic_topic" });
     } else {
-      unmatchedSingletons.push(group[0]);
+      unmatchedSingletons.push(...group);
     }
   }
 
@@ -585,7 +601,7 @@ export function clusterSnapshotTabs(
   const workingGroups = rawWorkingGroups;
 
   // Step 4: 根据目标压缩区间收敛极小长尾孤岛，确保总微簇数在 AI 最佳阅读窗口内
-  const maxClusters = granularity === "coarse" ? 20 : granularity === "fine" ? 60 : 38;
+  const maxClusters = effectivePolicy.maxClusters;
   const rawClusters: Omit<TabMicroCluster, "id">[] = [
     ...lockedClusters,
     ...workingGroups.map((g) => mergeUnitsToCluster(g.units, g.reason, g.preferredLabel)),

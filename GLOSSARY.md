@@ -12,6 +12,14 @@ _Avoid_: Auto-tagger, rule matcher
 A locally grouped set of tabs sharing a domain, URL prefix, or structural proximity within a snapshot.
 _Avoid_: Category, folder
 
+**Clustering Policy**:
+The persisted set of thresholds and protection toggles governing how **Micro-Clusters** are formed, bounded, and optionally refined by AI.
+_Avoid_: Granularity mode, rule config
+
+**Multi-Topic Hub Domain**:
+A broad platform domain (such as a code host, video site, or community forum) whose URLs span unrelated subjects, protected by default from single-tag cluster inheritance.
+_Avoid_: Blacklist domain, exempt domain
+
 **Topic Tag**:
 A semantic label describing a tab's subject matter, eligible to inform **AI Architect** and **Scheme Quality** evaluation.
 _Avoid_: Status tag, workflow tag

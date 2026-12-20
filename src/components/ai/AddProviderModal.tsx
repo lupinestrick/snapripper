@@ -4,7 +4,8 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useConfigStore } from "@/store/useConfigStore";
 import { toast } from "@/store/useFeedbackStore";
 import { fetchAvailableModels } from "@/services/aiService";
-import { AIProtocolType } from "@/types/ai";
+import { Portal } from "@ark-ui/react/portal";
+import { AI_PROVIDERS, AIProtocolType } from "@/types/ai";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -62,19 +63,36 @@ function writeCachedModelsForUrl(type: AIProtocolType, baseUrl: string, models: 
   }
 }
 
-const CHINA_PROVIDER_PRESETS: {
+const QUICK_PROVIDER_PRESETS: {
   name: string;
   type: AIProtocolType;
   baseUrl: string;
 }[] = [
-  { name: "硅基流动", type: "openai", baseUrl: "https://api.siliconflow.cn/v1" },
-  { name: "阿里云百炼", type: "openai", baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1" },
-  { name: "智谱 GLM", type: "openai", baseUrl: "https://open.bigmodel.cn/api/paas/v4" },
-  { name: "火山豆包", type: "openai", baseUrl: "https://ark.cn-beijing.volces.com/api/v3" },
-  { name: "Kimi", type: "openai", baseUrl: "https://api.moonshot.cn/v1" },
-  { name: "MiniMax", type: "openai", baseUrl: "https://api.minimaxi.com/v1" },
-  { name: "腾讯混元", type: "openai", baseUrl: "https://api.hunyuan.cloud.tencent.com/v1" },
-  { name: "Ollama", type: "openai", baseUrl: "http://localhost:11434/v1" },
+  {
+    name: AI_PROVIDERS.deepseek.name,
+    type: AI_PROVIDERS.deepseek.type,
+    baseUrl: AI_PROVIDERS.deepseek.baseUrl,
+  },
+  {
+    name: AI_PROVIDERS.claude.name,
+    type: AI_PROVIDERS.claude.type,
+    baseUrl: AI_PROVIDERS.claude.baseUrl,
+  },
+  {
+    name: AI_PROVIDERS.openai.name,
+    type: AI_PROVIDERS.openai.type,
+    baseUrl: AI_PROVIDERS.openai.baseUrl,
+  },
+  {
+    name: AI_PROVIDERS.gemini.name,
+    type: AI_PROVIDERS.gemini.type,
+    baseUrl: AI_PROVIDERS.gemini.baseUrl,
+  },
+  {
+    name: "Ollama",
+    type: "openai",
+    baseUrl: "http://localhost:11434/v1",
+  },
 ];
 
 /**
@@ -253,7 +271,7 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
             常用快捷模板
           </label>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}>
-            {CHINA_PROVIDER_PRESETS.map((p) => (
+            {QUICK_PROVIDER_PRESETS.map((p) => (
               <button
                 key={p.name}
                 type="button"
@@ -290,7 +308,7 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="例如: OpenRouter / 硅基流动 / Ollama"
+            placeholder="例如: DeepSeek / OpenAI / Ollama"
           />
         </div>
 
@@ -527,54 +545,55 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
 }
 
 export function AddProviderModal({ isOpen, onClose }: AddProviderModalProps) {
-  if (!isOpen) return null;
-
   return (
     <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <Dialog.Backdrop style={{ zIndex: 130 }} />
-      <Dialog.Positioner style={{ zIndex: 140 }}>
-        <Dialog.Content
-          style={{
-            maxWidth: "520px",
-            width: "92vw",
-            backgroundColor: "var(--bg-card)",
-            border: "1px solid var(--border-card)",
-            borderRadius: "1rem",
-            color: "var(--text-main)",
-            display: "flex",
-            flexDirection: "column",
-            overflow: "visible",
-            boxShadow: "0 20px 40px rgba(0,0,0,0.45)",
-          }}
-        >
-          <div
+      <Portal>
+        <Dialog.Backdrop style={{ zIndex: 130 }} />
+        <Dialog.Positioner data-dialog-layout="classic" style={{ zIndex: 140 }}>
+          <Dialog.Content
             style={{
-              padding: "0.8rem 1.15rem",
-              borderBottom: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-surface)",
-              borderTopLeftRadius: "1rem",
-              borderTopRightRadius: "1rem",
+              maxWidth: "520px",
+              width: "92vw",
+              maxHeight: "88vh",
+              backgroundColor: "var(--bg-card)",
+              border: "1px solid var(--border-card)",
+              borderRadius: "1rem",
+              color: "var(--text-main)",
               display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
+              flexDirection: "column",
+              overflow: "visible",
+              boxShadow: "0 20px 40px rgba(0,0,0,0.28)",
             }}
           >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
-              <Plus size={15} style={{ color: "var(--accent)" }} />
-              <Dialog.Title style={{ fontSize: "0.92rem", fontWeight: 600 }}>
-                添加自定义供应商
-              </Dialog.Title>
+            <div
+              style={{
+                padding: "0.8rem 1.15rem",
+                borderBottom: "1px solid var(--border-subtle)",
+                backgroundColor: "var(--bg-surface)",
+                borderTopLeftRadius: "1rem",
+                borderTopRightRadius: "1rem",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
+                <Plus size={15} style={{ color: "var(--accent)" }} />
+                <Dialog.Title style={{ fontSize: "0.92rem", fontWeight: 600 }}>
+                  添加自定义供应商
+                </Dialog.Title>
+              </div>
+              <Dialog.CloseTrigger asChild>
+                <Button variant="ghost" size="xs" pill onClick={onClose} style={{ padding: "4px" }}>
+                  <X size={15} />
+                </Button>
+              </Dialog.CloseTrigger>
             </div>
-            <Dialog.CloseTrigger asChild>
-              <Button variant="ghost" size="xs" pill onClick={onClose} style={{ padding: "4px" }}>
-                <X size={15} />
-              </Button>
-            </Dialog.CloseTrigger>
-          </div>
 
-          <AddProviderForm isActive={isOpen} onCancel={onClose} onSuccess={() => onClose()} />
-        </Dialog.Content>
-      </Dialog.Positioner>
+            <AddProviderForm isActive={isOpen} onCancel={onClose} onSuccess={() => onClose()} />
+          </Dialog.Content>
+        </Dialog.Positioner>
+      </Portal>
     </Dialog.Root>
   );
 }

@@ -314,8 +314,8 @@ export function runSnapshotDataBackupTests() {
   });
   useConfigStore.getState().deleteCustomProvider(customId);
   const fallback = useConfigStore.getState().aiConfig;
-  assert.equal(fallback.provider, "deepseek");
-  assert.equal(fallback.apiKey, "deepseek-key");
+  assert.equal(fallback.provider, "custom_keeper");
+  assert.equal(fallback.apiKey, "keeper-key");
   assert.equal(customId in (fallback.apiKeys || {}), false);
   assert.equal(customId in (fallback.models || {}), false);
 

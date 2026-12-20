@@ -2197,6 +2197,19 @@ input, button, select, textarea {
   }
 }
 
+.sr-process-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: center;
+}
+
+@container (min-width: 680px) {
+  .sr-process-hero {
+    grid-template-columns: minmax(0, 1.3fr) minmax(260px, 1fr);
+  }
+}
+
 .sr-stepper {
   display: inline-flex;
   align-items: stretch;

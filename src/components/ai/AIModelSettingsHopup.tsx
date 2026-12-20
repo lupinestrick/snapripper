@@ -7,7 +7,7 @@ import {
   DEFAULT_UI_SETTINGS,
   AIChatHistoryLayout,
 } from "@/store/useConfigStore";
-import { BUILTIN_PROVIDER_KEYS, AIProtocolType, ClusterGranularity } from "@/types/ai";
+import { AIProtocolType, ClusterGranularity } from "@/types/ai";
 import {
   getAPIKeySlot,
   fetchAvailableModels,
@@ -23,6 +23,7 @@ import { buildArchitectTagSignals } from "@/services/aiArchitectTagAdapter";
 import { AddProviderForm } from "./AddProviderModal";
 import { AICallLimitsPanel } from "./AICallLimitsPanel";
 import { Dialog } from "@/components/ui/dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { UnifiedSelect } from "@/components/ui/select";
@@ -52,7 +53,9 @@ interface AIModelSettingsHopupProps {
   onClose: () => void;
   initialTab?: AIModelSettingsTab;
   granularity: ClusterGranularity;
+  isCustomClusterPolicy?: boolean;
   onGranularityChange: (granularity: ClusterGranularity) => void;
+  onOpenClusterSettings?: () => void;
 }
 
 const GRANULARITY_OPTIONS = [
@@ -67,7 +70,7 @@ const CATEGORY_BUDGET_OPTIONS = [
   { value: "detailed" as const, label: "细致拆分 (7~12)" },
 ];
 
-export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown", granularity, onGranularityChange }: AIModelSettingsHopupProps) {
+export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown", granularity, isCustomClusterPolicy, onGranularityChange, onOpenClusterSettings }: AIModelSettingsHopupProps) {
   const {
     aiConfig,
     setAIConfig,
@@ -122,10 +125,7 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
 
   if (!isOpen) return null;
 
-  const allProviderIds = [
-    ...BUILTIN_PROVIDER_KEYS,
-    ...(aiConfig.customProviders || []).map((c) => c.id),
-  ];
+  const allProviderIds = (aiConfig.customProviders || []).map((c) => c.id);
   const dropdownCfg = aiDropdownSettings || DEFAULT_AI_DROPDOWN_SETTINGS;
   const visibleProviders = dropdownCfg.visibleProviders?.length
     ? dropdownCfg.visibleProviders.filter((id) => allProviderIds.includes(id))
@@ -756,7 +756,34 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                 /* Tab 3: Architect options and chat history layout */
                 <>
                   <fieldset style={{ display: "grid", gap: 8, border: 0, margin: 0, padding: 0 }}>
-                    <legend style={{ fontSize: "0.78rem", fontWeight: 600, marginBottom: 6 }}>聚类粒度</legend>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                      <legend style={{ fontSize: "0.78rem", fontWeight: 600, margin: 0, display: "inline-flex", alignItems: "center", gap: 6 }}>
+                        <span>聚类粒度</span>
+                        {isCustomClusterPolicy && (
+                          <Badge
+                            variant="subtle"
+                            size="sm"
+                            style={{ fontSize: "0.66rem", backgroundColor: "var(--accent-subtle)", color: "var(--accent-text)" }}
+                          >
+                            自定义
+                          </Badge>
+                        )}
+                      </legend>
+                      {onOpenClusterSettings && (
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          pill
+                          onClick={() => {
+                            onClose();
+                            onOpenClusterSettings();
+                          }}
+                          style={{ fontSize: "0.7rem", color: "var(--accent-text)" }}
+                        >
+                          高级聚拢参数…
+                        </Button>
+                      )}
+                    </div>
                     <div>
                       <SegmentGroup
                         size="sm"

@@ -24,6 +24,7 @@ import {
   type UIBackupSection,
 } from "@/types/backup";
 import type { AICallSettings, AIConfig, AITaggingConfig, CustomAIProvider } from "@/types/ai";
+import { normalizeClusterPolicy } from "@/types/ai";
 import type { RulesSettings } from "@/types/sidebery";
 import type { AIPromptsConfig } from "@/constants/aiPrompts";
 import {
@@ -101,6 +102,9 @@ const UI_BOOLEAN_KEYS = [
   "ruleAssistantSaveDisabled",
   "ruleAssistantOnlyNewHits",
   "refineIncludeTitles",
+  "refineIncludeTailClusters",
+  "refineProtectHubDomains",
+  "refineDefaultSyncTags",
   "workbenchShowIndentGuides",
   "workbenchDimExempt",
   "workbenchShowAiTags",
@@ -534,6 +538,15 @@ export function normalizeConfigSections(
           recognized += 1;
         } else {
           warnings.push(`忽略无效界面设置：ui.${key}`);
+        }
+        continue;
+      }
+      if (key === "clusterPolicy") {
+        if (isRecord(rawValue)) {
+          next[key] = normalizeClusterPolicy(rawValue);
+          recognized += 1;
+        } else {
+          warnings.push("忽略无效界面设置：ui.clusterPolicy");
         }
         continue;
       }

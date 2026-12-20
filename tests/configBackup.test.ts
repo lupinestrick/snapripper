@@ -41,7 +41,17 @@ function assertNoSecretsInEnvelope(envelope: ConfigBackupEnvelope, secretValue: 
 }
 
 export function runConfigBackupTests() {
-  const source = useConfigStore.getState() as ConfigBackupSource;
+  const baseState = useConfigStore.getState() as ConfigBackupSource;
+  const source: ConfigBackupSource = {
+    ...baseState,
+    aiConfig: {
+      ...baseState.aiConfig,
+      provider: "deepseek",
+      baseURL: "https://api.deepseek.com/v1",
+      model: "deepseek-flash",
+      type: "openai",
+    },
+  };
 
   // 1. Full export contains every section and is versioned.
   const full = buildConfigData(source, { now: new Date("2026-12-14T12:00:00Z") });

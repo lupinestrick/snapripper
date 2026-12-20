@@ -5,6 +5,7 @@ import {
   AIProcessedCache,
   ClusterCompressionReport,
   ClusterGranularity,
+  ClusterPolicy,
   ReorganizationScheme,
   ReorganizationCategory,
   TabMicroCluster,
@@ -68,9 +69,10 @@ const CATEGORY_PALETTE = [
 export function generateSnapshotDiagnosticSummary(
   tabs: SideberyTab[],
   panels?: Record<string, SideberyPanel>,
-  granularity: ClusterGranularity = "balanced"
+  granularity: ClusterGranularity = "balanced",
+  policy?: Partial<ClusterPolicy>
 ): string {
-  const report = clusterSnapshotTabs(tabs, panels, granularity);
+  const report = clusterSnapshotTabs(tabs, panels, granularity, undefined, policy);
   return formatClusterReportForPrompt(report);
 }
 

@@ -31,40 +31,35 @@ export const AI_PROVIDERS: Record<string, AIProviderPreset> = {
   deepseek: {
     name: "DeepSeek",
     baseUrl: "https://api.deepseek.com/v1",
-    model: "deepseek-flash",
-    models: ["deepseek-flash", "deepseek-v4-pro"],
+    model: "",
+    models: [],
     type: "openai",
   },
   claude: {
     name: "Claude",
     baseUrl: "https://api.anthropic.com/v1",
-    model: "claude-fable-5-1",
-    models: [
-      "claude-fable-5-1",
-      "claude-opus-5-5",
-      "claude-sonnet-5-5",
-      "claude-haiku-5-5",
-    ],
+    model: "",
+    models: [],
     type: "anthropic",
   },
   openai: {
     name: "OpenAI",
     baseUrl: "https://api.openai.com/v1",
-    model: "gpt-6-astra",
-    models: ["gpt-6-astra", "gpt-6.1-sol", "gpt-6-luna"],
+    model: "",
+    models: [],
     type: "openai",
   },
   gemini: {
     name: "Google Gemini",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta",
-    model: "gemini-3.8-flash",
-    models: ["gemini-3.8-flash", "gemini-4-argon"],
+    model: "",
+    models: [],
     type: "gemini",
   },
   custom: {
     name: "自定义接口",
     baseUrl: "https://api.openai.com/v1",
-    model: "gpt-4o-mini",
+    model: "",
     models: [],
     type: "openai",
   },
@@ -192,6 +187,109 @@ export interface AIProcessedCache {
 }
 
 export type ClusterGranularity = "coarse" | "balanced" | "fine";
+
+export type ClusterPathBucketMode = "domain" | "platform" | "segment";
+
+export interface ClusterPolicy {
+  /** Minimum tabs required for a group/cluster to be formed or surfaced (2–6). */
+  minClusterSize: number;
+  /** Cosine similarity threshold for cross-domain semantic clustering (0.10–0.60). */
+  simThreshold: number;
+  /** Maximum micro-cluster budget before excess clusters fold into tail_misc (10–120). */
+  maxClusters: number;
+  /** URL path bucketing strategy. */
+  pathBucketMode: ClusterPathBucketMode;
+  /** Lock native folded groups (group_subtree) from re-clustering. */
+  protectGroupSubtrees: boolean;
+  /** Lock ungrouped nested tab trees (tree_subtree) from re-clustering. */
+  protectTreeSubtrees: boolean;
+}
+
+export const CLUSTER_POLICY_PRESETS: Record<ClusterGranularity, ClusterPolicy> = {
+  coarse: {
+    minClusterSize: 2,
+    simThreshold: 0.2,
+    maxClusters: 20,
+    pathBucketMode: "domain",
+    protectGroupSubtrees: true,
+    protectTreeSubtrees: true,
+  },
+  balanced: {
+    minClusterSize: 2,
+    simThreshold: 0.25,
+    maxClusters: 38,
+    pathBucketMode: "platform",
+    protectGroupSubtrees: true,
+    protectTreeSubtrees: true,
+  },
+  fine: {
+    minClusterSize: 2,
+    simThreshold: 0.35,
+    maxClusters: 60,
+    pathBucketMode: "segment",
+    protectGroupSubtrees: true,
+    protectTreeSubtrees: true,
+  },
+};
+
+export const DEFAULT_CLUSTER_POLICY: ClusterPolicy = CLUSTER_POLICY_PRESETS.balanced;
+
+export function normalizeClusterPolicy(
+  partial?: Partial<ClusterPolicy> | null
+): ClusterPolicy {
+  const base = DEFAULT_CLUSTER_POLICY;
+  const minClusterSize =
+    typeof partial?.minClusterSize === "number" && Number.isFinite(partial.minClusterSize)
+      ? Math.min(6, Math.max(2, Math.round(partial.minClusterSize)))
+      : base.minClusterSize;
+  const simThreshold =
+    typeof partial?.simThreshold === "number" && Number.isFinite(partial.simThreshold)
+      ? Math.min(0.6, Math.max(0.1, Number(partial.simThreshold.toFixed(2))))
+      : base.simThreshold;
+  const maxClusters =
+    typeof partial?.maxClusters === "number" && Number.isFinite(partial.maxClusters)
+      ? Math.min(120, Math.max(10, Math.round(partial.maxClusters)))
+      : base.maxClusters;
+  const pathBucketMode: ClusterPathBucketMode =
+    partial?.pathBucketMode === "domain" ||
+    partial?.pathBucketMode === "platform" ||
+    partial?.pathBucketMode === "segment"
+      ? partial.pathBucketMode
+      : base.pathBucketMode;
+  return {
+    minClusterSize,
+    simThreshold,
+    maxClusters,
+    pathBucketMode,
+    protectGroupSubtrees:
+      typeof partial?.protectGroupSubtrees === "boolean"
+        ? partial.protectGroupSubtrees
+        : base.protectGroupSubtrees,
+    protectTreeSubtrees:
+      typeof partial?.protectTreeSubtrees === "boolean"
+        ? partial.protectTreeSubtrees
+        : base.protectTreeSubtrees,
+  };
+}
+
+export function matchClusterPolicyPreset(
+  policy: ClusterPolicy
+): ClusterGranularity | "custom" {
+  for (const presetKey of ["coarse", "balanced", "fine"] as const) {
+    const preset = CLUSTER_POLICY_PRESETS[presetKey];
+    if (
+      policy.minClusterSize === preset.minClusterSize &&
+      Math.abs(policy.simThreshold - preset.simThreshold) < 0.005 &&
+      policy.maxClusters === preset.maxClusters &&
+      policy.pathBucketMode === preset.pathBucketMode &&
+      policy.protectGroupSubtrees === preset.protectGroupSubtrees &&
+      policy.protectTreeSubtrees === preset.protectTreeSubtrees
+    ) {
+      return presetKey;
+    }
+  }
+  return "custom";
+}
 
 export type ClusterCohesionReason =
   | "group_subtree"

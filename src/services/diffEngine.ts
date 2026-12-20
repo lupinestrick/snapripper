@@ -6,7 +6,7 @@ import {
   RulesSettings,
   CategorizationRule,
 } from "@/types/sidebery";
-import { ClusterGranularity } from "@/types/ai";
+import { ClusterGranularity, ClusterPolicy } from "@/types/ai";
 import { buildTabTree, flattenTabTree } from "./snapshotParser";
 import { applyRulesToTreeNodes, deduplicateTreeNodes, explainTabMatch } from "./ruleEngine";
 import {
@@ -33,6 +33,7 @@ export interface ProcessingOptions {
   domainMergeConfig?: DomainMergeConfig;
   enableLocalCluster?: boolean;
   clusterGranularity?: ClusterGranularity;
+  clusterPolicy?: Partial<ClusterPolicy>;
   enableAICategorize: boolean;
   aiClassificationMap?: Map<string, string>;
   aiCategoryNames?: string[];
@@ -108,11 +109,18 @@ function applyLocalClusterToTreeNodes(
   }
 
   const looseTabs = looseNodes.map((n) => n.tab);
-  const report = clusterSnapshotTabs(looseTabs, undefined, granularity);
+  const report = clusterSnapshotTabs(
+    looseTabs,
+    undefined,
+    granularity,
+    undefined,
+    options.clusterPolicy
+  );
+  const minClusterSize = Math.max(2, options.clusterPolicy?.minClusterSize ?? 2);
 
-  // 仅对包含 >= 2 个标签的高纯度微簇建立分组，避免出现单页空壳组
+  // 仅对包含 >= minClusterSize 个标签的高纯度微簇建立分组，避免出现单页空壳组
   const validClusters = localMicroClusters(report).filter(
-    (c) => c.tabCount >= 2 && c.cohesionReason !== "tail_misc"
+    (c) => c.tabCount >= minClusterSize && c.cohesionReason !== "tail_misc"
   );
   if (validClusters.length === 0) {
     return { newNodes: nodes, groupsCreated: 0 };
@@ -348,11 +356,18 @@ export function computeSnapshotDiff(
       const loose = withoutAI.filter(unit => !unit.isGroup && !unit.isCategoryHeader &&
         !((options.preserveSubtrees ?? true) && unit.children.length > 0));
       const byId = new Map(loose.map(unit => [unit.id, unit]));
-      const report = clusterSnapshotTabs(loose.map(unit => unit.tab), panels, options.clusterGranularity || "balanced");
+      const report = clusterSnapshotTabs(
+        loose.map(unit => unit.tab),
+        panels,
+        options.clusterGranularity || "balanced",
+        undefined,
+        options.clusterPolicy
+      );
+      const minClusterSize = Math.max(2, options.clusterPolicy?.minClusterSize ?? 2);
       for (const cluster of localMicroClusters(report)) {
-        if (cluster.tabCount < 2 || cluster.cohesionReason === "tail_misc") continue;
+        if (cluster.tabCount < minClusterSize || cluster.cohesionReason === "tail_misc") continue;
         const matched = cluster.tabIds.map(id => byId.get(String(id))).filter((unit): unit is TabTreeNode => Boolean(unit));
-        if (matched.length >= 2) mergeUnits(matched);
+        if (matched.length >= minClusterSize) mergeUnits(matched);
       }
     }
   }

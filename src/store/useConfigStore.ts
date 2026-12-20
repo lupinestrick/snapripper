@@ -1,7 +1,7 @@
 import { parseRulesImport, prepareRulesImport, type RuleImportMode, type RuleValidationContext } from "@/services/ruleValidation";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { AIConfig, AI_PROVIDERS, AIProviderKey, AIProtocolType, AIDropdownSettings, CustomAIProvider, AICallPreset, AICallSettings, AIUsageStats, AITaggingConfig, CategorySkeletonPreset, ArchitectCorrectionExample } from "@/types/ai";
+import { AIConfig, AI_PROVIDERS, AIProviderKey, AIProtocolType, AIDropdownSettings, BUILTIN_PROVIDER_KEYS, CustomAIProvider, AICallPreset, AICallSettings, AIUsageStats, AITaggingConfig, CategorySkeletonPreset, ArchitectCorrectionExample } from "@/types/ai";
 import { getAPIKeySlot, getProviderMeta } from "@/services/aiService";
 import { CategorizationRule, RulesSettings } from "@/types/sidebery";
 import { DEFAULT_RULES_SETTINGS } from "@/services/ruleEngine";
@@ -53,6 +53,10 @@ export interface UISettings {
   ruleAssistantOnlyNewHits: boolean;
   refineGoal: "names" | "names-and-merges";
   refineIncludeTitles: boolean;
+  refineIncludeTailClusters?: boolean;
+  refineProtectHubDomains?: boolean;
+  refineDefaultSyncTags?: boolean;
+  clusterPolicy?: import("@/types/ai").ClusterPolicy;
   workbenchDensity?: "compact" | "comfortable";
   workbenchUrlDisplay?: "domain" | "full" | "hidden";
   workbenchShowIndentGuides?: boolean;
@@ -97,6 +101,17 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   ruleAssistantOnlyNewHits: false,
   refineGoal: "names-and-merges",
   refineIncludeTitles: true,
+  refineIncludeTailClusters: false,
+  refineProtectHubDomains: true,
+  refineDefaultSyncTags: true,
+  clusterPolicy: {
+    minClusterSize: 2,
+    simThreshold: 0.25,
+    maxClusters: 38,
+    pathBucketMode: "platform",
+    protectGroupSubtrees: true,
+    protectTreeSubtrees: true,
+  },
   workbenchDensity: "compact",
   workbenchUrlDisplay: "domain",
   workbenchShowIndentGuides: true,
@@ -348,15 +363,16 @@ export const useConfigStore = create<ConfigState>()(
       nordFrostAccent: DEFAULT_NORD_FROST_ACCENT,
       nordAuroraAccent: DEFAULT_NORD_AURORA_ACCENT,
       aiConfig: {
-        provider: "deepseek",
-        baseURL: AI_PROVIDERS.deepseek.baseUrl,
+        provider: "",
+        baseURL: "",
         apiKey: "",
-        model: AI_PROVIDERS.deepseek.model,
+        model: "",
         temperature: 0.2,
-        type: AI_PROVIDERS.deepseek.type,
+        type: "openai",
         apiKeys: {},
         baseURLs: {},
         models: {},
+        customProviders: [],
       },
       rulesSettings: DEFAULT_RULES_SETTINGS,
       exemptPinned: true,
@@ -633,23 +649,33 @@ export const useConfigStore = create<ConfigState>()(
           };
 
           if (isDeletingActive) {
-            const fallbackKey = "deepseek";
-            const meta = getProviderMeta(nextConfig, fallbackKey);
-            nextConfig = {
-              ...nextConfig,
-              provider: fallbackKey,
-              type: meta.type,
-              baseURL: nextConfig.baseURLs?.[fallbackKey] || meta.baseUrl,
-              model: nextConfig.models?.[fallbackKey] || meta.model,
-              apiKey: nextConfig.apiKeys?.[fallbackKey] || "",
-            };
+            const nextActive = remaining[0];
+            if (nextActive) {
+              nextConfig = {
+                ...nextConfig,
+                provider: nextActive.id,
+                type: nextActive.type,
+                baseURL: nextConfig.baseURLs?.[nextActive.id] || nextActive.baseUrl,
+                model: nextConfig.models?.[nextActive.id] || nextActive.model,
+                apiKey: nextConfig.apiKeys?.[nextActive.id] || "",
+              };
+            } else {
+              nextConfig = {
+                ...nextConfig,
+                provider: "",
+                type: "openai",
+                baseURL: "",
+                model: "",
+                apiKey: "",
+              };
+            }
           }
 
           return {
             aiConfig: nextConfig,
             aiDropdownSettings: {
               ...existingDropdown,
-              visibleProviders: nextVisible.length > 0 ? nextVisible : ["deepseek"],
+              visibleProviders: nextVisible.length > 0 ? nextVisible : remaining.map((c) => c.id),
             },
           };
         }),
@@ -863,21 +889,65 @@ export const useConfigStore = create<ConfigState>()(
           mergedModels[slot] = persistedAIConfig.model;
         }
 
-        const activeApiKey = mergedApiKeys[slot] ?? persistedAIConfig.apiKey ?? "";
+        // Auto-migrate any legacy built-in providers that already have an API key configured
+        const existingCustom: CustomAIProvider[] = Array.isArray(persistedAIConfig.customProviders)
+          ? [...persistedAIConfig.customProviders]
+          : [];
+        const existingIds = new Set(existingCustom.map((c) => c.id));
+        const migratedCachedModels = { ...(persistedAIConfig.cachedModels || {}) };
+        const migratedPinnedModels = { ...(persistedAIConfig.pinnedModels || {}) };
+        const migratedIdMap = new Map<string, string>();
 
-        let activeBaseURL = mergedBaseURLs[slot] || persistedAIConfig.baseURL || "";
-        if (!activeBaseURL || activeBaseURL.includes("api.custome.ai")) {
-          activeBaseURL = provider === "custom"
-            ? (type === "anthropic" ? "https://api.anthropic.com/v1" : "https://api.openai.com/v1")
-            : (AI_PROVIDERS[provider as keyof typeof AI_PROVIDERS]?.baseUrl || currentState.aiConfig.baseURL);
+        for (const builtinKey of BUILTIN_PROVIDER_KEYS) {
+          const preset = AI_PROVIDERS[builtinKey];
+          if (!preset) continue;
+          const legacyKey = (mergedApiKeys[builtinKey] || "").trim();
+          if (!legacyKey) continue;
+          const alreadyExists = existingCustom.some(
+            (cp) => cp.id === builtinKey || cp.baseUrl === preset.baseUrl
+          );
+          if (alreadyExists) {
+            const match = existingCustom.find(
+              (cp) => cp.id === builtinKey || cp.baseUrl === preset.baseUrl
+            );
+            if (match) migratedIdMap.set(builtinKey, match.id);
+            continue;
+          }
+          const migratedId = existingIds.has(builtinKey) ? `migrated_${builtinKey}` : builtinKey;
+          existingIds.add(migratedId);
+          migratedIdMap.set(builtinKey, migratedId);
+          existingCustom.push({
+            id: migratedId,
+            name: preset.name,
+            type: preset.type,
+            baseUrl: mergedBaseURLs[builtinKey] || preset.baseUrl,
+            model: mergedModels[builtinKey] || preset.model,
+          });
+          mergedApiKeys[migratedId] = legacyKey;
+          mergedBaseURLs[migratedId] = mergedBaseURLs[builtinKey] || preset.baseUrl;
+          mergedModels[migratedId] = mergedModels[builtinKey] || preset.model;
+          if (migratedCachedModels[builtinKey] && !migratedCachedModels[migratedId]) {
+            migratedCachedModels[migratedId] = migratedCachedModels[builtinKey];
+          }
+          if (migratedPinnedModels[builtinKey] && !migratedPinnedModels[migratedId]) {
+            migratedPinnedModels[migratedId] = migratedPinnedModels[builtinKey];
+          }
         }
 
-        let activeModel = mergedModels[slot] || persistedAIConfig.model || "";
-        if (!activeModel || (provider === "custom" && activeModel === "deepseek-flash")) {
-          activeModel = provider === "custom"
-            ? (type === "anthropic" ? "claude-3-7-sonnet-20250219" : "gpt-4o-mini")
-            : (AI_PROVIDERS[provider as keyof typeof AI_PROVIDERS]?.model || currentState.aiConfig.model);
-        }
+        const resolvedProvider = migratedIdMap.get(provider)
+          ?? (existingCustom.some((cp) => cp.id === provider) ? provider : existingCustom[0]?.id || "");
+        const resolvedCustom = existingCustom.find((cp) => cp.id === resolvedProvider);
+        const resolvedSlot = resolvedCustom
+          ? getAPIKeySlot(resolvedCustom.id, resolvedCustom.type)
+          : "";
+        const activeApiKey = resolvedSlot ? (mergedApiKeys[resolvedSlot] ?? "") : "";
+        const activeBaseURL = resolvedCustom
+          ? (mergedBaseURLs[resolvedSlot] || resolvedCustom.baseUrl || "")
+          : "";
+        const activeModel = resolvedCustom
+          ? (mergedModels[resolvedSlot] || resolvedCustom.model || "")
+          : "";
+        const activeType: AIProtocolType = resolvedCustom ? resolvedCustom.type : "openai";
 
         const mergedTheme = normalizeAppTheme(persistedState?.theme);
         const mergedFamilyVariants = normalizeThemeFamilyVariants(
@@ -896,12 +966,17 @@ export const useConfigStore = create<ConfigState>()(
           aiConfig: {
             ...currentState.aiConfig,
             ...persistedAIConfig,
+            provider: resolvedProvider,
+            type: activeType,
             apiKey: activeApiKey,
             baseURL: activeBaseURL,
             model: activeModel,
+            customProviders: existingCustom,
             apiKeys: mergedApiKeys,
             baseURLs: mergedBaseURLs,
             models: mergedModels,
+            cachedModels: migratedCachedModels,
+            pinnedModels: migratedPinnedModels,
           },
           catppuccinAccent: normalizeCatppuccinAccent(
             persistedState?.catppuccinAccent
