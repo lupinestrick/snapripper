@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { WorkbenchView } from "@/components/editor/WorkbenchView";
 import { ProcessPage } from "@/components/process/ProcessPage";
@@ -14,7 +14,7 @@ import { FeedbackHost } from "@/components/ui/FeedbackHost";
 import { toast } from "@/store/useFeedbackStore";
 import { Button } from "@/components/ui/button";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
-import { useConfigStore } from "@/store/useConfigStore";
+import { useConfigStore, type AppPage } from "@/store/useConfigStore";
 import { isLightTheme, normalizeAppTheme, resolveThemeAccent, getContrastFg } from "@/constants/themes";
 import { Loader2 } from "lucide-react";
 
@@ -41,6 +41,19 @@ export default function WorkbenchPage() {
   } = useConfigStore();
 
   const [isDragOver, setIsDragOver] = useState(false);
+  const PAGE_ORDER: Record<AppPage, number> = {
+    workbench: 0,
+    process: 1,
+    rules: 2,
+    ai: 3,
+    settings: 4,
+  };
+  const prevPageRef = useRef<AppPage>(activePage);
+  const navDirectionRef = useRef<"down" | "up">("down");
+  if (prevPageRef.current !== activePage) {
+    navDirectionRef.current = PAGE_ORDER[activePage] >= PAGE_ORDER[prevPageRef.current] ? "down" : "up";
+    prevPageRef.current = activePage;
+  }
 
   // Sync theme with HTML document element
   useEffect(() => {
@@ -57,6 +70,7 @@ export default function WorkbenchPage() {
     root.setAttribute("data-accent-scope", accent.scope);
     root.setAttribute("data-dialog-style", uiSettings?.dialogStyleMode === "classic" ? "classic" : "drawer");
     root.setAttribute("data-dialog-backdrop", uiSettings?.dialogBackdropMode || "blur");
+    root.setAttribute("data-motion-mode", uiSettings?.motionMode || "standard");
     if (activeTheme.startsWith("nord-")) {
       root.setAttribute("data-nord-frost", nordFrostAccent || "default");
       root.setAttribute("data-nord-aurora", nordAuroraAccent || "none");
@@ -79,7 +93,7 @@ export default function WorkbenchPage() {
       root.classList.remove("light");
       root.classList.add("dark");
     }
-  }, [theme, catppuccinAccent, parkAccent, parkCustomAccent, nordFrostAccent, nordAuroraAccent, uiSettings?.dialogStyleMode, uiSettings?.dialogBackdropMode]);
+  }, [theme, catppuccinAccent, parkAccent, parkCustomAccent, nordFrostAccent, nordAuroraAccent, uiSettings?.dialogStyleMode, uiSettings?.dialogBackdropMode, uiSettings?.motionMode]);
 
   const isFileDrag = (e: React.DragEvent) =>
     Array.from(e.dataTransfer?.types || []).includes("Files");
@@ -189,6 +203,7 @@ export default function WorkbenchPage() {
           <div
             key={activePage}
             className="sr-page-enter"
+            data-nav-direction={navDirectionRef.current}
             style={{
               flex: 1,
               minHeight: 0,

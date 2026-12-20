@@ -1739,8 +1739,24 @@ input, button, select, textarea {
 }
 
 /* ============================================================================
- * UI Motion & Micro-interactions (Option A + Option C)
+ * UI Motion & Micro-interactions (Unified Motion Tokens)
  * ============================================================================ */
+:root {
+  --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --motion-ease-drawer: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-dur-micro: 150ms;
+  --motion-dur-panel: 200ms;
+  --motion-dur-popover: 160ms;
+  --motion-dur-toast: 210ms;
+  --motion-dur-page: 240ms;
+  --motion-dur-nav: 260ms;
+  --motion-dur-modal-in: 220ms;
+  --motion-dur-modal-out: 150ms;
+  --motion-dur-drawer-in: 260ms;
+  --motion-dur-drawer-out: 180ms;
+}
+
 @keyframes sr-fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -1776,7 +1792,40 @@ input, button, select, textarea {
 @keyframes sr-tab-panel-in {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sr-page-in-down {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes sr-page-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes sr-sublist-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -1849,7 +1898,7 @@ input, button, select, textarea {
 @keyframes sr-fade-up {
   from {
     opacity: 0;
-    transform: translateY(5px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -1882,7 +1931,7 @@ input, button, select, textarea {
 }
 
 .sr-dialog-positioner {
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), filter 200ms ease;
+  transition: transform var(--motion-dur-modal-in) var(--motion-ease-out), filter 200ms ease;
 }
 
 .sr-dialog-positioner[data-topmost="false"] {
@@ -1895,23 +1944,23 @@ input, button, select, textarea {
 }
 
 .sr-dialog-backdrop[data-state="closed"] {
-  animation: sr-fade-out 150ms ease-in forwards;
+  animation: sr-fade-out var(--motion-dur-modal-out) var(--motion-ease-in) forwards;
 }
 
 .sr-dialog-content {
-  transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1), max-width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: width var(--motion-dur-modal-in) var(--motion-ease-out), max-width var(--motion-dur-modal-in) var(--motion-ease-out);
 }
 
 .sr-dialog-content[data-state="open"] {
-  animation: sr-modal-in 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: sr-modal-in var(--motion-dur-modal-in) var(--motion-ease-drawer) forwards;
 }
 
 .sr-dialog-content[data-state="closed"] {
-  animation: sr-modal-out 150ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  animation: sr-modal-out var(--motion-dur-modal-out) var(--motion-ease-in) forwards;
 }
 
 .sr-tab-panel-in {
-  animation: sr-tab-panel-in 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: sr-tab-panel-in var(--motion-dur-panel) var(--motion-ease-out);
 }
 
 .sr-drawer-backdrop {
@@ -1919,36 +1968,94 @@ input, button, select, textarea {
 }
 
 .sr-drawer-panel {
-  animation: sr-slide-in-left 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: sr-slide-in-left var(--motion-dur-panel) var(--motion-ease-drawer) forwards;
 }
 
 .sr-popover-in {
-  animation: sr-popover-in 150ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: sr-popover-in var(--motion-dur-popover) var(--motion-ease-out) forwards;
   transform-origin: top center;
 }
 
 .sr-float-bar-in {
-  animation: sr-float-bar-in 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: sr-float-bar-in 180ms var(--motion-ease-out) forwards;
 }
 
 .sr-toast-in {
-  animation: sr-toast-in 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: sr-toast-in var(--motion-dur-toast) var(--motion-ease-out) forwards;
 }
 
 .sr-page-enter {
-  animation: sr-fade-up 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: sr-page-in-down var(--motion-dur-page) var(--motion-ease-out);
+}
+
+.sr-page-enter[data-nav-direction="up"] {
+  animation: sr-page-in-up var(--motion-dur-page) var(--motion-ease-out);
 }
 
 .sr-msg-in {
-  animation: sr-fade-up 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: sr-fade-up 180ms var(--motion-ease-out);
 }
 
 .sr-row-flash {
-  animation: sr-row-flash 1200ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: sr-row-flash 1200ms var(--motion-ease-out);
 }
 
 .sr-btn:active:not(:disabled) {
   transform: scale(0.97);
+}
+
+/* Primary sidebar nav with sliding active indicator */
+.sr-nav-group {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.sr-nav-indicator {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  border-radius: var(--radius-control, 6px);
+  background-color: var(--accent-solid);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent-solid) 28%, transparent);
+  pointer-events: none;
+  z-index: 0;
+  transition:
+    transform var(--motion-dur-nav) var(--motion-ease-out),
+    height var(--motion-dur-nav) var(--motion-ease-out),
+    opacity var(--motion-dur-micro) ease;
+}
+
+.sr-nav-btn {
+  position: relative;
+  z-index: 1;
+  background-color: transparent !important;
+  border-color: transparent !important;
+  transition: color var(--motion-dur-micro) ease, background-color var(--motion-dur-micro) ease, transform var(--motion-dur-micro) var(--motion-ease-out);
+}
+
+.sr-nav-btn[data-active="false"]:hover {
+  background-color: var(--bg-subtle) !important;
+  color: var(--text-main) !important;
+}
+
+.sr-nav-btn .sr-nav-icon {
+  transition: transform var(--motion-dur-micro) var(--motion-ease-out);
+}
+
+.sr-nav-btn:hover .sr-nav-icon {
+  transform: translateX(1.5px) scale(1.06);
+}
+
+.sr-nav-btn[data-active="true"]:hover .sr-nav-icon {
+  transform: scale(1.04);
+}
+
+.sr-sidebar-sublist-in {
+  animation: sr-sublist-in var(--motion-dur-panel) var(--motion-ease-out);
 }
 
 .sr-sidebar-subitem {
@@ -2115,7 +2222,8 @@ input, button, select, textarea {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sr-btn, .sr-row-actions, .sr-panel-load-segment, .sr-panel-load-legend,
+  .sr-btn, .sr-nav-btn, .sr-nav-indicator, .sr-nav-icon,
+  .sr-row-actions, .sr-panel-load-segment, .sr-panel-load-legend,
   .sr-dialog-positioner, .sr-dialog-content { transition: none !important; }
   .sr-dialog-backdrop[data-state="open"],
   .sr-dialog-backdrop[data-state="closed"],
@@ -2128,14 +2236,65 @@ input, button, select, textarea {
   .sr-float-bar-in,
   .sr-toast-in,
   .sr-page-enter,
+  .sr-page-enter[data-nav-direction="up"],
+  .sr-sidebar-sublist-in,
   .sr-msg-in,
   .sr-row-flash {
     animation: none !important;
   }
 
-  .sr-btn:active:not(:disabled) {
+  .sr-btn:active:not(:disabled),
+  .sr-nav-btn:hover .sr-nav-icon {
     transform: none !important;
   }
+}
+
+/* User-selectable Motion Mode overrides */
+[data-motion-mode="reduced"] {
+  --motion-dur-page: 130ms;
+  --motion-dur-nav: 120ms;
+  --motion-dur-panel: 130ms;
+  --motion-dur-popover: 120ms;
+  --motion-dur-toast: 130ms;
+  --motion-dur-modal-in: 130ms;
+  --motion-dur-modal-out: 110ms;
+  --motion-dur-drawer-in: 130ms;
+  --motion-dur-drawer-out: 110ms;
+}
+
+[data-motion-mode="reduced"] .sr-page-enter,
+[data-motion-mode="reduced"] .sr-page-enter[data-nav-direction="up"],
+[data-motion-mode="reduced"] .sr-tab-panel-in,
+[data-motion-mode="reduced"] .sr-sidebar-sublist-in,
+[data-motion-mode="reduced"] .sr-msg-in,
+[data-motion-mode="reduced"] .sr-popover-in,
+[data-motion-mode="reduced"] .sr-toast-in,
+[data-motion-mode="reduced"] .sr-dialog-content[data-state="open"],
+[data-motion-mode="reduced"] .sr-drawer-panel {
+  animation: sr-fade-in 130ms ease-out forwards !important;
+}
+
+[data-motion-mode="reduced"] .sr-dialog-content[data-state="closed"] {
+  animation: sr-fade-out 110ms ease-in forwards !important;
+}
+
+[data-motion-mode="reduced"] .sr-nav-btn:hover .sr-nav-icon,
+[data-motion-mode="reduced"] .sr-btn:active:not(:disabled) {
+  transform: none !important;
+}
+
+[data-motion-mode="off"] *:not(.animate-spin),
+[data-motion-mode="off"] *:not(.animate-spin)::before,
+[data-motion-mode="off"] *:not(.animate-spin)::after {
+  animation-duration: 0.001ms !important;
+  animation-delay: 0ms !important;
+  transition-duration: 0.001ms !important;
+  transition-delay: 0ms !important;
+}
+
+[data-motion-mode="off"] .sr-nav-btn:hover .sr-nav-icon,
+[data-motion-mode="off"] .sr-btn:active:not(:disabled) {
+  transform: none !important;
 }
 
 /* Grouped rounded cards stack adopted from Settings layout Variant C */
@@ -2183,11 +2342,11 @@ input, button, select, textarea {
 }
 
 [data-dialog-style="drawer"] .sr-dialog-positioner:not([data-dialog-layout="classic"]) > .sr-dialog-content[data-state="open"] {
-  animation: sr-drawer-in-right 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: sr-drawer-in-right var(--motion-dur-drawer-in) var(--motion-ease-drawer) forwards;
 }
 
 [data-dialog-style="drawer"] .sr-dialog-positioner:not([data-dialog-layout="classic"]) > .sr-dialog-content[data-state="closed"] {
-  animation: sr-drawer-out-right 180ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  animation: sr-drawer-out-right var(--motion-dur-drawer-out) var(--motion-ease-in) forwards;
 }
 
 [data-dialog-backdrop="glass"] .sr-dialog-backdrop[data-topmost="true"] {

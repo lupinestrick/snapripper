@@ -1256,9 +1256,9 @@ export function SettingsPage() {
 
         </div>
 
-        {/* Dialog / Hop-up Style & Backdrop */}
+        {/* Dialog / Hop-up Style, Backdrop & Motion */}
         <div className="sr-cq" style={{ marginTop: "0.85rem", paddingTop: "0.85rem", borderTop: "1px solid var(--border-subtle)" }}>
-          <div className="sr-grid-2" style={{ gap: "0.75rem" }}>
+          <div className="sr-grid-3" style={{ gap: "0.75rem" }}>
             <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
               <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 500 }}>弹窗界面风格</span>
               <SegmentGroup
@@ -1286,6 +1286,22 @@ export function SettingsPage() {
                   { value: "glass", label: "毛玻璃" },
                   { value: "blur", label: "模糊" },
                   { value: "dim", label: "背景变黑" },
+                ]}
+              />
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+              <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 500 }}>动效偏好</span>
+              <SegmentGroup
+                fullWidth
+                size="sm"
+                ariaLabel="动效偏好"
+                value={uiSettings?.motionMode || "standard"}
+                onChange={(val) => setUISettings({ motionMode: val })}
+                options={[
+                  { value: "standard", label: "标准" },
+                  { value: "reduced", label: "精简" },
+                  { value: "off", label: "关闭" },
                 ]}
               />
             </div>

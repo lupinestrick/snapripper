@@ -43,6 +43,7 @@ export type AIChatHistoryLayout = "horizontal" | "dropdown" | "sidebar";
 export type RulesLayoutMode = "list" | "grid";
 export type DialogStyleMode = "drawer" | "classic";
 export type DialogBackdropMode = "glass" | "blur" | "dim";
+export type MotionMode = "standard" | "reduced" | "off";
 
 export interface UISettings {
   ruleAssistantActions: import("@/types/sidebery").RuleActionType[];
@@ -63,6 +64,7 @@ export interface UISettings {
   timeDisplayFormat?: "relative" | "absolute";
   dialogStyleMode?: DialogStyleMode;
   dialogBackdropMode?: DialogBackdropMode;
+  motionMode?: MotionMode;
   showChangedRowHighlight?: boolean;
   hideSidebarOverviewCard: boolean;
   hideEmptyPanels: boolean;
@@ -106,6 +108,7 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   timeDisplayFormat: "relative",
   dialogStyleMode: "drawer",
   dialogBackdropMode: "blur",
+  motionMode: "standard",
   showChangedRowHighlight: true,
   hideSidebarOverviewCard: false,
   hideEmptyPanels: false,

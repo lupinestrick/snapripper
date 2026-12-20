@@ -87,6 +87,7 @@ const UI_ENUM_VALUES: Record<string, readonly string[]> = {
   timeDisplayFormat: ["relative", "absolute"],
   dialogStyleMode: ["drawer", "classic"],
   dialogBackdropMode: ["glass", "blur", "dim"],
+  motionMode: ["standard", "reduced", "off"],
   workbenchPanelLayout: ["vertical", "horizontal", "dropdown", "sidebar"],
   aiChatHistoryLayout: ["horizontal", "dropdown", "sidebar"],
   aiArchitectCategoryBudget: ["auto", "compact", "detailed"],

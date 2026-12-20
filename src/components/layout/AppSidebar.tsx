@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useConfigStore, AppPage } from "@/store/useConfigStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { flattenTabTree } from "@/services/snapshotParser";
@@ -85,6 +85,13 @@ export function AppSidebar() {
   const [snapshotFileModalOpen, setSnapshotFileModalOpen] = useState(false);
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editingTitleValue, setEditingTitleValue] = useState("");
+  const navGroupRef = useRef<HTMLDivElement>(null);
+  const navBtnRefs = useRef<Partial<Record<AppPage, HTMLButtonElement | null>>>({});
+  const [navIndicator, setNavIndicator] = useState<{ top: number; height: number; ready: boolean }>({
+    top: 0,
+    height: 0,
+    ready: false,
+  });
 
   // Responsive screen DPI / width listener
   useEffect(() => {
@@ -184,6 +191,25 @@ export function AppSidebar() {
 
   const effectiveCompact = !isMobile && isCompact;
 
+  useLayoutEffect(() => {
+    const updateIndicator = () => {
+      const btn = navBtnRefs.current[activePage];
+      if (!btn) return;
+      setNavIndicator({
+        top: btn.offsetTop,
+        height: btn.offsetHeight,
+        ready: true,
+      });
+    };
+    updateIndicator();
+
+    const groupEl = navGroupRef.current;
+    if (!groupEl || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(updateIndicator);
+    observer.observe(groupEl);
+    return () => observer.disconnect();
+  }, [activePage, effectiveCompact, isMobile, mobileDrawerOpen]);
+
   const sidebarElement = (
       <aside
         className={isMobile ? "sr-drawer-panel" : undefined}
@@ -224,36 +250,57 @@ export function AppSidebar() {
             overflow: "hidden",
           }}
         >
-          {navItems.map((item) => {
-            const isActive = activePage === item.page;
-            return (
-              <Button
-                key={item.page}
-                variant={isActive ? "solid" : "ghost"}
-                onClick={() => {
-                  setActivePage(item.page);
-                  if (isMobile) setMobileDrawerOpen(false);
-                }}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: effectiveCompact ? "center" : "flex-start",
-                  gap: "0.65rem",
-                  padding: effectiveCompact ? "0.55rem 0" : "0.5rem 0.75rem",
-                  fontSize: "0.825rem",
-                  width: "100%",
-                  color: isActive ? "var(--accent-fg, #ffffff)" : "var(--text-muted)",
-                  flexShrink: 0,
-                }}
-                title={effectiveCompact ? item.label : undefined}
-              >
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "18px" }}>
-                  {item.icon}
-                </div>
-                {!effectiveCompact && <span>{item.label}</span>}
-              </Button>
-            );
-          })}
+          <div ref={navGroupRef} className="sr-nav-group">
+            <span
+              aria-hidden="true"
+              className="sr-nav-indicator"
+              style={{
+                transform: `translateY(${navIndicator.top}px)`,
+                height: navIndicator.height,
+                opacity: navIndicator.ready ? 1 : 0,
+              }}
+            />
+            {navItems.map((item) => {
+              const isActive = activePage === item.page;
+              return (
+                <Button
+                  key={item.page}
+                  ref={(el) => {
+                    navBtnRefs.current[item.page] = el;
+                  }}
+                  variant="ghost"
+                  className="sr-nav-btn"
+                  data-active={isActive ? "true" : "false"}
+                  aria-current={isActive ? "page" : undefined}
+                  onClick={() => {
+                    setActivePage(item.page);
+                    if (isMobile) setMobileDrawerOpen(false);
+                  }}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: effectiveCompact ? "center" : "flex-start",
+                    gap: "0.65rem",
+                    padding: effectiveCompact ? "0.55rem 0" : "0.5rem 0.75rem",
+                    fontSize: "0.825rem",
+                    fontWeight: isActive ? 600 : 500,
+                    width: "100%",
+                    color: isActive ? "var(--accent-fg, #ffffff)" : "var(--text-muted)",
+                    flexShrink: 0,
+                  }}
+                  title={effectiveCompact ? item.label : undefined}
+                >
+                  <div
+                    className="sr-nav-icon"
+                    style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "18px" }}
+                  >
+                    {item.icon}
+                  </div>
+                  {!effectiveCompact && <span>{item.label}</span>}
+                </Button>
+              );
+            })}
+          </div>
 
           {/* Inserted Panel List below System Settings (when workbenchPanelLayout === "sidebar") */}
           {isSidebarPanelMode && !effectiveCompact && !isMobile && (
@@ -285,6 +332,7 @@ export function AppSidebar() {
 
               {!isCompact && (
                 <div
+                  className="sr-sidebar-sublist-in"
                   style={{
                     flex: 1,
                     minHeight: 0,
@@ -382,6 +430,7 @@ export function AppSidebar() {
 
               {!isCompact && (
                 <div
+                  className="sr-sidebar-sublist-in"
                   style={{
                     flex: 1,
                     minHeight: 0,
