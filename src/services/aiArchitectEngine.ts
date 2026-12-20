@@ -495,8 +495,23 @@ export function extractOutlineFromResponse(rawResponse: string): {
   };
 }
 
+export const MAX_ARCHITECT_GRILL_ROUNDS = 3;
+
+export function formatGrillHistoryContent(text: string, grillRound?: ArchitectGrillRound): string {
+  if (!grillRound) return text;
+  if (grillRound.done) {
+    return grillRound.summary ? `${text}\n[已达成共识] ${grillRound.summary}` : text;
+  }
+  const qLines = (grillRound.questions || []).map(
+    (q) => `- ${q.id}（${q.title}）：${q.question} [候选：${q.options.map((o) => o.label).join(" / ")}]`
+  );
+  return qLines.length > 0
+    ? `${text}\n[第 ${grillRound.round} 轮已提问]\n${qLines.join("\n")}`
+    : text;
+}
+
 /**
- * 第一阶段轻量大纲生成：先输出分类骨架与预计主题，待用户确认后再映射全量微簇
+ * 第一阶段轻量大纲生成 / 基于现有大纲的对话式修订
  */
 export async function sendArchitectOutlineRequest(
   config: AIConfig,
@@ -507,12 +522,17 @@ export async function sendArchitectOutlineRequest(
     correctionExamples?: ArchitectCorrectionExample[];
     ruleSignals?: ArchitectRuleSignals;
     categoryBudget?: "auto" | "compact" | "detailed";
+    previousOutline?: SchemeOutline;
+    history?: AIChatTurn[];
   }
 ): Promise<{ text: string; outline?: SchemeOutline; reasoning?: string }> {
   const clusterDigest = formatClusterReportForPrompt(contextData);
   const skeletonSection = formatCategorySkeletonForPrompt(options?.categorySkeleton) || "";
   const correctionSection = formatCorrectionExamplesForPrompt(options?.correctionExamples) || "";
   const ruleSection = formatRuleSignalsForPrompt(options?.ruleSignals) || "";
+  const previousOutlineSection = options?.previousOutline?.categories?.length
+    ? `\n\n【当前待修订的分类大纲 (JSON) — 请在此大纲基础上按用户要求增删改合并，保留用户未要求改动的大类】:\n${JSON.stringify(options.previousOutline, null, 2)}`
+    : "";
   const budgetHint =
     options?.categoryBudget === "compact"
       ? "大类数量偏好：精简（约 4~6 类）。"
@@ -520,8 +540,12 @@ export async function sendArchitectOutlineRequest(
         ? "大类数量偏好：细致（约 7~12 类）。"
         : "";
 
-  const systemPrompt = `你是 Sidebery 标签页分类大纲规划师。请先根据微簇摘要和用户意图规划轻量分类大纲，暂不输出 clusterIds 映射。
-先用 1~2 句中文说明分类思路，再输出唯一合法的 json 代码块：
+  const taskInstruction = options?.previousOutline?.categories?.length
+    ? "请严格基于【当前待修订的分类大纲】执行用户提出的调整要求（拆分类、合并类、改名、增删或调整边界），输出修订后的**完整**分类大纲，暂不输出 clusterIds 映射。"
+    : "请先根据微簇摘要和用户意图规划轻量分类大纲，暂不输出 clusterIds 映射。";
+
+  const systemPrompt = `你是 Sidebery 标签页分类大纲规划师。${taskInstruction}
+先用 1~2 句中文说明分类思路或本次修订点，再输出唯一合法的 json 代码块：
 \`\`\`json
 {
   "notes": "一句说明",
@@ -530,16 +554,21 @@ export async function sendArchitectOutlineRequest(
   ]
 }
 \`\`\`
-${budgetHint}${skeletonSection}${correctionSection}${ruleSection}
+${budgetHint}${skeletonSection}${correctionSection}${ruleSection}${previousOutlineSection}
 
 【当前 Sidebery 快照微簇聚类摘要 (JSON)】:
 ${clusterDigest}`;
+
+  const turns: AIChatTurn[] =
+    options?.history && options.history.length > 0
+      ? options.history
+      : [{ role: "user", content: userPrompt || "请先给出分类大纲建议。" }];
 
   let capturedReasoning = "";
   const rawResponse = await sendAIConversationRequest(
     config,
     systemPrompt,
-    [{ role: "user", content: userPrompt || "请先给出分类大纲建议。" }],
+    turns,
     {
       ...options,
       onReasoning: (r) => {
@@ -550,7 +579,7 @@ ${clusterDigest}`;
   );
   const { outline, cleanedText } = extractOutlineFromResponse(rawResponse);
   return {
-    text: cleanedText || "已生成分类大纲，请确认或调整后映射全量微簇：",
+    text: cleanedText || (options?.previousOutline ? "已按你的要求更新分类大纲，请确认或继续调整：" : "已生成分类大纲，请确认或调整后映射全量微簇："),
     outline,
     reasoning: capturedReasoning || undefined,
   };
@@ -682,8 +711,21 @@ export async function sendArchitectDiagnosisRequest(
   const contextHints = buildContextAwarePromptHints(contextData);
   const ruleSection = formatRuleSignalsForPrompt(options?.ruleSignals) || "";
   const skeletonSection = formatCategorySkeletonForPrompt(options?.categorySkeleton) || "";
+  const currentRound = options?.round ?? 1;
+  const panelCount = new Set(
+    contextData.clusters.flatMap((c) => c.sourcePanelIds || [])
+  ).size;
+  const tailCount = contextData.clusters.filter((c) => c.cohesionReason === "tail_misc").length;
+  const multiTabCount = contextData.clusters.filter((c) => c.tabCount >= 2 && c.cohesionReason !== "tail_misc").length;
+  const roundDirective =
+    currentRound >= MAX_ARCHITECT_GRILL_ROUNDS
+      ? `\n\n【本轮轮次要求（第 ${currentRound} 轮 · 收敛轮）】:\n已到达推荐轮次上限。本轮请**务必收敛**：将 \`done\` 设为 \`true\`、\`questions\` 设为 \`[]\`，在 \`summary\` 中简明总结已对齐的所有决策共识，并给出可落地的 \`suggestedSkeleton\`。`
+      : currentRound >= 2
+        ? `\n\n【本轮轮次要求（第 ${currentRound} 轮）】:\n请先检查历史回答是否已足以规划大纲；若关键边界基本对齐，直接将 \`done\` 设为 \`true\` 并给出 \`summary\` 与 \`suggestedSkeleton\`；若仍需追问，最多再提 1~2 个**未问过**的高影响问题。`
+        : `\n\n【本轮轮次要求（第 1 轮 · 前沿提问）】:\n当前快照共 ${contextData.clusters.length} 个微簇（有效多页簇 ${multiTabCount} 个、跨面板涉及 ${panelCount} 个面板、长尾散页簇 ${tailCount} 个）。请**务必提出 2~3 个互不重复的关键问题（Q1、Q2、Q3）**，不要只问 1 题，且问题中引用真实簇或统计。`;
+
   const basePrompt = options?.customSystemPrompt?.trim() || DEFAULT_ARCHITECT_DIAGNOSIS_PROMPT;
-  const fullSystemPrompt = `${basePrompt}\n\n【动态策略提示】:\n${contextHints}${skeletonSection}${ruleSection}\n\n【当前 Sidebery 快照微簇聚类摘要 (JSON)】:\n${clusterDigest}`;
+  const fullSystemPrompt = `${basePrompt}\n\n【动态策略提示】:\n${contextHints}${skeletonSection}${ruleSection}${roundDirective}\n\n【当前 Sidebery 快照微簇聚类摘要 (JSON)】:\n${clusterDigest}`;
   const pref = options?.preferredDirection;
   const defaultFirstMsg = pref
     ? `我倾向按「${pref.label}」${pref.description ? `（${pref.description}）` : ""}方向整理。请先做结构诊断，并用第 1 轮问题帮我对齐关键边界。`

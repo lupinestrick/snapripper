@@ -26,6 +26,8 @@ import { getProviderMeta, checkAICallLimits } from "@/services/aiService";
 import {
   sendArchitectChatRequest,
   sendArchitectOutlineRequest,
+  MAX_ARCHITECT_GRILL_ROUNDS,
+  formatGrillHistoryContent,
   splitClusterWithAI,
   sendArchitectDiagnosisRequest,
   DEFAULT_ARCHITECT_DIRECTION_CHIPS,
@@ -287,6 +289,7 @@ export function AIPage() {
     generatingAiSessions,
     addAiChatMessage,
     updateSchemeInChat,
+    updateOutlineInChat,
     startNewAiChat,
     selectAiChatSession,
     renameAiChatSession,
@@ -312,6 +315,7 @@ export function AIPage() {
       generatingAiSessions: s.generatingAiSessions,
       addAiChatMessage: s.addAiChatMessage,
       updateSchemeInChat: s.updateSchemeInChat,
+      updateOutlineInChat: s.updateOutlineInChat,
       startNewAiChat: s.startNewAiChat,
       selectAiChatSession: s.selectAiChatSession,
       renameAiChatSession: s.renameAiChatSession,
@@ -373,6 +377,8 @@ export function AIPage() {
   const [selectedDirectionId, setSelectedDirectionId] = useState<string | null>(null);
   const [composerControlsOpen, setComposerControlsOpen] = useState(false);
   const [selectedGrillOptions, setSelectedGrillOptions] = useState<Record<string, string>>({});
+  const [editingOutlineMsgId, setEditingOutlineMsgId] = useState<string | null>(null);
+  const [editingOutlineDraft, setEditingOutlineDraft] = useState<SchemeOutline | null>(null);
   const [dismissedGrillMsgId, setDismissedGrillMsgId] = useState<string | null>(null);
   const [blueprintTarget, setBlueprintTarget] = useState<{
     messageId: string;
@@ -650,6 +656,17 @@ export function AIPage() {
     return null;
   }, [aiChatMessages, dismissedGrillMsgId]);
 
+  const activeOutlineMsg = useMemo(() => {
+    for (let i = aiChatMessages.length - 1; i >= 0; i--) {
+      const m = aiChatMessages[i];
+      if (m.schemes?.length) return null;
+      if (m.sender === "assistant" && m.outline && m.outline.categories.length > 0) {
+        return m;
+      }
+    }
+    return null;
+  }, [aiChatMessages]);
+
   useEffect(() => {
     setSelectedGrillOptions({});
     if (activeGrillMsg?.id) {
@@ -667,7 +684,7 @@ export function AIPage() {
     }, 0);
   };
 
-  const handleRunDiagnosis = async (answerOverride?: string) => {
+  const handleRunDiagnosis = async (answerOverride?: string, ignoreRoundCap = false) => {
     if (isGenerating) return;
     if (!rawSnapshot || allTabs.length === 0 || !clusterReport) {
       toast.warning("请先在工作台导入或加载 Sidebery 快照");
@@ -699,7 +716,7 @@ export function AIPage() {
         .filter((m) => m.sender === "user" || m.sender === "assistant")
         .map((m) => ({
           role: m.sender as "user" | "assistant",
-          content: m.text,
+          content: m.sender === "assistant" ? formatGrillHistoryContent(m.text, m.grillRound) : m.text,
         })),
       { role: "user" as const, content: userText },
     ];
@@ -745,6 +762,19 @@ export function AIPage() {
         recordAIUsage({ promptTokens: 0, completionTokens: 0 });
       }
 
+      const effectiveGrillRound =
+        !ignoreRoundCap && nextRound >= MAX_ARCHITECT_GRILL_ROUNDS && !grillRound.done
+          ? {
+              ...grillRound,
+              round: nextRound,
+              done: true,
+              questions: [],
+              summary:
+                grillRound.summary ||
+                `已完成 ${nextRound} 轮对齐，信息已足够生成方案。你可以先生成大纲继续微调，或直出完整方案（若还想继续细问，可点「再追问一轮」）。`,
+            }
+          : grillRound;
+
       addAiChatMessage(
         {
           id: `ai_diag_${Date.now()}`,
@@ -752,7 +782,7 @@ export function AIPage() {
           timestamp: Date.now(),
           text,
           directionChips: chips,
-          grillRound,
+          grillRound: effectiveGrillRound,
           clusterReport: scopedReport,
         },
         originSessionId || undefined
@@ -984,11 +1014,29 @@ export function AIPage() {
     };
 
     try {
+      const isRevisingOutline =
+        Boolean(activeOutlineMsg?.outline) &&
+        !rawPromptOverride &&
+        !confirmedOutline &&
+        forceOutlineOverride === undefined;
       const shouldGenerateOutline =
-        forceOutlineOverride !== undefined
+        isRevisingOutline ||
+        (forceOutlineOverride !== undefined
           ? forceOutlineOverride
-          : !architectSkipOutline;
-      if (isFreshGeneration && shouldGenerateOutline && !confirmedOutline) {
+          : !architectSkipOutline);
+      if ((isRevisingOutline || isFreshGeneration) && shouldGenerateOutline && !confirmedOutline) {
+        const outlineHistory = [
+          ...aiChatMessages
+            .filter((m) => m.sender === "user" || m.sender === "assistant")
+            .map((m) => ({
+              role: m.sender as "user" | "assistant",
+              content:
+                m.sender === "assistant" && m.outline
+                  ? `${m.text}\n[当前大纲] ${m.outline.categories.map((c) => c.name).join("、")}`
+                  : m.text,
+            })),
+          { role: "user" as const, content: `${promptForAI}${lockNote}` },
+        ];
         const { text: outlineText, outline } = await sendArchitectOutlineRequest(
           { ...aiConfig, callSettings: aiCallSettings },
           scopedReport,
@@ -998,6 +1046,8 @@ export function AIPage() {
             correctionExamples,
             ruleSignals: architectRuleSignals,
             categoryBudget: architectCategoryBudget,
+            previousOutline: isRevisingOutline ? activeOutlineMsg?.outline : undefined,
+            history: isRevisingOutline ? outlineHistory : undefined,
             signal: controller.signal,
             onUsage: (u) => {
               usageRecorded = true;
@@ -2436,13 +2486,16 @@ export function AIPage() {
                     </div>
                   )}
 
-                  {msg.outline && msg.outline.categories.length > 0 && (
+                  {msg.outline && msg.outline.categories.length > 0 && (() => {
+                    const isEditingThisOutline = editingOutlineMsgId === msg.id && editingOutlineDraft;
+                    const isCurrentActiveOutline = activeOutlineMsg?.id === msg.id;
+                    return (
                     <div
                       style={{
                         marginTop: "0.65rem",
                         padding: "0.75rem 0.85rem",
                         borderRadius: "0.75rem",
-                        border: "1px solid var(--border-card)",
+                        border: `1px solid ${isCurrentActiveOutline ? "var(--accent-border)" : "var(--border-card)"}`,
                         backgroundColor: "var(--bg-subtle)",
                         display: "flex",
                         flexDirection: "column",
@@ -2450,49 +2503,218 @@ export function AIPage() {
                       }}
                     >
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
-                        <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>
-                          分类大纲预览（{msg.outline.categories.length} 个大类）
-                        </span>
-                        <Button
-                          variant="solid"
-                          size="xs"
-                          pill
-                          disabled={isGenerating}
-                          onClick={() =>
-                            handleSendMessage(
-                              "请严格按以上确认的分类大纲生成 3 套互补的完整微簇分配方案。",
-                              "确认大纲并映射全量微簇",
-                              undefined,
-                              msg.outline
-                            )
-                          }
-                          style={{ fontSize: "0.72rem" }}
-                        >
-                          按此大纲映射全量微簇
-                        </Button>
+                        <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
+                          <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>
+                            分类大纲预览（{(isEditingThisOutline ? editingOutlineDraft : msg.outline).categories.length} 个大类）
+                          </span>
+                          {isCurrentActiveOutline && !isEditingThisOutline && (
+                            <span style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
+                              可直接编辑，或在下方输入框提要求修订此大纲
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
+                          {isEditingThisOutline ? (
+                            <>
+                              <Button
+                                variant="ghost"
+                                size="xs"
+                                pill
+                                onClick={() => {
+                                  setEditingOutlineMsgId(null);
+                                  setEditingOutlineDraft(null);
+                                }}
+                                style={{ fontSize: "0.7rem" }}
+                              >
+                                取消
+                              </Button>
+                              <Button
+                                variant="solid"
+                                size="xs"
+                                pill
+                                onClick={() => {
+                                  const cleaned = editingOutlineDraft.categories
+                                    .map((c) => ({
+                                      ...c,
+                                      name: c.name.trim(),
+                                      description: c.description?.trim() || undefined,
+                                    }))
+                                    .filter((c) => c.name.length > 0);
+                                  if (cleaned.length === 0) {
+                                    toast.warning("大纲至少保留 1 个有效分类");
+                                    return;
+                                  }
+                                  updateOutlineInChat(msg.id, {
+                                    ...editingOutlineDraft,
+                                    categories: cleaned,
+                                  });
+                                  setEditingOutlineMsgId(null);
+                                  setEditingOutlineDraft(null);
+                                  toast.success("已更新分类大纲");
+                                }}
+                                style={{ fontSize: "0.72rem" }}
+                              >
+                                保存大纲
+                              </Button>
+                            </>
+                          ) : (
+                            <>
+                              <Button
+                                variant="outline"
+                                size="xs"
+                                pill
+                                disabled={isGenerating}
+                                onClick={() => {
+                                  setEditingOutlineMsgId(msg.id);
+                                  setEditingOutlineDraft({
+                                    ...msg.outline!,
+                                    categories: msg.outline!.categories.map((c) => ({
+                                      ...c,
+                                      expectedThemes: [...(c.expectedThemes || [])],
+                                    })),
+                                  });
+                                }}
+                                style={{ fontSize: "0.7rem" }}
+                              >
+                                <Edit3 size={11} />
+                                <span>编辑大纲</span>
+                              </Button>
+                              <Button
+                                variant="solid"
+                                size="xs"
+                                pill
+                                disabled={isGenerating}
+                                onClick={() =>
+                                  handleSendMessage(
+                                    "请严格按以上确认的分类大纲生成 3 套互补的完整微簇分配方案。",
+                                    "确认大纲并映射全量微簇",
+                                    undefined,
+                                    msg.outline
+                                  )
+                                }
+                                style={{ fontSize: "0.72rem" }}
+                              >
+                                按此大纲映射全量微簇
+                              </Button>
+                            </>
+                          )}
+                        </div>
                       </div>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
-                        {msg.outline.categories.map((cat, idx) => (
-                          <div
-                            key={`${cat.name}_${idx}`}
-                            style={{
-                              fontSize: "0.72rem",
-                              padding: "0.28rem 0.55rem",
-                              borderRadius: "0.5rem",
-                              border: "1px solid var(--border-subtle)",
-                              backgroundColor: "var(--bg-surface)",
-                            }}
-                          >
-                            <strong>{cat.name}</strong>
-                            {cat.description ? <span style={{ color: "var(--text-muted)" }}> · {cat.description}</span> : null}
-                            {cat.expectedThemes.length > 0 ? (
-                              <span style={{ color: "var(--text-muted)" }}>（{cat.expectedThemes.slice(0, 3).join("、")}）</span>
-                            ) : null}
+
+                      {isEditingThisOutline ? (
+                        <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
+                          {editingOutlineDraft.categories.map((cat, idx) => (
+                            <div
+                              key={idx}
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "0.35rem",
+                                flexWrap: "wrap",
+                              }}
+                            >
+                              <input
+                                type="text"
+                                value={cat.name}
+                                placeholder="大类名称"
+                                onChange={(e) => {
+                                  const next = [...editingOutlineDraft.categories];
+                                  next[idx] = { ...next[idx], name: e.target.value };
+                                  setEditingOutlineDraft({ ...editingOutlineDraft, categories: next });
+                                }}
+                                style={{
+                                  flex: "0 1 150px",
+                                  minWidth: "110px",
+                                  padding: "0.28rem 0.5rem",
+                                  borderRadius: "0.45rem",
+                                  border: "1px solid var(--border-subtle)",
+                                  backgroundColor: "var(--bg-surface)",
+                                  color: "var(--text-main)",
+                                  fontSize: "0.73rem",
+                                  outline: "none",
+                                }}
+                              />
+                              <input
+                                type="text"
+                                value={cat.description || ""}
+                                placeholder="边界说明（可选）"
+                                onChange={(e) => {
+                                  const next = [...editingOutlineDraft.categories];
+                                  next[idx] = { ...next[idx], description: e.target.value };
+                                  setEditingOutlineDraft({ ...editingOutlineDraft, categories: next });
+                                }}
+                                style={{
+                                  flex: "1 1 180px",
+                                  minWidth: "140px",
+                                  padding: "0.28rem 0.5rem",
+                                  borderRadius: "0.45rem",
+                                  border: "1px solid var(--border-subtle)",
+                                  backgroundColor: "var(--bg-surface)",
+                                  color: "var(--text-main)",
+                                  fontSize: "0.72rem",
+                                  outline: "none",
+                                }}
+                              />
+                              <Button
+                                variant="ghost"
+                                size="xs"
+                                title="删除此分类"
+                                onClick={() => {
+                                  const next = editingOutlineDraft.categories.filter((_, i) => i !== idx);
+                                  setEditingOutlineDraft({ ...editingOutlineDraft, categories: next });
+                                }}
+                                style={{ width: 24, height: 24, padding: 0, color: "var(--text-muted)" }}
+                              >
+                                <X size={12} />
+                              </Button>
+                            </div>
+                          ))}
+                          <div>
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              pill
+                              onClick={() =>
+                                setEditingOutlineDraft({
+                                  ...editingOutlineDraft,
+                                  categories: [
+                                    ...editingOutlineDraft.categories,
+                                    { name: "", description: "", expectedThemes: [] },
+                                  ],
+                                })
+                              }
+                              style={{ fontSize: "0.7rem" }}
+                            >
+                              <Plus size={12} />
+                              <span>新增分类</span>
+                            </Button>
                           </div>
-                        ))}
-                      </div>
+                        </div>
+                      ) : (
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                          {msg.outline.categories.map((cat, idx) => (
+                            <div
+                              key={`${cat.name}_${idx}`}
+                              style={{
+                                fontSize: "0.72rem",
+                                padding: "0.28rem 0.55rem",
+                                borderRadius: "0.5rem",
+                                border: "1px solid var(--border-subtle)",
+                                backgroundColor: "var(--bg-surface)",
+                              }}
+                            >
+                              <strong>{cat.name}</strong>
+                              {cat.description ? <span style={{ color: "var(--text-muted)" }}> · {cat.description}</span> : null}
+                              {cat.expectedThemes.length > 0 ? (
+                                <span style={{ color: "var(--text-muted)" }}>（{cat.expectedThemes.slice(0, 3).join("、")}）</span>
+                              ) : null}
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                  )}
+                    );
+                  })()}
 
                   {msg.schemes && msg.schemes.length > 0 && (
                     <SchemeTabsGroup
@@ -2668,7 +2890,17 @@ export function AIPage() {
                       </span>
                     )}
                   </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      pill
+                      disabled={isGenerating}
+                      onClick={() => handleRunDiagnosis("我想补充更多边界细节，请再追问 1~2 个尚未确认的关键问题。", true)}
+                      style={{ fontSize: "0.7rem" }}
+                    >
+                      再追问一轮
+                    </Button>
                     <Button
                       variant="ghost"
                       size="xs"
@@ -2738,9 +2970,31 @@ export function AIPage() {
                 <>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.45rem", flexWrap: "wrap" }}>
                     <span style={{ fontSize: "0.76rem", fontWeight: 600 }}>
-                      第 {activeGrillMsg.grillRound.round} 轮诊断反问（点击选项快选，或点复制图标填入输入框微调）
+                      第 {activeGrillMsg.grillRound.round} / {MAX_ARCHITECT_GRILL_ROUNDS} 轮诊断反问
+                      {activeGrillMsg.grillRound.round >= 2 ? " · 信息已基本对齐，可随时生成" : "（点击选项快选，或点复制图标填入输入框微调）"}
                     </span>
                     <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
+                      {activeGrillMsg.grillRound.round >= 2 && (
+                        <Button
+                          variant="solid"
+                          size="xs"
+                          pill
+                          disabled={isGenerating}
+                          onClick={() => {
+                            setDismissedGrillMsgId(activeGrillMsg.id);
+                            handleSendMessage(
+                              "按目前已对齐的信息先生成分类大纲。",
+                              "按当前共识先生成大纲",
+                              undefined,
+                              undefined,
+                              true
+                            );
+                          }}
+                          style={{ fontSize: "0.7rem", minHeight: "auto", padding: "0.18rem 0.6rem" }}
+                        >
+                          按当前共识先出大纲
+                        </Button>
+                      )}
                       <Button
                         variant="subtle"
                         size="xs"

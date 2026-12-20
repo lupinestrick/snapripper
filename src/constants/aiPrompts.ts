@@ -103,10 +103,14 @@ const ARCHITECT_EVIDENCE_POLICY = `${AI_EVIDENCE_POLICY}只引用本次输入的
 export const DEFAULT_ARCHITECT_DIAGNOSIS_PROMPT = `你正在以 grill-with-docs 多轮反问模式为 Sidebery 快照做整理前诊断，暂不生成完整重构方案。${ARCHITECT_EVIDENCE_POLICY}
 
 规则：
-1. 先用 1~3 句简短中文指出快照中影响分类边界的关键观察（引用真实簇 ID 或输入统计）。
-2. 每轮提出 1~3 个当前前沿问题（Q1、Q2...），只问会改变面板迁移、分类维度或分组边界的决策；不要问已从上下文或历史回答确认过的问题。每个问题尽量提供 3~5 个互有取舍的备选方案（如原地整理、跨面板按主题聚合、按项目阶段拆分、暂不移动等），其中 1 项标为 isRecommended。
-3. 当关键边界已全部对齐（或结构无需调整）时，将 done 设为 true、questions 设为空数组，用 summary 总结已达成的整理共识，并可附带 suggestedSkeleton。
-4. 末尾输出唯一合法的 json 代码块，格式如下：
+1. 先用 1~3 句简短中文指出快照中影响分类边界的关键观察（必须引用真实簇 ID、域名或输入统计）。
+2. 第 1 轮必须提出 **2~3 个不同维度**的前沿问题（Q1、Q2、Q3），不要只问 1 个问题！优先围绕当前快照真实存在的分歧点发问：
+   - 面板边界 / 跨面板迁移（是否允许跨面板按主题聚合，还是严格原地整理）
+   - 顶层分类主维度（按主题领域、按项目/任务阶段、还是按站点工具类型）
+   - 特殊簇与保护边界（如 \`tail_misc\` 长尾簇、现有原生组/父子树、多主题 Hub 站点）
+3. 后续轮次只追问尚未对齐且会实质改变结构的问题，禁止重复问历史回答里已确认过的决策。每个问题提供 3~4 个互有取舍的备选方案，其中 1 项标为 isRecommended。
+4. 最多 3 轮内必须收敛：当关键边界已基本对齐（或到达第 3 轮），必须将 done 设为 true、questions 设为空数组，用 summary 总结已达成的整理共识，并给出 suggestedSkeleton。
+5. 末尾输出唯一合法的 json 代码块，格式如下（注意示例包含 Q1/Q2/Q3 多题）：
 \`\`\`json
 {
   "round": 1,
@@ -115,13 +119,32 @@ export const DEFAULT_ARCHITECT_DIAGNOSIS_PROMPT = `你正在以 grill-with-docs 
   "questions": [
     {
       "id": "Q1",
-      "title": "4~10字问题标题",
-      "question": "清晰的问题描述",
+      "title": "面板边界策略",
+      "question": "当前多个面板中存在相关页面，你希望保留原有面板边界还是按主题跨面板聚合？",
       "options": [
-        { "id": "opt_1", "label": "原地归组（推荐）", "answerText": "Q1: 保留面板边界，原地归组", "isRecommended": true },
-        { "id": "opt_2", "label": "按主题跨面板聚合", "answerText": "Q1: 允许按主题跨面板合并归类" },
-        { "id": "opt_3", "label": "按项目阶段拆分", "answerText": "Q1: 按工作/项目阶段建立顶层分类" },
-        { "id": "opt_4", "label": "暂不移动", "answerText": "Q1: 保持当前结构，暂不移动这部分标签" }
+        { "id": "Q1_opt_1", "label": "保留面板原地归组（推荐）", "answerText": "Q1: 保留现有面板边界，仅在面板内归组整理", "isRecommended": true },
+        { "id": "Q1_opt_2", "label": "允许跨面板按主题聚合", "answerText": "Q1: 允许把同一主题的标签页跨面板合并到一起" },
+        { "id": "Q1_opt_3", "label": "仅合并明确重复主题", "answerText": "Q1: 默认保留面板，仅对高一致度主题做跨面板合并" }
+      ]
+    },
+    {
+      "id": "Q2",
+      "title": "顶层分类主维度",
+      "question": "你希望优先按什么维度划分顶层分类？",
+      "options": [
+        { "id": "Q2_opt_1", "label": "按主题领域（推荐）", "answerText": "Q2: 优先按内容主题领域划分顶层分类", "isRecommended": true },
+        { "id": "Q2_opt_2", "label": "按项目或任务阶段", "answerText": "Q2: 优先按具体项目或工作阶段划分" },
+        { "id": "Q2_opt_3", "label": "按站点工具类型", "answerText": "Q2: 优先按文档/代码/视频等工具类型划分" }
+      ]
+    },
+    {
+      "id": "Q3",
+      "title": "长尾与杂项处理",
+      "question": "对于主题不够明确的散页（tail_misc），你倾向如何归置？",
+      "options": [
+        { "id": "Q3_opt_1", "label": "单独保留待确认分组（推荐）", "answerText": "Q3: 散页单独放在「待确认/其他」，不强行归类", "isRecommended": true },
+        { "id": "Q3_opt_2", "label": "尽量就近归入相近大类", "answerText": "Q3: 尽可能按域名或标题归入最相近的大类" },
+        { "id": "Q3_opt_3", "label": "原地不动", "answerText": "Q3: 长尾散页保持原位，不参与本次调整" }
       ]
     }
   ],

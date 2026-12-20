@@ -3130,7 +3130,7 @@ export function SettingsPage() {
         onOpenChange={(open) => !open && setFullscreenPromptKey(null)}
       >
         <Dialog.Backdrop style={{ zIndex: 130 }} />
-        <Dialog.Positioner style={{ zIndex: 140, padding: "0.75rem" }}>
+        <Dialog.Positioner data-dialog-layout="classic" style={{ zIndex: 140, padding: "0.75rem" }}>
           <Dialog.Content
             style={{
               width: "100%",

@@ -319,6 +319,7 @@ interface SnapshotStoreState {
   setAiChatMessages: (messages: AIChatMessage[]) => void;
   addAiChatMessage: (message: AIChatMessage, targetSessionId?: string) => void;
   updateSchemeInChat: (messageId: string, updatedScheme: import("@/types/ai").ReorganizationScheme, report?: import("@/types/ai").ClusterCompressionReport) => void;
+  updateOutlineInChat: (messageId: string, updatedOutline: import("@/types/ai").SchemeOutline) => void;
   clearAiChatMessages: () => void;
   startNewAiChat: () => void;
   selectAiChatSession: (sessionId: string) => void;
@@ -1328,6 +1329,21 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
           schemes: msg.schemes.map((s) => (s.id === updatedScheme.id ? updatedScheme : s)),
         };
       });
+      const nextSessions = state.activeChatSessionId
+        ? (state.aiChatSessions || []).map((s) =>
+            s.id === state.activeChatSessionId ? { ...s, messages: nextMessages } : s
+          )
+        : state.aiChatSessions || [];
+      return {
+        aiChatMessages: nextMessages,
+        aiChatSessions: nextSessions,
+      };
+    }),
+  updateOutlineInChat: (messageId, updatedOutline) =>
+    set((state) => {
+      const nextMessages = state.aiChatMessages.map((msg) =>
+        msg.id === messageId ? { ...msg, outline: updatedOutline } : msg
+      );
       const nextSessions = state.activeChatSessionId
         ? (state.aiChatSessions || []).map((s) =>
             s.id === state.activeChatSessionId ? { ...s, messages: nextMessages } : s
