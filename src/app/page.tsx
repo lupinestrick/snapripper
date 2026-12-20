@@ -41,6 +41,7 @@ export default function WorkbenchPage() {
   } = useConfigStore();
 
   const [isDragOver, setIsDragOver] = useState(false);
+  const [workbenchMounted, setWorkbenchMounted] = useState(activePage === "workbench");
   const PAGE_ORDER: Record<AppPage, number> = {
     workbench: 0,
     process: 1,
@@ -54,6 +55,12 @@ export default function WorkbenchPage() {
     navDirectionRef.current = PAGE_ORDER[activePage] >= PAGE_ORDER[prevPageRef.current] ? "down" : "up";
     prevPageRef.current = activePage;
   }
+
+  useEffect(() => {
+    if (activePage === "workbench" && !workbenchMounted) {
+      setWorkbenchMounted(true);
+    }
+  }, [activePage, workbenchMounted]);
 
   // Sync theme with HTML document element
   useEffect(() => {
@@ -200,28 +207,44 @@ export default function WorkbenchPage() {
             minHeight: 0,
           }}
         >
-          <div
-            key={activePage}
-            className="sr-page-enter"
-            data-nav-direction={navDirectionRef.current}
-            style={{
-              flex: 1,
-              minHeight: 0,
-              display: "flex",
-              flexDirection: "column",
-              overflow: "hidden",
-            }}
-          >
-            {activePage === "workbench" && <WorkbenchView />}
+          {workbenchMounted && (
+            <div
+              className={activePage === "workbench" ? "sr-page-enter" : undefined}
+              data-nav-direction={navDirectionRef.current}
+              style={{
+                flex: 1,
+                minHeight: 0,
+                display: activePage === "workbench" ? "flex" : "none",
+                flexDirection: "column",
+                overflow: "hidden",
+              }}
+            >
+              <WorkbenchView isActive={activePage === "workbench"} />
+            </div>
+          )}
 
-            {activePage === "process" && <ProcessPage />}
+          {activePage !== "workbench" && (
+            <div
+              key={activePage}
+              className="sr-page-enter"
+              data-nav-direction={navDirectionRef.current}
+              style={{
+                flex: 1,
+                minHeight: 0,
+                display: "flex",
+                flexDirection: "column",
+                overflow: "hidden",
+              }}
+            >
+              {activePage === "process" && <ProcessPage />}
 
-            {activePage === "rules" && <RulesPage />}
+              {activePage === "rules" && <RulesPage />}
 
-            {activePage === "ai" && <AIPage />}
+              {activePage === "ai" && <AIPage />}
 
-            {activePage === "settings" && <SettingsPage />}
-          </div>
+              {activePage === "settings" && <SettingsPage />}
+            </div>
+          )}
         </main>
       </div>
 

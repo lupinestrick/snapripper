@@ -4,6 +4,8 @@ import React, { useMemo, useState, useEffect } from "react";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore, resolveEffectiveWorkbenchPanelLayout } from "@/store/useConfigStore";
 import { flattenTabTree } from "@/services/snapshotParser";
+import { filterTree } from "@/services/treeOperations";
+import { buildWorkbenchRulePredicate } from "@/services/ruleEngine";
 import { SearchFilter } from "./SearchFilter";
 import { TabTreeView } from "./TabTreeView";
 import { BatchBar } from "./BatchBar";
@@ -11,9 +13,23 @@ import { HorizontalStrip } from "@/components/ui/horizontal-strip";
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
 import { LayoutList } from "lucide-react";
 
-export function WorkbenchView() {
-  const { rawSnapshot, rootNodes, panelFilter, setActivePanelId } = useSnapshotStore();
-  const { uiSettings, sidebarCollapsed } = useConfigStore();
+export function WorkbenchView({ isActive = true }: { isActive?: boolean }) {
+  const {
+    rawSnapshot,
+    rootNodes,
+    panelFilter,
+    setActivePanelId,
+    searchQuery,
+    containerFilter,
+    onlyDuplicates,
+    onlyPinned,
+    ruleFilter,
+    onlyUnmatchedByRules,
+    aiTabTags,
+    aiTagFilter,
+    duplicateUrls,
+  } = useSnapshotStore();
+  const { uiSettings, sidebarCollapsed, rulesSettings, exemptPinned, exemptInternalPages } = useConfigStore();
   const [isNarrow, setIsNarrow] = useState(false);
 
   useEffect(() => {
@@ -32,6 +48,53 @@ export function WorkbenchView() {
     () => (rawSnapshot ? flattenTabTree(rootNodes) : []),
     [rawSnapshot, rootNodes]
   );
+
+  const rulePredicate = useMemo(
+    () =>
+      buildWorkbenchRulePredicate(rulesSettings.rules, {
+        ruleId: ruleFilter,
+        onlyUnmatched: onlyUnmatchedByRules,
+        eligibility: { exemptPinned, exemptInternalPages },
+      }),
+    [rulesSettings.rules, ruleFilter, onlyUnmatchedByRules, exemptPinned, exemptInternalPages]
+  );
+
+  const combinedPredicate = useMemo(() => {
+    if (!rulePredicate && !aiTagFilter) return undefined;
+    return (t: import("@/types/sidebery").SideberyTab) =>
+      (!rulePredicate || rulePredicate(t)) &&
+      (!aiTagFilter || (aiTabTags[String(t.id)] || []).includes(aiTagFilter));
+  }, [rulePredicate, aiTagFilter, aiTabTags]);
+
+  const filteredTree = useMemo(
+    () =>
+      rawSnapshot
+        ? filterTree(rootNodes, searchQuery, {
+            panelId: panelFilter || undefined,
+            containerId: containerFilter || undefined,
+            showOnlyDuplicates: onlyDuplicates,
+            duplicateUrls,
+            showOnlyPinned: onlyPinned,
+            tabPredicate: combinedPredicate,
+          })
+        : [],
+    [rawSnapshot, rootNodes, searchQuery, panelFilter, containerFilter, onlyDuplicates, onlyPinned, duplicateUrls, combinedPredicate]
+  );
+
+  const matchCount = useMemo(() => {
+    if (!rawSnapshot) return 0;
+    const q = searchQuery.trim().toLowerCase();
+    // Ancestors retained only for context are not counted as matching results.
+    return flattenTabTree(filteredTree).filter(
+      (t) =>
+        (!panelFilter || t.panelId === panelFilter) &&
+        (!containerFilter || t.containerId === containerFilter) &&
+        (!onlyPinned || t.pinned) &&
+        (!onlyDuplicates || duplicateUrls.has(t.url)) &&
+        (!combinedPredicate || combinedPredicate(t)) &&
+        (!q || `${t.title} ${t.url}`.toLowerCase().includes(q))
+    ).length;
+  }, [rawSnapshot, filteredTree, panelFilter, containerFilter, onlyPinned, onlyDuplicates, duplicateUrls, combinedPredicate, searchQuery]);
 
   const panelEntries = useMemo(() => {
     if (!rawSnapshot?.panels) return [];
@@ -72,7 +135,7 @@ export function WorkbenchView() {
     >
       {/* Unified Top Navbar for Workbench (Search + Filters + Actions) */}
       {rawSnapshot ? (
-        <SearchFilter />
+        <SearchFilter isActive={isActive} allTabs={allTabs} matchCount={matchCount} />
       ) : (
         <div
           style={{
@@ -209,7 +272,7 @@ export function WorkbenchView() {
             overflow: "hidden",
           }}
         >
-          <TabTreeView />
+          <TabTreeView filteredTree={filteredTree} />
           <BatchBar />
         </div>
       </div>

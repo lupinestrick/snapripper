@@ -15,7 +15,19 @@ import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
 import { WorkbenchSettingsModal } from "./WorkbenchSettingsModal";
 import { WorkbenchFilterModal } from "./WorkbenchFilterModal";
 
-export function SearchFilter() {
+import type { SideberyTab } from "@/types/sidebery";
+
+export interface SearchFilterProps {
+  isActive?: boolean;
+  allTabs?: SideberyTab[];
+  matchCount?: number;
+}
+
+export function SearchFilter({
+  isActive = true,
+  allTabs: providedAllTabs,
+  matchCount: providedMatchCount,
+}: SearchFilterProps = {}) {
   const {
     rootNodes,
     searchQuery,
@@ -59,6 +71,7 @@ export function SearchFilter() {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    if (!isActive) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       const hasOpenDialog = Boolean(document.querySelector('[role="dialog"]'));
       const mod = e.ctrlKey || e.metaKey;
@@ -93,10 +106,13 @@ export function SearchFilter() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedIds.size, clearSelection, undoStack.length, undo]);
+  }, [isActive, selectedIds.size, clearSelection, undoStack.length, undo]);
 
   const panelLayout = uiSettings?.workbenchPanelLayout || "sidebar";
-  const allTabs = React.useMemo(() => flattenTabTree(rootNodes), [rootNodes]);
+  const allTabs = React.useMemo(
+    () => providedAllTabs ?? flattenTabTree(rootNodes),
+    [providedAllTabs, rootNodes]
+  );
   const totalTabs = allTabs.length;
   const pinnedCount = React.useMemo(() => allTabs.filter((t) => t.pinned).length, [allTabs]);
   const duplicateCount = duplicateUrls.size;
@@ -149,7 +165,8 @@ export function SearchFilter() {
       (!aiTagFilter || (aiTabTags[String(t.id)] || []).includes(aiTagFilter));
   }, [rulePredicate, aiTagFilter, aiTabTags]);
 
-  const matchCount = React.useMemo(() => {
+  const computedMatchCount = React.useMemo(() => {
+    if (providedMatchCount !== undefined) return providedMatchCount;
     const tree = filterTree(rootNodes, searchQuery, {
       panelId: panelFilter || undefined,
       containerId: containerFilter || undefined,
@@ -168,7 +185,8 @@ export function SearchFilter() {
         (!combinedPredicate || combinedPredicate(t)) &&
         (!searchQuery.trim() || `${t.title} ${t.url}`.toLowerCase().includes(searchQuery.trim().toLowerCase()))
     ).length;
-  }, [rootNodes, searchQuery, panelFilter, containerFilter, onlyDuplicates, onlyPinned, duplicateUrls, combinedPredicate]);
+  }, [providedMatchCount, rootNodes, searchQuery, panelFilter, containerFilter, onlyDuplicates, onlyPinned, duplicateUrls, combinedPredicate]);
+  const matchCount = computedMatchCount;
   const clearFilters = () => {
     setSearchQuery("");
     setActivePanelId(null);
