@@ -1756,6 +1756,23 @@ input, button, select, textarea {
   --motion-dur-modal-out: 150ms;
   --motion-dur-drawer-in: 260ms;
   --motion-dur-drawer-out: 180ms;
+  --motion-page-shift: 10px;
+  --motion-page-scale: 0.992;
+  --motion-panel-shift: 5px;
+  --motion-sublist-shift: 6px;
+  --motion-popover-shift: -4px;
+  --motion-popover-scale: 0.98;
+  --motion-toast-shift: 14px;
+  --motion-toast-scale: 0.97;
+  --motion-modal-in-shift: 10px;
+  --motion-modal-in-scale: 0.955;
+  --motion-modal-out-shift: 6px;
+  --motion-modal-out-scale: 0.965;
+  --motion-fade-up-shift: 6px;
+  --motion-drawer-x: 100%;
+  --motion-drawer-fade-opacity: 1;
+  --motion-drawer-left-x: -100%;
+  --motion-drawer-left-opacity: 0.4;
 }
 
 @keyframes sr-fade-in {
@@ -1771,7 +1788,7 @@ input, button, select, textarea {
 @keyframes sr-modal-in {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.955);
+    transform: translateY(var(--motion-modal-in-shift)) scale(var(--motion-modal-in-scale));
   }
   to {
     opacity: 1;
@@ -1786,14 +1803,14 @@ input, button, select, textarea {
   }
   to {
     opacity: 0;
-    transform: translateY(6px) scale(0.965);
+    transform: translateY(var(--motion-modal-out-shift)) scale(var(--motion-modal-out-scale));
   }
 }
 
 @keyframes sr-tab-panel-in {
   from {
     opacity: 0;
-    transform: translateY(5px);
+    transform: translateY(var(--motion-panel-shift));
   }
   to {
     opacity: 1;
@@ -1804,7 +1821,7 @@ input, button, select, textarea {
 @keyframes sr-page-in-down {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.992);
+    transform: translateY(var(--motion-page-shift)) scale(var(--motion-page-scale));
   }
   to {
     opacity: 1;
@@ -1815,7 +1832,7 @@ input, button, select, textarea {
 @keyframes sr-page-in-up {
   from {
     opacity: 0;
-    transform: translateY(-10px) scale(0.992);
+    transform: translateY(calc(var(--motion-page-shift) * -1)) scale(var(--motion-page-scale));
   }
   to {
     opacity: 1;
@@ -1826,7 +1843,7 @@ input, button, select, textarea {
 @keyframes sr-sublist-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(var(--motion-sublist-shift));
   }
   to {
     opacity: 1;
@@ -1836,8 +1853,8 @@ input, button, select, textarea {
 
 @keyframes sr-slide-in-left {
   from {
-    opacity: 0.4;
-    transform: translateX(-100%);
+    opacity: var(--motion-drawer-left-opacity);
+    transform: translateX(var(--motion-drawer-left-x));
   }
   to {
     opacity: 1;
@@ -1847,26 +1864,30 @@ input, button, select, textarea {
 
 @keyframes sr-drawer-in-right {
   from {
-    transform: translateX(100%);
+    opacity: var(--motion-drawer-fade-opacity);
+    transform: translateX(var(--motion-drawer-x));
   }
   to {
+    opacity: 1;
     transform: translateX(0);
   }
 }
 
 @keyframes sr-drawer-out-right {
   from {
+    opacity: 1;
     transform: translateX(0);
   }
   to {
-    transform: translateX(100%);
+    opacity: var(--motion-drawer-fade-opacity);
+    transform: translateX(var(--motion-drawer-x));
   }
 }
 
 @keyframes sr-popover-in {
   from {
     opacity: 0;
-    transform: translateY(-4px) scale(0.98);
+    transform: translateY(var(--motion-popover-shift)) scale(var(--motion-popover-scale));
   }
   to {
     opacity: 1;
@@ -1888,7 +1909,7 @@ input, button, select, textarea {
 @keyframes sr-toast-in {
   from {
     opacity: 0;
-    transform: translateX(14px) scale(0.97);
+    transform: translateX(var(--motion-toast-shift)) scale(var(--motion-toast-scale));
   }
   to {
     opacity: 1;
@@ -1899,7 +1920,7 @@ input, button, select, textarea {
 @keyframes sr-fade-up {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(var(--motion-fade-up-shift));
   }
   to {
     opacity: 1;
@@ -2250,7 +2271,8 @@ input, button, select, textarea {
   }
 }
 
-/* User-selectable Motion Mode overrides */
+/* User-selectable Motion Mode overrides:
+ * Keep animation-name unchanged so toggling modes never replays finished animations on mounted elements. */
 [data-motion-mode="reduced"] {
   --motion-dur-page: 130ms;
   --motion-dur-nav: 120ms;
@@ -2261,22 +2283,23 @@ input, button, select, textarea {
   --motion-dur-modal-out: 110ms;
   --motion-dur-drawer-in: 130ms;
   --motion-dur-drawer-out: 110ms;
-}
-
-[data-motion-mode="reduced"] .sr-page-enter,
-[data-motion-mode="reduced"] .sr-page-enter[data-nav-direction="up"],
-[data-motion-mode="reduced"] .sr-tab-panel-in,
-[data-motion-mode="reduced"] .sr-sidebar-sublist-in,
-[data-motion-mode="reduced"] .sr-msg-in,
-[data-motion-mode="reduced"] .sr-popover-in,
-[data-motion-mode="reduced"] .sr-toast-in,
-[data-motion-mode="reduced"] .sr-dialog-content[data-state="open"],
-[data-motion-mode="reduced"] .sr-drawer-panel {
-  animation: sr-fade-in 130ms ease-out forwards !important;
-}
-
-[data-motion-mode="reduced"] .sr-dialog-content[data-state="closed"] {
-  animation: sr-fade-out 110ms ease-in forwards !important;
+  --motion-page-shift: 0px;
+  --motion-page-scale: 1;
+  --motion-panel-shift: 0px;
+  --motion-sublist-shift: 0px;
+  --motion-popover-shift: 0px;
+  --motion-popover-scale: 1;
+  --motion-toast-shift: 0px;
+  --motion-toast-scale: 1;
+  --motion-modal-in-shift: 0px;
+  --motion-modal-in-scale: 1;
+  --motion-modal-out-shift: 0px;
+  --motion-modal-out-scale: 1;
+  --motion-fade-up-shift: 0px;
+  --motion-drawer-x: 0%;
+  --motion-drawer-fade-opacity: 0;
+  --motion-drawer-left-x: 0%;
+  --motion-drawer-left-opacity: 0;
 }
 
 [data-motion-mode="reduced"] .sr-nav-btn:hover .sr-nav-icon,
