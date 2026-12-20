@@ -1456,7 +1456,7 @@ export function SettingsPage() {
                 justifyContent: "space-between",
                 alignItems: "center",
                 marginBottom: "0.35rem",
-                minHeight: "24px",
+                minHeight: "28px",
               }}
             >
               <label style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
@@ -1575,7 +1575,15 @@ export function SettingsPage() {
           </div>
 
           <div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.35rem" }}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: "0.35rem",
+                minHeight: "28px",
+              }}
+            >
               <label style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
                 模型名称
               </label>
