@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { useConfigStore, DEFAULT_AI_DROPDOWN_SETTINGS } from "@/store/useConfigStore";
-import { getAPIKeySlot, getOrderedModelsForSlot, getProviderMeta } from "@/services/aiService";
+import { getAPIKeySlot, getOrderedModelsForSlot, getProviderMeta, isActiveModel } from "@/services/aiService";
 import { Popover } from "@/components/ui/popover";
 import { Check, ChevronDown, Pin, SlidersHorizontal } from "lucide-react";
 
@@ -22,9 +22,9 @@ export function AIModelDropdown({
 }: AIModelDropdownProps) {
   const {
     aiConfig,
-    setAIConfig,
     aiDropdownSettings,
     togglePinnedModel,
+    selectAIModel,
     switchAIProvider,
   } = useConfigStore();
 
@@ -202,16 +202,13 @@ export function AIModelDropdown({
             </div>
 
             {dropdownModels.map((m) => {
-              const isSelected = (aiConfig.model || currentProviderDef.model) === m;
+              const isSelected = isActiveModel(aiConfig, m);
               const isPinned = pinnedSet.has(m);
               return (
                 <div
                   key={m}
                   onClick={() => {
-                    setAIConfig({
-                      model: m,
-                      models: { ...(aiConfig.models || {}), [currentSlot]: m },
-                    });
+                    selectAIModel(m);
                     setOpen(false);
                   }}
                   style={{

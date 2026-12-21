@@ -14,6 +14,7 @@ import {
   testAIConnection,
   getOrderedModelsForSlot,
   getProviderMeta,
+  isActiveModel,
 } from "@/services/aiService";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
@@ -82,6 +83,7 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
     createGroupTabs,
     setCreateGroupTabs,
     togglePinnedModel,
+    selectAIModel,
     switchAIProvider,
     updateCustomProvider,
     deleteCustomProvider,
@@ -132,7 +134,6 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
     : allProviderIds;
 
   const slot = getAPIKeySlot(aiConfig.provider, aiConfig.type);
-  const activeMeta = getProviderMeta(aiConfig, aiConfig.provider);
   const isProviderConfigured = (pKey: string) => {
     if (pKey === "ollama") return true;
     const meta = getProviderMeta(aiConfig, pKey);
@@ -483,7 +484,7 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                       ) : (
                         orderedModels.map((m, idx) => {
                           const isPinned = pinnedSet.has(m);
-                          const isActive = (aiConfig.model || activeMeta.model) === m;
+                          const isActive = isActiveModel(aiConfig, m);
                           return (
                             <div
                               key={m}
@@ -502,12 +503,7 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                             >
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setAIConfig({
-                                    model: m,
-                                    models: { ...(aiConfig.models || {}), [slot]: m },
-                                  });
-                                }}
+                                onClick={() => selectAIModel(m)}
                                 title={isActive ? "当前使用的模型" : `切换到模型 ${m}`}
                                 aria-label={`切换到模型 ${m}`}
                                 style={{

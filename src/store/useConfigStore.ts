@@ -312,6 +312,7 @@ interface ConfigState {
   recordAIUsage: (usage?: { promptTokens?: number; completionTokens?: number }) => void;
   resetTodayAIUsage: () => void;
   togglePinnedModel: (slot: string, modelName: string) => void;
+  selectAIModel: (modelName: string) => void;
   switchAIProvider: (key: AIProviderKey, protocolOverride?: AIProtocolType) => void;
   addCustomProvider: (provider: Omit<CustomAIProvider, "id">, apiKey?: string, initialCachedModels?: string[]) => string;
   updateCustomProvider: (id: string, partial: Partial<CustomAIProvider>) => void;
@@ -482,6 +483,20 @@ export const useConfigStore = create<ConfigState>()(
                 ...currentMap,
                 [slot]: nextList,
               },
+            },
+          };
+        }),
+
+      selectAIModel: (modelName) =>
+        set((state) => {
+          const cleanName = modelName.trim();
+          if (!cleanName) return state;
+          const slot = getAPIKeySlot(state.aiConfig.provider, state.aiConfig.type);
+          return {
+            aiConfig: {
+              ...state.aiConfig,
+              model: cleanName,
+              models: { ...(state.aiConfig.models || {}), [slot]: cleanName },
             },
           };
         }),

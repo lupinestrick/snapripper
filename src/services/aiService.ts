@@ -185,6 +185,14 @@ export function resolveModel(config: AIConfig): string {
 }
 
 /**
+ * 判断某个模型是否为当前槽位正在使用的模型（未显式选择时回退到供应商默认模型）
+ */
+export function isActiveModel(config: AIConfig, model: string): boolean {
+  const current = (config.model || getProviderMeta(config, config.provider).model || "").trim();
+  return current === model.trim();
+}
+
+/**
  * 获取当前槽位的有序可用模型列表：置顶模型排在最前，依次合并预设模型、缓存模型与当前选中模型
  */
 export function getOrderedModelsForSlot(

@@ -35,6 +35,7 @@ import {
   getAPIKeySlot,
   getOrderedModelsForSlot,
   getProviderMeta,
+  isActiveModel,
   checkAICallLimits,
 } from "@/services/aiService";
 import { AIProviderKey, AIProtocolType } from "@/types/ai";
@@ -189,6 +190,7 @@ export function SettingsPage() {
     aiConfig,
     setAIConfig,
     togglePinnedModel,
+    selectAIModel,
     switchAIProvider,
     updateCustomProvider,
     deleteCustomProvider,
@@ -1893,7 +1895,7 @@ export function SettingsPage() {
                     置顶模型:
                   </span>
                   {pinnedList.map((pm) => {
-                    const isActive = curModel === pm;
+                    const isActive = isActiveModel(aiConfig, pm);
                     return (
                       <Badge
                         key={pm}
@@ -1917,12 +1919,7 @@ export function SettingsPage() {
                         <Button
                           variant="ghost"
                           size="xs"
-                          onClick={() =>
-                            setAIConfig({
-                              model: pm,
-                              models: { ...(aiConfig.models || {}), [slot]: pm },
-                            })
-                          }
+                          onClick={() => selectAIModel(pm)}
                           aria-label={`切换到模型 ${pm}`}
                           style={{ padding: 0, minHeight: "auto", color: "inherit", fontSize: "inherit", fontFamily: "inherit" }}
                         >

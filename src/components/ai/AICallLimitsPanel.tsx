@@ -6,7 +6,8 @@ import {
   DEFAULT_AI_CALL_SETTINGS,
   DEFAULT_AI_USAGE_STATS,
 } from "@/store/useConfigStore";
-import { AICallPreset, AIReasoningEffort } from "@/types/ai";
+import { AICallPreset } from "@/types/ai";
+import { THINKING_EFFORT_OPTIONS } from "@/constants/thinkingEffort";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SwitchRow } from "@/components/ui/switch";
@@ -467,16 +468,8 @@ export function AICallLimitsPanel({
                 size="sm"
                 ariaLabel="思考强度"
                 value={callCfg.reasoningEffort || "auto"}
-                onChange={(val) =>
-                  setAICallSettings({ reasoningEffort: val as AIReasoningEffort })
-                }
-                options={[
-                  { value: "off", label: "关闭" },
-                  { value: "auto", label: "自动" },
-                  { value: "low", label: "低" },
-                  { value: "medium", label: "中" },
-                  { value: "high", label: "高" },
-                ]}
+                onChange={(val) => setAICallSettings({ reasoningEffort: val })}
+                options={THINKING_EFFORT_OPTIONS}
               />
             </div>
 
