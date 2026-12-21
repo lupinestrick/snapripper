@@ -530,6 +530,9 @@ export function AICallLimitsPanel({
                     }
                     style={{ fontSize: "0.76rem", padding: "0.3rem 0.5rem" }}
                   />
+                  <span style={{ fontSize: "0.66rem", color: "var(--text-muted)", lineHeight: 1.4 }}>
+                    轻任务批处理已自动锁定 ≤0.1；部分思考模型会忽略此参数
+                  </span>
                 </label>
               </div>
             </div>

@@ -571,7 +571,7 @@ const DEFAULT_RESOLVED_CALL_SETTINGS: AICallSettings = {
   preset: "balanced",
   temperature: 0.2,
   maxTokens: undefined,
-  maxContextTokens: 131072,
+  maxContextTokens: 65536,
   reasoningEffort: "auto",
   timeoutSeconds: 120,
   maxHistoryTurns: 6,

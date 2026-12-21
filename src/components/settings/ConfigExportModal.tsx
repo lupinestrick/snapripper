@@ -7,6 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useConfigStore } from "@/store/useConfigStore";
 import { toast } from "@/store/useFeedbackStore";
+import { formatDisplayTime } from "@/utils/timeFormat";
+import { matchClusterPolicyPreset, normalizeClusterPolicy } from "@/types/ai";
 import {
   CONFIG_BACKUP_EXCLUDED_PATHS,
   CONFIG_SECTION_INFO,
@@ -42,6 +44,39 @@ function downloadJsonFile(content: string, fileName: string) {
 export function ConfigExportModal({ isOpen, onClose }: ConfigExportModalProps) {
   const [selected, setSelected] = useState<ConfigSectionId[]>([...CONFIG_SECTION_IDS]);
   const rulesCount = useConfigStore((state) => state.rulesSettings.rules.length);
+  const customProvidersCount = useConfigStore((state) => state.aiConfig.customProviders?.length ?? 0);
+  const aiPrompts = useConfigStore((state) => state.aiPrompts);
+  const taggingConfig = useConfigStore((state) => state.aiTaggingConfig);
+  const domainMergeConfig = useConfigStore((state) => state.domainMergeConfig);
+  const uiSettings = useConfigStore((state) => state.uiSettings);
+  const setUISettings = useConfigStore((state) => state.setUISettings);
+  const activeTheme = useConfigStore((state) => state.theme);
+  const isCustomCluster = matchClusterPolicyPreset(normalizeClusterPolicy(uiSettings.clusterPolicy)) === "custom";
+  const modifiedPromptCount = useMemo(
+    () => Object.values(aiPrompts || {}).filter((v) => typeof v === "string" && v.trim().length > 0).length,
+    [aiPrompts]
+  );
+
+  const sectionBadgeText = (id: ConfigSectionId): string => {
+    switch (id) {
+      case "appearance":
+        return activeTheme;
+      case "ui":
+        return isCustomCluster ? "含自定义微簇" : "默认微簇预设";
+      case "ai":
+        return `${customProvidersCount} 个供应商`;
+      case "prompts":
+        return modifiedPromptCount > 0 ? `${modifiedPromptCount} 项已配置` : "默认";
+      case "tagging":
+        return taggingConfig?.enabled ? `已启用 · 词表 ${(taggingConfig.vocabulary || []).length}` : "未启用";
+      case "rules":
+        return `${rulesCount} 条`;
+      case "process":
+        return "整理与保护";
+      case "domainMerge":
+        return `阈值 ≥${domainMergeConfig.minThreshold || 2}`;
+    }
+  };
 
   // The modal stays mounted while closed; re-select every section on each open.
   useEffect(() => {
@@ -65,6 +100,7 @@ export function ConfigExportModal({ isOpen, onClose }: ConfigExportModalProps) {
       const envelope = buildCurrentConfigBackup(selected);
       const fileName = buildConfigBackupFilename();
       downloadJsonFile(serializeConfigBackup(envelope), fileName);
+      setUISettings({ lastConfigBackupAt: Date.now() });
       toast.success(`已导出配置：${selected.length} 个分区`);
       onClose();
     } catch (err: any) {
@@ -75,7 +111,7 @@ export function ConfigExportModal({ isOpen, onClose }: ConfigExportModalProps) {
   return (
     <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <Dialog.Backdrop style={{ zIndex: 130 }} />
-      <Dialog.Positioner style={{ zIndex: 140 }}>
+      <Dialog.Positioner data-dialog-layout="classic" style={{ zIndex: 140 }}>
         <Dialog.Content
           style={{
             width: "min(620px, 94vw)",
@@ -83,6 +119,11 @@ export function ConfigExportModal({ isOpen, onClose }: ConfigExportModalProps) {
             display: "flex",
             flexDirection: "column",
             overflow: "hidden",
+            backgroundColor: "var(--bg-card)",
+            color: "var(--text-main)",
+            border: "1px solid var(--border-card)",
+            borderRadius: "1rem",
+            boxShadow: "0 20px 40px rgba(0, 0, 0, 0.45)",
           }}
         >
           <header
@@ -206,22 +247,21 @@ export function ConfigExportModal({ isOpen, onClose }: ConfigExportModalProps) {
                       ariaLabel={`包含${info.label}`}
                       style={{ marginTop: 1 }}
                     />
-                    <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+                    <div style={{ minWidth: 0, flex: 1, display: "flex", flexDirection: "column", gap: 2 }}>
                       <span
                         style={{
                           fontWeight: 550,
                           color: "var(--text-main)",
-                          display: "inline-flex",
+                          display: "flex",
                           alignItems: "center",
+                          justifyContent: "space-between",
                           gap: "0.4rem",
                         }}
                       >
-                        {info.label}
-                        {id === "rules" && (
-                          <Badge variant="subtle" size="sm" style={{ fontSize: "0.66rem" }}>
-                            {rulesCount} 条
-                          </Badge>
-                        )}
+                        <span>{info.label}</span>
+                        <Badge variant="subtle" size="sm" style={{ fontSize: "0.66rem", flexShrink: 0 }}>
+                          {sectionBadgeText(id)}
+                        </Badge>
                       </span>
                       <span style={{ color: "var(--text-muted)", lineHeight: 1.45 }}>
                         {info.description}
@@ -264,24 +304,33 @@ export function ConfigExportModal({ isOpen, onClose }: ConfigExportModalProps) {
               borderTop: "1px solid var(--border-subtle)",
               backgroundColor: "var(--bg-surface)",
               display: "flex",
-              justifyContent: "flex-end",
+              justifyContent: "space-between",
               alignItems: "center",
               gap: "0.5rem",
+              flexWrap: "wrap",
               flexShrink: 0,
             }}
           >
-            <Button variant="ghost" size="sm" onClick={onClose}>
-              取消
-            </Button>
-            <Button
-              variant="solid"
-              size="sm"
-              onClick={handleExport}
-              disabled={selected.length === 0}
-            >
-              <Download size={13} />
-              导出配置
-            </Button>
+            <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+              上次配置备份：
+              {uiSettings.lastConfigBackupAt
+                ? formatDisplayTime(uiSettings.lastConfigBackupAt, uiSettings.timeDisplayFormat)
+                : "尚未备份"}
+            </span>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+              <Button variant="ghost" size="sm" onClick={onClose}>
+                取消
+              </Button>
+              <Button
+                variant="solid"
+                size="sm"
+                onClick={handleExport}
+                disabled={selected.length === 0}
+              >
+                <Download size={13} />
+                导出配置
+              </Button>
+            </div>
           </footer>
         </Dialog.Content>
       </Dialog.Positioner>

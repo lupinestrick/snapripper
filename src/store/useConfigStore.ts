@@ -57,6 +57,9 @@ export interface UISettings {
   refineProtectHubDomains?: boolean;
   refineDefaultSyncTags?: boolean;
   clusterPolicy?: import("@/types/ai").ClusterPolicy;
+  lastConfigBackupAt?: number;
+  lastCredentialBackupAt?: number;
+  lastSnapshotDataBackupAt?: number;
   workbenchDensity?: "compact" | "comfortable";
   workbenchUrlDisplay?: "domain" | "full" | "hidden";
   workbenchShowIndentGuides?: boolean;
@@ -178,13 +181,13 @@ export const DEFAULT_AI_DROPDOWN_SETTINGS: AIDropdownSettings = {
 export const AI_CALL_PRESET_CONFIGS: Record<Exclude<AICallPreset, "custom">, AICallSettings> = {
   eco: {
     preset: "eco",
-    temperature: 0.1,
+    temperature: 0.0,
     maxTokens: undefined,
     maxContextTokens: 32768,
-    reasoningEffort: "low",
+    reasoningEffort: "off",
     timeoutSeconds: 90,
-    maxHistoryTurns: 3,
-    minIntervalSeconds: 2,
+    maxHistoryTurns: 4,
+    minIntervalSeconds: 1,
     dailyCallLimit: 0,
     dailyTokenLimit: 0,
     lightweightBatchMode: true,
@@ -204,12 +207,12 @@ export const AI_CALL_PRESET_CONFIGS: Record<Exclude<AICallPreset, "custom">, AIC
   },
   deep: {
     preset: "deep",
-    temperature: 0.3,
+    temperature: 0.4,
     maxTokens: undefined,
     maxContextTokens: 131072,
     reasoningEffort: "high",
     timeoutSeconds: 240,
-    maxHistoryTurns: 10,
+    maxHistoryTurns: 8,
     minIntervalSeconds: 1,
     dailyCallLimit: 0,
     dailyTokenLimit: 0,

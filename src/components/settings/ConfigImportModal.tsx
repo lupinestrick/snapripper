@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -44,7 +44,16 @@ function rulesCountOf(raw: unknown): number {
 }
 
 export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModalProps) {
-  const parsed = useMemo(() => parseBackupJson(source.raw), [source.raw]);
+  const [activeSource, setActiveSource] = useState<ConfigImportSource>(source);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setActiveSource(source);
+    setIsDragOver(false);
+  }, [source]);
+
+  const parsed = useMemo(() => parseBackupJson(activeSource.raw), [activeSource.raw]);
   const envelope = parsed.kind === "config" ? parsed.envelope : null;
 
   const [selectedSections, setSelectedSections] = useState<ConfigSectionId[]>(() =>
@@ -54,6 +63,26 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
         )
       : []
   );
+
+  useEffect(() => {
+    setSelectedSections(
+      envelope
+        ? CONFIG_SECTION_IDS.filter(
+            (id) => (envelope.sections as Record<string, unknown>)[id] !== undefined
+          )
+        : []
+    );
+  }, [envelope]);
+
+  const handleReplaceFile = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const raw = await file.text();
+      setActiveSource({ fileName: file.name, raw });
+    } catch {
+      toast.error("读取文件失败");
+    }
+  };
   const [ruleMode, setRuleMode] = useState<RuleImportMode>("merge");
   const [showRulesImport, setShowRulesImport] = useState(false);
 
@@ -137,7 +166,7 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
   return (
     <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <Dialog.Backdrop style={{ zIndex: 130 }} />
-      <Dialog.Positioner style={{ zIndex: 140 }}>
+      <Dialog.Positioner data-dialog-layout="classic" style={{ zIndex: 140 }}>
         <Dialog.Content
           style={{
             width: "min(620px, 94vw)",
@@ -184,6 +213,16 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
           </header>
 
           <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDragOver(true);
+            }}
+            onDragLeave={() => setIsDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setIsDragOver(false);
+              void handleReplaceFile(e.dataTransfer.files?.[0]);
+            }}
             style={{
               padding: "1rem 1.15rem",
               overflowY: "auto",
@@ -191,8 +230,21 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
               flexDirection: "column",
               gap: "0.8rem",
               fontSize: "0.8rem",
+              outline: isDragOver ? "2px dashed var(--accent)" : "none",
+              outlineOffset: "-6px",
+              transition: "outline 0.12s ease",
             }}
           >
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              style={{ display: "none" }}
+              onChange={(e) => {
+                void handleReplaceFile(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
             <Dialog.Description
               style={{
                 margin: 0,
@@ -211,14 +263,25 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
             >
               <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", minWidth: 0, overflowWrap: "anywhere", fontWeight: 500 }}>
                 <FileJson size={14} style={{ color: "var(--accent)", flexShrink: 0 }} />
-                <span>{source.fileName}</span>
+                <span>{activeSource.fileName}</span>
               </span>
-              {envelope && (
-                <span style={{ fontSize: "0.72rem" }}>
-                  版本 v{envelope.version}
-                  {envelope.exportedAt ? ` · 导出于 ${envelope.exportedAt}` : ""}
-                </span>
-              )}
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
+                {envelope && (
+                  <span style={{ fontSize: "0.72rem" }}>
+                    版本 v{envelope.version}
+                    {envelope.exportedAt ? ` · 导出于 ${envelope.exportedAt}` : ""}
+                  </span>
+                )}
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  pill
+                  onClick={() => fileInputRef.current?.click()}
+                  style={{ fontSize: "0.7rem", height: 22, padding: "0 8px" }}
+                >
+                  重新选择文件
+                </Button>
+              </span>
             </Dialog.Description>
 
             {parsed.kind === "unknown" && (

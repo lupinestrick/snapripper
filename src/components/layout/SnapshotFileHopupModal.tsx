@@ -238,6 +238,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
       const envelope = buildCurrentSnapshotDataBackup();
       const filename = buildSnapshotDataBackupFilename();
       downloadTextFile(serializeSnapshotDataBackup(envelope), filename, "application/json");
+      setUISettings({ lastSnapshotDataBackupAt: Date.now() });
       toast.success(`已导出快照数据包 ${filename}`);
     } catch (err: any) {
       toast.error(err?.message || "导出快照数据包失败");

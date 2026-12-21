@@ -40,6 +40,7 @@ import {
 import { AIProviderKey, AIProtocolType } from "@/types/ai";
 import { AddProviderModal } from "@/components/ai/AddProviderModal";
 import { ConfigExportModal } from "@/components/settings/ConfigExportModal";
+import { formatDisplayTime } from "@/utils/timeFormat";
 import { ConfigImportModal } from "@/components/settings/ConfigImportModal";
 import { CredentialBackupModal } from "@/components/settings/CredentialBackupModal";
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
@@ -3051,7 +3052,15 @@ export function SettingsPage() {
       {/* Section 5: Backup & Restore */}
       <Card.Root padding="1rem 1.25rem">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
-          <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>配置备份</h2>
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
+            <h2 style={{ fontSize: "0.95rem", fontWeight: 600, margin: 0 }}>配置备份</h2>
+            <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+              上次配置备份：{uiSettings.lastConfigBackupAt ? formatDisplayTime(uiSettings.lastConfigBackupAt, uiSettings.timeDisplayFormat) : "尚未备份"}
+              {" · "}
+              上次凭据备份：{uiSettings.lastCredentialBackupAt ? formatDisplayTime(uiSettings.lastCredentialBackupAt, uiSettings.timeDisplayFormat) : "尚未备份"}
+              {uiSettings.lastSnapshotDataBackupAt ? ` · 快照数据包：${formatDisplayTime(uiSettings.lastSnapshotDataBackupAt, uiSettings.timeDisplayFormat)}` : ""}
+            </span>
+          </div>
 
           <div style={{ display: "flex", gap: "0.6rem" }}>
             <label

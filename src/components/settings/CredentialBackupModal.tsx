@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import { useConfigStore } from "@/store/useConfigStore";
 import { toast } from "@/store/useFeedbackStore";
+import { formatDisplayTime } from "@/utils/timeFormat";
 import {
   buildCredentialsBackupFilename,
   buildCredentialsPayloadFromConfig,
@@ -80,6 +81,43 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
   const [pendingEnvelope, setPendingEnvelope] = useState<CredentialsBackupEnvelope | null>(null);
   const [importFileName, setImportFileName] = useState<string | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
+  const importPasswordInputRef = useRef<HTMLInputElement | null>(null);
+  const [importDragOver, setImportDragOver] = useState(false);
+  const uiSettings = useConfigStore((state) => state.uiSettings);
+  const setUISettings = useConfigStore((state) => state.setUISettings);
+
+  const exportPasswordStrength = useMemo(() => {
+    const pw = exportPassword;
+    if (!pw) return null;
+    if (pw.length < 6) return { label: "偏弱（建议 ≥ 6 位）", color: "var(--danger)" };
+    const classes = [/[a-z]/.test(pw), /[A-Z]/.test(pw), /\d/.test(pw), /[^A-Za-z0-9]/.test(pw)].filter(Boolean).length;
+    if (pw.length >= 10 && classes >= 3) return { label: "强", color: "var(--success, var(--accent-text))" };
+    if (pw.length >= 8 && classes >= 2) return { label: "中等", color: "var(--accent-text)" };
+    return { label: "一般", color: "var(--text-muted)" };
+  }, [exportPassword]);
+
+  const previewSlotsDiff = useMemo(() => {
+    if (!preview) return [] as Array<{ id: string; label: string; status: "new" | "overwrite" | "skip" }>;
+    const current = useConfigStore.getState().aiConfig;
+    const existingKeys = current.apiKeys || {};
+    const customNames = new Map((current.customProviders || []).map((p) => [p.id, p.name || p.id]));
+    const rows: Array<{ id: string; label: string; status: "new" | "overwrite" | "skip" }> = [];
+    for (const [slotId, keyVal] of Object.entries(preview.payload.apiKeys || {})) {
+      const incoming = typeof keyVal === "string" && keyVal.trim().length > 0;
+      const existing = typeof existingKeys[slotId] === "string" && existingKeys[slotId].trim().length > 0;
+      const status: "new" | "overwrite" | "skip" = !incoming
+        ? "skip"
+        : existing
+          ? "overwrite"
+          : "new";
+      rows.push({
+        id: slotId,
+        label: customNames.get(slotId) || slotId,
+        status,
+      });
+    }
+    return rows;
+  }, [preview]);
 
   // Slot count preview reads the live store once when the dialog renders.
   const liveSlotCount = useMemo(() => {
@@ -130,6 +168,7 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
       const payload = buildCredentialsPayloadFromConfig(useConfigStore.getState().aiConfig);
       const envelope = await encryptCredentials(payload, exportPassword);
       downloadJsonFile(serializeCredentialsBackup(envelope), buildCredentialsBackupFilename());
+      setUISettings({ lastCredentialBackupAt: Date.now() });
       toast.success(`已导出加密凭据备份：${envelope.meta.slotCount} 个密钥槽位`);
       handleClose();
     } catch (err: any) {
@@ -150,7 +189,8 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
       const envelope = parseCredentialBackupJson(text);
       setPendingEnvelope(envelope);
       if (!importPassword) {
-        toast.info("文件格式正确，请输入解密密码后点击「解密预览」");
+        toast.info("已读取文件，请输入解密密码并按回车");
+        window.setTimeout(() => importPasswordInputRef.current?.focus(), 60);
         return;
       }
       const payload = await decryptCredentials(envelope, importPassword);
@@ -229,7 +269,7 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
       }}
     >
       <Dialog.Backdrop style={{ zIndex: 130 }} />
-      <Dialog.Positioner style={{ zIndex: 140 }}>
+      <Dialog.Positioner data-dialog-layout="classic" style={{ zIndex: 140 }}>
         <Dialog.Content
           style={{
             width: "min(620px, 94vw)",
@@ -237,6 +277,11 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
             display: "flex",
             flexDirection: "column",
             overflow: "hidden",
+            backgroundColor: "var(--bg-card)",
+            color: "var(--text-main)",
+            border: "1px solid var(--border-card)",
+            borderRadius: "1rem",
+            boxShadow: "0 20px 40px rgba(0, 0, 0, 0.45)",
           }}
         >
           <header
@@ -343,6 +388,11 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
                       {showExportPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                     </Button>
                   </div>
+                  {exportPasswordStrength && (
+                    <span style={{ ...hintStyle, fontSize: "0.7rem", color: exportPasswordStrength.color }}>
+                      密码强度：{exportPasswordStrength.label}
+                    </span>
+                  )}
                 </div>
 
                 <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
@@ -398,37 +448,29 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
                   选择之前导出的加密凭据文件并输入密码，解密后预览密钥槽位数量，再决定合并或替换。导入凭据不会切换当前激活的供应商。
                 </Dialog.Description>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-                  <label style={labelStyle} htmlFor="credential-import-password">解密密码</label>
-                  <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
-                    <Input
-                      id="credential-import-password"
-                      type={showImportPassword ? "text" : "password"}
-                      value={importPassword}
-                      onChange={(e) => {
-                        setImportPassword(e.target.value);
-                        if (preview) clearPreview();
-                      }}
-                      placeholder="输入导出时使用的密码"
-                      autoComplete="current-password"
-                      disabled={importBusy}
-                      style={{ flex: 1 }}
-                    />
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      pill
-                      onClick={() => setShowImportPassword((v) => !v)}
-                      aria-label={showImportPassword ? "隐藏密码" : "显示密码"}
-                      style={{ width: 32, height: 32, padding: 0, color: "var(--text-muted)", flexShrink: 0 }}
-                    >
-                      {showImportPassword ? <EyeOff size={15} /> : <Eye size={15} />}
-                    </Button>
-                  </div>
-                </div>
-
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-                  <span style={labelStyle}>凭据备份文件</span>
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setImportDragOver(true);
+                  }}
+                  onDragLeave={() => setImportDragOver(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setImportDragOver(false);
+                    void handleImportFile(e.dataTransfer.files?.[0]);
+                  }}
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "0.4rem",
+                    padding: "0.65rem 0.75rem",
+                    borderRadius: "0.65rem",
+                    border: `1px dashed ${importDragOver ? "var(--accent)" : "var(--border-subtle)"}`,
+                    backgroundColor: importDragOver ? "var(--accent-subtle)" : "var(--bg-subtle)",
+                    transition: "all 0.12s ease",
+                  }}
+                >
+                  <span style={labelStyle}>1. 选择或拖入凭据备份文件</span>
                   <input
                     ref={importInputRef}
                     type="file"
@@ -448,7 +490,7 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
                       onClick={() => importInputRef.current?.click()}
                     >
                       <Upload size={13} />
-                      选择文件
+                      {importFileName ? "重新选择文件" : "选择文件"}
                     </Button>
                     {importFileName && (
                       <Badge variant="outline" size="sm" style={{ fontSize: "0.68rem", maxWidth: "100%" }}>
@@ -456,18 +498,49 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
                       </Badge>
                     )}
                   </div>
-                  <span style={hintStyle}>选择文件后将自动尝试解密；密码错误或文件损坏时会提示原因，不会写入任何密钥。若先选了文件，再输入密码后点击「解密预览」即可。</span>
                 </div>
 
-                {pendingEnvelope && !preview && (
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-                    <span style={hintStyle}>已读取凭据文件，请确认密码后解密预览。</span>
-                    <Button variant="subtle" size="sm" disabled={importBusy} onClick={() => void handleDecrypt()}>
-                      <KeyRound size={13} />
-                      解密预览
+                <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+                  <label style={labelStyle} htmlFor="credential-import-password">2. 输入解密密码（按回车解密）</label>
+                  <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
+                    <Input
+                      ref={importPasswordInputRef}
+                      id="credential-import-password"
+                      type={showImportPassword ? "text" : "password"}
+                      value={importPassword}
+                      onChange={(e) => {
+                        setImportPassword(e.target.value);
+                        if (preview) clearPreview();
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && pendingEnvelope && !importBusy) {
+                          e.preventDefault();
+                          void handleDecrypt();
+                        }
+                      }}
+                      placeholder="输入导出时使用的密码"
+                      autoComplete="current-password"
+                      disabled={importBusy}
+                      style={{ flex: 1 }}
+                    />
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      pill
+                      onClick={() => setShowImportPassword((v) => !v)}
+                      aria-label={showImportPassword ? "隐藏密码" : "显示密码"}
+                      style={{ width: 32, height: 32, padding: 0, color: "var(--text-muted)", flexShrink: 0 }}
+                    >
+                      {showImportPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                     </Button>
+                    {pendingEnvelope && !preview && (
+                      <Button variant="subtle" size="sm" disabled={importBusy || !importPassword} onClick={() => void handleDecrypt()}>
+                        <KeyRound size={13} />
+                        解密预览
+                      </Button>
+                    )}
                   </div>
-                )}
+                </div>
 
                 {preview && (
                   <div
@@ -487,6 +560,34 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
                         {preview.slotCount} 个密钥槽位
                       </Badge>
                     </div>
+                    {previewSlotsDiff.length > 0 && (
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                        {previewSlotsDiff.map((slot) => (
+                          <Badge
+                            key={slot.id}
+                            variant="outline"
+                            size="sm"
+                            style={{
+                              fontSize: "0.68rem",
+                              backgroundColor:
+                                slot.status === "new"
+                                  ? "var(--success-subtle, var(--bg-card))"
+                                  : slot.status === "overwrite"
+                                    ? "var(--warning-subtle, var(--bg-card))"
+                                    : "var(--bg-card)",
+                              color:
+                                slot.status === "new"
+                                  ? "var(--success, var(--accent-text))"
+                                  : slot.status === "overwrite"
+                                    ? "var(--warning, var(--text-main))"
+                                    : "var(--text-muted)",
+                            }}
+                          >
+                            {slot.label} · {slot.status === "new" ? "新增" : slot.status === "overwrite" ? "将覆盖" : "跳过"}
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
                     <span style={hintStyle}>
                       文件导出于 {preview.envelope.exportedAt}。下方选择如何写入本机密钥池；无论哪种方式都不会切换当前供应商。
                     </span>
@@ -525,26 +626,35 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
               borderTop: "1px solid var(--border-subtle)",
               backgroundColor: "var(--bg-surface)",
               display: "flex",
-              justifyContent: "flex-end",
+              justifyContent: "space-between",
               alignItems: "center",
               gap: "0.5rem",
+              flexWrap: "wrap",
               flexShrink: 0,
             }}
           >
-            <Button variant="ghost" size="sm" onClick={handleClose} disabled={exportBusy || importBusy}>
-              取消
-            </Button>
-            {mode === "export" ? (
-              <Button variant="solid" size="sm" onClick={() => void handleExport()} disabled={!canExport}>
-                <Download size={13} />
-                {exportBusy ? "加密导出中…" : "导出加密凭据"}
+            <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+              上次凭据备份：
+              {uiSettings.lastCredentialBackupAt
+                ? formatDisplayTime(uiSettings.lastCredentialBackupAt, uiSettings.timeDisplayFormat)
+                : "尚未备份"}
+            </span>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+              <Button variant="ghost" size="sm" onClick={handleClose} disabled={exportBusy || importBusy}>
+                取消
               </Button>
-            ) : (
-              <Button variant="solid" size="sm" onClick={() => void handleImport()} disabled={!preview || importBusy}>
-                <Upload size={13} />
-                {importBusy ? "导入中…" : "导入凭据"}
-              </Button>
-            )}
+              {mode === "export" ? (
+                <Button variant="solid" size="sm" onClick={() => void handleExport()} disabled={!canExport}>
+                  <Download size={13} />
+                  {exportBusy ? "加密导出中…" : "导出加密凭据"}
+                </Button>
+              ) : (
+                <Button variant="solid" size="sm" onClick={() => void handleImport()} disabled={!preview || importBusy}>
+                  <Upload size={13} />
+                  {importBusy ? "导入中…" : "导入凭据"}
+                </Button>
+              )}
+            </div>
           </footer>
         </Dialog.Content>
       </Dialog.Positioner>
