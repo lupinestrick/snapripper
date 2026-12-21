@@ -21,10 +21,11 @@ import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { flattenTabTree } from "@/services/snapshotParser";
 import { clusterSnapshotTabs } from "@/services/tabClusterEngine";
 import { buildArchitectTagSignals } from "@/services/aiArchitectTagAdapter";
-import { resolveArchitectFlowMode } from "@/constants/architectFlow";
+import { architectFlowModePatch, resolveArchitectFlowMode } from "@/constants/architectFlow";
 import {
   formatSkeletonDraftText,
   importSkeletonFromSnapshot,
+  nextSkeletonPresetName,
   parseSkeletonDraftText,
   resolveSkeletonDraftText,
 } from "@/services/aiArchitectIntentAdapter";
@@ -149,7 +150,11 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
   };
   const handleSkeletonPresetSelect = (id: string) => {
     if (!id) {
-      setUISettings({ aiArchitectActiveSkeletonId: "" });
+      // Materialize the preset-backed text so switching to 自定义骨架 keeps it.
+      setUISettings({
+        aiArchitectActiveSkeletonId: "",
+        aiArchitectSkeletonDraft: skeletonDraftText,
+      });
       return;
     }
     const preset = skeletonPresets.find((p) => p.id === id);
@@ -161,7 +166,7 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
   };
   const handleSkeletonSavePreset = () => {
     if (skeletonCategories.length === 0) return;
-    const presetName = `骨架 ${skeletonPresets.length + 1}`;
+    const presetName = nextSkeletonPresetName(skeletonPresets);
     const newPreset: CategorySkeletonPreset = {
       id: `skel_${Date.now()}`,
       name: presetName,
@@ -968,10 +973,7 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                       description="默认开启两阶段（先确认分类大纲，再映射微簇）；开启后直接生成完整方案。与起始卡片的「生成流程」是同一设置"
                       checked={resolveArchitectFlowMode(uiSettings) === "direct"}
                       onChange={(checked) =>
-                        setUISettings({
-                          aiArchitectFlowMode: checked ? "direct" : "outline",
-                          aiArchitectSkipOutline: checked,
-                        })
+                        setUISettings(architectFlowModePatch(checked ? "direct" : "outline"))
                       }
                     />
                   </div>

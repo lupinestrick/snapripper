@@ -84,6 +84,19 @@ export function resolveSkeletonDraftText(
 }
 
 /**
+ * Picks the next auto-generated Category Skeleton preset name (骨架 N) without
+ * colliding with existing presets after deletions.
+ */
+export function nextSkeletonPresetName(presets: Array<{ name?: string }> | undefined): string {
+  let max = 0;
+  for (const preset of presets || []) {
+    const match = /^骨架\s*(\d+)$/.exec(String(preset?.name || "").trim());
+    if (match) max = Math.max(max, Number(match[1]));
+  }
+  return `骨架 ${max + 1}`;
+}
+
+/**
  * Formats user-defined Category Skeleton items into a read-only prompt block
  * instructing AI Architect to prioritize these target buckets.
  */

@@ -61,6 +61,7 @@ import {
 import { THINKING_EFFORT_OPTIONS } from "@/constants/thinkingEffort";
 import {
   ARCHITECT_FLOW_MODE_OPTIONS,
+  architectFlowModePatch,
   resolveArchitectFlowMode,
   type ArchitectFlowMode,
 } from "@/constants/architectFlow";
@@ -441,10 +442,7 @@ export function AIPage() {
   const architectUseRulePriors = uiSettings?.aiArchitectUseRulePriors ?? false;
   const architectFlowMode = resolveArchitectFlowMode(uiSettings);
   const setArchitectFlowMode = (mode: ArchitectFlowMode) => {
-    setUISettings({
-      aiArchitectFlowMode: mode,
-      aiArchitectSkipOutline: mode === "direct",
-    });
+    setUISettings(architectFlowModePatch(mode));
   };
   const correctionExamples = uiSettings?.aiArchitectCorrections || [];
   const architectCategoryBudget = uiSettings?.aiArchitectCategoryBudget || "auto";

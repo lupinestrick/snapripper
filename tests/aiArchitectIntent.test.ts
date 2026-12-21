@@ -5,6 +5,7 @@ import {
   formatOutlineForPrompt,
   formatSkeletonDraftText,
   importSkeletonFromSnapshot,
+  nextSkeletonPresetName,
   parseSkeletonDraftText,
   recordCorrectionExample,
   resolveSkeletonDraftText,
@@ -95,6 +96,17 @@ export function runAiArchitectIntentTests(): void {
     resolveSkeletonDraftText("自定义", skeletonPreset),
     "自定义",
     "resolveSkeletonDraftText prefers a stored draft over the active preset"
+  );
+  assert.equal(nextSkeletonPresetName([]), "骨架 1", "nextSkeletonPresetName starts at 骨架 1");
+  assert.equal(
+    nextSkeletonPresetName([{ name: "骨架 1" }, { name: "骨架 3" }]),
+    "骨架 4",
+    "nextSkeletonPresetName continues past the highest existing number instead of colliding after deletions"
+  );
+  assert.equal(
+    nextSkeletonPresetName([{ name: "工作骨架" }]),
+    "骨架 1",
+    "nextSkeletonPresetName ignores presets without the 骨架 N pattern"
   );
 
   let corrections = recordCorrectionExample([], {
