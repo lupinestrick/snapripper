@@ -1911,6 +1911,9 @@ export function SettingsPage() {
                           fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
                         }}
                       >
+                        {isActive && (
+                          <Check size={10} style={{ color: "var(--accent)", flexShrink: 0 }} />
+                        )}
                         <Button
                           variant="ghost"
                           size="xs"

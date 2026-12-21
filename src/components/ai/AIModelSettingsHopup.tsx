@@ -146,6 +146,7 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
   const pinnedList = aiConfig.pinnedModels?.[slot] || [];
   const pinnedSet = new Set(pinnedList);
   const orderedModels = getOrderedModelsForSlot(aiConfig);
+  const isDrawerStyle = (uiSettings?.dialogStyleMode ?? "drawer") !== "classic";
 
   const apiSearchQuery = isSearchingApiModels ? (aiConfig.model || "").trim().toLowerCase() : "";
   const apiFilteredModels = apiSearchQuery
@@ -302,6 +303,7 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
               className="sr-tab-panel-in"
               style={{
                 flex: 1,
+                minHeight: 0,
                 overflowY: "auto",
                 padding: "1.1rem 1.2rem",
                 display: "flex",
@@ -373,7 +375,15 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                   </div>
 
                   {/* 2. Pinned Models Management */}
-                  <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "0.95rem" }}>
+                  <div
+                    style={{
+                      borderTop: "1px solid var(--border-subtle)",
+                      paddingTop: "0.95rem",
+                      ...(isDrawerStyle
+                        ? { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }
+                        : {}),
+                    }}
+                  >
                     <div
                       style={{
                         display: "flex",
@@ -457,7 +467,9 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
 
                     <div
                       style={{
-                        maxHeight: "180px",
+                        ...(isDrawerStyle
+                          ? { flex: 1, minHeight: "220px" }
+                          : { maxHeight: "40vh" }),
                         overflowY: "auto",
                         border: "1px solid var(--border-subtle)",
                         borderRadius: "0.6rem",
@@ -471,6 +483,7 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                       ) : (
                         orderedModels.map((m, idx) => {
                           const isPinned = pinnedSet.has(m);
+                          const isActive = (aiConfig.model || activeMeta.model) === m;
                           return (
                             <div
                               key={m}
@@ -478,15 +491,66 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                                 display: "flex",
                                 alignItems: "center",
                                 justifyContent: "space-between",
+                                gap: "0.35rem",
                                 padding: "0.4rem 0.65rem",
                                 borderTop: idx === 0 ? "none" : "1px solid var(--border-subtle)",
                                 fontSize: "0.76rem",
                                 fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+                                backgroundColor: isActive ? "var(--accent-subtle)" : "transparent",
+                                boxShadow: isActive ? "inset 3px 0 0 var(--accent-solid)" : "none",
                               }}
                             >
-                              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                {m}
-                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAIConfig({
+                                    model: m,
+                                    models: { ...(aiConfig.models || {}), [slot]: m },
+                                  });
+                                }}
+                                title={isActive ? "当前使用的模型" : `切换到模型 ${m}`}
+                                aria-label={`切换到模型 ${m}`}
+                                style={{
+                                  flex: 1,
+                                  minWidth: 0,
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: "0.35rem",
+                                  border: "none",
+                                  background: "transparent",
+                                  padding: "2px 0",
+                                  cursor: "pointer",
+                                  color: isActive ? "var(--accent-text)" : "var(--text-main)",
+                                  fontSize: "inherit",
+                                  fontFamily: "inherit",
+                                  fontWeight: isActive ? 700 : 400,
+                                  textAlign: "left",
+                                }}
+                              >
+                                <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                  {m}
+                                </span>
+                                {isActive && (
+                                  <span
+                                    style={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: "0.2rem",
+                                      padding: "1px 6px",
+                                      borderRadius: "9999px",
+                                      backgroundColor: "var(--accent-solid)",
+                                      color: "#fff",
+                                      fontSize: "0.64rem",
+                                      fontFamily: "inherit",
+                                      fontWeight: 600,
+                                      flexShrink: 0,
+                                    }}
+                                  >
+                                    <Check size={10} />
+                                    <span>当前</span>
+                                  </span>
+                                )}
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => togglePinnedModel(slot, m)}

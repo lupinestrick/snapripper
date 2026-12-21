@@ -164,9 +164,9 @@ const CALL_PRESETS: {
   title: string;
   summary: string;
 }[] = [
-  { id: "eco", title: "省流快速", summary: "低温 0.1 · 低推理 · 3 轮 · 1s 冷却" },
-  { id: "balanced", title: "均衡默认", summary: "低温 0.2 · 自动推理 · 6 轮 · 120s" },
-  { id: "deep", title: "深度架构", summary: "16K 输出 · 高推理 · 12 轮 · 240s" },
+  { id: "eco", title: "省流快速", summary: "低温 0.1 · 低思考 · 3 轮 · 1s 冷却" },
+  { id: "balanced", title: "均衡默认", summary: "低温 0.2 · 自动思考 · 6 轮 · 120s" },
+  { id: "deep", title: "深度架构", summary: "16K 输出 · 高思考 · 12 轮 · 240s" },
 ];
 
 function QuickPillRow({
@@ -453,19 +453,19 @@ export function AICallLimitsPanel({
           {/* Group 1: Generation Quality & Reasoning Budget */}
           <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
             <span style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--text-main)" }}>
-              生成质量与推理预算
+              生成质量与思考预算
             </span>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "0.3rem", fontSize: "0.72rem" }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
-                <span style={{ color: "var(--text-muted)" }}>推理强度 (Reasoning Effort)</span>
+                <span style={{ color: "var(--text-muted)" }}>思考强度</span>
                 <span style={{ fontSize: "0.67rem", color: "var(--text-muted)" }}>
                   遇 max_tokens 耗尽时可调低
                 </span>
               </div>
               <SegmentGroup
                 size="sm"
-                ariaLabel="推理强度"
+                ariaLabel="思考强度"
                 value={callCfg.reasoningEffort || "auto"}
                 onChange={(val) =>
                   setAICallSettings({ reasoningEffort: val as AIReasoningEffort })
@@ -473,16 +473,16 @@ export function AICallLimitsPanel({
                 options={[
                   { value: "off", label: "关闭" },
                   { value: "auto", label: "自动" },
-                  { value: "low", label: "极低" },
-                  { value: "medium", label: "均衡" },
-                  { value: "high", label: "深度" },
+                  { value: "low", label: "低" },
+                  { value: "medium", label: "中" },
+                  { value: "high", label: "高" },
                 ]}
               />
             </div>
 
             <SwitchRow
-              label="批处理与微簇精炼自动轻量化推理"
-              description="开启后，逐页打标、复核与微簇命名自动收敛为低温低推理，保留架构师的高推理预设"
+              label="批处理与微簇精炼自动轻量化思考"
+              description="开启后，逐页打标、复核与微簇命名自动收敛为低温低思考，保留架构师的高思考预设"
               checked={callCfg.lightweightBatchMode ?? true}
               onChange={(checked) => setAICallSettings({ lightweightBatchMode: checked })}
               fontSize="0.74rem"
@@ -491,7 +491,7 @@ export function AICallLimitsPanel({
             <div className="sr-cq">
               <div className="sr-grid-2" style={{ gap: "0.7rem" }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.72rem" }}>
-                  <span style={{ color: "var(--text-muted)" }}>最大输出 Token (含推理预算)</span>
+                  <span style={{ color: "var(--text-muted)" }}>最大输出 Token (含思考预算)</span>
                   <DeferredNumberInput
                     integer
                     allowEmpty

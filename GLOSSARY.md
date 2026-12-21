@@ -79,3 +79,7 @@ _Avoid_: Conflict, overlap
 **Exempt Tab**:
 A tab protected from reorganization, deduplication, and grouping by being pinned, an internal browser page, matched by custom exempt patterns, or claimed by an `exempt` rule.
 _Avoid_: Ignored tab, locked tab
+
+**Thinking Effort**:
+The user-selected depth of model reasoning applied to AI calls, from off through auto, low, medium, to high; a single global setting shared by every AI feature.
+_Avoid_: Reasoning effort, thinking strength, 推理强度

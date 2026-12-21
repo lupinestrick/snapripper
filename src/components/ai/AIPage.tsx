@@ -57,6 +57,7 @@ import {
   SchemeOutline,
   matchClusterPolicyPreset,
   normalizeClusterPolicy,
+  AIReasoningEffort,
 } from "@/types/ai";
 import {
   inspectTailCluster,
@@ -265,6 +266,7 @@ export function AIPage() {
     setAIConfig,
     aiPrompts,
     aiCallSettings,
+    setAICallSettings,
     aiUsageStats,
     recordAIUsage,
     aiTaggingConfig,
@@ -3229,6 +3231,37 @@ export function AIPage() {
                         ]}
                       />
                     </div>
+                  </div>
+
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "0.35rem",
+                      borderTop: "1px solid var(--border-subtle)",
+                      paddingTop: "0.5rem",
+                    }}
+                  >
+                    <span style={{ fontSize: "0.71rem", color: "var(--text-muted)" }}>思考强度</span>
+                    <SegmentGroup
+                      size="sm"
+                      fullWidth
+                      ariaLabel="思考强度"
+                      value={aiCallSettings.reasoningEffort || "auto"}
+                      onChange={(val) =>
+                        setAICallSettings({ reasoningEffort: val as AIReasoningEffort })
+                      }
+                      options={[
+                        { value: "off", label: "关闭" },
+                        { value: "auto", label: "自动" },
+                        { value: "low", label: "低" },
+                        { value: "medium", label: "中" },
+                        { value: "high", label: "高" },
+                      ]}
+                    />
+                    <span style={{ fontSize: "0.66rem", color: "var(--text-muted)", lineHeight: 1.4 }}>
+                      与设置 → 调用参数与限制同步，影响全部 AI 调用
+                    </span>
                   </div>
 
                   {clusterReport && clusterReport.activePanels.length > 0 && (
