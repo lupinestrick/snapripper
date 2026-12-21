@@ -1,6 +1,7 @@
 import type {
   ArchitectCorrectionExample,
   CategorySkeletonItem,
+  CategorySkeletonPreset,
   SchemeOutline,
 } from "@/types/ai";
 import type { SideberyPanel, SideberyTab } from "@/types/sidebery";
@@ -38,6 +39,48 @@ export function importSkeletonFromSnapshot(
   }
 
   return result;
+}
+
+/**
+ * Renders Category Skeleton items as the editable one-per-line draft text.
+ */
+export function formatSkeletonDraftText(categories: CategorySkeletonItem[] | undefined): string {
+  return (categories || [])
+    .map((c) => (c.description ? `${c.name}: ${c.description}` : c.name))
+    .join("\n");
+}
+
+/**
+ * Parses the editable Category Skeleton draft text (one category per line,
+ * optional `name: description`) back into prompt-ready items.
+ */
+export function parseSkeletonDraftText(text: string): CategorySkeletonItem[] {
+  return String(text || "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(0, 16)
+    .map((line) => {
+      const sepIdx = line.search(/[:：]/);
+      if (sepIdx > 0) {
+        const name = line.slice(0, sepIdx).trim();
+        const description = line.slice(sepIdx + 1).trim();
+        return description ? { name, description } : { name };
+      }
+      return { name: line };
+    })
+    .filter((c) => c.name.length > 0);
+}
+
+/**
+ * Resolves the active Category Skeleton draft text: a stored draft (including an
+ * explicitly cleared "") wins over the selected preset's categories.
+ */
+export function resolveSkeletonDraftText(
+  draft: string | undefined,
+  activePreset: CategorySkeletonPreset | null | undefined
+): string {
+  return draft ?? formatSkeletonDraftText(activePreset?.categories);
 }
 
 /**

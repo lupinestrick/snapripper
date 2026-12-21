@@ -555,6 +555,11 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   opacity: 0.45;
   cursor: not-allowed;
 }
+/* Keyboard focus lands on the hidden radio input, so the ring has to be drawn on the item. */
+.sr-segment-group [data-part="item"][data-focus-visible] {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
 
 /* Park UI / Ark UI Collapsible (handled via smooth grid-template-rows transition) */
 
@@ -1599,6 +1604,8 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --acc-green: #30a46c;
   --acc-teal: #12a594;
   --acc-pink: #d6409f;
+  --acc-mono: #000000;
+  --acc-mono-fg: #ffffff;
 }
 
 :root[data-theme="park-dark"] {
@@ -1608,6 +1615,8 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --acc-green: #30a46c;
   --acc-teal: #12a594;
   --acc-pink: #d6409f;
+  --acc-mono: #ffffff;
+  --acc-mono-fg: #000000;
 }
 
 :root[data-theme^="nord-"] {
@@ -1633,6 +1642,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
 :root[data-theme^="park-"][data-accent="green"] { --theme-accent: var(--acc-green); --theme-accent-fg: #ffffff; }
 :root[data-theme^="park-"][data-accent="teal"] { --theme-accent: var(--acc-teal); --theme-accent-fg: #ffffff; }
 :root[data-theme^="park-"][data-accent="pink"] { --theme-accent: var(--acc-pink); --theme-accent-fg: #ffffff; }
+:root[data-theme^="park-"][data-accent="mono"] { --theme-accent: var(--acc-mono); --theme-accent-fg: var(--acc-mono-fg); }
 /* Custom accent: --theme-accent and --theme-accent-fg are set inline on <html> */
 :root[data-theme^="park-"][data-accent="custom"] { --theme-accent-fg: #ffffff; }
 
@@ -2210,6 +2220,134 @@ input, button, select, textarea {
   }
 }
 
+/* AI Architect launchpad (empty chat): meta row + 2x2 direction grid + flow actions */
+.sr-launchpad {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  border-radius: 0.9rem;
+  border: 1px solid var(--border-card);
+  background-color: var(--bg-surface);
+}
+
+.sr-launchpad-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.9rem;
+  flex-wrap: wrap;
+}
+
+.sr-launchpad-facts {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.8rem;
+  min-width: 0;
+}
+
+.sr-launchpad-meta-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
+
+.sr-launchpad-coverage {
+  font-size: 0.66rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.sr-skeleton-chip {
+  align-self: center;
+  padding: 0.1rem 0.5rem;
+  border-radius: 9999px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: 0.66rem;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: border-color var(--motion-dur-micro) var(--motion-ease-out),
+    color var(--motion-dur-micro) var(--motion-ease-out);
+}
+
+.sr-skeleton-chip:hover {
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+
+.sr-launchpad-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.sr-direction-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.75rem 0.8rem;
+  border-radius: 0.7rem;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--motion-dur-micro) var(--motion-ease-out),
+    background-color var(--motion-dur-micro) var(--motion-ease-out);
+}
+
+.sr-direction-card:hover {
+  border-color: var(--accent-border);
+  background-color: var(--bg-card);
+}
+
+.sr-direction-card[aria-pressed="true"] {
+  border-color: var(--accent);
+  background-color: var(--accent-subtle);
+}
+
+.sr-direction-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--bg-subtle);
+  color: var(--text-muted);
+}
+
+.sr-direction-card[aria-pressed="true"] .sr-direction-icon {
+  background-color: var(--bg-card);
+  color: var(--accent-text);
+}
+
+.sr-direction-title {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.sr-direction-card[aria-pressed="true"] .sr-direction-title {
+  color: var(--accent-text);
+}
+
+.sr-direction-check {
+  position: absolute;
+  top: 0.65rem;
+  right: 0.65rem;
+  color: var(--accent-text);
+}
+
 .sr-stepper {
   display: inline-flex;
   align-items: stretch;
@@ -2259,7 +2397,7 @@ input, button, select, textarea {
 @media (prefers-reduced-motion: reduce) {
   .sr-btn, .sr-nav-btn, .sr-nav-indicator, .sr-nav-icon,
   .sr-row-actions, .sr-panel-load-segment, .sr-panel-load-legend,
-  .sr-dialog-positioner, .sr-dialog-content { transition: none !important; }
+  .sr-dialog-positioner, .sr-dialog-content, .sr-direction-card, .sr-skeleton-chip { transition: none !important; }
   .sr-dialog-backdrop[data-state="open"],
   .sr-dialog-backdrop[data-state="closed"],
   .sr-dialog-content[data-state="open"],
@@ -2345,7 +2483,7 @@ input, button, select, textarea {
   gap: 0.95rem;
 }
 
-.sr-settings-stack > * {
+.sr-settings-stack > :not([data-scope="dialog"]) {
   margin-bottom: 0 !important;
   border-radius: 14px !important;
   border: 1px solid var(--border-card) !important;

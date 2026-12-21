@@ -173,7 +173,7 @@ export const DEFAULT_ARCHITECT_DIRECTION_CHIPS: ArchitectDirectionChip[] = [
     id: "rules",
     label: "规则优先",
     description: "重复域名提炼规则候选",
-    prompt: "请以「规则沉淀」为方向：仅依据输入中真实重复的域名与路径提出规则候选，不编造站点；保留已有面板边界，不因同域名自动跨面板合并。",
+    prompt: "请以「规则优先」为方向：仅依据输入中真实重复的域名与路径提出规则候选，不编造站点；保留已有面板边界，不因同域名自动跨面板合并。",
   },
 ];
 

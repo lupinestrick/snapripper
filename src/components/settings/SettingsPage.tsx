@@ -22,11 +22,13 @@ import {
   THEME_FAMILIES,
   getCatppuccinAccentHex,
   getCatppuccinFlavor,
+  getContrastFg,
   getParkFlavor,
   getThemeFamilyByThemeId,
   mixHex,
   normalizeAppTheme,
   normalizeParkCustomAccent,
+  parseParkCustomAccent,
 } from "@/constants/themes";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import {
@@ -440,6 +442,14 @@ export function SettingsPage() {
 
   const [themeTuneOpen, setThemeTuneOpen] = useState(false);
   const tuneOpenOnPointerDownRef = useRef(false);
+  const [customAccentValue, setCustomAccentValue] = useState(() =>
+    normalizeParkCustomAccent(parkCustomAccent)
+  );
+  const customAccentDraftRef = useRef(customAccentValue);
+  const customAccentCommitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const customAccentSwatchRef = useRef<HTMLLabelElement>(null);
+  const customAccentTextInputRef = useRef<HTMLInputElement>(null);
+  const customAccentColorInputRef = useRef<HTMLInputElement>(null);
 
   const effectiveTheme = normalizeAppTheme(theme);
   const activeFamily = getThemeFamilyByThemeId(effectiveTheme);
@@ -447,16 +457,116 @@ export function SettingsPage() {
     activeFamily.variants.find((v) => v.id === effectiveTheme) || activeFamily.variants[0];
   const catppuccinFlavor = getCatppuccinFlavor(effectiveTheme);
   const parkFlavor = getParkFlavor(effectiveTheme);
+
+  /**
+   * 自定义强调色采用「本地草稿 + 直接改 CSS 变量预览」：
+   * 拖动系统取色器时不写 store / 不触发整页重渲染，停止后（或取色器关闭时）再提交持久化。
+   */
+  const applyCustomAccentPreview = (hex: string) => {
+    customAccentDraftRef.current = hex;
+    if (customAccentSwatchRef.current) {
+      customAccentSwatchRef.current.style.backgroundColor = hex;
+    }
+    if (parkAccent === "custom" && effectiveTheme.startsWith("park-")) {
+      const root = document.documentElement;
+      root.style.setProperty("--theme-accent", hex);
+      root.style.setProperty("--theme-accent-fg", getContrastFg(hex));
+    }
+  };
+
+  const commitCustomAccent = (raw: string) => {
+    if (customAccentCommitTimerRef.current) {
+      clearTimeout(customAccentCommitTimerRef.current);
+      customAccentCommitTimerRef.current = null;
+    }
+    const normalized =
+      parseParkCustomAccent(raw) ?? normalizeParkCustomAccent(customAccentDraftRef.current);
+    applyCustomAccentPreview(normalized);
+    if (customAccentTextInputRef.current) {
+      customAccentTextInputRef.current.value = normalized;
+    }
+    setCustomAccentValue(normalized);
+    if (useConfigStore.getState().parkCustomAccent !== normalized) {
+      setParkCustomAccent(normalized);
+    }
+  };
+
+  const scheduleCustomAccentCommit = () => {
+    if (customAccentCommitTimerRef.current) {
+      clearTimeout(customAccentCommitTimerRef.current);
+    }
+    customAccentCommitTimerRef.current = setTimeout(() => {
+      customAccentCommitTimerRef.current = null;
+      commitCustomAccent(customAccentDraftRef.current);
+    }, 200);
+  };
+
+  const handleCustomAccentColorChange = (value: string) => {
+    applyCustomAccentPreview(value);
+    if (customAccentTextInputRef.current) {
+      customAccentTextInputRef.current.value = value;
+    }
+    scheduleCustomAccentCommit();
+  };
+
+  const handleCustomAccentTextChange = (raw: string) => {
+    const parsed = parseParkCustomAccent(raw);
+    if (!parsed) return;
+    applyCustomAccentPreview(parsed);
+    scheduleCustomAccentCommit();
+  };
+
+  const handleCustomAccentTextCommit = () => {
+    const raw = customAccentTextInputRef.current?.value ?? "";
+    commitCustomAccent(raw);
+  };
+
+  useEffect(() => {
+    const normalized = normalizeParkCustomAccent(parkCustomAccent);
+    if (normalized !== customAccentDraftRef.current && !customAccentCommitTimerRef.current) {
+      applyCustomAccentPreview(normalized);
+      if (customAccentTextInputRef.current) {
+        customAccentTextInputRef.current.value = normalized;
+      }
+    }
+    setCustomAccentValue(normalized);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parkCustomAccent]);
+
+  useEffect(() => {
+    const input = customAccentColorInputRef.current;
+    if (!input) return;
+    const handleNativeChange = () => {
+      commitCustomAccent(customAccentDraftRef.current);
+    };
+    input.addEventListener("change", handleNativeChange);
+    return () => input.removeEventListener("change", handleNativeChange);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [themeTuneOpen, parkAccent, effectiveTheme]);
+
+  useEffect(() => {
+    return () => {
+      const timer = customAccentCommitTimerRef.current;
+      if (!timer) return;
+      clearTimeout(timer);
+      customAccentCommitTimerRef.current = null;
+      const latest = customAccentDraftRef.current;
+      const store = useConfigStore.getState();
+      if (store.parkCustomAccent !== latest) {
+        store.setParkCustomAccent(latest);
+      }
+    };
+  }, []);
   const activeAccentLabel = (() => {
     if (activeFamily.id === "catppuccin") {
       return (
         CATPPUCCIN_ACCENT_LIST.find((a) => a.name === catppuccinAccent)?.label ||
-        "紫"
+        "Mauve"
       );
     }
     if (activeFamily.id === "park") {
-      if (parkAccent === "custom") return "自定义";
-      return PARK_ACCENT_LIST.find((a) => a.name === parkAccent)?.label || "绯红";
+      if (parkAccent === "custom") return "Custom";
+      return PARK_ACCENT_LIST.find((a) => a.name === parkAccent)?.label || "Crimson";
     }
     if (activeFamily.id === "nord") {
       const parts: string[] = [];
@@ -546,7 +656,12 @@ export function SettingsPage() {
 
           <Popover.Root
             open={themeTuneOpen}
-            onOpenChange={(details) => setThemeTuneOpen(details.open)}
+            onOpenChange={(details) => {
+              if (!details.open && customAccentCommitTimerRef.current) {
+                commitCustomAccent(customAccentDraftRef.current);
+              }
+              setThemeTuneOpen(details.open);
+            }}
             positioning={{ placement: "bottom-end", offset: { mainAxis: 6 } }}
             lazyMount
             unmountOnExit
@@ -770,8 +885,8 @@ export function SettingsPage() {
                         <div
                           style={{
                             display: "grid",
-                            gridTemplateColumns: "repeat(7, 1fr)",
-                            gap: "0.4rem",
+                            gridTemplateColumns: "repeat(8, 1fr)",
+                            gap: "0.35rem",
                           }}
                         >
                           {PARK_ACCENT_LIST.filter((a) => a.name !== "custom").map(({ name, label }) => (
@@ -832,13 +947,14 @@ export function SettingsPage() {
                             }}
                           >
                             <label
+                              ref={customAccentSwatchRef}
                               title="点击打开系统取色器"
                               style={{
                                 position: "relative",
                                 width: "24px",
                                 height: "24px",
                                 borderRadius: "50%",
-                                backgroundColor: parkCustomAccent,
+                                backgroundColor: customAccentValue,
                                 boxShadow: "inset 0 0 0 1px rgba(0,0,0,0.16), 0 1px 2px rgba(0,0,0,0.08)",
                                 cursor: "pointer",
                                 flexShrink: 0,
@@ -846,9 +962,10 @@ export function SettingsPage() {
                               }}
                             >
                               <input
+                                ref={customAccentColorInputRef}
                                 type="color"
-                                value={normalizeParkCustomAccent(parkCustomAccent)}
-                                onChange={(e) => setParkCustomAccent(e.target.value)}
+                                value={customAccentValue}
+                                onChange={(e) => handleCustomAccentColorChange(e.target.value)}
                                 style={{
                                   position: "absolute",
                                   inset: 0,
@@ -861,10 +978,17 @@ export function SettingsPage() {
                             </label>
 
                             <Input
+                              ref={customAccentTextInputRef}
                               type="text"
-                              value={parkCustomAccent}
-                              onChange={(e) => setParkCustomAccent(e.target.value)}
-                              onBlur={(e) => setParkCustomAccent(normalizeParkCustomAccent(e.target.value))}
+                              defaultValue={customAccentValue}
+                              onChange={(e) => handleCustomAccentTextChange(e.target.value)}
+                              onBlur={handleCustomAccentTextCommit}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  handleCustomAccentTextCommit();
+                                }
+                              }}
                               placeholder="#e93d82"
                               maxLength={7}
                               aria-label="自定义强调色 Hex"

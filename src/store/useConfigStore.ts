@@ -84,6 +84,8 @@ export interface UISettings {
   aiArchitectFlowMode?: "grill" | "outline" | "direct";
   aiArchitectSkeletonPresets?: CategorySkeletonPreset[];
   aiArchitectActiveSkeletonId?: string;
+  /** Editable Category Skeleton draft; undefined falls back to the active preset's categories. */
+  aiArchitectSkeletonDraft?: string;
   aiArchitectCorrections?: ArchitectCorrectionExample[];
   rulesLayoutMode?: RulesLayoutMode;
   rulesHideDisabled?: boolean;
@@ -139,6 +141,7 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   aiArchitectFlowMode: "outline",
   aiArchitectSkeletonPresets: [],
   aiArchitectActiveSkeletonId: "",
+  aiArchitectSkeletonDraft: undefined,
   aiArchitectCorrections: [],
   rulesLayoutMode: "list",
   rulesHideDisabled: false,

@@ -7,7 +7,7 @@ import {
   DEFAULT_UI_SETTINGS,
   AIChatHistoryLayout,
 } from "@/store/useConfigStore";
-import { AIProtocolType, ClusterGranularity } from "@/types/ai";
+import { AIProtocolType, CategorySkeletonPreset, ClusterGranularity } from "@/types/ai";
 import {
   getAPIKeySlot,
   fetchAvailableModels,
@@ -21,12 +21,19 @@ import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { flattenTabTree } from "@/services/snapshotParser";
 import { clusterSnapshotTabs } from "@/services/tabClusterEngine";
 import { buildArchitectTagSignals } from "@/services/aiArchitectTagAdapter";
+import { resolveArchitectFlowMode } from "@/constants/architectFlow";
+import {
+  formatSkeletonDraftText,
+  importSkeletonFromSnapshot,
+  parseSkeletonDraftText,
+  resolveSkeletonDraftText,
+} from "@/services/aiArchitectIntentAdapter";
 import { AddProviderForm } from "./AddProviderModal";
 import { AICallLimitsPanel } from "./AICallLimitsPanel";
 import { Dialog } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, Textarea } from "@/components/ui/input";
 import { UnifiedSelect } from "@/components/ui/select";
 import { SwitchRow } from "@/components/ui/switch";
 import { UnifiedTabs } from "@/components/ui/tabs";
@@ -126,6 +133,69 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
   const [isSearchingApiModels, setIsSearchingApiModels] = useState(false);
 
   if (!isOpen) return null;
+
+  const skeletonPresets = uiSettings?.aiArchitectSkeletonPresets || [];
+  const activeSkeletonId = uiSettings?.aiArchitectActiveSkeletonId || "";
+  const activeSkeletonPreset = skeletonPresets.find((p) => p.id === activeSkeletonId) || null;
+  const skeletonDraftText = resolveSkeletonDraftText(
+    uiSettings?.aiArchitectSkeletonDraft,
+    activeSkeletonPreset
+  );
+  const skeletonCategories = parseSkeletonDraftText(skeletonDraftText);
+
+  const handleSkeletonDraftChange = (text: string) => {
+    // Manual edits detach the draft from the selected preset (it becomes a custom skeleton).
+    setUISettings({ aiArchitectSkeletonDraft: text, aiArchitectActiveSkeletonId: "" });
+  };
+  const handleSkeletonPresetSelect = (id: string) => {
+    if (!id) {
+      setUISettings({ aiArchitectActiveSkeletonId: "" });
+      return;
+    }
+    const preset = skeletonPresets.find((p) => p.id === id);
+    if (!preset) return;
+    setUISettings({
+      aiArchitectActiveSkeletonId: preset.id,
+      aiArchitectSkeletonDraft: formatSkeletonDraftText(preset.categories),
+    });
+  };
+  const handleSkeletonSavePreset = () => {
+    if (skeletonCategories.length === 0) return;
+    const presetName = `骨架 ${skeletonPresets.length + 1}`;
+    const newPreset: CategorySkeletonPreset = {
+      id: `skel_${Date.now()}`,
+      name: presetName,
+      categories: skeletonCategories,
+    };
+    setUISettings({
+      aiArchitectSkeletonPresets: [...skeletonPresets, newPreset],
+      aiArchitectActiveSkeletonId: newPreset.id,
+    });
+    toast.success(`已保存预设「${presetName}」`);
+  };
+  const handleSkeletonDeletePreset = () => {
+    if (!activeSkeletonPreset) return;
+    setUISettings({
+      aiArchitectSkeletonPresets: skeletonPresets.filter((p) => p.id !== activeSkeletonPreset.id),
+      aiArchitectActiveSkeletonId: "",
+      // Materialize the preset text so the skeleton survives as a custom draft.
+      aiArchitectSkeletonDraft: skeletonDraftText,
+    });
+  };
+  const handleSkeletonImport = () => {
+    const imported = importSkeletonFromSnapshot(flattenTabTree(rootNodes), rawSnapshot?.panels);
+    if (imported.length === 0) {
+      toast.info("当前快照暂无非主面板或顶级分组可导入");
+      return;
+    }
+    setUISettings({
+      aiArchitectSkeletonDraft: formatSkeletonDraftText(imported),
+      aiArchitectActiveSkeletonId: "",
+    });
+  };
+  const handleSkeletonClear = () => {
+    setUISettings({ aiArchitectSkeletonDraft: "", aiArchitectActiveSkeletonId: "" });
+  };
 
   const allProviderIds = (aiConfig.customProviders || []).map((c) => c.id);
   const dropdownCfg = aiDropdownSettings || DEFAULT_AI_DROPDOWN_SETTINGS;
@@ -895,71 +965,72 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                     />
                     <SwitchRow
                       label="跳过方案大纲直出全量方案"
-                      description="默认开启两阶段（先确认分类大纲，再映射微簇）；开启后直接生成完整方案"
-                      checked={uiSettings?.aiArchitectSkipOutline ?? false}
-                      onChange={(checked) => setUISettings({ aiArchitectSkipOutline: checked })}
+                      description="默认开启两阶段（先确认分类大纲，再映射微簇）；开启后直接生成完整方案。与起始卡片的「生成流程」是同一设置"
+                      checked={resolveArchitectFlowMode(uiSettings) === "direct"}
+                      onChange={(checked) =>
+                        setUISettings({
+                          aiArchitectFlowMode: checked ? "direct" : "outline",
+                          aiArchitectSkipOutline: checked,
+                        })
+                      }
                     />
-                    {(uiSettings?.aiArchitectSkeletonPresets?.length || 0) > 0 && (
-                      <div
-                        style={{
-                          padding: "0.55rem 0.7rem",
-                          borderRadius: "var(--radius-sm)",
-                          border: "1px solid var(--border-subtle)",
-                          backgroundColor: "var(--bg-subtle)",
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: "0.35rem",
-                        }}
-                      >
-                        <div style={{ fontSize: "0.76rem", fontWeight: 600 }}>
-                          已保存的分类骨架预设 ({uiSettings?.aiArchitectSkeletonPresets?.length})
-                        </div>
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
-                          {uiSettings?.aiArchitectSkeletonPresets?.map((preset) => (
-                            <span
-                              key={preset.id}
-                              style={{
-                                display: "inline-flex",
-                                alignItems: "center",
-                                gap: "0.35rem",
-                                fontSize: "0.72rem",
-                                padding: "0.18rem 0.5rem",
-                                borderRadius: "9999px",
-                                border: "1px solid var(--border-card)",
-                                backgroundColor: "var(--bg-surface)",
-                              }}
-                            >
-                              <span>{preset.name} ({preset.categories.length} 类)</span>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setUISettings({
-                                    aiArchitectSkeletonPresets: (uiSettings?.aiArchitectSkeletonPresets || []).filter(
-                                      (p) => p.id !== preset.id
-                                    ),
-                                    ...(uiSettings?.aiArchitectActiveSkeletonId === preset.id
-                                      ? { aiArchitectActiveSkeletonId: "" }
-                                      : {}),
-                                  })
-                                }
-                                style={{
-                                  border: "none",
-                                  background: "transparent",
-                                  padding: 0,
-                                  cursor: "pointer",
-                                  color: "var(--text-muted)",
-                                  fontSize: "0.72rem",
-                                }}
-                                title="删除预设"
-                              >
-                                ×
-                              </button>
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
                   </div>
+
+                  <fieldset style={{ display: "grid", gap: 8, border: 0, margin: 0, padding: 0 }}>
+                    <legend style={{ fontSize: "0.78rem", fontWeight: 600, marginBottom: 6 }}>目标分类骨架</legend>
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+                      <UnifiedSelect
+                        value={activeSkeletonId}
+                        onChange={handleSkeletonPresetSelect}
+                        controlWidth="12rem"
+                        ariaLabel="骨架预设"
+                        options={[
+                          { value: "", label: "自定义骨架" },
+                          ...skeletonPresets.map((p) => ({ value: p.id, label: p.name })),
+                        ]}
+                      />
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        pill
+                        disabled={skeletonCategories.length === 0}
+                        onClick={handleSkeletonSavePreset}
+                      >
+                        保存为预设
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        pill
+                        disabled={!activeSkeletonPreset}
+                        onClick={handleSkeletonDeletePreset}
+                      >
+                        删除当前预设
+                      </Button>
+                    </div>
+                    <Textarea
+                      rows={4}
+                      value={skeletonDraftText}
+                      onChange={(e) => handleSkeletonDraftChange(e.target.value)}
+                      placeholder="留空自动规划，或每行写一个分类名"
+                      aria-label="目标分类骨架"
+                      style={{ width: "100%", fontSize: "0.74rem", resize: "vertical" }}
+                    />
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+                      <Button variant="ghost" size="xs" pill disabled={!rawSnapshot} onClick={handleSkeletonImport}>
+                        导入
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        pill
+                        disabled={skeletonDraftText.length === 0 && !activeSkeletonId}
+                        onClick={handleSkeletonClear}
+                      >
+                        清空
+                      </Button>
+                    </div>
+                  </fieldset>
                   <div>
                     <div style={{ fontSize: "0.78rem", fontWeight: 600, marginBottom: "0.5rem" }}>
                       对话历史布局

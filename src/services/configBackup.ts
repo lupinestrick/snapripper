@@ -583,6 +583,15 @@ export function normalizeConfigSections(
         }
         continue;
       }
+      if (key === "aiArchitectSkeletonDraft") {
+        if (typeof rawValue === "string") {
+          next[key] = rawValue;
+          recognized += 1;
+        } else {
+          warnings.push("忽略无效界面设置：ui.aiArchitectSkeletonDraft");
+        }
+        continue;
+      }
       if (key === "aiArchitectSkeletonPresets") {
         if (Array.isArray(rawValue)) {
           next[key] = rawValue

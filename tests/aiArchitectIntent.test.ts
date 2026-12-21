@@ -3,8 +3,11 @@ import {
   formatCategorySkeletonForPrompt,
   formatCorrectionExamplesForPrompt,
   formatOutlineForPrompt,
+  formatSkeletonDraftText,
   importSkeletonFromSnapshot,
+  parseSkeletonDraftText,
   recordCorrectionExample,
+  resolveSkeletonDraftText,
 } from "../src/services/aiArchitectIntentAdapter";
 import {
   buildClusterSplitPrompt,
@@ -46,6 +49,52 @@ export function runAiArchitectIntentTests(): void {
   assert.ok(
     skeletonBlock?.includes("工作项目（需求文档与代码库）") && skeletonBlock.includes("- 娱乐"),
     "formatCategorySkeletonForPrompt formats skeleton names and descriptions"
+  );
+
+  const draftText = formatSkeletonDraftText([
+    { name: "工作项目", description: "需求文档与代码库" },
+    { name: "娱乐" },
+  ]);
+  assert.equal(
+    draftText,
+    "工作项目: 需求文档与代码库\n娱乐",
+    "formatSkeletonDraftText writes one category per line with optional description"
+  );
+  assert.equal(formatSkeletonDraftText(undefined), "", "formatSkeletonDraftText handles missing categories");
+  assert.deepEqual(
+    parseSkeletonDraftText(" 工作项目: 需求文档与代码库 \n\n娱乐\n工具：GitHub, CI\n空描述:"),
+    [
+      { name: "工作项目", description: "需求文档与代码库" },
+      { name: "娱乐" },
+      { name: "工具", description: "GitHub, CI" },
+      { name: "空描述" },
+    ],
+    "parseSkeletonDraftText trims lines, accepts ASCII/full-width colons, and drops empty descriptions"
+  );
+  assert.equal(
+    parseSkeletonDraftText(Array.from({ length: 20 }, (_, i) => `分类${i + 1}`).join("\n")).length,
+    16,
+    "parseSkeletonDraftText caps at 16 categories"
+  );
+  const skeletonPreset = {
+    id: "skel_1",
+    name: "工作",
+    categories: [{ name: "项目", description: "研发" }, { name: "文档" }],
+  };
+  assert.equal(
+    resolveSkeletonDraftText(undefined, skeletonPreset),
+    "项目: 研发\n文档",
+    "resolveSkeletonDraftText falls back to the active preset when no draft is stored"
+  );
+  assert.equal(
+    resolveSkeletonDraftText("", skeletonPreset),
+    "",
+    "resolveSkeletonDraftText keeps an explicitly cleared draft empty"
+  );
+  assert.equal(
+    resolveSkeletonDraftText("自定义", skeletonPreset),
+    "自定义",
+    "resolveSkeletonDraftText prefers a stored draft over the active preset"
   );
 
   let corrections = recordCorrectionExample([], {
@@ -114,6 +163,7 @@ export function runAiArchitectIntentTests(): void {
         hideEmptyPanels: false,
         aiArchitectSkipOutline: true,
         aiArchitectActiveSkeletonId: "skel_1",
+        aiArchitectSkeletonDraft: "项目: 研发\n文档",
         aiArchitectSkeletonPresets: [
           { id: "skel_1", name: "工作", categories: [{ name: "项目", description: "研发" }] },
         ],
@@ -130,8 +180,20 @@ export function runAiArchitectIntentTests(): void {
     const normalized = normalizeConfigSections(parsedBackup.envelope.sections);
     assert.equal(normalized.sections.ui?.aiArchitectSkipOutline, true);
     assert.equal(normalized.sections.ui?.aiArchitectSkeletonPresets?.[0]?.name, "工作");
+    assert.equal(
+      normalized.sections.ui?.aiArchitectSkeletonDraft,
+      "项目: 研发\n文档",
+      "normalizeConfigSections preserves the persisted skeleton draft"
+    );
     assert.equal(normalized.sections.ui?.aiArchitectCorrections?.[0]?.targetCategory, "项目");
   }
+
+  const invalidDraft = normalizeConfigSections({ ui: { aiArchitectSkeletonDraft: 42 } });
+  assert.equal(invalidDraft.sections.ui?.aiArchitectSkeletonDraft, undefined);
+  assert.ok(
+    invalidDraft.warnings.some((w) => w.includes("aiArchitectSkeletonDraft")),
+    "normalizeConfigSections rejects a non-string skeleton draft with a warning"
+  );
 
   const rawGrill = `先确认两处关键边界。\n\`\`\`json\n{\n  "round": 1,\n  "done": false,\n  "questions": [\n    {\n      "id": "Q1",\n      "title": "跨面板迁移",\n      "question": "是否允许把主面板里的开发页迁入「工作」面板？",\n      "options": [\n        { "id": "yes", "label": "允许迁入工作面板（推荐）", "answerText": "Q1: 允许迁入工作面板", "isRecommended": true },\n        { "id": "no", "label": "保留在原面板", "answerText": "Q1: 保留在原面板，不跨面板" }\n      ]\n    }\n  ]\n}\n\`\`\``;
   const parsedGrill = extractGrillRoundFromResponse(rawGrill, 1);

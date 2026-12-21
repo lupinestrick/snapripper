@@ -365,20 +365,20 @@ export const CATPPUCCIN_ACCENT_LIST: {
   name: CatppuccinAccentName;
   label: string;
 }[] = [
-  { name: "rosewater", label: "玫瑰水" },
-  { name: "flamingo", label: "火烈鸟" },
-  { name: "pink", label: "粉" },
-  { name: "mauve", label: "紫" },
-  { name: "red", label: "红" },
-  { name: "maroon", label: "栗" },
-  { name: "peach", label: "桃" },
-  { name: "yellow", label: "黄" },
-  { name: "green", label: "绿" },
-  { name: "teal", label: "青" },
-  { name: "sky", label: "天" },
-  { name: "sapphire", label: "蓝宝石" },
-  { name: "blue", label: "蓝" },
-  { name: "lavender", label: "薰衣草" },
+  { name: "rosewater", label: "Rosewater" },
+  { name: "flamingo", label: "Flamingo" },
+  { name: "pink", label: "Pink" },
+  { name: "mauve", label: "Mauve" },
+  { name: "red", label: "Red" },
+  { name: "maroon", label: "Maroon" },
+  { name: "peach", label: "Peach" },
+  { name: "yellow", label: "Yellow" },
+  { name: "green", label: "Green" },
+  { name: "teal", label: "Teal" },
+  { name: "sky", label: "Sky" },
+  { name: "sapphire", label: "Sapphire" },
+  { name: "blue", label: "Blue" },
+  { name: "lavender", label: "Lavender" },
 ];
 
 const CATPPUCCIN_ACCENT_SET = new Set<string>(
@@ -420,31 +420,38 @@ export type ParkAccentName =
   | "green"
   | "teal"
   | "pink"
+  | "mono"
   | "custom";
 
 export const DEFAULT_PARK_ACCENT: ParkAccentName = "crimson";
 
 export const PARK_ACCENT_LIST: { name: ParkAccentName; label: string }[] = [
-  { name: "crimson", label: "绯红" },
-  { name: "blue", label: "蓝" },
-  { name: "purple", label: "紫" },
-  { name: "green", label: "绿" },
-  { name: "teal", label: "青" },
-  { name: "pink", label: "粉" },
-  { name: "custom", label: "自定义" },
+  { name: "crimson", label: "Crimson" },
+  { name: "blue", label: "Blue" },
+  { name: "purple", label: "Purple" },
+  { name: "green", label: "Green" },
+  { name: "teal", label: "Teal" },
+  { name: "pink", label: "Pink" },
+  { name: "mono", label: "Mono" },
+  { name: "custom", label: "Custom" },
 ];
 
 export const DEFAULT_PARK_CUSTOM_ACCENT = "#e93d82";
 
-/** Validate a hex color string (#rgb or #rrggbb). */
-export function normalizeParkCustomAccent(value?: string | null): string {
-  if (!value) return DEFAULT_PARK_CUSTOM_ACCENT;
+/** Parse a hex color string (#rgb or #rrggbb) into lowercase #rrggbb, or null if invalid. */
+export function parseParkCustomAccent(value?: string | null): string | null {
+  if (!value) return null;
   const v = value.trim();
   if (/^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase();
   if (/^#[0-9a-fA-F]{3}$/.test(v)) {
     return ("#" + v[1] + v[1] + v[2] + v[2] + v[3] + v[3]).toLowerCase();
   }
-  return DEFAULT_PARK_CUSTOM_ACCENT;
+  return null;
+}
+
+/** Validate a hex color string (#rgb or #rrggbb). */
+export function normalizeParkCustomAccent(value?: string | null): string {
+  return parseParkCustomAccent(value) ?? DEFAULT_PARK_CUSTOM_ACCENT;
 }
 
 /** Mix two hex colors: `a` at `ratio` (0–1) blended with `b`. */
@@ -477,6 +484,7 @@ export const PARK_ACCENTS: Record<
     green: "#30a46c",
     teal: "#12a594",
     pink: "#d6409f",
+    mono: "#000000",
   },
   dark: {
     crimson: "#e93d82",
@@ -485,6 +493,7 @@ export const PARK_ACCENTS: Record<
     green: "#30a46c",
     teal: "#12a594",
     pink: "#d6409f",
+    mono: "#ffffff",
   },
 };
 
@@ -523,11 +532,11 @@ export const NORD_ACCENT_OPTIONS: NordAccentOption[] = [
   { name: "frost-8", label: "Frost 8", hex: "#88c0d0", fg: "#2e3440", group: "frost" },
   { name: "frost-9", label: "Frost 9", hex: "#81a1c1", fg: "#2e3440", group: "frost" },
   { name: "frost-10", label: "Frost 10", hex: "#5e81ac", fg: "#eceff4", group: "frost" },
-  { name: "aurora-red", label: "Aurora 红", hex: "#bf616a", fg: "#eceff4", group: "aurora" },
-  { name: "aurora-orange", label: "Aurora 橙", hex: "#d08770", fg: "#2e3440", group: "aurora" },
-  { name: "aurora-yellow", label: "Aurora 黄", hex: "#ebcb8b", fg: "#2e3440", group: "aurora" },
-  { name: "aurora-green", label: "Aurora 绿", hex: "#a3be8c", fg: "#2e3440", group: "aurora" },
-  { name: "aurora-purple", label: "Aurora 紫", hex: "#b48ead", fg: "#2e3440", group: "aurora" },
+  { name: "aurora-red", label: "Aurora Red", hex: "#bf616a", fg: "#eceff4", group: "aurora" },
+  { name: "aurora-orange", label: "Aurora Orange", hex: "#d08770", fg: "#2e3440", group: "aurora" },
+  { name: "aurora-yellow", label: "Aurora Yellow", hex: "#ebcb8b", fg: "#2e3440", group: "aurora" },
+  { name: "aurora-green", label: "Aurora Green", hex: "#a3be8c", fg: "#2e3440", group: "aurora" },
+  { name: "aurora-purple", label: "Aurora Purple", hex: "#b48ead", fg: "#2e3440", group: "aurora" },
 ];
 
 export const NORD_ACCENT_GROUPS: {

@@ -13,13 +13,14 @@ import { useShallow } from "zustand/react/shallow";
 import { toast } from "@/store/useFeedbackStore";
 import { flattenTabTree } from "@/services/snapshotParser";
 import { getDuplicateUrlSet } from "@/services/treeOperations";
-import { isExemptUrl } from "@/utils/urlHelper";
 import { clusterSnapshotTabs, localClusterReport, scopeClusterReport } from "@/services/tabClusterEngine";
-import { summarizeTabTags } from "@/services/aiTaggingService";
+import { computeSnapshotComposition } from "@/services/snapshotDataService";
 import { buildArchitectTagSignals, getTopicTagsForTab } from "@/services/aiArchitectTagAdapter";
 import { buildArchitectRuleSignals } from "@/services/aiArchitectRuleAdapter";
 import {
-  importSkeletonFromSnapshot,
+  formatSkeletonDraftText,
+  parseSkeletonDraftText,
+  resolveSkeletonDraftText,
   recordCorrectionExample,
 } from "@/services/aiArchitectIntentAdapter";
 import { getProviderMeta, checkAICallLimits } from "@/services/aiService";
@@ -53,12 +54,16 @@ import {
   ClusterPolicy,
   ThinkingTrace,
   CategorySkeletonItem,
-  CategorySkeletonPreset,
   SchemeOutline,
   matchClusterPolicyPreset,
   normalizeClusterPolicy,
 } from "@/types/ai";
 import { THINKING_EFFORT_OPTIONS } from "@/constants/thinkingEffort";
+import {
+  ARCHITECT_FLOW_MODE_OPTIONS,
+  resolveArchitectFlowMode,
+  type ArchitectFlowMode,
+} from "@/constants/architectFlow";
 import {
   inspectTailCluster,
   refineCandidates,
@@ -80,11 +85,8 @@ import { Badge } from "@/components/ui/badge";
 import { HorizontalStrip } from "@/components/ui/horizontal-strip";
 import { Popover } from "@/components/ui/popover";
 import { Tooltip } from "@/components/ui/tooltip";
-import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { UnifiedTabs } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/input";
-import { UnifiedSelect } from "@/components/ui/select";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import { INITIAL_ARCHITECT_ANALYSIS_PROMPT } from "@/constants/aiPrompts";
 import {
@@ -110,16 +112,24 @@ import {
   Lock,
   Unlock,
   Compass,
-  ExternalLink,
   Square,
   Copy,
-  GitBranch,
-  FolderKanban,
+  ShieldCheck,
+  Network,
+  ListFilter,
   FileText,
   EyeOff,
   RotateCcw,
   Search,
+  type LucideIcon,
 } from "lucide-react";
+
+const ARCHITECT_DIRECTION_ICONS: Partial<Record<string, LucideIcon>> = {
+  cleanup: ShieldCheck,
+  reorg: Network,
+  incremental: Layers,
+  rules: ListFilter,
+};
 
 function schemeGradeColor(grade: SchemeGrade): string {
   if (grade === "excellent") return "var(--success)";
@@ -377,6 +387,14 @@ export function AIPage() {
   const [editingTitleValue, setEditingTitleValue] = useState("");
   const [excludedPanelIds, setExcludedPanelIds] = useState<string[]>([]);
   const [selectedDirectionId, setSelectedDirectionId] = useState<string | null>(null);
+  // A direction belongs to one chat: starting a new chat or switching sessions clears it.
+  useEffect(() => {
+    setSelectedDirectionId(null);
+  }, [activeChatSessionId]);
+  const handleStartNewChat = () => {
+    setSelectedDirectionId(null);
+    startNewAiChat();
+  };
   const [composerControlsOpen, setComposerControlsOpen] = useState(false);
   const [selectedGrillOptions, setSelectedGrillOptions] = useState<Record<string, string>>({});
   const [editingOutlineMsgId, setEditingOutlineMsgId] = useState<string | null>(null);
@@ -390,11 +408,16 @@ export function AIPage() {
 
   const tweakTarget = useRef<{ messageId: string; schemeId: string } | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const streamRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const currentProviderDef = getProviderMeta(aiConfig, aiConfig.provider);
 
   useEffect(() => {
+    if (aiChatMessages.length === 0 && !isGenerating) {
+      streamRef.current?.scrollTo({ top: 0 });
+      return;
+    }
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [aiChatMessages, isGenerating]);
 
@@ -413,59 +436,35 @@ export function AIPage() {
     () => new Map(allTabs.map((t) => [String(t.id), t])),
     [allTabs]
   );
-  const panelCount = rawSnapshot?.panels ? Object.keys(rawSnapshot.panels).length : 0;
 
   const architectUseAiTags = uiSettings?.aiArchitectUseAiTags ?? true;
   const architectUseRulePriors = uiSettings?.aiArchitectUseRulePriors ?? false;
-  const architectSkipOutline = uiSettings?.aiArchitectSkipOutline ?? false;
-  const architectFlowMode: "grill" | "outline" | "direct" =
-    uiSettings?.aiArchitectFlowMode || (architectSkipOutline ? "direct" : "outline");
-  const setArchitectFlowMode = (mode: "grill" | "outline" | "direct") => {
+  const architectFlowMode = resolveArchitectFlowMode(uiSettings);
+  const setArchitectFlowMode = (mode: ArchitectFlowMode) => {
     setUISettings({
       aiArchitectFlowMode: mode,
       aiArchitectSkipOutline: mode === "direct",
     });
   };
-  const skeletonPresets = uiSettings?.aiArchitectSkeletonPresets || [];
-  const activeSkeletonId = uiSettings?.aiArchitectActiveSkeletonId || "";
   const correctionExamples = uiSettings?.aiArchitectCorrections || [];
   const architectCategoryBudget = uiSettings?.aiArchitectCategoryBudget || "auto";
 
   const activeSkeletonPreset = useMemo(
-    () => skeletonPresets.find((p) => p.id === activeSkeletonId) || null,
-    [skeletonPresets, activeSkeletonId]
+    () =>
+      (uiSettings?.aiArchitectSkeletonPresets || []).find(
+        (p) => p.id === (uiSettings?.aiArchitectActiveSkeletonId || "")
+      ) || null,
+    [uiSettings?.aiArchitectSkeletonPresets, uiSettings?.aiArchitectActiveSkeletonId]
   );
-  const [skeletonDraftText, setSkeletonDraftText] = useState<string>(() =>
-    (activeSkeletonPreset?.categories || [])
-      .map((c) => (c.description ? `${c.name}: ${c.description}` : c.name))
-      .join("\n")
+  // Draft text is persisted in uiSettings; an unset draft falls back to the active preset.
+  const skeletonDraftText = resolveSkeletonDraftText(
+    uiSettings?.aiArchitectSkeletonDraft,
+    activeSkeletonPreset
   );
-  useEffect(() => {
-    setSkeletonDraftText(
-      (activeSkeletonPreset?.categories || [])
-        .map((c) => (c.description ? `${c.name}: ${c.description}` : c.name))
-        .join("\n")
-    );
-  }, [activeSkeletonPreset]);
-
-  const activeSkeletonCategories = useMemo<CategorySkeletonItem[]>(() => {
-    return skeletonDraftText
-      .split("\n")
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .slice(0, 16)
-      .map((line) => {
-        const sepIdx = line.search(/[:：]/);
-        if (sepIdx > 0) {
-          return {
-            name: line.slice(0, sepIdx).trim(),
-            description: line.slice(sepIdx + 1).trim() || undefined,
-          };
-        }
-        return { name: line };
-      })
-      .filter((c) => c.name.length > 0);
-  }, [skeletonDraftText]);
+  const activeSkeletonCategories = useMemo<CategorySkeletonItem[]>(
+    () => parseSkeletonDraftText(skeletonDraftText),
+    [skeletonDraftText]
+  );
 
   const {
     taggedCount: quickTaggedCount,
@@ -611,33 +610,46 @@ export function AIPage() {
     [selectedDirectionId]
   );
 
-  const startHealth = useMemo(() => {
-    if (!rawSnapshot || allTabs.length === 0) {
-      return {
-        looseCount: 0,
-        duplicateCount: 0,
-        topPanel: null as { name: string; count: number; pct: string } | null,
-      };
-    }
+  // Launchpad facts: scoped to the panels the user has not locked out in the composer.
+  const launchpadScope = useMemo(() => {
+    const baseReport = effectiveClusterReport || clusterReport;
+    const report = baseReport ? scopeClusterReport(baseReport, excludedPanelIds, tabById) : undefined;
     const excludedSet = new Set(excludedPanelIds);
-    const scopedTabs = allTabs.filter((t) => !t.isGroup && !excludedSet.has(t.panelId || "main"));
-    const duplicateSet = getDuplicateUrlSet(scopedTabs);
-    const duplicateCount = scopedTabs.filter(
-      (t) => !t.pinned && duplicateSet.has((t.url || "").replace(/#.*$/, "").trim())
-    ).length;
-    const looseCount = scopedTabs.filter(
-      (t) => t.parentId === -1 && !isExemptUrl(t.url, t.pinned)
-    ).length;
-    const panels = (scopedClusterReport?.activePanels || []).filter((p) => !excludedSet.has(p.id));
-    const topPanel =
-      panels.length > 1 ? [...panels].sort((a, b) => b.count - a.count)[0] : null;
-    return { looseCount, duplicateCount, topPanel };
-  }, [rawSnapshot, allTabs, excludedPanelIds, scopedClusterReport]);
+    // Only pages the report still covers count: locked panels and inspector-excluded clusters are both out.
+    const coveredIds = new Set<string>();
+    for (const cluster of report?.clusters || []) {
+      for (const id of cluster.tabIds) coveredIds.add(String(id));
+    }
+    const scopedTabs = allTabs.filter(
+      (t) => !t.isGroup && !excludedSet.has(t.panelId || "main") && coveredIds.has(String(t.id))
+    );
+    const composition = computeSnapshotComposition(scopedTabs, getDuplicateUrlSet(scopedTabs));
+    const scopedIds = new Set(scopedTabs.map((t) => String(t.id)));
+    const pageCount = report?.nonExemptCount ?? 0;
+    return {
+      pageCount,
+      rawTaggedCount: Object.entries(settledAiTabTags || {}).filter(
+        ([id, tags]) => scopedIds.has(id) && Array.isArray(tags) && tags.length > 0
+      ).length,
+      taggedCount: Object.keys(architectTagSignals.topicTagsByTab).filter((id) => scopedIds.has(id)).length,
+      facts: [
+        { label: "微簇", value: report?.clusters.length ?? 0 },
+        { label: "有效页", value: pageCount },
+        { label: "散页", value: composition.looseCount },
+        { label: "重复页", value: composition.duplicateTabCount },
+      ],
+    };
+  }, [effectiveClusterReport, clusterReport, allTabs, excludedPanelIds, tabById, settledAiTabTags, architectTagSignals.topicTagsByTab]);
 
-  const sharedTagSummaries = useMemo(
-    () => summarizeTabTags(architectTagSignals.topicTagsByTab),
-    [architectTagSignals.topicTagsByTab]
-  );
+  const hasNoProvider = (aiConfig.customProviders || []).length === 0;
+
+  const launchLabel = useMemo(() => {
+    if (architectFlowMode === "grill") {
+      return selectedDirection ? `按「${selectedDirection.label}」反问` : "开始反问";
+    }
+    const action = architectFlowMode === "outline" ? "生成大纲" : "直出方案";
+    return selectedDirection ? `按「${selectedDirection.label}」${action}` : action;
+  }, [architectFlowMode, selectedDirection]);
 
   const toggleExcludedPanel = (panelId: string) => {
     setExcludedPanelIds((prev) =>
@@ -1025,7 +1037,7 @@ export function AIPage() {
         isRevisingOutline ||
         (forceOutlineOverride !== undefined
           ? forceOutlineOverride
-          : !architectSkipOutline);
+          : architectFlowMode !== "direct");
       if ((isRevisingOutline || isFreshGeneration) && shouldGenerateOutline && !confirmedOutline) {
         const outlineHistory = [
           ...aiChatMessages
@@ -1531,6 +1543,25 @@ export function AIPage() {
     }
   };
 
+  const handleLaunch = (mode: ArchitectFlowMode) => {
+    if (mode === "grill") {
+      void handleRunDiagnosis();
+      return;
+    }
+    const isOutline = mode === "outline";
+    void handleSendMessage(
+      selectedDirection?.prompt ?? INITIAL_ARCHITECT_ANALYSIS_PROMPT,
+      selectedDirection
+        ? `按「${selectedDirection.label}」${isOutline ? "生成大纲" : "直出方案"}`
+        : isOutline
+          ? "分析当前快照结构并生成分类大纲"
+          : "分析当前快照结构并直接生成方案",
+      undefined,
+      undefined,
+      isOutline
+    );
+  };
+
   const handleTweakScheme = (scheme: ReorganizationScheme, messageId: string) => {
     tweakTarget.current = { messageId, schemeId: scheme.id };
     setInputPrompt(`基于【${scheme.name}】调整：`);
@@ -1627,7 +1658,7 @@ export function AIPage() {
             variant="ghost"
             size="xs"
             pill
-            onClick={startNewAiChat}
+            onClick={handleStartNewChat}
             title="新对话"
             style={{ color: "var(--text-muted)", padding: "0.3rem 0.6rem" }}
           >
@@ -1858,6 +1889,7 @@ export function AIPage() {
                 setSettingsHopupTab("architect");
                 setModelSettingsHopupOpen(true);
               }}
+              aria-label="AI 架构师设置"
               style={{ color: "var(--text-muted)", padding: "0.35rem" }}
             >
               <Settings size={15} />
@@ -1878,7 +1910,7 @@ export function AIPage() {
             <button
               type="button"
               className="sr-hstrip-item"
-              onClick={startNewAiChat}
+              onClick={handleStartNewChat}
               title="新建对话"
             >
               <Plus size={13} />
@@ -1945,6 +1977,7 @@ export function AIPage() {
 
       {/* Scrollable Chat Stream */}
       <div
+        ref={streamRef}
         style={{
           flex: 1,
           minHeight: 0,
@@ -1964,402 +1997,169 @@ export function AIPage() {
             gap: "1.15rem",
           }}
         >
-          {/* Phase 1: Single-Flow Launchpad Card (Health -> Scope -> Direction -> Launch) */}
+          {/* Phase 1: Launchpad (Scope -> Direction -> Flow -> Launch) */}
           {aiChatMessages.length === 0 && !isGenerating && (
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                justifyContent: "center",
-                paddingTop: "0.75rem",
-              }}
-            >
+            <div className="sr-msg-in" style={{ paddingTop: "0.75rem" }}>
               {rawSnapshot && clusterReport ? (
-                <>
-                  {(aiConfig.customProviders || []).length === 0 && (
-                    <div
-                      style={{
-                        width: "100%",
-                        padding: "0.7rem 1rem",
-                        borderRadius: "0.75rem",
-                        border: "1px dashed var(--accent-border)",
-                        backgroundColor: "color-mix(in srgb, var(--accent-subtle) 55%, var(--bg-surface))",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        flexWrap: "wrap",
-                        gap: "0.65rem",
-                      }}
-                    >
-                      <span style={{ fontSize: "0.78rem", color: "var(--text-main)" }}>
-                        尚未配置 AI 供应商，当前仅可使用本地离线方案。
-                      </span>
-                      <Button
-                        variant="solid"
-                        size="xs"
-                        pill
-                        onClick={() => setAddProviderModalOpen(true)}
-                      >
-                        <Plus size={12} />
-                        <span>添加供应商</span>
-                      </Button>
-                    </div>
-                  )}
-                  <Card.Root
-                  surface="surface"
-                  padding="0"
-                  style={{
-                    width: "100%",
-                    overflow: "hidden",
-                    borderRadius: "0.9rem",
-                    display: "grid",
-                    gridTemplateColumns: "minmax(220px, 38%) 1fr",
-                  }}
-                >
-                  {/* Left: Calm snapshot telemetry & tag actions */}
-                  <div
-                    style={{
-                      padding: "1.15rem",
-                      backgroundColor: "var(--bg-subtle)",
-                      borderRight: "1px solid var(--border-subtle)",
-                      display: "flex",
-                      flexDirection: "column",
-                      justifyContent: "space-between",
-                      gap: "1rem",
-                    }}
-                  >
-                    <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
-                      <div style={{ fontSize: "0.74rem", fontWeight: 600, color: "var(--text-muted)" }}>
-                        快照概览
-                      </div>
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.65rem" }}>
-                        <div>
-                          <div style={{ fontSize: "1.45rem", fontWeight: 700, lineHeight: 1.1, color: "var(--text-main)" }}>
-                            {clusterReport.clusters.length}
-                          </div>
-                          <div style={{ fontSize: "0.68rem", color: "var(--text-muted)", marginTop: "0.18rem" }}>微簇</div>
-                        </div>
-                        <div>
-                          <div style={{ fontSize: "1.45rem", fontWeight: 700, lineHeight: 1.1, color: "var(--text-main)" }}>
-                            {clusterReport.nonExemptCount}
-                          </div>
-                          <div style={{ fontSize: "0.68rem", color: "var(--text-muted)", marginTop: "0.18rem" }}>有效页</div>
-                        </div>
-                      </div>
-
-                      {(aiTaggingConfig?.enabled || architectTagSignals.rawTaggedTabCount > 0 || aiTaggingTask.isRunning) && (
-                        <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem", fontSize: "0.71rem", color: "var(--text-muted)" }}>
-                          {aiTaggingTask.isRunning ? (
-                            <span style={{ color: "var(--accent-text)", display: "inline-flex", alignItems: "center", gap: "0.25rem" }}>
-                              <Loader2 size={11} className="animate-spin" />
-                              {aiTaggingTask.phase === "verify" ? "自检复核中" : "AI 打标中"} {quickTagProgressText}
+                <div className="sr-cq">
+                  <div className="sr-launchpad">
+                    <div className="sr-launchpad-meta">
+                      <div className="sr-launchpad-facts">
+                        {launchpadScope.facts.map((fact) => (
+                          <div key={fact.label} style={{ display: "flex", alignItems: "baseline", gap: "0.3rem", minWidth: 0 }}>
+                            <span style={{ fontSize: "0.86rem", fontWeight: 700, fontVariantNumeric: "tabular-nums", color: "var(--text-main)" }}>
+                              {fact.value}
                             </span>
-                          ) : architectTagSignals.enabled && architectTagSignals.taggedTabCount > 0 ? (
-                            <>
-                              <span>
-                                标签覆盖{" "}
-                                {clusterReport.nonExemptCount > 0
-                                  ? Math.round((architectTagSignals.taggedTabCount / clusterReport.nonExemptCount) * 100)
-                                  : 0}
-                                %（{architectTagSignals.taggedTabCount}/{clusterReport.nonExemptCount}）
-                              </span>
-                              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.25rem" }}>
-                                {sharedTagSummaries.slice(0, 3).map((item) => (
-                                  <span
-                                    key={item.tag}
-                                    style={{
-                                      padding: "0.08rem 0.4rem",
-                                      borderRadius: "9999px",
-                                      backgroundColor: "var(--bg-card)",
-                                      border: "1px solid var(--border-subtle)",
-                                      color: "var(--text-main)",
-                                      fontSize: "0.67rem",
-                                    }}
-                                  >
-                                    #{item.tag}
-                                  </span>
-                                ))}
-                              </div>
-                            </>
-                          ) : !architectTagSignals.enabled && architectTagSignals.rawTaggedTabCount > 0 ? (
-                            <span>标签联动已关闭（{architectTagSignals.rawTaggedTabCount} 页）</span>
-                          ) : (
-                            <span>暂无主题标签信号</span>
-                          )}
-                        </div>
-                      )}
-                    </div>
+                            <span style={{ fontSize: "0.66rem", color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+                              {fact.label}
+                            </span>
+                          </div>
+                        ))}
+                        {activeSkeletonCategories.length > 0 && (
+                          <button
+                            type="button"
+                            className="sr-skeleton-chip"
+                            title="在设置中编辑目标分类骨架"
+                            onClick={() => {
+                              setSettingsHopupTab("architect");
+                              setModelSettingsHopupOpen(true);
+                            }}
+                          >
+                            骨架：{activeSkeletonCategories.length} 类
+                          </button>
+                        )}
+                      </div>
 
-                    {selectedDirection && (
-                      <div
-                        style={{
-                          borderRadius: "0.65rem",
-                          border: "1px solid var(--border-card)",
-                          backgroundColor: "var(--bg-card)",
-                          padding: "0.55rem 0.65rem",
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: "0.4rem",
-                        }}
-                      >
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.3rem", flexWrap: "wrap" }}>
-                          <span style={{ fontSize: "0.7rem", fontWeight: 600, color: "var(--text-main)" }}>
-                            目标分类骨架
-                          </span>
-                          <div style={{ display: "flex", alignItems: "center", gap: "0.2rem", flexWrap: "wrap" }}>
+                      <div className="sr-launchpad-meta-actions">
+                        {hasNoProvider ? (
+                          <>
+                            <span id="sr-no-provider-note" style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
+                              尚未配置 AI 供应商
+                            </span>
                             <Button
                               variant="ghost"
                               size="xs"
                               pill
-                              onClick={() => {
-                                const imported = importSkeletonFromSnapshot(allTabs, rawSnapshot?.panels);
-                                if (imported.length === 0) {
-                                  toast.info("当前快照暂无非主面板或顶级分组可导入");
-                                  return;
-                                }
-                                setUISettings({ aiArchitectActiveSkeletonId: "" });
-                                setSkeletonDraftText(
-                                  imported.map((c) => (c.description ? `${c.name}: ${c.description}` : c.name)).join("\n")
-                                );
-                              }}
-                              style={{ fontSize: "0.65rem", minHeight: "auto", padding: "0.12rem 0.35rem" }}
+                              onClick={() => setAddProviderModalOpen(true)}
+                              aria-label="添加 AI 供应商"
+                              style={{ fontSize: "0.68rem", minHeight: "24px", padding: "0.12rem 0.4rem" }}
                             >
-                              导入
+                              <Plus size={10} />
+                              <span>添加</span>
                             </Button>
-                            {activeSkeletonCategories.length > 0 && (
+                          </>
+                        ) : (
+                          <>
+                            <Button
+                              variant={quickIsTagging ? "subtle" : "outline"}
+                              size="xs"
+                              pill
+                              disabled={!rawSnapshot || allTabs.length === 0}
+                              onClick={() =>
+                                void handleQuickStartTagging(
+                                  !quickIsTagging && quickTaggedCount > 0 && quickUntaggedCount > 0
+                                )
+                              }
+                              style={{ fontSize: "0.68rem", minHeight: "24px", padding: "0.18rem 0.55rem" }}
+                            >
+                              {quickIsTagging ? <Loader2 size={10} className="animate-spin" /> : <Tag size={10} />}
+                              <span>
+                                {quickIsTagging
+                                  ? `中止${aiTaggingTask.phase === "verify" ? "复核" : "打标"} ${quickTagProgressText}`
+                                  : quickTaggedCount > 0 && quickUntaggedCount > 0
+                                    ? `补标 (${quickUntaggedCount})`
+                                    : quickTaggedCount > 0
+                                      ? "重新打标"
+                                      : "快捷打标"}
+                              </span>
+                            </Button>
+                            {launchpadScope.rawTaggedCount > 0 && (
                               <Button
-                                variant="ghost"
+                                variant={architectUseAiTags ? "subtle" : "outline"}
                                 size="xs"
                                 pill
-                                onClick={() => {
-                                  const presetName = `骨架 ${skeletonPresets.length + 1}`;
-                                  const newPreset: CategorySkeletonPreset = {
-                                    id: `skel_${Date.now()}`,
-                                    name: presetName,
-                                    categories: activeSkeletonCategories,
-                                  };
-                                  setUISettings({
-                                    aiArchitectSkeletonPresets: [...skeletonPresets, newPreset],
-                                    aiArchitectActiveSkeletonId: newPreset.id,
-                                  });
-                                  toast.success(`已保存预设「${presetName}」`);
-                                }}
-                                style={{ fontSize: "0.65rem", minHeight: "auto", padding: "0.12rem 0.35rem" }}
+                                onClick={() => setUISettings({ aiArchitectUseAiTags: !architectUseAiTags })}
+                                style={{ fontSize: "0.68rem", minHeight: "24px", padding: "0.18rem 0.5rem" }}
                               >
-                                保存
+                                {architectUseAiTags ? "标签联动：开" : "标签联动：关"}
                               </Button>
                             )}
-                            <Button
-                              variant="ghost"
-                              size="xs"
-                              pill
-                              disabled={isGenerating}
-                              onClick={() => {
-                                setSkeletonDraftText("");
-                                setUISettings({ aiArchitectActiveSkeletonId: "" });
-                                handleSendMessage(
-                                  selectedDirection.prompt,
-                                  `跳过骨架，按「${selectedDirection.label}」生成重构方案`,
-                                  undefined,
-                                  undefined,
-                                  false
-                                );
-                              }}
-                              style={{ fontSize: "0.65rem", minHeight: "auto", padding: "0.12rem 0.35rem", color: "var(--accent-text)" }}
-                            >
-                              跳过
-                            </Button>
-                          </div>
-                        </div>
-                        {skeletonPresets.length > 0 && (
-                          <UnifiedSelect
-                            value={activeSkeletonId}
-                            onChange={(val) => setUISettings({ aiArchitectActiveSkeletonId: val })}
-                            controlWidth="100%"
-                            options={[
-                              { value: "", label: "自定义骨架" },
-                              ...skeletonPresets.map((p) => ({ value: p.id, label: p.name })),
-                            ]}
-                          />
+                            {!quickIsTagging && launchpadScope.rawTaggedCount > 0 && (
+                              <span className="sr-launchpad-coverage">
+                                {architectUseAiTags
+                                  ? launchpadScope.taggedCount > 0
+                                    ? `标签覆盖 ${Math.round((launchpadScope.taggedCount / Math.max(1, launchpadScope.pageCount)) * 100)}%（${launchpadScope.taggedCount}/${launchpadScope.pageCount}）`
+                                    : `仅状态标签（${launchpadScope.rawTaggedCount} 页）`
+                                  : `标签联动已关闭（${launchpadScope.rawTaggedCount} 页）`}
+                              </span>
+                            )}
+                          </>
                         )}
-                        <Textarea
-                          rows={2}
-                          value={skeletonDraftText}
-                          onChange={(e) => setSkeletonDraftText(e.target.value)}
-                          placeholder="留空自动规划，或每行写一个分类名"
-                          style={{ width: "100%", fontSize: "0.71rem", resize: "none" }}
-                        />
                       </div>
-                    )}
+                    </div>
 
-                    {(aiTaggingConfig?.enabled || architectTagSignals.rawTaggedTabCount > 0 || aiTaggingTask.isRunning) && (
-                      <div style={{ display: "flex", alignItems: "center", gap: "0.3rem", flexWrap: "wrap" }}>
-                        <Button
-                          variant={quickIsTagging ? "subtle" : "outline"}
-                          size="xs"
-                          pill
-                          disabled={isGenerating || !rawSnapshot || allTabs.length === 0}
-                          onClick={() =>
-                            void handleQuickStartTagging(
-                              !quickIsTagging && quickTaggedCount > 0 && quickUntaggedCount > 0
-                            )
-                          }
-                          style={{ fontSize: "0.68rem", minHeight: "auto", padding: "0.18rem 0.55rem" }}
-                        >
-                          {quickIsTagging ? <Loader2 size={10} className="animate-spin" /> : <Tag size={10} />}
-                          <span>
-                            {quickIsTagging
-                              ? "中止打标"
-                              : quickTaggedCount > 0 && quickUntaggedCount > 0
-                                ? `补标 (${quickUntaggedCount})`
-                                : quickTaggedCount > 0
-                                  ? "重新打标"
-                                  : "快捷打标"}
-                          </span>
-                        </Button>
-                        {architectTagSignals.rawTaggedTabCount > 0 && (
-                          <Button
-                            variant={architectUseAiTags ? "subtle" : "outline"}
-                            size="xs"
-                            pill
-                            disabled={isGenerating}
-                            onClick={() => setUISettings({ aiArchitectUseAiTags: !architectUseAiTags })}
-                            style={{ fontSize: "0.68rem", minHeight: "auto", padding: "0.18rem 0.5rem" }}
-                          >
-                            {architectUseAiTags ? "标签联动：开" : "标签联动：关"}
-                          </Button>
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          pill
-                          onClick={() => setActivePage("workbench")}
-                          style={{ fontSize: "0.68rem", color: "var(--text-muted)", minHeight: "auto", padding: "0.18rem 0.45rem" }}
-                        >
-                          <span>工作台</span>
-                          <ExternalLink size={10} />
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Right: Stacked direction list, optional progressive skeleton, and action bar */}
-                  <div style={{ padding: "1.05rem 1.15rem", display: "flex", flexDirection: "column", gap: "0.75rem", minWidth: 0 }}>
-                    <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+                    <div className="sr-grid-2" style={{ gap: "0.5rem" }}>
                       {DEFAULT_ARCHITECT_DIRECTION_CHIPS.map((chip) => {
                         const selected = selectedDirectionId === chip.id;
-                        const icon =
-                          chip.id === "tree" ? <GitBranch size={14} /> :
-                          chip.id === "panel" ? <FolderKanban size={14} /> :
-                          chip.id === "incremental" ? <Layers size={14} /> :
-                          <FileText size={14} />;
+                        const Icon = ARCHITECT_DIRECTION_ICONS[chip.id] ?? FileText;
                         return (
                           <button
                             key={chip.id}
                             type="button"
+                            className="sr-direction-card"
                             aria-pressed={selected}
-                            disabled={isGenerating}
                             onClick={() => setSelectedDirectionId((prev) => (prev === chip.id ? null : chip.id))}
-                            onDoubleClick={() => handleSendMessage(chip.prompt, `按「${chip.label}」方向生成重构方案`)}
-                            title="单击设为此轮整理偏好并展开可选骨架；双击立即生成"
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "space-between",
-                              gap: "0.6rem",
-                              padding: "0.52rem 0.7rem",
-                              borderRadius: "0.6rem",
-                              border: selected ? "1px solid var(--accent)" : "1px solid transparent",
-                              backgroundColor: selected ? "var(--accent-subtle)" : "var(--bg-subtle)",
-                              color: "var(--text-main)",
-                              textAlign: "left",
-                              cursor: "pointer",
-                              transition: "border-color 0.15s ease, background-color 0.15s ease",
-                            }}
                           >
-                            <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", minWidth: 0 }}>
-                              <span style={{ color: selected ? "var(--accent-text)" : "var(--text-muted)", display: "inline-flex", flexShrink: 0 }}>
-                                {icon}
-                              </span>
-                              <div style={{ minWidth: 0 }}>
-                                <div style={{ fontSize: "0.78rem", fontWeight: 600, color: selected ? "var(--accent-text)" : "var(--text-main)" }}>
-                                  {chip.label}
-                                </div>
-                                {chip.description && (
-                                  <div style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
-                                    {chip.description}
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                            {selected && <Check size={14} style={{ color: "var(--accent-text)", flexShrink: 0 }} />}
+                            <span className="sr-direction-icon">
+                              <Icon size={15} />
+                            </span>
+                            <span style={{ display: "flex", flexDirection: "column", gap: "0.12rem", minWidth: 0 }}>
+                              <span className="sr-direction-title">{chip.label}</span>
+                              {chip.description && (
+                                <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", lineHeight: 1.4 }}>
+                                  {chip.description}
+                                </span>
+                              )}
+                            </span>
+                            {selected && <Check size={14} className="sr-direction-check" />}
                           </button>
                         );
                       })}
                     </div>
 
-
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "flex-end",
-                        alignItems: "center",
-                        gap: "0.4rem",
-                        flexWrap: "wrap",
-                        borderTop: "1px solid var(--border-subtle)",
-                        paddingTop: "0.65rem",
-                      }}
-                    >
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        pill
-                        onClick={() => handleRunDiagnosis()}
-                        disabled={isGenerating}
-                        style={{ fontSize: "0.74rem" }}
-                      >
-                        <Compass size={12} />
-                        <span>反问</span>
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="xs"
-                        pill
-                        onClick={() =>
-                          selectedDirection
-                            ? handleSendMessage(selectedDirection.prompt, `按「${selectedDirection.label}」方向生成大纲`, undefined, undefined, true)
-                            : handleSendMessage(INITIAL_ARCHITECT_ANALYSIS_PROMPT, "分析当前快照结构并生成分类大纲", undefined, undefined, true)
-                        }
-                        disabled={isGenerating}
-                        style={{ fontSize: "0.74rem" }}
-                      >
-                        生成大纲
-                      </Button>
-                      <Button
-                        variant="solid"
-                        size="xs"
-                        pill
-                        onClick={() =>
-                          selectedDirection
-                            ? handleSendMessage(selectedDirection.prompt, `按「${selectedDirection.label}」方向直接生成方案`, undefined, undefined, false)
-                            : handleSendMessage(INITIAL_ARCHITECT_ANALYSIS_PROMPT, "分析当前快照结构并直接生成方案", undefined, undefined, false)
-                        }
-                        disabled={isGenerating}
-                        style={{
-                          backgroundColor: "var(--accent-solid)",
-                          color: "#fff",
-                          fontWeight: 600,
-                          fontSize: "0.76rem",
-                        }}
-                      >
-                        <Sparkles size={12} />
-                        <span>{selectedDirection ? `生成「${selectedDirection.label}」` : "生成方案"}</span>
-                      </Button>
+                    <div className="sr-launchpad-actions">
+                      <SegmentGroup
+                        size="sm"
+                        ariaLabel="生成流程"
+                        value={architectFlowMode}
+                        onChange={(val) => setArchitectFlowMode(val)}
+                        options={ARCHITECT_FLOW_MODE_OPTIONS}
+                      />
+                      <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap", marginLeft: "auto" }}>
+                        {hasNoProvider && (
+                          <Button variant="outline" size="xs" pill onClick={handleInstantLocalSchemes}>
+                            <Zap size={12} />
+                            <span>离线快速方案 (0 Token)</span>
+                          </Button>
+                        )}
+                        <Button
+                          variant="solid"
+                          size="xs"
+                          pill
+                          disabled={hasNoProvider}
+                          title={hasNoProvider ? "请先添加 AI 供应商，或改用离线快速方案" : undefined}
+                          aria-label={launchLabel}
+                          aria-describedby={hasNoProvider ? "sr-no-provider-note" : undefined}
+                          onClick={() => handleLaunch(architectFlowMode)}
+                          style={{ minWidth: "12rem", justifyContent: "center" }}
+                        >
+                          <Sparkles size={12} />
+                          <span>{launchLabel}</span>
+                        </Button>
+                      </div>
                     </div>
                   </div>
-                </Card.Root>
-                </>
+                </div>
               ) : (
                 <EmptyState
                   title="请先在工作台导入 Sidebery 快照"
@@ -2413,7 +2213,7 @@ export function AIPage() {
                     height: "28px",
                     borderRadius: "50%",
                     backgroundColor: isUser ? "var(--accent-solid)" : "var(--bg-card)",
-                    color: isUser ? "#fff" : "var(--accent)",
+                    color: isUser ? "var(--accent-fg, #ffffff)" : "var(--accent)",
                     border: isUser ? "none" : "1px solid var(--border-card)",
                     display: "flex",
                     alignItems: "center",
@@ -2920,9 +2720,10 @@ export function AIPage() {
                       onClick={() => {
                         const suggested = activeGrillMsg.grillRound?.suggestedSkeleton;
                         if (suggested && suggested.length > 0 && activeSkeletonCategories.length === 0) {
-                          setSkeletonDraftText(
-                            suggested.map((c) => (c.description ? `${c.name}: ${c.description}` : c.name)).join("\n")
-                          );
+                          setUISettings({
+                            aiArchitectSkeletonDraft: formatSkeletonDraftText(suggested),
+                            aiArchitectActiveSkeletonId: "",
+                          });
                         }
                         setDismissedGrillMsgId(activeGrillMsg.id);
                         handleSendMessage(
@@ -2947,9 +2748,10 @@ export function AIPage() {
                       onClick={() => {
                         const suggested = activeGrillMsg.grillRound?.suggestedSkeleton;
                         if (suggested && suggested.length > 0 && activeSkeletonCategories.length === 0) {
-                          setSkeletonDraftText(
-                            suggested.map((c) => (c.description ? `${c.name}: ${c.description}` : c.name)).join("\n")
-                          );
+                          setUISettings({
+                            aiArchitectSkeletonDraft: formatSkeletonDraftText(suggested),
+                            aiArchitectActiveSkeletonId: "",
+                          });
                         }
                         setDismissedGrillMsgId(activeGrillMsg.id);
                         handleSendMessage(
@@ -3216,32 +3018,7 @@ export function AIPage() {
                     gap: "0.6rem",
                   }}
                 >
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
-                    <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>本次会话参数</span>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
-                      <span style={{ fontSize: "0.71rem", color: "var(--text-muted)" }}>生成流程</span>
-                      <SegmentGroup
-                        size="sm"
-                        value={architectFlowMode}
-                        onChange={(val) => setArchitectFlowMode(val as "grill" | "outline" | "direct")}
-                        options={[
-                          { value: "grill", label: "先反问" },
-                          { value: "outline", label: "先出大纲" },
-                          { value: "direct", label: "直出方案" },
-                        ]}
-                      />
-                    </div>
-                  </div>
-
-                  <div
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "0.35rem",
-                      borderTop: "1px solid var(--border-subtle)",
-                      paddingTop: "0.5rem",
-                    }}
-                  >
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
                       <span style={{ fontSize: "0.71rem", color: "var(--text-muted)" }}>思考强度</span>
                       <SegmentGroup
@@ -3372,7 +3149,7 @@ export function AIPage() {
                 color: isGenerating
                   ? "var(--danger)"
                   : inputPrompt.trim()
-                    ? "#fff"
+                    ? "var(--accent-fg, #ffffff)"
                     : "var(--text-muted)",
                 border: isGenerating ? "1px solid var(--danger-border)" : "none",
                 flexShrink: 0,

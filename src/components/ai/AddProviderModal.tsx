@@ -4,7 +4,6 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useConfigStore } from "@/store/useConfigStore";
 import { toast } from "@/store/useFeedbackStore";
 import { fetchAvailableModels } from "@/services/aiService";
-import { Portal } from "@ark-ui/react/portal";
 import { AI_PROVIDERS, AIProtocolType } from "@/types/ai";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -547,53 +546,51 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
 export function AddProviderModal({ isOpen, onClose }: AddProviderModalProps) {
   return (
     <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <Portal>
-        <Dialog.Backdrop style={{ zIndex: 130 }} />
-        <Dialog.Positioner data-dialog-layout="classic" style={{ zIndex: 140 }}>
-          <Dialog.Content
+      <Dialog.Backdrop style={{ zIndex: 130 }} />
+      <Dialog.Positioner data-dialog-layout="classic" style={{ zIndex: 140 }}>
+        <Dialog.Content
+          style={{
+            maxWidth: "520px",
+            width: "92vw",
+            maxHeight: "88vh",
+            backgroundColor: "var(--bg-card)",
+            border: "1px solid var(--border-card)",
+            borderRadius: "1rem",
+            color: "var(--text-main)",
+            display: "flex",
+            flexDirection: "column",
+            overflow: "visible",
+            boxShadow: "0 20px 40px rgba(0,0,0,0.28)",
+          }}
+        >
+          <div
             style={{
-              maxWidth: "520px",
-              width: "92vw",
-              maxHeight: "88vh",
-              backgroundColor: "var(--bg-card)",
-              border: "1px solid var(--border-card)",
-              borderRadius: "1rem",
-              color: "var(--text-main)",
+              padding: "0.8rem 1.15rem",
+              borderBottom: "1px solid var(--border-subtle)",
+              backgroundColor: "var(--bg-surface)",
+              borderTopLeftRadius: "1rem",
+              borderTopRightRadius: "1rem",
               display: "flex",
-              flexDirection: "column",
-              overflow: "visible",
-              boxShadow: "0 20px 40px rgba(0,0,0,0.28)",
+              alignItems: "center",
+              justifyContent: "space-between",
             }}
           >
-            <div
-              style={{
-                padding: "0.8rem 1.15rem",
-                borderBottom: "1px solid var(--border-subtle)",
-                backgroundColor: "var(--bg-surface)",
-                borderTopLeftRadius: "1rem",
-                borderTopRightRadius: "1rem",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
-                <Plus size={15} style={{ color: "var(--accent)" }} />
-                <Dialog.Title style={{ fontSize: "0.92rem", fontWeight: 600 }}>
-                  添加自定义供应商
-                </Dialog.Title>
-              </div>
-              <Dialog.CloseTrigger asChild>
-                <Button variant="ghost" size="xs" pill onClick={onClose} style={{ padding: "4px" }}>
-                  <X size={15} />
-                </Button>
-              </Dialog.CloseTrigger>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
+              <Plus size={15} style={{ color: "var(--accent)" }} />
+              <Dialog.Title style={{ fontSize: "0.92rem", fontWeight: 600 }}>
+                添加自定义供应商
+              </Dialog.Title>
             </div>
+            <Dialog.CloseTrigger asChild>
+              <Button variant="ghost" size="xs" pill onClick={onClose} style={{ padding: "4px" }}>
+                <X size={15} />
+              </Button>
+            </Dialog.CloseTrigger>
+          </div>
 
-            <AddProviderForm isActive={isOpen} onCancel={onClose} onSuccess={() => onClose()} />
-          </Dialog.Content>
-        </Dialog.Positioner>
-      </Portal>
+          <AddProviderForm isActive={isOpen} onCancel={onClose} onSuccess={() => onClose()} />
+        </Dialog.Content>
+      </Dialog.Positioner>
     </Dialog.Root>
   );
 }

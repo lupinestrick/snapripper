@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Dialog as ArkDialog } from "@ark-ui/react/dialog";
+import { Portal } from "@ark-ui/react/portal";
 import { dialog } from "@/../styled-system/recipes";
 
 const DialogTopmostContext = createContext<boolean>(true);
@@ -79,7 +80,7 @@ function DialogRoot({ open, onOpenChange, children }: DialogProps) {
           lazyMount
           unmountOnExit
         >
-          {children}
+          <Portal>{children}</Portal>
         </ArkDialog.Root>
       </DialogPortalContext.Provider>
     </DialogTopmostContext.Provider>
