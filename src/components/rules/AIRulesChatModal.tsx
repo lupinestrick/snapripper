@@ -10,9 +10,10 @@ import { CategorizationRule, RuleActionType } from "@/types/sidebery";
 import { flattenTabTree } from "@/services/snapshotParser";
 import {
   buildUnmatchedSnapshotContext,
+  compileRule,
   formatRuleConditionsCompact,
   isTabEligibleForRules,
-  matchTabWithRule,
+  matchTabWithCompiledRule,
   mergeRuleConditions,
   previewRulesOnTabs,
   parseAIRulesFromResponse,
@@ -1425,10 +1426,11 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                         </div>
 
                         {previewRuleId === rule.id && (() => {
+                          const compiledPreviewRule = compileRule(rule);
                           const matchedTabs = allTabs.filter(
                             (t) =>
                               isTabEligibleForRules(t, { exemptPinned, exemptInternalPages }) &&
-                              matchTabWithRule(t, rule)
+                              matchTabWithCompiledRule(t, compiledPreviewRule)
                           );
                           const sample = matchedTabs.slice(0, 15);
                           return (

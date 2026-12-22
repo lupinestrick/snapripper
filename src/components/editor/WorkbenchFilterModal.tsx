@@ -9,7 +9,7 @@ import { SwitchRow } from "@/components/ui/switch";
 import { useConfigStore } from "@/store/useConfigStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { flattenTabTree } from "@/services/snapshotParser";
-import { isTabUnmatchedByRules } from "@/services/ruleEngine";
+import { buildWorkbenchRulePredicate } from "@/services/ruleEngine";
 import { summarizeTabTags } from "@/services/aiTaggingService";
 import { X, Filter, RotateCcw } from "lucide-react";
 
@@ -46,13 +46,13 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
 
   const allTabs = useMemo(() => flattenTabTree(rootNodes), [rootNodes]);
 
-  const unmatchedCount = useMemo(
-    () =>
-      allTabs.filter((t) =>
-        isTabUnmatchedByRules(t, rulesSettings.rules, { exemptPinned, exemptInternalPages })
-      ).length,
-    [allTabs, rulesSettings.rules, exemptPinned, exemptInternalPages]
-  );
+  const unmatchedCount = useMemo(() => {
+    const predicate = buildWorkbenchRulePredicate(rulesSettings.rules, {
+      onlyUnmatched: true,
+      eligibility: { exemptPinned, exemptInternalPages },
+    });
+    return predicate ? allTabs.filter(predicate).length : 0;
+  }, [allTabs, rulesSettings.rules, exemptPinned, exemptInternalPages]);
 
   const containerOptions = useMemo(
     () =>

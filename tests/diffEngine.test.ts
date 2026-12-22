@@ -136,6 +136,54 @@ export function runDiffEngineTests(): boolean {
     "Same-label local clusters remain separate groups"
   );
 
+  // Below-threshold rule matches must not be hoisted as ruleOwned or reorder tabs.
+  const belowThresholdRule: CategorizationRule = {
+    id: "below", name: "below", enabled: true, scope: "all", matchDomain: "below.test", minThreshold: 2,
+    action: { type: "group", createGroup: true },
+  };
+  const moveRule: CategorizationRule = { ...rule("move-one", "moveToPanel", "b"), matchDomain: "move.test" };
+  const ordering = computeSnapshotDiff(snapshot([
+    tab("first", "a", "https://plain.test/1"),
+    tab("below-hit", "a", "https://below.test/1"),
+    tab("mover", "a", "https://move.test/1"),
+    tab("last", "a", "https://plain.test/2"),
+  ]), { ...base, enableDomainMerge: false, enableRules: true }, {
+    ...settings, rules: [belowThresholdRule, moveRule],
+  });
+  const orderIds = ordering.newSnapshot.windows["1"].tabs.map(t => t.id);
+  assert(
+    orderIds.indexOf("first") < orderIds.indexOf("below-hit") && orderIds.indexOf("below-hit") < orderIds.indexOf("last"),
+    "Below-threshold rule hits stay in their original order instead of being hoisted as ruleOwned"
+  );
+  assert(ordering.totalGroupsCreated === 0, "Below-threshold rule does not create a group");
+
+  // treatExistingGroupsAsUnit=false lets group tabs participate in rules like normal tabs.
+  const groupUnitSnap = snapshot([
+    { ...tab("grp", "a", "moz-extension://test/sidebery/group.html#saved"), isGroup: true },
+    tab("member", "a", "https://example.com/1", "grp"),
+    tab("peer", "a", "https://example.com/2"),
+  ]);
+  const panelRule: CategorizationRule = {
+    id: "panel-match", name: "panel-match", enabled: true, scope: "all", matchMode: "any",
+    conditions: [{ id: "c_panel", field: "panel", operator: "equals", value: "a" }],
+    minThreshold: 2, action: { type: "group", createGroup: true },
+  };
+  const groupAsUnit = computeSnapshotDiff(groupUnitSnap, { ...base, enableDomainMerge: false, enableRules: true }, {
+    ...settings, rules: [panelRule], treatExistingGroupsAsUnit: true,
+  });
+  assert(groupAsUnit.totalGroupsCreated === 0, "Group tabs stay an indivisible unit when treatExistingGroupsAsUnit=true");
+  assert(groupAsUnit.newSnapshot.windows["1"].tabs.find(t => t.id === "grp")?.parentId === -1, "Existing group root keeps its place when treated as a unit");
+  const groupSplit = computeSnapshotDiff(groupUnitSnap, { ...base, enableDomainMerge: false, enableRules: true }, {
+    ...settings, rules: [panelRule], treatExistingGroupsAsUnit: false,
+  });
+  const splitHeader = groupSplit.newSnapshot.windows["1"].tabs.find(t => String(t.id).startsWith("group_rule_panel-match"));
+  assert(groupSplit.totalGroupsCreated === 1 && Boolean(splitHeader), "Group tabs participate in rule grouping when treatExistingGroupsAsUnit=false");
+  assert(
+    groupSplit.newSnapshot.windows["1"].tabs.find(t => t.id === "grp")?.parentId === splitHeader?.id &&
+    groupSplit.newSnapshot.windows["1"].tabs.find(t => t.id === "peer")?.parentId === splitHeader?.id,
+    "Rule-created group contains both the existing group tab and the normal tab"
+  );
+
   console.log(`Diff Engine Tests Completed: ${passed} passed, ${failed} failed.\n`);
   return failed === 0;
 }

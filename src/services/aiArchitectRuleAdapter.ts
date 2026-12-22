@@ -1,6 +1,6 @@
 import type { CategorizationRule, SideberyTab } from "@/types/sidebery";
 import type { TabMicroCluster } from "@/types/ai";
-import { matchTabWithRule } from "./ruleEngine";
+import { compileRules, matchTabWithCompiledRule } from "./ruleEngine";
 
 export interface ClusterRuleHint {
   ruleName: string;
@@ -41,12 +41,13 @@ export function buildArchitectRuleSignals(
   }
 
   // First matching enabled rule wins, matching ruleEngine precedence.
+  const compiledRules = compileRules(activeRules);
   const matchedRuleByTabId = new Map<string, string>();
   for (const tab of tabs) {
     if (tab.isGroup) continue;
-    for (const rule of activeRules) {
-      if (matchTabWithRule(tab, rule)) {
-        const name = (rule.name || "").trim();
+    for (const compiled of compiledRules) {
+      if (matchTabWithCompiledRule(tab, compiled)) {
+        const name = (compiled.rule.name || "").trim();
         if (name) {
           matchedRuleByTabId.set(String(tab.id), name);
         }

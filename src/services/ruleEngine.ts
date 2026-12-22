@@ -106,23 +106,47 @@ function matchSingleValue(
   }
 }
 
-/**
- * 评估单条条件是否命中指定标签页（支持逗号分隔多值、正则与否定操作符）
- */
-export function evaluateCondition(tab: SideberyTab, condition: RuleCondition): boolean {
+export interface CompiledRuleCondition {
+  readonly rawVal: string;
+  readonly field: RuleConditionField;
+  readonly operator: RuleConditionOperator;
+  readonly terms: readonly string[];
+  readonly regex: RegExp | null;
+  readonly isNegated: boolean;
+  readonly baseOp: RuleConditionOperator;
+}
+
+export interface CompiledRule {
+  readonly rule: CategorizationRule;
+  readonly normalized: CategorizationRule;
+  readonly enabled: boolean;
+  readonly scope: CategorizationRule["scope"];
+  readonly targetScopeId?: string;
+  readonly matchMode: "all" | "any";
+  readonly conditions: readonly CompiledRuleCondition[];
+  readonly signature: string;
+}
+
+export interface CompileRuleOptions {
+  /** 忽略规则停用状态（用于预览/诊断等需要评估停用规则的场景） */
+  forceEnabled?: boolean;
+}
+
+const compiledConditionCache = new WeakMap<RuleCondition, CompiledRuleCondition>();
+
+function getCompiledCondition(condition: RuleCondition): CompiledRuleCondition {
   const rawVal = (condition.value || "").trim();
-  if (!rawVal) return false;
+  const cached = compiledConditionCache.get(condition);
+  if (cached && cached.rawVal === rawVal && cached.field === condition.field && cached.operator === condition.operator) {
+    return cached;
+  }
 
-  const haystack = getTabFieldValue(tab, condition.field);
-  // title 字段在旧版中同时检查 title 与 url，保持一致体验
-  const secondaryUrl = condition.field === "title" ? (tab.url || "").toLowerCase() : "";
-
-  if (condition.operator === "regex") {
+  let regex: RegExp | null = null;
+  if (condition.operator === "regex" && rawVal) {
     try {
-      const re = new RegExp(rawVal, "i");
-      return re.test(haystack) || (secondaryUrl ? re.test(secondaryUrl) : false);
+      regex = new RegExp(rawVal, "i");
     } catch {
-      return false;
+      regex = null;
     }
   }
 
@@ -130,8 +154,6 @@ export function evaluateCondition(tab: SideberyTab, condition: RuleCondition): b
     .split(",")
     .map((t) => t.trim())
     .filter(Boolean);
-  if (terms.length === 0) return false;
-
   const isNegated =
     condition.operator === "notContains" ||
     condition.operator === "notEquals" ||
@@ -145,13 +167,126 @@ export function evaluateCondition(tab: SideberyTab, condition: RuleCondition): b
           ? "startsWith"
           : condition.operator;
 
-  const anyMatched = terms.some(
+  const compiled: CompiledRuleCondition = {
+    rawVal,
+    field: condition.field,
+    operator: condition.operator,
+    terms,
+    regex,
+    isNegated,
+    baseOp,
+  };
+  compiledConditionCache.set(condition, compiled);
+  return compiled;
+}
+
+function evaluateCompiledCondition(tab: SideberyTab, condition: CompiledRuleCondition): boolean {
+  if (!condition.rawVal) return false;
+
+  const haystack = getTabFieldValue(tab, condition.field);
+  // title 字段在旧版中同时检查 title 与 url，保持一致体验
+  const secondaryUrl = condition.field === "title" ? (tab.url || "").toLowerCase() : "";
+
+  if (condition.operator === "regex") {
+    if (!condition.regex) return false;
+    return condition.regex.test(haystack) || (secondaryUrl ? condition.regex.test(secondaryUrl) : false);
+  }
+
+  if (condition.terms.length === 0) return false;
+
+  const anyMatched = condition.terms.some(
     (term) =>
-      matchSingleValue(haystack, condition.field, baseOp, term) ||
-      (secondaryUrl ? matchSingleValue(secondaryUrl, "url", baseOp, term) : false)
+      matchSingleValue(haystack, condition.field, condition.baseOp, term) ||
+      (secondaryUrl ? matchSingleValue(secondaryUrl, "url", condition.baseOp, term) : false)
   );
 
-  return isNegated ? !anyMatched : anyMatched;
+  return condition.isNegated ? !anyMatched : anyMatched;
+}
+
+/**
+ * 评估单条条件是否命中指定标签页（支持逗号分隔多值、正则与否定操作符）
+ */
+export function evaluateCondition(tab: SideberyTab, condition: RuleCondition): boolean {
+  return evaluateCompiledCondition(tab, getCompiledCondition(condition));
+}
+
+interface RuleCompileCacheEntry {
+  normal?: CompiledRule;
+  forced?: CompiledRule;
+}
+
+const compiledRuleCache = new WeakMap<CategorizationRule, RuleCompileCacheEntry>();
+
+/**
+ * 将规则标准化并预编译为正则/多值条件，按规则对象缓存复用。
+ * 规则对象视为不可变（编辑时由调用方创建新对象）。
+ */
+export function compileRule(
+  rule: CategorizationRule,
+  options: CompileRuleOptions = {}
+): CompiledRule {
+  const forceEnabled = Boolean(options.forceEnabled);
+  let entry = compiledRuleCache.get(rule);
+  if (!entry) {
+    entry = {};
+    compiledRuleCache.set(rule, entry);
+  }
+  const cached = forceEnabled ? entry.forced : entry.normal;
+  if (cached) return cached;
+
+  const normalized = normalizeRuleToDSL(rule);
+  const conditions = (normalized.conditions || []).map((condition) => getCompiledCondition(condition));
+  const signature = JSON.stringify([
+    normalized.scope || "all",
+    normalized.targetScopeId || "",
+    normalized.matchMode || "all",
+    normalized.conditions || [],
+  ]);
+  const compiled: CompiledRule = {
+    rule,
+    normalized,
+    enabled: forceEnabled ? true : Boolean(rule.enabled),
+    scope: normalized.scope,
+    targetScopeId: normalized.targetScopeId,
+    matchMode: normalized.matchMode === "all" ? "all" : "any",
+    conditions,
+    signature,
+  };
+  if (forceEnabled) {
+    entry.forced = compiled;
+  } else {
+    entry.normal = compiled;
+  }
+  return compiled;
+}
+
+export function compileRules(
+  rules: CategorizationRule[],
+  options: CompileRuleOptions = {}
+): CompiledRule[] {
+  return rules.map((rule) => compileRule(rule, options));
+}
+
+/**
+ * 使用预编译规则评估标签页是否命中（支持 scope 过滤与 Condition DSL）
+ */
+export function matchTabWithCompiledRule(tab: SideberyTab, compiled: CompiledRule): boolean {
+  if (!compiled.enabled) return false;
+
+  if (compiled.scope === "panel" && compiled.targetScopeId && tab.panelId !== compiled.targetScopeId) {
+    return false;
+  }
+  if (compiled.scope === "container" && compiled.targetScopeId && tab.containerId !== compiled.targetScopeId) {
+    return false;
+  }
+
+  const conditions = compiled.conditions;
+  if (conditions.length === 0) return false;
+
+  if (compiled.matchMode === "all") {
+    return conditions.every((cond) => evaluateCompiledCondition(tab, cond));
+  }
+  return conditions.some((cond) => evaluateCompiledCondition(tab, cond));
 }
 
 /**
@@ -159,22 +294,20 @@ export function evaluateCondition(tab: SideberyTab, condition: RuleCondition): b
  */
 export function matchTabWithRule(tab: SideberyTab, rule: CategorizationRule): boolean {
   if (!rule.enabled) return false;
+  return matchTabWithCompiledRule(tab, compileRule(rule));
+}
 
-  if (rule.scope === "panel" && rule.targetScopeId && tab.panelId !== rule.targetScopeId) {
-    return false;
+/**
+ * 返回按优先级顺序首个命中的已启用规则（无命中返回 null）
+ */
+export function findFirstMatchingRule(
+  tab: SideberyTab,
+  compiledRules: readonly CompiledRule[]
+): CategorizationRule | null {
+  for (const compiled of compiledRules) {
+    if (matchTabWithCompiledRule(tab, compiled)) return compiled.rule;
   }
-  if (rule.scope === "container" && rule.targetScopeId && tab.containerId !== rule.targetScopeId) {
-    return false;
-  }
-
-  const normalized = normalizeRuleToDSL(rule);
-  const conditions = normalized.conditions || [];
-  if (conditions.length === 0) return false;
-
-  if (normalized.matchMode === "all") {
-    return conditions.every((cond) => evaluateCondition(tab, cond));
-  }
-  return conditions.some((cond) => evaluateCondition(tab, cond));
+  return null;
 }
 
 /**
@@ -182,12 +315,17 @@ export function matchTabWithRule(tab: SideberyTab, rule: CategorizationRule): bo
  */
 export function explainTabMatch(
   tab: SideberyTab,
-  rules: CategorizationRule[]
+  rules: CategorizationRule[],
+  compiledRules?: readonly CompiledRule[]
 ): {
   matchedRule: CategorizationRule | null;
   allMatchingRules: CategorizationRule[];
 } {
-  const allMatchingRules = rules.filter((r) => matchTabWithRule(tab, r));
+  const compiled = compiledRules ?? compileRules(rules);
+  const allMatchingRules: CategorizationRule[] = [];
+  for (const entry of compiled) {
+    if (matchTabWithCompiledRule(tab, entry)) allMatchingRules.push(entry.rule);
+  }
   return {
     matchedRule: allMatchingRules[0] || null,
     allMatchingRules,
@@ -217,10 +355,12 @@ interface CachedRuleMatchResult {
 export interface RuleEligibilityOptions {
   exemptPinned?: boolean;
   exemptInternalPages?: boolean;
+  /** 允许既有分组标签作为普通标签参与规则（对应 treatExistingGroupsAsUnit=false）；默认 false */
+  allowGroupNodes?: boolean;
 }
 
 /**
- * 判断标签是否可被规则引擎认领（与 diffEngine.isTabExempted 保持一致：分组标签永不参与，
+ * 判断标签是否可被规则引擎认领（与 diffEngine 保持一致：分组标签默认不参与，
  * 置顶页与内部页/自定义豁免页按当前豁免开关决定）
  */
 export function isTabEligibleForRules(
@@ -229,9 +369,12 @@ export function isTabEligibleForRules(
 ): boolean {
   const exemptPinned = options.exemptPinned ?? true;
   const exemptInternal = options.exemptInternalPages ?? true;
-  if (isGroupTab(tab)) return false;
+  const allowGroupNodes = options.allowGroupNodes ?? false;
+  const group = isGroupTab(tab);
+  if (group && !allowGroupNodes) return false;
   if (tab.pinned) return !exemptPinned;
-  if (exemptInternal && isExemptUrl(tab.url, false)) return false;
+  // 分组标签的合成 URL（moz-extension:/about:blank#group）不应让它被内部页豁免挡掉
+  if (!group && exemptInternal && isExemptUrl(tab.url, false)) return false;
   return true;
 }
 
@@ -241,8 +384,9 @@ const ruleMatchCache = new WeakMap<SideberyTab[], Map<string, CachedRuleMatchRes
 function getEligibilityKey(options: RuleEligibilityOptions = {}): string {
   const exemptPinned = options.exemptPinned ?? true;
   const exemptInternal = options.exemptInternalPages ?? true;
+  const allowGroupNodes = options.allowGroupNodes ?? false;
   const customPatterns = getCustomExemptPatterns().join(",");
-  return `${exemptPinned ? 1 : 0}|${exemptInternal ? 1 : 0}|${customPatterns}`;
+  return `${exemptPinned ? 1 : 0}|${exemptInternal ? 1 : 0}|${allowGroupNodes ? 1 : 0}|${customPatterns}`;
 }
 
 function getEligibleTabsForPreview(
@@ -263,20 +407,10 @@ function getEligibleTabsForPreview(
   return cached;
 }
 
-function getRuleMatchSignature(rule: CategorizationRule): string {
-  const normalized = normalizeRuleToDSL(rule);
-  return JSON.stringify([
-    normalized.scope || "all",
-    normalized.targetScopeId || "",
-    normalized.matchMode || "all",
-    normalized.conditions || [],
-  ]);
-}
-
 function getOrComputeRuleMatch(
   tabsKey: SideberyTab[],
   eligibleTabs: SideberyTab[],
-  rule: CategorizationRule,
+  compiledRule: CompiledRule,
   eligKey: string
 ): CachedRuleMatchResult {
   let perTabCache = ruleMatchCache.get(tabsKey);
@@ -285,17 +419,16 @@ function getOrComputeRuleMatch(
     ruleMatchCache.set(tabsKey, perTabCache);
   }
 
-  const sig = `${eligKey}|${getRuleMatchSignature(rule)}`;
+  const sig = `${eligKey}|${compiledRule.signature}`;
   const hit = perTabCache.get(sig);
   if (hit) return hit;
 
-  const evaluable: CategorizationRule = { ...normalizeRuleToDSL(rule), enabled: true };
   const matchedIndices: number[] = [];
   const sampleTitles: string[] = [];
 
   for (let i = 0; i < eligibleTabs.length; i++) {
     const tab = eligibleTabs[i];
-    if (matchTabWithRule(tab, evaluable)) {
+    if (matchTabWithCompiledRule(tab, compiledRule)) {
       matchedIndices.push(i);
       if (sampleTitles.length < 3 && tab.title) {
         sampleTitles.push(tab.title.trim().slice(0, 40));
@@ -323,7 +456,13 @@ export function previewRulesOnTabs(
 
   for (let rIdx = 0; rIdx < rules.length; rIdx++) {
     const r = rules[rIdx];
-    const { matchedIndices, sampleTitles: cachedSamples } = getOrComputeRuleMatch(tabs, eligibleTabs, r, eligKey);
+    const compiledRule = compileRule(r, { forceEnabled: true });
+    const { matchedIndices, sampleTitles: cachedSamples } = getOrComputeRuleMatch(
+      tabs,
+      eligibleTabs,
+      compiledRule,
+      eligKey
+    );
 
     if (!r.enabled) {
       statsMap.set(r.id, {
@@ -402,24 +541,25 @@ export function collectRuleHitDetails(
   options: RuleEligibilityOptions = {},
   opts: { draft?: boolean } = {}
 ): RuleHitDetails {
-  const evalRule: CategorizationRule = { ...normalizeRuleToDSL(targetRule), enabled: true };
+  const evalRule = compileRule(targetRule, { forceEnabled: true });
+  const compiledRules = opts.draft ? [] : compileRules(rules);
   const rows: RuleHitRow[] = [];
   let excludedMatches = 0;
 
   for (const tab of tabs) {
     const eligible = isTabEligibleForRules(tab, options);
     if (!eligible) {
-      if (matchTabWithRule(tab, evalRule)) excludedMatches++;
+      if (matchTabWithCompiledRule(tab, evalRule)) excludedMatches++;
       continue;
     }
-    if (!matchTabWithRule(tab, evalRule)) continue;
+    if (!matchTabWithCompiledRule(tab, evalRule)) continue;
 
     if (opts.draft) {
       rows.push({ tab, status: "draft" });
     } else if (!targetRule.enabled) {
       rows.push({ tab, status: "disabled" });
     } else {
-      const owner = explainTabMatch(tab, rules).matchedRule;
+      const owner = findFirstMatchingRule(tab, compiledRules);
       if (owner && owner.id !== targetRule.id) {
         rows.push({
           tab,
@@ -485,67 +625,74 @@ export function applyRulesToTreeNodes(
   }
 
   const allocateId = createIdAllocator(collectIdsFromNodes(nodes));
+  const treatExistingGroupsAsUnit = Boolean(settings.treatExistingGroupsAsUnit);
+  const eligibility: RuleEligibilityOptions = {
+    ...options,
+    allowGroupNodes: !treatExistingGroupsAsUnit,
+  };
 
-  const ruleBuckets = new Map<string, { rule: CategorizationRule; nodes: TabTreeNode[] }>();
+  const ruleBuckets = new Map<
+    string,
+    { rule: CategorizationRule; entries: { node: TabTreeNode; order: number }[] }
+  >();
   for (const rule of activeRules) {
-    ruleBuckets.set(rule.id, { rule, nodes: [] });
+    ruleBuckets.set(rule.id, { rule, entries: [] });
   }
+  const compiledActiveRules = decisions ? null : compileRules(activeRules);
 
-  const unassignedNodes: TabTreeNode[] = [];
+  const unassignedEntries: { node: TabTreeNode; order: number }[] = [];
   let matchedCount = 0;
 
-  for (const node of nodes) {
-    if (!isTabEligibleForRules(node.tab, options)) {
-      unassignedNodes.push(node);
+  for (let order = 0; order < nodes.length; order++) {
+    const node = nodes[order];
+    if (!isTabEligibleForRules(node.tab, eligibility)) {
+      unassignedEntries.push({ node, order });
       continue;
     }
 
-    if (node.isGroup && settings.treatExistingGroupsAsUnit) {
-      unassignedNodes.push(node);
+    let matchedRule: CategorizationRule | null = null;
+    if (decisions) {
+      matchedRule = decisions.get(node.id) ?? null;
+    } else {
+      matchedRule = findFirstMatchingRule(node.tab, compiledActiveRules!);
+    }
+
+    if (!matchedRule) {
+      unassignedEntries.push({ node, order });
       continue;
     }
 
-    let matched = false;
-    const rulesToCheck = decisions
-      ? [decisions.get(node.id)].filter((rule): rule is CategorizationRule => Boolean(rule))
-      : activeRules;
-    for (const rule of rulesToCheck) {
-      if (decisions || matchTabWithRule(node.tab, rule)) {
-        const actionType = rule.action?.type || "group";
-        if (actionType === "exempt") {
-          // 跳过保护动作：直接保留在原位且不被后续规则匹配
-          unassignedNodes.push(node);
-        } else {
-          ruleBuckets.get(rule.id)!.nodes.push(node);
-          matchedCount += 1;
-        }
-        matched = true;
-        break;
-      }
-    }
-
-    if (!matched) {
-      unassignedNodes.push(node);
+    const actionType = matchedRule.action?.type || "group";
+    if (actionType === "exempt") {
+      // 跳过保护动作：直接保留在原位且不被后续规则匹配
+      unassignedEntries.push({ node, order });
+    } else {
+      ruleBuckets.get(matchedRule.id)!.entries.push({ node, order });
+      matchedCount += 1;
     }
   }
 
   const resultNodes: TabTreeNode[] = [];
   let groupsCreated = 0;
 
-  for (const [, { rule, nodes: matchedNodes }] of ruleBuckets.entries()) {
+  for (const [, { rule, entries }] of ruleBuckets.entries()) {
     const action = rule.action || { type: "group", createGroup: true };
 
     if (action.type === "moveToPanel") {
-      const targetPanel = action.targetPanelId || matchedNodes[0]?.tab.panelId || "main";
-      for (const n of matchedNodes) {
-        unassignedNodes.push({
-          ...n,
-          tab: { ...n.tab, panelId: targetPanel },
+      const targetPanel = action.targetPanelId || entries[0]?.node.tab.panelId || "main";
+      for (const { node, order } of entries) {
+        unassignedEntries.push({
+          node: {
+            ...node,
+            tab: { ...node.tab, panelId: targetPanel },
+          },
+          order,
         });
       }
       continue;
     }
 
+    const matchedNodes = entries.map((entry) => entry.node);
     const threshold = rule.minThreshold || settings.defaultMinThreshold || 2;
     if (matchedNodes.length >= threshold) {
       const shouldCreateGroup =
@@ -601,11 +748,13 @@ export function applyRulesToTreeNodes(
         categoryName: rule.name,
       });
     } else {
-      unassignedNodes.push(...matchedNodes);
+      unassignedEntries.push(...entries);
     }
   }
 
-  resultNodes.push(...unassignedNodes);
+  // 未生效/未命中的节点保持原有相对顺序，避免未生效规则改变标签顺序
+  unassignedEntries.sort((a, b) => a.order - b.order);
+  resultNodes.push(...unassignedEntries.map((entry) => entry.node));
 
   return {
     newNodes: resultNodes,
@@ -662,11 +811,12 @@ export function buildUnmatchedSnapshotContext(
   const domainMap = new Map<string, { count: number; samples: string[] }>();
   let eligibleCount = 0;
   let unmatchedCount = 0;
+  const compiledRules = compileRules(rules);
 
   for (const tab of tabs) {
     if (!isTabEligibleForRules(tab, options)) continue;
     eligibleCount++;
-    const { matchedRule } = explainTabMatch(tab, rules);
+    const matchedRule = findFirstMatchingRule(tab, compiledRules);
     if (!matchedRule) {
       unmatchedCount++;
       const d = extractDomain(tab.url);
@@ -722,7 +872,7 @@ export function isTabUnmatchedByRules(
   options: RuleEligibilityOptions = {}
 ): boolean {
   if (!isTabEligibleForRules(tab, options)) return false;
-  return !explainTabMatch(tab, rules).matchedRule;
+  return !findFirstMatchingRule(tab, compileRules(rules));
 }
 
 /**
@@ -733,15 +883,33 @@ export function buildWorkbenchRulePredicate(
   options: { ruleId?: string | null; onlyUnmatched?: boolean; eligibility?: RuleEligibilityOptions }
 ): ((tab: SideberyTab) => boolean) | undefined {
   if (options.onlyUnmatched) {
-    return (tab) => isTabUnmatchedByRules(tab, rules, options.eligibility);
+    const compiledRules = compileRules(rules);
+    const memo = new WeakMap<SideberyTab, boolean>();
+    return (tab) => {
+      const cached = memo.get(tab);
+      if (cached !== undefined) return cached;
+      const result =
+        isTabEligibleForRules(tab, options.eligibility) &&
+        !findFirstMatchingRule(tab, compiledRules);
+      memo.set(tab, result);
+      return result;
+    };
   }
   if (options.ruleId) {
     const targetRule = rules.find((r) => r.id === options.ruleId);
     if (!targetRule) return () => false;
     // Allow inspecting a selected rule in the workbench filter even if currently disabled.
-    const evaluableRule = targetRule.enabled ? targetRule : { ...targetRule, enabled: true };
-    return (tab) =>
-      isTabEligibleForRules(tab, options.eligibility) && matchTabWithRule(tab, evaluableRule);
+    const compiledTarget = compileRule(targetRule, { forceEnabled: true });
+    const memo = new WeakMap<SideberyTab, boolean>();
+    return (tab) => {
+      const cached = memo.get(tab);
+      if (cached !== undefined) return cached;
+      const result =
+        isTabEligibleForRules(tab, options.eligibility) &&
+        matchTabWithCompiledRule(tab, compiledTarget);
+      memo.set(tab, result);
+      return result;
+    };
   }
   return undefined;
 }
@@ -805,10 +973,10 @@ export function testTabAgainstRules(
   };
 
   const matchedRules: { rule: CategorizationRule; index: number }[] = [];
-  for (let i = 0; i < rules.length; i++) {
-    const r = rules[i];
-    if (r.enabled && matchTabWithRule(syntheticTab, r)) {
-      matchedRules.push({ rule: r, index: i });
+  const compiledRules = compileRules(rules);
+  for (let i = 0; i < compiledRules.length; i++) {
+    if (matchTabWithCompiledRule(syntheticTab, compiledRules[i])) {
+      matchedRules.push({ rule: compiledRules[i].rule, index: i });
     }
   }
 
