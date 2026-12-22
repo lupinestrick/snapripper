@@ -12,6 +12,7 @@ import {
   buildUnmatchedSnapshotContext,
   compileRule,
   formatRuleConditionsCompact,
+  getRuleEffectiveHitTooltip,
   isTabEligibleForRules,
   matchTabWithCompiledRule,
   mergeRuleConditions,
@@ -92,6 +93,41 @@ const ACTION_LABELS: Record<RuleActionType, string> = {
   exempt: "跳过保护",
 };
 
+const LIVE_TRACE_TICK_MS = 500;
+
+/**
+ * 实时思考链路计时与渲染拆到独立子组件：每 500ms 仅重渲染此子树，
+ * 不再让整个规则助手模态在流式生成期间随计时器高频重渲染。
+ */
+const LiveRuleThinkingTrace = React.memo(function LiveRuleThinkingTrace({
+  trace,
+  startedAt,
+  modelStartedAt,
+}: {
+  trace: ThinkingTrace;
+  startedAt: number;
+  modelStartedAt: number;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), LIVE_TRACE_TICK_MS);
+    return () => window.clearInterval(id);
+  }, []);
+  const liveTrace = useMemo<ThinkingTrace>(
+    () => ({
+      ...trace,
+      durationMs: Math.max(trace.durationMs || 0, now - startedAt),
+      steps: trace.steps.map((step) =>
+        step.stage === "model" && step.status === "running"
+          ? { ...step, durationMs: now - modelStartedAt }
+          : step
+      ),
+    }),
+    [trace, now, startedAt, modelStartedAt]
+  );
+  return <ThinkingTraceView trace={liveTrace} isLive />;
+});
+
 const CURATED_PROMPTS = [
   {
     label: "GitHub Issues / PR 分组",
@@ -139,6 +175,10 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
   const [inputPrompt, setInputPrompt] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
   const [liveTrace, setLiveTrace] = useState<ThinkingTrace | null>(null);
+  const [liveTraceTiming, setLiveTraceTiming] = useState<{
+    startedAt: number;
+    modelStartedAt: number;
+  } | null>(null);
   const [includeSnapshotContext, setIncludeSnapshotContext] = useState(true);
   const [includeExistingRules, setIncludeExistingRules] = useState(true);
   const [referencedRuleIds, setReferencedRuleIds] = useState<string[]>([]);
@@ -211,6 +251,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
     if (!isOpen && getGeneration().isGenerating()) {
       getGeneration().stop();
       setLiveTrace(null);
+      setLiveTraceTiming(null);
       setIsGenerating(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -245,6 +286,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
     lastSessionsRevisionRef.current = sessionsRevision;
     getGeneration().stop();
     setLiveTrace(null);
+    setLiveTraceTiming(null);
     setIsGenerating(false);
     setActiveSessionId(null);
     setMessages([WELCOME_MESSAGE]);
@@ -312,6 +354,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
   const abortCurrentGeneration = () => {
     getGeneration().stop();
     setLiveTrace(null);
+    setLiveTraceTiming(null);
     setIsGenerating(false);
   };
 
@@ -454,22 +497,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
         },
       ],
     });
-
-    const liveTimer = window.setInterval(() => {
-      const now = Date.now();
-      setLiveTrace((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          durationMs: now - turnStartedAt,
-          steps: prev.steps.map((st) =>
-            st.stage === "model" && st.status === "running"
-              ? { ...st, durationMs: now - modelCallStartedAt }
-              : st
-          ),
-        };
-      });
-    }, 200);
+    setLiveTraceTiming({ startedAt: turnStartedAt, modelStartedAt: modelCallStartedAt });
 
     try {
       const existingRuleSummaries = includeExistingRules
@@ -654,9 +682,9 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
         },
       ]);
     } finally {
-      window.clearInterval(liveTimer);
       if (getGeneration().settle(controller)) {
         setLiveTrace(null);
+        setLiveTraceTiming(null);
         setIsGenerating(false);
       }
     }
@@ -1183,8 +1211,12 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                     <Loader2 size={14} className="animate-spin" />
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    {liveTrace ? (
-                      <ThinkingTraceView trace={liveTrace} isLive />
+                    {liveTrace && liveTraceTiming ? (
+                      <LiveRuleThinkingTrace
+                        trace={liveTrace}
+                        startedAt={liveTraceTiming.startedAt}
+                        modelStartedAt={liveTraceTiming.modelStartedAt}
+                      />
                     ) : (
                       <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.78rem", color: "var(--text-muted)", paddingTop: "0.35rem" }}>
                         <span>正在生成 Rule DSL 规则...</span>
@@ -1277,7 +1309,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                             }
                             title={
                               hits && hits.potentialHits > 0
-                                ? "点击预览匹配的标签页"
+                                ? `点击预览匹配的标签页 · ${getRuleEffectiveHitTooltip(rule)}`
                                 : undefined
                             }
                             style={{
@@ -1313,7 +1345,9 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                                   ? "未选中"
                                   : !hits
                                     ? "未试算"
-                                    : `+${hits.effectiveHits} 页 (总命中 ${hits.potentialHits})`}
+                                    : rule.action?.type === "exempt"
+                                      ? `保护 ${hits.effectiveHits} 页 (总命中 ${hits.potentialHits})`
+                                      : `+${hits.effectiveHits} 页 (总命中 ${hits.potentialHits})`}
                             </span>
                           </button>
 

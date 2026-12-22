@@ -2138,7 +2138,9 @@ export function RuleInspectorBody({
                 )}
                 {normalized.enabled && effectiveHits > sampleTitles.length && (
                   <span style={{ ...TINY_MUTED, lineHeight: 1.45 }}>
-                    仅展示前 {sampleTitles.length} 条，共 {effectiveHits} 条生效命中。
+                    {action.type === "exempt"
+                      ? `仅展示前 ${sampleTitles.length} 条，共 ${effectiveHits} 个标签被跳过保护（不建组、不移动）。`
+                      : `仅展示前 ${sampleTitles.length} 条，共 ${effectiveHits} 条生效命中。`}
                   </span>
                 )}
               </>

@@ -75,7 +75,18 @@ export function RuleEditorModal({
   const [showAllMatchesModal, setShowAllMatchesModal] = useState(false);
   const [matchSearch, setMatchSearch] = useState("");
   const [mergeTargetId, setMergeTargetId] = useState<string>("");
+  const [isNarrowLayout, setIsNarrowLayout] = useState(false);
   const confirmingCloseRef = useRef(false);
+
+  // Narrow stacked condition rows: field/operator on one row, full-width value below,
+  // matching RuleInspectorBody's breakpoint so the value input is never squeezed.
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 560px)");
+    const sync = () => setIsNarrowLayout(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   useEffect(() => {
     if (!isOpen || !initialRule) return;
@@ -427,13 +438,18 @@ export function RuleEditorModal({
               {conditions.map((cond, idx) => (
                 <div
                   key={cond.id}
+                  data-condition-row=""
                   style={{
                     display: "grid",
-                    gridTemplateColumns: "102px 94px 1fr 28px",
+                    gridTemplateColumns: isNarrowLayout
+                      ? "minmax(0, 1fr) minmax(0, 1fr) auto"
+                      : "102px 94px 1fr 28px",
+                    gridTemplateAreas: isNarrowLayout ? '"field op remove" "value value value"' : undefined,
                     gap: "0.4rem",
                     alignItems: "center",
                   }}
                 >
+                  <div style={isNarrowLayout ? { gridArea: "field", minWidth: 0 } : { minWidth: 0 }}>
                   <UnifiedSelect
                     value={cond.field}
                     onChange={(val) =>
@@ -450,7 +466,9 @@ export function RuleEditorModal({
                       { value: "container", label: "所属容器" },
                     ]}
                   />
+                  </div>
 
+                  <div style={isNarrowLayout ? { gridArea: "op", minWidth: 0 } : { minWidth: 0 }}>
                   <UnifiedSelect
                     value={cond.operator}
                     onChange={(val) =>
@@ -470,7 +488,9 @@ export function RuleEditorModal({
                       { value: "notStartsWith", label: "不以...开头" },
                     ]}
                   />
+                  </div>
 
+                  <div style={isNarrowLayout ? { gridArea: "value", minWidth: 0 } : { minWidth: 0 }}>
                   {(cond.field === "panel" || cond.field === "container") && cond.operator !== "regex" ? (
                     <UnifiedSelect
                       value={cond.value || TARGET_NONE}
@@ -501,6 +521,7 @@ export function RuleEditorModal({
                       style={{ fontSize: "0.76rem", padding: "0.32rem 0.55rem" }}
                     />
                   )}
+                  </div>
 
                   <Button
                     type="button"
@@ -510,7 +531,11 @@ export function RuleEditorModal({
                     aria-label={`删除条件 ${idx + 1}`}
                     title="删除条件"
                     onClick={() => handleRemoveCondition(idx)}
-                    style={{ padding: "4px", color: "var(--text-muted)" }}
+                    style={{
+                      padding: "4px",
+                      color: "var(--text-muted)",
+                      ...(isNarrowLayout ? { gridArea: "remove", justifySelf: "end" } : {}),
+                    }}
                   >
                     <Trash2 size={13} aria-hidden="true" />
                   </Button>

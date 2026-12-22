@@ -26,6 +26,8 @@ import { UnifiedSelect, type UnifiedSelectOption } from "@/components/ui/select"
 import { SwitchRow } from "@/components/ui/switch";
 import {
   formatRuleConditionsCompact,
+  getRuleEffectiveHitLabel,
+  getRuleEffectiveHitTooltip,
   normalizeRuleToDSL,
   previewRulesOnTabs,
   type RuleEligibilityOptions,
@@ -36,6 +38,7 @@ import {
   RULE_COLOR_SWATCHES,
   cleanRuleForCommit,
   getRuleFieldErrors,
+  pickFallbackRuleId,
 } from "./ruleCommitActions";
 import type { RuleHitFilter } from "./RuleHitHopup";
 import { RuleInspectorBody } from "./RuleInspectorBody";
@@ -306,6 +309,7 @@ interface HitStatButtonProps {
   value: number;
   disabled: boolean;
   tone?: "default" | "accent" | "warning";
+  title?: string;
   onClick: () => void;
 }
 
@@ -326,7 +330,7 @@ function getHitStatPalette(disabled: boolean, tone: NonNullable<HitStatButtonPro
   return HIT_STAT_PALETTES[tone];
 }
 
-function HitStatButton({ kind, label, value, disabled, tone = "default", onClick }: HitStatButtonProps) {
+function HitStatButton({ kind, label, value, disabled, tone = "default", title, onClick }: HitStatButtonProps) {
   const [hovered, setHovered] = useState(false);
   const palette = getHitStatPalette(disabled, tone, hovered);
   return (
@@ -338,7 +342,7 @@ function HitStatButton({ kind, label, value, disabled, tone = "default", onClick
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       aria-label={`查看${label}命中（${disabled ? "未加载快照" : value}）`}
-      title={disabled ? "载入快照后可用" : `查看${label}命中标签`}
+      title={disabled ? "载入快照后可用" : title || `查看${label}命中标签`}
       style={{
         display: "inline-flex",
         alignItems: "center",
@@ -416,7 +420,11 @@ const RuleListRow = React.memo(function RuleListRow({
   const actionType: RuleActionType = rule.action?.type || "group";
   const dotColor = rule.color || "var(--accent)";
   const hasWarning = rule.enabled && shadowedHits > 0;
-  const hitLabel = !hasSnapshot ? "—" : rule.enabled ? `命中 ${effectiveHits}` : `潜在 ${potentialHits}`;
+  const hitLabel = !hasSnapshot
+    ? "—"
+    : rule.enabled
+      ? `${rule.action?.type === "exempt" ? "保护" : "命中"} ${effectiveHits}`
+      : `潜在 ${potentialHits}`;
   const hitHighlighted = hasSnapshot && rule.enabled && effectiveHits > 0;
   const warningLabel = shadowTooltip || `被高优先级规则抢占 ${shadowedHits} 个标签`;
 
@@ -850,9 +858,13 @@ export function RulesSplitList({
         return { kind: "rule" as const, id: found.rule.id, draftEntry: null as CategorizationRule | null, ruleEntry: found };
       }
       if (normalizedRules.length > 0) {
-        const idx = Math.min(Math.max(lastKnownIndexRef.current ?? 0, 0), normalizedRules.length - 1);
-        const neighbor = normalizedRules[idx];
-        return { kind: "rule" as const, id: neighbor.rule.id, draftEntry: null as CategorizationRule | null, ruleEntry: neighbor };
+        const fallbackId = pickFallbackRuleId(visibleRules, lastKnownIndexRef.current ?? 0);
+        const neighbor = fallbackId
+          ? visibleRules.find((entry) => entry.rule.id === fallbackId) ?? null
+          : null;
+        if (neighbor) {
+          return { kind: "rule" as const, id: neighbor.rule.id, draftEntry: null as CategorizationRule | null, ruleEntry: neighbor };
+        }
       }
       if (draft) {
         return { kind: "draft" as const, id: draft.id, draftEntry: draft, ruleEntry: null as NormalizedRuleEntry | null };
@@ -1647,10 +1659,11 @@ export function RulesSplitList({
                       <>
                         <HitStatButton
                           kind="effective"
-                          label="生效"
+                          label={getRuleEffectiveHitLabel(selectedRule)}
                           value={effectiveHits}
                           disabled={!hasSnapshot}
                           tone={selectedRule.enabled && effectiveHits > 0 ? "accent" : "default"}
+                          title={getRuleEffectiveHitTooltip(selectedRule)}
                           onClick={() => onPreview(selectedRule.id, "effective")}
                         />
                         <HitStatButton

@@ -722,3 +722,32 @@ export function getRuleTesterContainerHint(
   if ((containerId || "").trim()) return null;
   return rulesUseContainerInput(rules) ? UNSPECIFIED_CONTAINER_HINT : null;
 }
+
+/**
+ * 选中规则失效（删除/撤销）时，在当前可见规则中按上次所在原始索引寻找最近邻项。
+ * 距离相同优先选择原索引之后的规则；可见列表为空时返回 null。
+ */
+export function pickFallbackRuleId<T extends { rule: { id: string }; originalIndex: number }>(
+  visibleRules: readonly T[],
+  lastKnownIndex: number
+): string | null {
+  if (visibleRules.length === 0) return null;
+  const target = Number.isFinite(lastKnownIndex) ? lastKnownIndex : 0;
+  let best: T | null = null;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const entry of visibleRules) {
+    const distance = Math.abs(entry.originalIndex - target);
+    if (distance < bestDistance) {
+      best = entry;
+      bestDistance = distance;
+    } else if (
+      distance === bestDistance &&
+      best &&
+      best.originalIndex < target &&
+      entry.originalIndex >= target
+    ) {
+      best = entry;
+    }
+  }
+  return best?.rule.id ?? null;
+}
