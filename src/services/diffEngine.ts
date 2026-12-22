@@ -8,7 +8,14 @@ import {
 } from "@/types/sidebery";
 import { ClusterGranularity, ClusterPolicy } from "@/types/ai";
 import { buildTabTree, flattenTabTree } from "./snapshotParser";
-import { applyRulesToTreeNodes, deduplicateTreeNodes, explainTabMatch } from "./ruleEngine";
+import {
+  applyRulesToTreeNodes,
+  compileRules,
+  deduplicateTreeNodes,
+  findFirstMatchingRule,
+  isTabEligibleForRules,
+  type RuleEligibilityOptions,
+} from "./ruleEngine";
 import {
   applyDomainMergeToTreeNodes,
   DomainMergeConfig,
@@ -21,7 +28,6 @@ import {
   type DedupKeepStrategy,
 } from "./treeOperations";
 import { localMicroClusters, clusterSnapshotTabs } from "./tabClusterEngine";
-import { isExemptUrl } from "@/utils/urlHelper";
 import { createIdAllocator, collectIdsFromNodes } from "@/utils/idAllocator";
 
 export type ProcessScope = "current" | "all" | "selected";
@@ -53,15 +59,6 @@ export interface ProcessingOptions {
   createGroupTabs?: boolean;
   dedupKeepStrategy?: DedupKeepStrategy;
   autoCleanEmptyGroups?: boolean;
-}
-
-function isTabExempted(tab: SideberyTab, options: ProcessingOptions): boolean {
-  const exemptPinned = options.exemptPinned ?? true;
-  const exemptInternal = options.exemptInternalPages ?? true;
-
-  if (tab.pinned) return exemptPinned;
-  if (!exemptInternal) return false;
-  return isExemptUrl(tab.url, false);
 }
 
 function getEffectivePanelIds(options: ProcessingOptions): Set<string> | null {
@@ -286,19 +283,27 @@ export function computeSnapshotDiff(
   const units = buildTabTree(originalTabs.map(tab => ({ ...tab })));
   const decisions = new Map<string, CategorizationRule | null>();
   const protectedIds = new Set<string>();
+  const treatExistingGroupsAsUnit = Boolean(rulesSettings.treatExistingGroupsAsUnit);
+  // 与 applyRulesToTreeNodes / isTabEligibleForRules 共用同一套资格语义
+  const ruleEligibility: RuleEligibilityOptions = {
+    exemptPinned: options.exemptPinned ?? true,
+    exemptInternalPages: options.exemptInternalPages ?? true,
+    allowGroupNodes: !treatExistingGroupsAsUnit,
+  };
+  const compiledRules = options.enableRules ? compileRules(rulesSettings.rules) : [];
   const descendants = (node: TabTreeNode): TabTreeNode[] =>
     [node, ...node.children.flatMap(descendants)];
   for (const unit of units) {
     const members = descendants(unit);
     const firstRule = options.enableRules
-      ? explainTabMatch(unit.tab, rulesSettings.rules).matchedRule : null;
+      ? findFirstMatchingRule(unit.tab, compiledRules) : null;
     decisions.set(unit.id, firstRule);
     const hasExemptMember = members.some(node =>
-      isTabExempted(node.tab, options) || (options.enableRules &&
-        explainTabMatch(node.tab, rulesSettings.rules).matchedRule?.action?.type === "exempt")
+      !isTabEligibleForRules(node.tab, ruleEligibility) || (options.enableRules &&
+        findFirstMatchingRule(node.tab, compiledRules)?.action?.type === "exempt")
     );
     if (!inScope(unit.tab.panelId || "main") || hasExemptMember ||
-        (unit.isGroup && rulesSettings.treatExistingGroupsAsUnit)) {
+        (unit.isGroup && treatExistingGroupsAsUnit)) {
       protectedIds.add(unit.id);
     }
   }
@@ -313,6 +318,8 @@ export function computeSnapshotDiff(
 
   // Resolve rule ownership once against the original panel/container context.
   // Both relocation and grouping consume these exact first-match decisions.
+  // Only rules that reach their threshold and actually execute an action own units.
+  const effectiveRuleOwnedIds = new Set<string>();
   if (options.enableRules) {
     for (const rule of rulesSettings.rules.filter(rule => rule.enabled)) {
       const matched = candidates.filter(unit => decisions.get(unit.id)?.id === rule.id);
@@ -326,6 +333,7 @@ export function computeSnapshotDiff(
       } else if (crossPanelMerge) {
         mergeUnits(matched);
       }
+      for (const unit of matched) effectiveRuleOwnedIds.add(unit.id);
     }
   }
 
@@ -409,8 +417,8 @@ export function computeSnapshotDiff(
       currentTree = result.newNodes;
       totalGroupsCreated += result.groupsCreated;
     }
-    const ruleOwned = currentTree.filter(node => decisions.get(node.id));
-    currentTree = currentTree.filter(node => !decisions.get(node.id));
+    const ruleOwned = currentTree.filter(node => effectiveRuleOwnedIds.has(node.id));
+    currentTree = currentTree.filter(node => !effectiveRuleOwnedIds.has(node.id));
     const aiOwned = currentTree.filter(node => options.enableAICategorize &&
       options.aiCategoryNames?.includes(options.aiClassificationMap?.get(node.id)));
     currentTree = currentTree.filter(node => !aiOwned.includes(node));

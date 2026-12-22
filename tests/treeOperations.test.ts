@@ -1,6 +1,7 @@
 import { buildTabTree, flattenTabTree } from "../src/services/snapshotParser";
 import {
   filterTree,
+  filterTreeWithMatchCount,
   buildTreeFilterPredicate,
   getDuplicateUrlSet,
   batchDeleteNodes,
@@ -341,6 +342,29 @@ export function runTreeOperationsTests() {
   assert(
     movedTabs.every((t) => t.panelId === "work"),
     "batchUpdatePanel propagates targetPanelId to all descendants"
+  );
+
+  // Workbench filtering and match counting must share one predicate evaluation per tab.
+  let predicateCalls = 0;
+  const countingPredicate = (t: { id: string | number }) => {
+    predicateCalls += 1;
+    return String(t.id) !== "201";
+  };
+  const counted = filterTreeWithMatchCount(tree, "", {
+    tabPredicate: countingPredicate as (tab: any) => boolean,
+  });
+  const allTabCount = flattenTabTree(tree).length;
+  assert(
+    predicateCalls === allTabCount,
+    `filterTreeWithMatchCount evaluates tabPredicate once per tab (${predicateCalls}/${allTabCount})`
+  );
+  assert(
+    counted.matchCount === flattenTabTree(counted.tree).filter((t) => String(t.id) !== "201").length,
+    "filterTreeWithMatchCount counts only self-matching tabs"
+  );
+  assert(
+    counted.matchCount === flattenTabTree(tree).filter((t) => String(t.id) !== "201").length,
+    "filterTreeWithMatchCount agrees with filterTree"
   );
 
   console.log(`Tree Operations Tests Completed: ${passed} passed, ${failed} failed.\n`);
