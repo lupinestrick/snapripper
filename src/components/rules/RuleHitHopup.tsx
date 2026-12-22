@@ -10,6 +10,8 @@ import { SegmentGroup } from "@/components/ui/segment-group";
 import {
   RULE_HIT_DETAILS_RENDER_LIMIT,
   collectRuleHitDetails,
+  getRuleEffectiveHitLabel,
+  getRuleEffectiveHitTooltip,
   getVisibleRuleHitRows,
   isDomainExcludedByRule,
   normalizeRuleToDSL,
@@ -17,6 +19,7 @@ import {
   type RuleHitRow,
 } from "@/services/ruleEngine";
 import { toast } from "@/store/useFeedbackStore";
+import { copyTextToClipboard } from "@/utils/clipboard";
 import type { CategorizationRule, SideberyPanel, SideberyTab } from "@/types/sidebery";
 
 export type RuleHitFilter = "all" | "effective" | "shadowed";
@@ -82,11 +85,16 @@ function getTabDomain(url: string): string {
   }
 }
 
-function renderStatusBadge(row: RuleHitRow): React.ReactNode {
+function renderStatusBadge(row: RuleHitRow, rule: CategorizationRule): React.ReactNode {
   if (row.status === "effective") {
     return (
-      <Badge variant="subtle" size="sm" style={EFFECTIVE_BADGE}>
-        生效
+      <Badge
+        variant="subtle"
+        size="sm"
+        title={getRuleEffectiveHitTooltip(rule)}
+        style={EFFECTIVE_BADGE}
+      >
+        {getRuleEffectiveHitLabel(rule)}
       </Badge>
     );
   }
@@ -322,7 +330,11 @@ export function RuleHitHopup({
               <SegmentGroup
                 value={filter}
                 onChange={(value) => setFilter(value)}
-                options={FILTER_OPTIONS}
+                options={FILTER_OPTIONS.map((option) =>
+                  option.value === "effective"
+                    ? { ...option, label: getRuleEffectiveHitLabel(normalizedRule) }
+                    : option
+                )}
                 size="sm"
                 ariaLabel="按命中状态筛选"
               />
@@ -430,23 +442,20 @@ export function RuleHitHopup({
                         flexShrink: 0,
                       }}
                     >
-                      {renderStatusBadge(row)}
+                      {renderStatusBadge(row, normalizedRule)}
                       <Button
                         type="button"
                         variant="ghost"
                         size="xs"
                         title="复制 URL"
                         aria-label="复制 URL"
-                        onClick={() => {
-                          try {
-                            const copyResult = navigator.clipboard?.writeText(tab.url);
-                            if (copyResult && typeof copyResult.catch === "function") {
-                              copyResult.catch(() => {});
-                            }
-                          } catch {
-                            // 忽略剪贴板不可用错误，保持与旧弹层一致的成功提示
+                        onClick={async () => {
+                          const copied = await copyTextToClipboard(tab.url);
+                          if (copied) {
+                            toast.success("已复制 URL");
+                          } else {
+                            toast.error("复制失败，请手动复制");
                           }
-                          toast.success("已复制 URL");
                         }}
                         style={{ width: 26, height: 26, padding: 0 }}
                       >

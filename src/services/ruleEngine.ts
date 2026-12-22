@@ -275,10 +275,10 @@ export function compileRules(
 export function matchTabWithCompiledRule(tab: SideberyTab, compiled: CompiledRule): boolean {
   if (!compiled.enabled) return false;
 
-  if (compiled.scope === "panel" && compiled.targetScopeId && tab.panelId !== compiled.targetScopeId) {
+  if (compiled.scope === "panel" && (!compiled.targetScopeId || tab.panelId !== compiled.targetScopeId)) {
     return false;
   }
-  if (compiled.scope === "container" && compiled.targetScopeId && tab.containerId !== compiled.targetScopeId) {
+  if (compiled.scope === "container" && (!compiled.targetScopeId || tab.containerId !== compiled.targetScopeId)) {
     return false;
   }
 
@@ -560,6 +560,35 @@ export function previewRulesOnTabs(
 
 export type RuleHitStatus = "effective" | "shadowed" | "disabled" | "draft";
 
+/**
+ * “生效命中”表示标签被该规则认领且未被更高优先级规则抢占，不等同于建组/移动。
+ * exempt 规则不建组也不移动标签，而是把命中的标签保护起来并阻止后续规则匹配，
+ * 因此界面用独立文案区分，避免用户误以为这些标签会被建组或移动。
+ */
+export function getRuleEffectiveHitLabel(
+  rule: Pick<CategorizationRule, "action"> | null | undefined
+): string {
+  return rule?.action?.type === "exempt" ? "跳过保护" : "生效";
+}
+
+export function getRuleEffectiveHitTooltip(
+  rule: Pick<CategorizationRule, "action"> | null | undefined
+): string {
+  return rule?.action?.type === "exempt"
+    ? "命中此规则的标签会被保护：不建组、不移动，并阻止后续规则匹配"
+    : "命中此规则且未被更高优先级规则抢占的标签（认领后按动作建组或移动）";
+}
+
+export function getRuleHitStatusLabel(
+  rule: Pick<CategorizationRule, "action"> | null | undefined,
+  status: RuleHitStatus
+): string {
+  if (status === "effective") return getRuleEffectiveHitLabel(rule);
+  if (status === "shadowed") return "被抢占";
+  if (status === "disabled") return "已停用";
+  return "未创建";
+}
+
 export interface RuleHitRow {
   tab: SideberyTab;
   status: RuleHitStatus;
@@ -772,7 +801,13 @@ export function applyRulesToTreeNodes(
       // 跳过保护动作：直接保留在原位且不被后续规则匹配
       unassignedEntries.push({ node, order });
     } else {
-      ruleBuckets.get(matchedRule.id)!.entries.push({ node, order });
+      const bucket = ruleBuckets.get(matchedRule.id);
+      if (!bucket) {
+        // decisions 可能引用已停用/不存在的规则（外部传入）；按未分配处理而不是抛错
+        unassignedEntries.push({ node, order });
+        continue;
+      }
+      bucket.entries.push({ node, order });
       matchedCount += 1;
     }
   }
@@ -868,8 +903,62 @@ export function applyRulesToTreeNodes(
   };
 }
 
+function unwrapRulesArray(parsed: unknown): unknown[] | null {
+  if (Array.isArray(parsed)) return parsed;
+  if (parsed && typeof parsed === "object") {
+    const rules = (parsed as { rules?: unknown }).rules;
+    if (Array.isArray(rules)) return rules;
+  }
+  return null;
+}
+
 /**
- * 解析 AI 返回的 Rule DSL JSON（兼容新版 conditions/action DSL 与旧版 matchDomain/matchKeyword，并剥离 <think>）
+ * 从任意文本中扫描出顶层平衡的 JSON 数组/对象片段（跳过字符串字面量），
+ * 替代易跨段贪婪匹配的正则提取，避免多段 JSON 时拼出非法片段。
+ */
+function extractBalancedJsonSegments(text: string): string[] {
+  const segments: string[] = [];
+  const stack: string[] = [];
+  let start = -1;
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      continue;
+    }
+    if (ch === "[" || ch === "{") {
+      if (stack.length === 0) start = i;
+      stack.push(ch);
+      continue;
+    }
+    if (ch === "]" || ch === "}") {
+      const expected = ch === "]" ? "[" : "{";
+      if (stack.length === 0 || stack[stack.length - 1] !== expected) {
+        stack.length = 0;
+        start = -1;
+        continue;
+      }
+      stack.pop();
+      if (stack.length === 0 && start >= 0) {
+        segments.push(text.slice(start, i + 1));
+        start = -1;
+      }
+    }
+  }
+  return segments;
+}
+
+/**
+ * 解析 AI 返回的 Rule DSL JSON（兼容顶层数组、{rules:[...]} 包装、新版 conditions/action DSL 与旧版 matchDomain/matchKeyword，并剥离 <think>）
+ * 候选按“末尾优先”尝试；某候选校验失败时记录问题并继续尝试其余候选，全部失败时汇总校验问题。
  */
 export function parseAIRulesFromResponse(rawResponse: string, context: RuleValidationContext = {}): {
   rules?: Omit<CategorizationRule, "id">[];
@@ -878,23 +967,59 @@ export function parseAIRulesFromResponse(rawResponse: string, context: RuleValid
 } {
   const withoutThink = rawResponse.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
   const fences = Array.from(withoutThink.matchAll(/```(?:json)?\s*([\s\S]*?)\s*```/gi));
-  const nakedArray = withoutThink.match(/(\[\s*(?:\{[\s\S]*\}\s*)?\])/);
-  const candidates = [...fences.map(match => ({ json: match[1], block: match[0] })).reverse(),
-    { json: withoutThink, block: withoutThink }, ...(nakedArray ? [{ json: nakedArray[1], block: nakedArray[1] }] : [])];
+  const balanced = extractBalancedJsonSegments(withoutThink);
+
+  const candidates: { json: string; block: string }[] = [];
+  const seenCandidates = new Set<string>();
+  const addCandidate = (json: string, block: string) => {
+    const key = json.trim();
+    if (!key || seenCandidates.has(key)) return;
+    seenCandidates.add(key);
+    candidates.push({ json, block });
+  };
+  for (const match of [...fences].reverse()) addCandidate(match[1], match[0]);
+  for (const segment of [...balanced].reverse()) addCandidate(segment, segment);
+  addCandidate(withoutThink, withoutThink);
+
+  const aggregatedIssues: RuleValidationIssue[] = [];
+  const seenIssues = new Set<string>();
+  let sawRulesArray = false;
+
   for (const candidate of candidates) {
     let parsed: unknown;
-    try { parsed = JSON.parse(candidate.json); }
-    catch {
-      try { parsed = JSON.parse(candidate.json.replace(/[“”]/g, '"').replace(/,\s*([\]}])/g, "$1")); }
-      catch { continue; }
+    try {
+      parsed = JSON.parse(candidate.json);
+    } catch {
+      try {
+        parsed = JSON.parse(candidate.json.replace(/[“”]/g, '"').replace(/,\s*([\]}])/g, "$1"));
+      } catch {
+        continue;
+      }
     }
-    if (!Array.isArray(parsed)) continue;
-    const result = validateRules(parsed, context);
-    return {
-      rules: result.valid ? result.rules.map(rule => { const { id: _id, ...rest } = normalizeRuleToDSL(rule); return rest; }) : undefined,
-      validationIssues: result.issues,
-      cleanedText: withoutThink.replace(candidate.block, "").trim(),
-    };
+    const rulesArray = unwrapRulesArray(parsed);
+    if (!rulesArray) continue;
+    sawRulesArray = true;
+    const result = validateRules(rulesArray, context);
+    if (result.valid) {
+      return {
+        rules: result.rules.map((rule) => {
+          const { id: _id, ...rest } = normalizeRuleToDSL(rule);
+          return rest;
+        }),
+        validationIssues: result.issues,
+        cleanedText: withoutThink.replace(candidate.block, "").trim(),
+      };
+    }
+    for (const issue of result.issues) {
+      const key = `${issue.severity}|${issue.path}|${issue.message}`;
+      if (seenIssues.has(key)) continue;
+      seenIssues.add(key);
+      aggregatedIssues.push(issue);
+    }
+  }
+
+  if (sawRulesArray) {
+    return { validationIssues: aggregatedIssues, cleanedText: withoutThink };
   }
   return { cleanedText: withoutThink };
 }

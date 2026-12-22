@@ -1076,7 +1076,7 @@ export function RulesPage() {
                       <X size={13} aria-hidden="true" />
                     </button>
                   </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "minmax(220px, 2fr) minmax(160px, 1fr)", gap: "0.5rem" }}>
+                  <div data-rule-tester-grid="" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "0.5rem" }}>
                     <Input
                       type="text"
                       value={testUrl}
