@@ -14,6 +14,7 @@ import { AI_PROVIDERS, AIProtocolType } from "@/types/ai";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SESSION_MODELS_CACHE_KEY } from "@/constants/storageKeys";
 import { X, Plus, Check, RefreshCw, Loader2, ChevronDown } from "lucide-react";
 
 interface AddProviderModalProps {
@@ -27,7 +28,6 @@ interface AddProviderFormProps {
   onSuccess?: (providerId: string) => void;
 }
 
-const SESSION_MODELS_CACHE_KEY = "snapripper-add-provider-models-cache";
 const memoryModelsCache = new Map<string, string[]>();
 
 function getSessionCacheKey(type: AIProtocolType, baseUrl: string): string {

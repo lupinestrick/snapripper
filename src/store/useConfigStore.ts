@@ -10,6 +10,7 @@ import { AIPromptsConfig, DEFAULT_AI_PROMPTS } from "@/constants/aiPrompts";
 import type { DedupKeepStrategy } from "@/services/treeOperations";
 import { setCustomExemptPatterns } from "@/utils/urlHelper";
 import { createDebouncedPersistStorage } from "./debouncedPersistStorage";
+import { CONFIG_STORAGE_KEY } from "@/constants/storageKeys";
 import type { ConfigBackupSource } from "@/types/backup";
 
 import {
@@ -98,6 +99,9 @@ export interface UISettings {
   autoCleanEmptyGroups?: boolean;
   dedupKeepStrategy?: DedupKeepStrategy;
   customExemptPatterns?: string[];
+  /** COR(82): snapshot / AI chat persistence privacy controls. */
+  dataPersistenceMode?: import("./snapshotPersistencePolicy").DataPersistenceMode;
+  dataRetentionDays?: number;
 }
 
 export const DEFAULT_UI_SETTINGS: UISettings = {
@@ -154,6 +158,8 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   autoCleanEmptyGroups: false,
   dedupKeepStrategy: "first",
   customExemptPatterns: [],
+  dataPersistenceMode: "persistent",
+  dataRetentionDays: 0,
 };
 
 /**
@@ -229,12 +235,41 @@ export const DEFAULT_AI_CALL_SETTINGS: AICallSettings = {
   ...AI_CALL_PRESET_CONFIGS.balanced,
 };
 
-function getTodayDateString(): string {
-  const now = new Date();
+function getTodayDateString(now: Date = new Date()): string {
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, "0");
   const d = String(now.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
+}
+
+/**
+ * COR(88): read AI usage as of today. Persisted stats are only normalized when
+ * the next call is recorded, so a page opened after midnight would otherwise
+ * show yesterday's call/token counts. UI and limit checks should read through
+ * this selector.
+ */
+export function getTodayAIUsage(
+  stats?: AIUsageStats | null,
+  now: Date = new Date()
+): AIUsageStats {
+  const today = getTodayDateString(now);
+  if (!stats) {
+    return {
+      date: today,
+      callsToday: 0,
+      totalCalls: 0,
+      promptTokensToday: 0,
+      completionTokensToday: 0,
+    };
+  }
+  if (stats.date === today) return stats;
+  return {
+    ...stats,
+    date: today,
+    callsToday: 0,
+    promptTokensToday: 0,
+    completionTokensToday: 0,
+  };
 }
 
 export const DEFAULT_AI_USAGE_STATS: AIUsageStats = {
@@ -1167,7 +1202,7 @@ export const useConfigStore = create<ConfigState>()(
         }),
     }),
     {
-      name: "snapripper_config_storage_v9",
+      name: CONFIG_STORAGE_KEY,
       storage: configPersistStorage,
       partialize: (state) => stripSecretsForConfigPersistence(state),
       merge: (persistedState: any, currentState: any) => {

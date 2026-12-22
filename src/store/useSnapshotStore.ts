@@ -1,6 +1,12 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { createSnapshotPersistStorage } from "./snapshotPersistStorage";
+import {
+  createPolicySnapshotStorage,
+  normalizeDataPersistenceSettings,
+} from "./snapshotPersistencePolicy";
+import { SNAPSHOT_STORAGE_KEY } from "@/constants/storageKeys";
+import { useRuleChatSessionsStore } from "./useRuleChatSessionsStore";
 import { toast } from "./useFeedbackStore";
 import { SideberySnapshot, SideberyTab, TabTreeNode, CategorizationRule } from "@/types/sidebery";
 import {
@@ -568,10 +574,8 @@ function scheduleRowFlashClear(setFn: (partial: Partial<SnapshotStoreState>) => 
   }, 1300);
 }
 
-const SNAPSHOT_STORAGE_KEY = "snapripper-snapshot-storage";
-
 let lastSnapshotPersistErrorAt = 0;
-const snapshotStorage = createSnapshotPersistStorage({
+const durableSnapshotStorage = createSnapshotPersistStorage({
   onError: (message, error) => {
     console.error(`[useSnapshotStore] ${message}`, error);
     const now = Date.now();
@@ -582,6 +586,24 @@ const snapshotStorage = createSnapshotPersistStorage({
     }
   },
 });
+
+// COR(82): route snapshot / AI-chat persistence through the user's retention
+// policy (durable IndexedDB, session-only, or auto-expiry).
+const snapshotStorage = createPolicySnapshotStorage({
+  inner: durableSnapshotStorage,
+  getPolicy: () => {
+    const uiSettings = useConfigStore.getState().uiSettings;
+    return normalizeDataPersistenceSettings({
+      mode: uiSettings?.dataPersistenceMode,
+      retentionDays: uiSettings?.dataRetentionDays,
+    });
+  },
+});
+
+/** Remove any persisted snapshot/AI chat copy (both durable and session storage). */
+export async function clearPersistedSnapshotStorage(): Promise<void> {
+  await snapshotStorage.removeItem?.(SNAPSHOT_STORAGE_KEY);
+}
 
 export const useSnapshotStore = create<SnapshotStoreState>()(
   persist(
@@ -1061,7 +1083,12 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
       }
       return result;
     } finally {
-      if (activeAiTaggingController === controller) {
+      // COR(92): only the task that still owns the controller and snapshot
+      // epoch may reset the shared tagging task state.
+      if (
+        activeAiTaggingController === controller &&
+        aiTaggingSnapshotEpoch === runEpoch
+      ) {
         activeAiTaggingController = null;
         set({
           aiTaggingTask: DEFAULT_AI_TAGGING_TASK,
@@ -1786,6 +1813,8 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
     abortAllAiControllers();
     clearSnapshotCookies();
     void snapshotStorage.removeItem?.(SNAPSHOT_STORAGE_KEY);
+    // COR(81): the rule-assistant chat keeps its own localStorage copy.
+    useRuleChatSessionsStore.getState().clearSessions();
     set({
       rawSnapshot: null,
       initialSnapshot: null,
@@ -1833,6 +1862,8 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
       partialize: (state) => ({
         rawSnapshot: state.rawSnapshot,
         initialSnapshot: state.initialSnapshot,
+        // COR(82): timestamp used by the retention policy to auto-expire old data.
+        persistedAt: Date.now(),
         initialLoadedAt: state.initialLoadedAt,
         fileName: state.fileName,
         rawFileSize: state.rawFileSize,
@@ -1849,8 +1880,10 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
         undoStack: state.undoStack.slice(-MAX_SNAPSHOT_HISTORY_STEPS),
         redoStack: state.redoStack.slice(-MAX_SNAPSHOT_HISTORY_STEPS),
       }),
-      merge: (persistedState: any, currentState: SnapshotStoreState) => {
-        if (!persistedState) return currentState;
+      merge: (rawPersistedState: any, currentState: SnapshotStoreState) => {
+        if (!rawPersistedState) return currentState;
+        // Strip the retention metadata so it never leaks into live state.
+        const { persistedAt: _persistedAt, ...persistedState } = rawPersistedState;
         const activeWinId = persistedState.activeWindowId || currentState.activeWindowId || "1";
         const tabs = persistedState.rawSnapshot?.windows?.[activeWinId]?.tabs || [];
         const rootNodes =

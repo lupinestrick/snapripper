@@ -102,7 +102,8 @@ export function applyImportedConfig(
 
   // Non-rule sections (includes process, which mirrors into rulesSettings).
   const { rules: _incomingRules, ...nonRuleSections } = incoming;
-  const plan = applyConfigSections(useConfigStore.getState(), nonRuleSections, {
+  const currentState = useConfigStore.getState();
+  const plan = applyConfigSections(currentState, nonRuleSections, {
     mode,
     context: options.context,
   });
@@ -111,6 +112,26 @@ export function applyImportedConfig(
   let applied = [...plan.applied];
   let errors = [...plan.errors];
   let warnings = [...plan.warnings];
+
+  // COR(78): validate every section (including rules) before writing anything
+  // so a failing rules section cannot leave irreversible partial changes.
+  // Rules are normalized against the post-patch state they will be merged
+  // into, without committing that patch yet.
+  let rulesPlan: ReturnType<typeof applyConfigSections> | null = null;
+  if (_incomingRules !== undefined) {
+    const hypotheticalState = { ...currentState, ...plan.patch };
+    rulesPlan = applyConfigSections(
+      hypotheticalState,
+      { rules: _incomingRules },
+      { mode, context: options.context }
+    );
+    errors = [...errors, ...rulesPlan.errors];
+    warnings = [...warnings, ...rulesPlan.warnings];
+  }
+
+  if (errors.length > 0) {
+    return { ok: false, applied: [], warnings, errors, rulesChanged: false };
+  }
 
   // Apply the non-rule patch first (it may mirror process flags into
   // rulesSettings); the undoable rules write comes last so nothing
@@ -122,16 +143,9 @@ export function applyImportedConfig(
 
   // Rules go through their own normalize pass so merge/replace and the undo
   // write stay explicit (applyConfigSections would otherwise write them too).
-  if (_incomingRules !== undefined) {
-    const rulesPlan = applyConfigSections(
-      useConfigStore.getState(),
-      { rules: _incomingRules },
-      { mode, context: options.context }
-    );
-    errors = [...errors, ...rulesPlan.errors];
-    warnings = [...warnings, ...rulesPlan.warnings];
+  if (rulesPlan) {
     const imported = rulesPlan.patch.rulesSettings;
-    if (imported && rulesPlan.errors.length === 0) {
+    if (imported) {
       const base = useConfigStore.getState().rulesSettings;
       const target: RulesSettings = { ...base, ...imported };
       rulesChanged = useRulesUndoStore.getState().applyChange(target, "导入配置备份");

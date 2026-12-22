@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from "react";
 import {
   useConfigStore,
   DEFAULT_AI_CALL_SETTINGS,
-  DEFAULT_AI_USAGE_STATS,
+  getTodayAIUsage,
 } from "@/store/useConfigStore";
 import { AICallPreset } from "@/types/ai";
 import { THINKING_EFFORT_OPTIONS } from "@/constants/thinkingEffort";
@@ -227,7 +227,8 @@ export function AICallLimitsPanel({
   const [advancedOpen, setAdvancedOpen] = useState(defaultAdvancedOpen);
 
   const callCfg = aiCallSettings || DEFAULT_AI_CALL_SETTINGS;
-  const usage = aiUsageStats || DEFAULT_AI_USAGE_STATS;
+  // COR(88): normalize across midnight so yesterday's counts never display.
+  const usage = getTodayAIUsage(aiUsageStats);
   const tokensToday = (usage.promptTokensToday || 0) + (usage.completionTokensToday || 0);
   const dailyTokenLimit = callCfg.dailyTokenLimit ?? 0;
 
