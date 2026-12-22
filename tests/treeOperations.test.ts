@@ -7,6 +7,7 @@ import {
   batchDeleteNodes,
   batchUpdatePanel,
   reorganizeTreeIntoCategories,
+  reorganizeTabsIntoPanels,
   deduplicateTreeNodes,
   pruneEmptyGroups,
 } from "../src/services/treeOperations";
@@ -365,6 +366,192 @@ export function runTreeOperationsTests() {
   assert(
     counted.matchCount === flattenTabTree(tree).filter((t) => String(t.id) !== "201").length,
     "filterTreeWithMatchCount agrees with filterTree"
+  );
+
+  // --- Ticket 14 regressions ---
+
+  // COR(31): preserved nodes stay in their original position, interleaved with
+  // category headers, and only branches hitting preserveTabIds are protected.
+  const interleaveTree = buildTabTree([
+    { id: 9101, panelId: "main", parentId: -1, lvl: 0, title: "A", url: "https://a.example/" },
+    { id: 9102, panelId: "main", parentId: -1, lvl: 0, title: "Pinned", url: "https://pin.example/", pinned: true },
+    { id: 9103, panelId: "main", parentId: -1, lvl: 0, title: "B", url: "https://b.example/" },
+  ]);
+  const interleaved = reorganizeTreeIntoCategories(
+    interleaveTree,
+    new Map([["9101", "CatA"], ["9103", "CatB"]]),
+    ["CatA", "CatB"]
+  );
+  assert(
+    interleaved.length === 3 &&
+      interleaved[0].categoryName === "CatA" &&
+      String(interleaved[1].id) === "9102" &&
+      interleaved[2].categoryName === "CatB",
+    "reorganizeTreeIntoCategories interleaves preserved nodes with category headers in original order"
+  );
+
+  const partialTree = buildTabTree([
+    { id: 9201, panelId: "main", parentId: -1, lvl: 0, title: "Root", url: "https://root.example/" },
+    { id: 9202, panelId: "main", parentId: 9201, lvl: 1, title: "Keep", url: "https://keep.example/" },
+    { id: 9203, panelId: "main", parentId: 9201, lvl: 1, title: "Move", url: "https://move.example/" },
+  ]);
+  const partialResult = reorganizeTreeIntoCategories(
+    partialTree,
+    new Map([["9203", "CatA"]]),
+    ["CatA"],
+    { preserveTabIds: new Set(["9202"]) }
+  );
+  const keptRoot = partialResult.find((n) => String(n.id) === "9201");
+  const partialHeader = partialResult.find((n) => n.categoryName === "CatA");
+  const partialIds = flattenTabTree(partialResult).map((t) => String(t.id));
+  assert(
+    !!keptRoot &&
+      keptRoot.children.length === 1 &&
+      String(keptRoot.children[0].id) === "9202" &&
+      !!partialHeader &&
+      partialHeader.children.length === 1 &&
+      String(partialHeader.children[0].id) === "9203" &&
+      ["9201", "9202", "9203"].every((id) => partialIds.includes(id)),
+    "reorganizeTreeIntoCategories protects only the preserved branch and categorizes sibling branches"
+  );
+
+  // COR(35): duplicate URL detection normalizes hashes and skips pinned/exempt tabs.
+  const hashTabs: any[] = [
+    { id: 9301, panelId: "main", parentId: -1, lvl: 0, title: "A", url: "https://dup.example/page" },
+    { id: 9302, panelId: "main", parentId: -1, lvl: 0, title: "A hash", url: "https://dup.example/page#section" },
+    { id: 9303, panelId: "main", parentId: -1, lvl: 0, title: "Pinned A", url: "https://dup.example/page", pinned: true },
+    { id: 9304, panelId: "main", parentId: -1, lvl: 0, title: "Pinned A2", url: "https://dup.example/page#x", pinned: true },
+  ];
+  const hashDupSet = getDuplicateUrlSet(hashTabs);
+  assert(
+    hashDupSet.size === 1 && hashDupSet.has("https://dup.example/page"),
+    "getDuplicateUrlSet normalizes URL hashes and returns normalized duplicate keys"
+  );
+  const pinnedOnlyDupSet = getDuplicateUrlSet(hashTabs.filter((t) => t.pinned));
+  assert(pinnedOnlyDupSet.size === 0, "getDuplicateUrlSet ignores pinned tabs");
+  const mixedPinnedDupSet = getDuplicateUrlSet([
+    { id: 1, panelId: "main", parentId: -1, title: "P", url: "https://mixed.example/", pinned: true },
+    { id: 2, panelId: "main", parentId: -1, title: "N", url: "https://mixed.example/" },
+  ] as any);
+  assert(mixedPinnedDupSet.size === 0, "getDuplicateUrlSet treats pinned tabs as non-deduplicable");
+  const hashTree = buildTabTree(hashTabs);
+  const hashFiltered = flattenTabTree(
+    filterTree(hashTree, "", { showOnlyDuplicates: true, duplicateUrls: hashDupSet })
+  );
+  assert(
+    hashFiltered.some((t) => String(t.id) === "9301") &&
+      hashFiltered.some((t) => String(t.id) === "9302") &&
+      !hashFiltered.some((t) => String(t.id) === "9303") &&
+      !hashFiltered.some((t) => String(t.id) === "9304"),
+    "filterTree showOnlyDuplicates matches hash-normalized duplicates and excludes pinned tabs"
+  );
+  const hashDedup = deduplicateTreeNodes(hashTree, { keepStrategy: "first" });
+  const hashDedupIds = flattenTabTree(hashDedup.newNodes).map((t) => String(t.id));
+  assert(
+    hashDedupIds.includes("9301") &&
+      !hashDedupIds.includes("9302") &&
+      hashDedupIds.includes("9303") &&
+      hashDedupIds.includes("9304") &&
+      hashDedup.removedCount === 1,
+    "deduplicateTreeNodes strips hashes and keeps pinned duplicates"
+  );
+
+  // COR(37): panel reorganization reuses/updates panels by category name and
+  // fixes descendant levels recursively after cross-panel cleanup.
+  const panelReuse = reorganizeTabsIntoPanels(
+    [
+      { id: "t1", panelId: "main", parentId: -1, lvl: 0, title: "Dev", url: "https://dev.example/" },
+      { id: "t2", panelId: "main", parentId: -1, lvl: 0, title: "Design", url: "https://design.example/" },
+    ],
+    new Map([["t1", "开发"], ["t2", "设计"]]),
+    [
+      { id: "c1", name: "开发", panelName: "开发技术", color: "#ff0000" },
+      { id: "c2", name: "设计", color: "#00ff00" },
+      { id: "c3", name: "开发", panelName: "开发技术", color: "#ff0000" },
+    ],
+    { panel_cat_1: { id: "panel_cat_1", name: "开发", color: "blue" } }
+  );
+  const devPanel = Object.values(panelReuse.panels).find((p) => p.name === "开发技术");
+  const designPanel = Object.values(panelReuse.panels).find((p) => p.name === "设计");
+  assert(
+    devPanel?.id === "panel_cat_1" &&
+      devPanel?.color === "#ff0000" &&
+      !!designPanel &&
+      designPanel.id !== "panel_cat_1" &&
+      designPanel.color === "#00ff00" &&
+      panelReuse.tabs.find((t) => t.id === "t1")?.panelId === devPanel.id &&
+      panelReuse.tabs.find((t) => t.id === "t2")?.panelId === designPanel.id,
+    "reorganizeTabsIntoPanels reuses existing panel, updates name/color, and ignores duplicate categories"
+  );
+  assert(
+    Object.keys(panelReuse.panels).length === 2,
+    "reorganizeTabsIntoPanels creates no extra empty panels"
+  );
+  const panelReordered = reorganizeTabsIntoPanels(
+    [
+      { id: "t2", panelId: "main", parentId: -1, lvl: 0, title: "Design", url: "https://design.example/" },
+      { id: "t1", panelId: "main", parentId: -1, lvl: 0, title: "Dev", url: "https://dev.example/" },
+    ],
+    new Map([["t1", "开发"], ["t2", "设计"]]),
+    [
+      { id: "c2", name: "设计", color: "#00ff00" },
+      { id: "c1", name: "开发", panelName: "开发技术", color: "#ff0000" },
+    ],
+    panelReuse.panels
+  );
+  assert(
+    panelReordered.tabs.find((t) => t.id === "t1")?.panelId ===
+      panelReuse.tabs.find((t) => t.id === "t1")?.panelId &&
+      panelReordered.tabs.find((t) => t.id === "t2")?.panelId ===
+        panelReuse.tabs.find((t) => t.id === "t2")?.panelId,
+    "reorganizeTabsIntoPanels keeps panel ids stable by category name across reordered runs"
+  );
+
+  const panelDepth = reorganizeTabsIntoPanels(
+    [
+      { id: "p", panelId: "main", parentId: -1, lvl: 0, title: "P", url: "https://p.example/" },
+      { id: "c", panelId: "main", parentId: "p", lvl: 1, title: "C", url: "https://c.example/" },
+      { id: "g", panelId: "main", parentId: "c", lvl: 2, title: "G", url: "https://g.example/" },
+      { id: "h", panelId: "main", parentId: "g", lvl: 3, title: "H", url: "https://h.example/" },
+    ],
+    new Map([["g", "Cat"], ["h", "Cat"]]),
+    [{ id: "cat", name: "Cat" }],
+    {}
+  );
+  const gTab = panelDepth.tabs.find((t) => t.id === "g");
+  const hTab = panelDepth.tabs.find((t) => t.id === "h");
+  assert(
+    gTab?.panelId === hTab?.panelId &&
+      gTab?.parentId === -1 &&
+      gTab?.lvl === 0 &&
+      hTab?.parentId === "g" &&
+      hTab?.lvl === 1,
+    "reorganizeTabsIntoPanels recursively fixes lvl for descendants after cross-panel cleanup"
+  );
+
+  // COR(74): removing a duplicate parent keeps its unique subtree and counts
+  // every discarded node.
+  const dupParentTree = buildTabTree([
+    { id: 9401, panelId: "main", parentId: -1, lvl: 0, title: "Dup1", url: "https://dup-parent.example/" },
+    { id: 9402, panelId: "main", parentId: -1, lvl: 0, title: "Dup2", url: "https://dup-parent.example/" },
+    { id: 9403, panelId: "main", parentId: 9402, lvl: 1, title: "Unique Child", url: "https://unique-child.example/" },
+    { id: 9404, panelId: "main", parentId: 9402, lvl: 1, title: "Dup Child", url: "https://dup-parent.example/#x" },
+  ]);
+  const dupParentResult = deduplicateTreeNodes(dupParentTree, { keepStrategy: "first" });
+  const dupParentFlat = flattenTabTree(dupParentResult.newNodes);
+  const dupParentIds = dupParentFlat.map((t) => String(t.id));
+  const promotedChild = dupParentFlat.find((t) => String(t.id) === "9403");
+  assert(
+    dupParentIds.includes("9401") &&
+      !dupParentIds.includes("9402") &&
+      dupParentIds.includes("9403") &&
+      !dupParentIds.includes("9404") &&
+      dupParentResult.removedCount === 2,
+    "deduplicateTreeNodes preserves unique subtree of a removed duplicate parent and counts all removed nodes"
+  );
+  assert(
+    promotedChild?.parentId === -1 && promotedChild?.lvl === 0,
+    "deduplicateTreeNodes promotes unique children of a removed duplicate parent to its level"
   );
 
   console.log(`Tree Operations Tests Completed: ${passed} passed, ${failed} failed.\n`);

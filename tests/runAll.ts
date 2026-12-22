@@ -17,6 +17,7 @@ import { runConfigBackupTests } from "./configBackup.test";
 import { runConfigBackupImportTests } from "./configBackupImport.test";
 import { runCredentialBackupTests } from "./credentialBackup.test";
 import { runSnapshotDataBackupTests } from "./snapshotDataBackup.test";
+import { runSnapshotDataServiceTests } from "./snapshotDataService.test";
 import { runAiProxyResponseCapTests } from "./aiProxyResponseCap.test";
 import { runConfigStoreSettingsTests } from "./configStoreSettings.test";
 import { runProcessPageTests } from "./processPage.test";
@@ -49,6 +50,7 @@ const p14 = runWorkbenchTreeTests();
 const p19 = runThemeContrastTests();
 const p20 = runDialogLayoutTests();
 const p21 = runA11yTests();
+const p22 = runSnapshotDataServiceTests();
 
 let p10 = false;
 let p11 = false;
@@ -80,7 +82,7 @@ runAiPromptPolicyTests()
   .then(() => runAiArchitectPageTests())
   .then((ok) => {
     p18 = ok;
-    if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13 && p14 && p15 && p16 && p17 && p18 && p19 && p20 && p21) {
+    if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13 && p14 && p15 && p16 && p17 && p18 && p19 && p20 && p21 && p22) {
       console.log("\n🎉 ALL TESTS PASSED SUCCESSFULLY!");
       process.exit(0);
     } else {

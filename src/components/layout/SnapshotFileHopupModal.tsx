@@ -10,6 +10,7 @@ import {
   buildFilteredExportSnapshot,
   compareSnapshotsBaseline,
   computeSnapshotHealth,
+  estimateSerializedBytes,
   formatTabsAsBookmarksHtml,
   formatTabsAsMarkdown,
   formatTabsAsPlainUrls,
@@ -153,31 +154,32 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
   const resetSnapshotTimeOnExport = Boolean(uiSettings?.resetSnapshotTimeOnExport);
 
   const exportPreview = useMemo(() => {
-    if (!isOpen || !rawSnapshot) return null;
+    if (!isOpen || !rawSnapshot || viewMode !== "io") return null;
     const panelFilter = scopeMode === "selected" ? selectedPanelIds : null;
     const res = buildFilteredExportSnapshot(rawSnapshot, rootNodes, {
       activeWindowId,
       panelIds: panelFilter,
       dedupUrls: dedupOnExport,
     });
-    const jsonString = serializeSnapshot(res.snapshot, compactJson, {
+    // Size preview uses compact serialization only; the pretty JSON string is
+    // produced on demand when downloading, so toggling compactJson stays cheap.
+    const compactPreview = serializeSnapshot(res.snapshot, true, {
       resetId: resetSnapshotIdOnExport,
       resetTime: resetSnapshotTimeOnExport,
     });
     return {
       ...res,
-      jsonString,
-      byteSize: new Blob([jsonString]).size,
+      byteSize: estimateSerializedBytes(compactPreview),
     };
   }, [
     isOpen,
     rawSnapshot,
     rootNodes,
     activeWindowId,
+    viewMode,
     scopeMode,
     selectedPanelIds,
     dedupOnExport,
-    compactJson,
     resetSnapshotIdOnExport,
     resetSnapshotTimeOnExport,
   ]);
@@ -343,7 +345,11 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
 
   const handleDownloadJson = () => {
     if (!exportPreview) return;
-    downloadTextFile(exportPreview.jsonString, `${cleanBaseName}.json`, "application/json");
+    const jsonString = serializeSnapshot(exportPreview.snapshot, compactJson, {
+      resetId: resetSnapshotIdOnExport,
+      resetTime: resetSnapshotTimeOnExport,
+    });
+    downloadTextFile(jsonString, `${cleanBaseName}.json`, "application/json");
     toast.success(`已导出 ${cleanBaseName}.json`);
   };
 
