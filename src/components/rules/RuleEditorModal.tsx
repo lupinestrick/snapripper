@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import {
   CategorizationRule,
   RuleActionType,
@@ -13,8 +13,8 @@ import {
 } from "@/types/sidebery";
 import { compileRule, isTabEligibleForRules, matchTabWithCompiledRule, normalizeRuleToDSL } from "@/services/ruleEngine";
 import { validateRules, type RuleValidationContext, type RuleValidationIssue } from "@/services/ruleValidation";
-import { toast } from "@/store/useFeedbackStore";
-import { TARGET_NONE, buildConditionTargetOptions } from "./ruleCommitActions";
+import { confirmAction, toast } from "@/store/useFeedbackStore";
+import { TARGET_NONE, buildConditionTargetOptions, isRuleEditorDirty } from "./ruleCommitActions";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
@@ -75,6 +75,7 @@ export function RuleEditorModal({
   const [showAllMatchesModal, setShowAllMatchesModal] = useState(false);
   const [matchSearch, setMatchSearch] = useState("");
   const [mergeTargetId, setMergeTargetId] = useState<string>("");
+  const confirmingCloseRef = useRef(false);
 
   useEffect(() => {
     if (!isOpen || !initialRule) return;
@@ -125,6 +126,25 @@ export function RuleEditorModal({
 
   const conditions = draft.conditions || [];
   const actionType: RuleActionType = draft.action?.type || "group";
+
+  const requestClose = () => {
+    if (confirmingCloseRef.current) return;
+    if (!isRuleEditorDirty(initialRule, draft)) {
+      onClose();
+      return;
+    }
+    confirmingCloseRef.current = true;
+    void confirmAction({
+      title: "放弃未保存的修改",
+      message: "当前规则有未保存的修改，关闭后将丢失。确定放弃修改？",
+      confirmLabel: "放弃修改",
+      cancelLabel: "继续编辑",
+      destructive: true,
+    }).then((confirmed) => {
+      confirmingCloseRef.current = false;
+      if (confirmed) onClose();
+    });
+  };
 
   const handleUpdateCondition = (idx: number, partial: Partial<RuleCondition>) => {
     const next = conditions.map((c, i) => {
@@ -195,7 +215,7 @@ export function RuleEditorModal({
 
   return (
     <>
-    <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
+    <Dialog.Root open={isOpen} onOpenChange={(open) => { if (!open) requestClose(); }}>
       <Dialog.Backdrop style={{ zIndex: 110 }} />
       <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 120 }}>
         <Dialog.Content
@@ -228,7 +248,7 @@ export function RuleEditorModal({
               {isNew ? "新建规则" : "编辑规则"}
             </Dialog.Title>
             <Dialog.CloseTrigger asChild>
-              <Button variant="ghost" size="xs" pill onClick={onClose} style={{ padding: "4px" }}>
+              <Button variant="ghost" size="xs" pill onClick={requestClose} style={{ padding: "4px" }}>
                 <X size={16} aria-hidden="true" />
               </Button>
             </Dialog.CloseTrigger>
@@ -251,10 +271,11 @@ export function RuleEditorModal({
             {/* Name + Color + Threshold */}
             <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "0.75rem", alignItems: "end" }}>
               <div>
-                <label style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>
+                <label htmlFor="rule-editor-name" style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>
                   规则 / 分组名称
                 </label>
                 <Input
+                  id="rule-editor-name"
                   type="text"
                   value={draft.name}
                   onChange={(e) => setDraft({ ...draft, name: e.target.value })}
@@ -264,10 +285,11 @@ export function RuleEditorModal({
 
               {actionType !== "moveToPanel" && actionType !== "exempt" && (
                 <div>
-                  <label style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>
+                  <label htmlFor="rule-editor-threshold" style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>
                     成组阈值
                   </label>
                   <Input
+                    id="rule-editor-threshold"
                     type="number"
                     min={1}
                     max={30}
@@ -288,6 +310,9 @@ export function RuleEditorModal({
                   <button
                     key={c}
                     type="button"
+                    aria-label={`颜色 ${c}`}
+                    title={c}
+                    aria-pressed={draft.color === c}
                     onClick={() => setDraft({ ...draft, color: c })}
                     style={{
                       width: "18px",
@@ -365,11 +390,13 @@ export function RuleEditorModal({
             >
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
                 <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>匹配条件 (When)</span>
-                <div style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>
+                <div role="radiogroup" aria-label="条件匹配模式" style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>
                   {(["all", "any"] as RuleMatchMode[]).map((mode) => (
                     <button
                       key={mode}
                       type="button"
+                      role="radio"
+                      aria-checked={(draft.matchMode || "all") === mode}
                       onClick={() => setDraft({ ...draft, matchMode: mode })}
                       style={{
                         padding: "2px 8px",
@@ -413,6 +440,7 @@ export function RuleEditorModal({
                       handleUpdateCondition(idx, { field: val as RuleConditionField })
                     }
                     controlWidth="100%"
+                    ariaLabel={`条件 ${idx + 1} 字段`}
                     options={[
                       { value: "domain", label: "域名" },
                       { value: "urlPath", label: "路径" },
@@ -431,6 +459,7 @@ export function RuleEditorModal({
                       })
                     }
                     controlWidth="100%"
+                    ariaLabel={`条件 ${idx + 1} 操作符`}
                     options={[
                       { value: "contains", label: "包含" },
                       { value: "equals", label: "等于" },
@@ -478,10 +507,12 @@ export function RuleEditorModal({
                     variant="ghost"
                     size="xs"
                     pill
+                    aria-label={`删除条件 ${idx + 1}`}
+                    title="删除条件"
                     onClick={() => handleRemoveCondition(idx)}
                     style={{ padding: "4px", color: "var(--text-muted)" }}
                   >
-                    <Trash2 size={13} />
+                    <Trash2 size={13} aria-hidden="true" />
                   </Button>
                 </div>
               ))}
@@ -641,7 +672,7 @@ export function RuleEditorModal({
               )}
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-              <Button variant="outline" size="xs" pill onClick={onClose}>
+              <Button variant="outline" size="xs" pill onClick={requestClose}>
                 取消
               </Button>
               <Button variant="solid" size="xs" pill onClick={handleSubmit}>

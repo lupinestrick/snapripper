@@ -16,6 +16,14 @@ export interface RuleChatGenerationController {
   settle: (controller: AbortController) => boolean;
 }
 
+export function shouldComputeRuleChatSnapshotContext(params: {
+  isOpen: boolean;
+  hasSnapshot: boolean;
+  tabCount: number;
+}): boolean {
+  return params.isOpen && params.hasSnapshot && params.tabCount > 0;
+}
+
 export function createRuleChatGenerationController(): RuleChatGenerationController {
   let active: AbortController | null = null;
   return {
