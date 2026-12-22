@@ -18,6 +18,8 @@ import { runCredentialBackupTests } from "./credentialBackup.test";
 import { runSnapshotDataBackupTests } from "./snapshotDataBackup.test";
 import { runConfigStoreSettingsTests } from "./configStoreSettings.test";
 import { runProcessPageTests } from "./processPage.test";
+import { runWorkbenchTreeTests } from "./workbenchTree.test";
+import { runSnapshotStoreTests } from "./snapshotStore.test";
 
 console.log("==========================================");
 console.log("   SnapRipper Automated Test Suite");
@@ -37,12 +39,14 @@ const p6 = runAiTaggingTests();
 const p7 = runConfigBackupTests();
 const p8 = runConfigBackupImportTests();
 const p9 = runSnapshotDataBackupTests();
+const p14 = runWorkbenchTreeTests();
 
 let p10 = false;
 let p11 = false;
 let p12 = false;
 let p13 = false;
-let p14 = false;
+let p15 = false;
+let p16 = false;
 runAiPromptPolicyTests()
   .then(() => runAiTaggingVerificationLoopTest())
   .then((ok) => { p11 = ok; })
@@ -52,9 +56,11 @@ runAiPromptPolicyTests()
   .then(() => runCredentialBackupTests())
   .then((ok) => { p10 = ok; })
   .then(() => runConfigStoreSettingsTests())
+  .then((ok) => { p16 = ok; })
+  .then(() => runSnapshotStoreTests())
   .then((ok) => {
-  p14 = ok;
-  if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13 && p14) {
+  p15 = ok;
+  if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13 && p14 && p15 && p16) {
     console.log("\n🎉 ALL TESTS PASSED SUCCESSFULLY!");
     process.exit(0);
   } else {
