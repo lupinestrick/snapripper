@@ -168,6 +168,12 @@ export interface AIProcessedCache {
   generatedRules?: CategorizationRule[];
   summary: {
     total: number;
+    /** Non-exempt, non-header tabs eligible for classification. */
+    eligibleCount?: number;
+    /** Tabs excluded by pinned/internal/locked-panel eligibility. */
+    exemptCount?: number;
+    /** Synthetic Sidebery group header tabs. */
+    headerCount?: number;
     categorizedCount: number;
     uncategorizedCount: number;
     categoryCounts: Record<string, number>;

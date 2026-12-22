@@ -189,8 +189,7 @@ export function resolveModel(config: AIConfig): string {
  * 判断某个模型是否为当前槽位正在使用的模型（未显式选择时回退到供应商默认模型）
  */
 export function isActiveModel(config: AIConfig, model: string): boolean {
-  const current = (config.model || getProviderMeta(config, config.provider).model || "").trim();
-  return current === model.trim();
+  return resolveModel(config) === model.trim();
 }
 
 /**
@@ -205,7 +204,7 @@ export function getOrderedModelsForSlot(
   const pinned = config.pinnedModels?.[slot] || [];
   const cached = config.cachedModels?.[slot] || [];
   const presetModels = meta.models || [];
-  const currentModel = (config.model || "").trim();
+  const currentModel = resolveModel(config);
 
   const merged = Array.from(
     new Set([
@@ -384,6 +383,8 @@ export interface AICallOptions {
   signal?: AbortSignal;
   stream?: boolean;
   taskKind?: AICallTaskKind;
+  /** Explicit per-request timeout override in milliseconds (e.g. short connection probes). */
+  timeoutMs?: number;
   onUsage?: (usage: { promptTokens: number; completionTokens: number }) => void;
   onReasoning?: (reasoning: string) => void;
   onReasoningChunk?: (chunk: string, fullReasoning: string) => void;
@@ -825,21 +826,26 @@ export function truncateChatTurns(
     const sysTokens = Math.min(estimateApproxTokens(systemPrompt || ""), sysBudget);
     const lastTokens = estimateApproxTokens(sliced[sliced.length - 1].content);
     const historyBudget = Math.max(0, maxContextTokens - sysTokens - lastTokens);
-    let historyTokens = sliced
-      .slice(0, -1)
-      .reduce((sum, t) => sum + estimateApproxTokens(t.content), 0);
-    while (sliced.length > 1 && historyTokens > historyBudget) {
-      const removed = sliced.shift()!;
-      historyTokens -= estimateApproxTokens(removed.content);
+    const tokenCounts = sliced.map((turn) => estimateApproxTokens(turn.content));
+    const lastIndex = sliced.length - 1;
+    let historyTokens = 0;
+    for (let i = 0; i < lastIndex; i++) historyTokens += tokenCounts[i];
+    let start = 0;
+    while (start < lastIndex && historyTokens > historyBudget) {
+      historyTokens -= tokenCounts[start];
+      start++;
     }
+    if (start > 0) sliced = sliced.slice(start);
   } else {
     sliced = capLastInput(sliced);
   }
 
   // 确保首条是 user，符合 Anthropic / Gemini 对话规范
-  while (sliced.length > 1 && sliced[0].role !== "user") {
-    sliced.shift();
+  let roleStart = 0;
+  while (roleStart < sliced.length - 1 && sliced[roleStart].role !== "user") {
+    roleStart++;
   }
+  if (roleStart > 0) sliced = sliced.slice(roleStart);
   return sliced;
 }
 
@@ -871,7 +877,7 @@ export async function sendAIConversationRequest(
   );
 
   const controller = new AbortController();
-  const timeoutMs = callCfg.timeoutSeconds * 1000;
+  const timeoutMs = options?.timeoutMs ?? callCfg.timeoutSeconds * 1000;
   let didTimeout = false;
   const timeoutId = setTimeout(() => {
     didTimeout = true;
@@ -1360,12 +1366,22 @@ export async function sendAIChatRequest(
   return sendAIConversationRequest(config, systemPrompt, [{ role: "user", content: userPrompt }]);
 }
 
-export async function testAIConnection(config: AIConfig): Promise<{ success: boolean; message: string }> {
+export const TEST_AI_CONNECTION_TIMEOUT_MS = 15_000;
+
+export async function testAIConnection(
+  config: AIConfig,
+  options?: { signal?: AbortSignal; timeoutMs?: number }
+): Promise<{ success: boolean; message: string }> {
   try {
-    const reply = await sendAIChatRequest(
+    const reply = await sendAIConversationRequest(
       config,
       "You are a helpful assistant.",
-      "Respond with only the word OK"
+      [{ role: "user", content: "Respond with only the word OK" }],
+      {
+        taskKind: "light",
+        signal: options?.signal,
+        timeoutMs: options?.timeoutMs ?? TEST_AI_CONNECTION_TIMEOUT_MS,
+      }
     );
 
     if (reply) {
@@ -1373,6 +1389,9 @@ export async function testAIConnection(config: AIConfig): Promise<{ success: boo
     }
     return { success: false, message: "服务未返回有效内容" };
   } catch (err: any) {
+    if (err?.name === "AbortError" || options?.signal?.aborted) {
+      return { success: false, message: "连接测试已取消" };
+    }
     return { success: false, message: `网络连接失败: ${err.message || "无法访问指定端点"}` };
   }
 }

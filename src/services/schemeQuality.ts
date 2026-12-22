@@ -214,8 +214,9 @@ export function scoreScheme(
   const blankNames = categories.filter((cat) => !(cat.name || "").trim()).length;
 
   // 5. 覆盖面 & 排除统计
+  const coveredClusterIdSet = new Set(coverage.coveredClusterIds);
   const unassignedClusters = clusters.filter(
-    (c) => !coverage.coveredClusterIds.includes(c.id) && !excludedIds.has(c.id)
+    (c) => !coveredClusterIdSet.has(c.id) && !excludedIds.has(c.id)
   ).length;
   const excludedClusters = clusters.filter((c) => excludedIds.has(c.id)).length;
 

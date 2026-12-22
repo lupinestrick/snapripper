@@ -181,10 +181,18 @@ export async function repairSchemesIfNeeded(
 
     const byId = new Map(parsed.map((scheme) => [scheme.id, scheme]));
     const usePositional = parsed.length === schemes.length && !schemes.some((s) => byId.has(s.id));
+    const errorCountById = new Map(errorEntries.map((entry) => [entry.schemeId, entry.issues.length]));
 
+    // Only schemes that actually had structural errors may be replaced, and each
+    // repaired candidate is accepted only when it does not introduce new errors.
     const merged = schemes.map((original, idx) => {
+      if (!errorCountById.has(original.id)) return original;
       const candidate = byId.get(original.id) || (usePositional ? parsed[idx] : undefined);
-      return candidate ? mergeRepairedScheme(original, candidate) : original;
+      if (!candidate) return original;
+      const repairedScheme = mergeRepairedScheme(original, candidate);
+      const errorsBeforeForScheme = errorCountById.get(original.id) || 0;
+      const errorsAfterForScheme = validateScheme(repairedScheme, report).errors.length;
+      return errorsAfterForScheme <= errorsBeforeForScheme ? repairedScheme : original;
     });
 
     const errorsAfter = countErrors(merged, report);

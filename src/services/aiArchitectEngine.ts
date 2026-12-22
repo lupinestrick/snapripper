@@ -40,7 +40,7 @@ import {
   isSyntheticHeaderTab,
   pruneEmptyGroups,
 } from "./treeOperations";
-import { buildTabTree, flattenTabTree } from "./snapshotParser";
+import { buildTabTree, flattenTabTree, isGroupTab } from "./snapshotParser";
 import {
   clusterSnapshotTabs,
   formatClusterReportForPrompt,
@@ -1269,8 +1269,16 @@ export function applySchemeToSnapshot(
   }
 
   const total = tabs.length;
-  const categorizedCount = classificationMap.size;
-  const uncategorizedCount = Math.max(0, total - categorizedCount);
+  // Exempt tabs (pinned / internal / locked panels) and synthetic group headers
+  // never enter classificationMap, so coverage must be measured against eligible tabs only.
+  const eligibleTabIds = new Set(nonExemptTabs.map((tab) => String(tab.id)));
+  const categorizedCount = Array.from(classificationMap.keys()).filter((id) =>
+    eligibleTabIds.has(id)
+  ).length;
+  const eligibleCount = eligibleTabIds.size;
+  const headerCount = tabs.filter((tab) => isGroupTab(tab)).length;
+  const exemptCount = Math.max(0, total - eligibleCount - headerCount);
+  const uncategorizedCount = Math.max(0, eligibleCount - categorizedCount);
 
   return {
     originalSnapshot: rawSnapshot,
@@ -1280,6 +1288,9 @@ export function applySchemeToSnapshot(
     classificationMap: Object.fromEntries(classificationMap),
     summary: {
       total,
+      eligibleCount,
+      exemptCount,
+      headerCount,
       categorizedCount,
       uncategorizedCount,
       categoryCounts,

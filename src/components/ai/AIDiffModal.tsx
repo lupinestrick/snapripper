@@ -255,8 +255,9 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
     uncategorizedCount: 0,
     categoryCounts: {},
   };
+  const coverageBase = summary.eligibleCount ?? summary.total;
   const categorizedPercent =
-    summary.total > 0 ? Math.round((summary.categorizedCount / summary.total) * 100) : 0;
+    coverageBase > 0 ? Math.round((summary.categorizedCount / coverageBase) * 100) : 0;
 
   return (
     <Dialog.Root
