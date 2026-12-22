@@ -229,6 +229,29 @@ function stableClusterKey(cluster: {
   return [...cluster.tabIds].map(String).sort().join("|");
 }
 
+const stableKeyCollator = new Intl.Collator();
+
+function compareStableKeys(a: string, b: string): number {
+  return stableKeyCollator.compare(a, b);
+}
+
+/** PFM(23): compute each stable key once, then compare keys with cached collation. */
+function sortByStableClusterKey<T extends { tabIds: Array<string | number> }>(items: T[]): T[] {
+  return items
+    .map((item) => ({ item, key: stableClusterKey(item) }))
+    .sort((a, b) => compareStableKeys(a.key, b.key))
+    .map(({ item }) => item);
+}
+
+function sortClustersBySizeAndKey<T extends { tabCount: number; tabIds: Array<string | number> }>(
+  items: T[]
+): T[] {
+  return items
+    .map((item) => ({ item, key: stableClusterKey(item) }))
+    .sort((a, b) => b.item.tabCount - a.item.tabCount || compareStableKeys(a.key, b.key))
+    .map(({ item }) => item);
+}
+
 function buildClusterLabel(
   reason: ClusterCohesionReason,
   domains: string[],
@@ -522,12 +545,10 @@ export function clusterSnapshotTabs(
 
   const simThreshold = effectivePolicy.simThreshold;
   // The same loose pages should form the same groups after a sidebar reorder.
-  smallCandidates.sort((a, b) =>
-    stableClusterKey(a).localeCompare(stableClusterKey(b))
-  );
-  const visited = new Array<boolean>(smallCandidates.length).fill(false);
+  const sortedCandidates = sortByStableClusterKey(smallCandidates);
+  const visited = new Array<boolean>(sortedCandidates.length).fill(false);
   // Precompute token sets once; comparing raw arrays rebuilt two Sets per pair.
-  const candidateTokenSets = smallCandidates.map((unit) => new Set(unit.tokens));
+  const candidateTokenSets = sortedCandidates.map((unit) => new Set(unit.tokens));
   // Inverted index: only candidates sharing a token with the anchor can reach
   // the threshold, so skip the rest of the O(m²) pair space.
   const tokenIndex = new Map<string, number[]>();
@@ -540,10 +561,10 @@ export function clusterSnapshotTabs(
   });
 
   const unmatchedSingletons: AtomicClusterUnit[] = [];
-  for (let i = 0; i < smallCandidates.length; i++) {
+  for (let i = 0; i < sortedCandidates.length; i++) {
     if (visited[i]) continue;
     visited[i] = true;
-    const group: AtomicClusterUnit[] = [smallCandidates[i]];
+    const group: AtomicClusterUnit[] = [sortedCandidates[i]];
     const anchorTokens = candidateTokenSets[i];
     let shared = new Set(anchorTokens);
 
@@ -557,10 +578,10 @@ export function clusterSnapshotTabs(
     for (const j of Array.from(candidateIndices).sort((a, b) => a - b)) {
       if (visited[j]) continue;
       const sim = computeCosineSimilarity(anchorTokens, candidateTokenSets[j]);
-      if (sim >= simThreshold && smallCandidates[j].tokens.some(t => shared.has(t))) {
+      if (sim >= simThreshold && sortedCandidates[j].tokens.some(t => shared.has(t))) {
         visited[j] = true;
-        group.push(smallCandidates[j]);
-        shared = new Set(smallCandidates[j].tokens.filter(t => shared.has(t)));
+        group.push(sortedCandidates[j]);
+        shared = new Set(sortedCandidates[j].tokens.filter(t => shared.has(t)));
       }
     }
 
@@ -614,16 +635,12 @@ export function clusterSnapshotTabs(
 
   // 按标签数量降序排序；数量相同时用稳定内容键打破平局，避免根节点顺序
   // 变化导致同一批标签得到不同的 cN id 与摘要。
-  rawClusters.sort(
-    (a, b) =>
-      b.tabCount - a.tabCount ||
-      stableClusterKey(a).localeCompare(stableClusterKey(b))
-  );
+  const sortedRawClusters = sortClustersBySizeAndKey(rawClusters);
 
-  let finalRawClusters = rawClusters;
-  if (rawClusters.length > maxClusters) {
-    const keepHead = rawClusters.slice(0, maxClusters - 2);
-    const tailPool = rawClusters.slice(maxClusters - 2);
+  let finalRawClusters = sortedRawClusters;
+  if (sortedRawClusters.length > maxClusters) {
+    const keepHead = sortedRawClusters.slice(0, maxClusters - 2);
+    const tailPool = sortedRawClusters.slice(maxClusters - 2);
 
     // Keep complete local clusters as leaves. A summary is an addressable view,
     // not a new local classification. Tag rescue never cuts a tree or a mixed bucket.
@@ -670,11 +687,7 @@ export function clusterSnapshotTabs(
       const overflow = summaries.splice(slots - 1).flatMap(c => c.members!);
       summaries.push(summarize(overflow, '长尾聚合 · 多个本地簇 (' + overflow.length + ')', 'tail_misc'));
     }
-    finalRawClusters = [...keepHead, ...summaries].sort(
-      (a, b) =>
-        b.tabCount - a.tabCount ||
-        stableClusterKey(a).localeCompare(stableClusterKey(b))
-    );
+    finalRawClusters = sortClustersBySizeAndKey([...keepHead, ...summaries]);
   }
 
   // 赋予紧凑短 ID (c1, c2, ...) 并填充面板可读名及共享 AI 标签统计

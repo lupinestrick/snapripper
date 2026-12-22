@@ -616,7 +616,7 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
                 variant="outline"
                 size="xs"
                 pill
-                disabled={scopeEmpty}
+                disabled={scopeEmpty || (p.clusterMode === "ai" && p.refineUnavailable && preset.steps.enableLocalCluster)}
                 onClick={() => p.onRunPreset(preset)}
               >
                 <Play size={10} />

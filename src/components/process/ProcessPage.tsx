@@ -69,6 +69,7 @@ import {
   planSyncAndTagRemaining,
   type RefineSessionFingerprint,
 } from "@/services/processRefineSession";
+import { resolvePipelineRunAction, type ClusterMode } from "@/services/processPipelinePlan";
 import {
   Trash2,
   FolderPlus,
@@ -168,7 +169,7 @@ export function ProcessPage() {
   const [diffModalOpen, setDiffModalOpen] = useState(false);
   const [pageSettingsOpen, setPageSettingsOpen] = useState(false);
   const [pipelineModalOpen, setPipelineModalOpen] = useState(false);
-  const [clusterMode, setClusterMode] = useState<"local" | "ai">("local");
+  const [clusterMode, setClusterMode] = useState<ClusterMode>("local");
   const [isRefiningClusters, setIsRefiningClusters] = useState(false);
   const [refineSession, setRefineSession] = useState<RefineSession | null>(null);
   const [acceptedMerges, setAcceptedMerges] = useState<number[]>([]);
@@ -965,9 +966,13 @@ export function ProcessPage() {
 
   const activeStepsCount = Object.values(pipeline).filter(Boolean).length;
   const refineUnavailable = isRefiningClusters || !refineCount || scopeEmpty;
+  const handleClusterModeChange = (mode: ClusterMode) => {
+    setClusterMode(mode);
+    setActivePresetId(null);
+  };
   const runPipeline = (steps: PipelineStepState) => {
     if (scopeEmpty) return;
-    if (steps.enableLocalCluster && clusterMode === "ai") {
+    if (resolvePipelineRunAction(steps, clusterMode) === "ai-refine") {
       if (refineUnavailable) return;
       void handleRunAIClusterRefine(effectiveClusterReport, steps);
     } else {
@@ -1240,7 +1245,7 @@ export function ProcessPage() {
             createGroupTabs={createGroupTabs}
             onToggleCreateGroupTabs={() => setCreateGroupTabs(!createGroupTabs)}
             clusterMode={clusterMode}
-            onChangeClusterMode={(mode) => setClusterMode(mode)}
+            onChangeClusterMode={handleClusterModeChange}
             clusterGranularity={clusterGranularity}
             isCustomClusterPolicy={isCustomClusterPolicy}
             onChangeClusterGranularity={setClusterGranularity}
@@ -1312,7 +1317,7 @@ export function ProcessPage() {
             onRunTagGroup={() => void handleRunAITagGrouping()}
             hasSnapshot={!!rawSnapshot}
             presets={pipelinePresets}
-            onRunPreset={(preset) => runDiffComputation(preset.steps)}
+            onRunPreset={(preset) => runPipeline(preset.steps)}
             onOpenPipelineModal={() => setPipelineModalOpen(true)}
           />
 
@@ -1498,8 +1503,7 @@ export function ProcessPage() {
                             checked={clusterMode === "ai"}
                             onChange={(checked) => {
                               const nextMode = checked ? "ai" : "local";
-                              setClusterMode(nextMode);
-                              setActivePresetId(null);
+                              handleClusterModeChange(nextMode);
                               setPipeline((prev) => ({ ...prev, enableLocalCluster: true }));
                             }}
                           />
