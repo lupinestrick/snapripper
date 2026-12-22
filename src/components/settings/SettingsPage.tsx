@@ -543,6 +543,20 @@ export function SettingsPage() {
     reader.readAsText(file);
   };
 
+  const handleClearSettingsAiTabTags = async () => {
+    if (settingsIsTagging) return;
+    const count = settingsTaggedCount;
+    const confirmed = await confirmAction({
+      title: "清空 AI 标签",
+      message: `确定要清空全部 ${count} 个标签页的 AI 标签吗？此操作不可撤销。`,
+      confirmLabel: "清空",
+      destructive: true,
+    });
+    if (!confirmed) return;
+    clearSettingsAiTabTags();
+    toast.info("已清空 AI 标签");
+  };
+
   const handleClearCache = async () => {
     const confirmed = await confirmAction({
       title: CLEAR_CACHE_CONFIRM_TITLE,
@@ -2554,13 +2568,13 @@ export function SettingsPage() {
                 size="xs"
                 pill
                 variant={settingsIsTagging ? "subtle" : "solid"}
-                disabled={!taggingConfig.enabled || !taggingSnapshot || taggingAllTabs.length === 0}
+                disabled={(!settingsIsTagging && !taggingConfig.enabled) || !taggingSnapshot || taggingAllTabs.length === 0}
                 onClick={() =>
                   void handleSettingsRunBatchTagging(
                     !settingsIsTagging && settingsTaggedCount > 0 && settingsUntaggedCount > 0
                   )
                 }
-                title={!taggingConfig.enabled ? "请先在右上角开启 AI 标签页打标" : undefined}
+                title={!settingsIsTagging && !taggingConfig.enabled ? "请先在右上角开启 AI 标签页打标" : undefined}
               >
                 {settingsIsTagging ? <Loader2 size={12} className="animate-spin" /> : <Tag size={12} />}
                 <span>
@@ -2589,16 +2603,14 @@ export function SettingsPage() {
                 </Button>
               )}
 
-              {settingsTaggedCount > 0 && !settingsIsTagging && (
+              {settingsTaggedCount > 0 && (
                 <Button
                   type="button"
                   size="xs"
                   pill
                   variant="ghost"
-                  onClick={() => {
-                    clearSettingsAiTabTags();
-                    toast.info("已清空 AI 标签");
-                  }}
+                  disabled={settingsIsTagging}
+                  onClick={handleClearSettingsAiTabTags}
                   style={{ color: "var(--text-muted)" }}
                 >
                   <Trash2 size={12} />
