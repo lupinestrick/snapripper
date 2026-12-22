@@ -129,6 +129,7 @@ export function ProcessPage() {
     activePanelId,
     applySnapshotUpdate,
     aiProcessedCache,
+    setAiProcessedCache,
     aiTabTags,
     mergeAiTabTags,
     aiTaggingTask,
@@ -622,6 +623,11 @@ export function ProcessPage() {
       applySnapshotUpdate(diffResults.newSnapshot, "执行处理中心变更");
       if (tagPatch) {
         mergeAiTabTags(tagPatch);
+      }
+      // COR(70): once applied, the cached AI scheme must not be re-applied to
+      // the already reorganized snapshot.
+      if (refineSession || lastExecutedOptions?.enableAI) {
+        setAiProcessedCache(null);
       }
       setRefineSession(null);
       setDiffModalOpen(false);

@@ -28,6 +28,7 @@ import { runThemeContrastTests } from "./themeContrast.test";
 import { runDialogLayoutTests } from "./dialogLayout.test";
 import { runA11yTests } from "./a11y.test";
 import { runRuleCoreP2Tests } from "./ruleCoreP2.test";
+import { runStateConfigBackupTests } from "./stateConfigBackup.test";
 import { runRulesUiP2Tests } from "./rulesUiP2.test";
 import { runAiServicesP2Tests } from "./aiServicesP2.test";
 
@@ -66,6 +67,7 @@ let p16 = false;
 let p17 = false;
 let p18 = false;
 let p24 = false;
+let p26 = false;
 runAiPromptPolicyTests()
   .then(() => runAiTaggingVerificationLoopTest())
   .then((ok) => { p11 = ok; })
@@ -92,7 +94,11 @@ runAiPromptPolicyTests()
   })
   .then((ok) => {
     p24 = ok;
-    if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13 && p14 && p15 && p16 && p17 && p18 && p19 && p20 && p21 && p22 && p23 && p24 && p25) {
+    return runStateConfigBackupTests();
+  })
+  .then((ok) => {
+    p26 = ok;
+    if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13 && p14 && p15 && p16 && p17 && p18 && p19 && p20 && p21 && p22 && p23 && p24 && p25 && p26) {
       console.log("\n🎉 ALL TESTS PASSED SUCCESSFULLY!");
       process.exit(0);
     } else {
