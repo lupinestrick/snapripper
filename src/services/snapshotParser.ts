@@ -25,7 +25,6 @@ export function isGroupTab(tab: Partial<SideberyTab>): boolean {
   if (lower.includes("/sidebery/group.html")) return true;
   if (lower.startsWith("about:blank#group")) return true;
   if (lower.startsWith("group:")) return true;
-  if (lower.includes("group.html")) return true;
   return false;
 }
 
@@ -92,7 +91,8 @@ export function parseSnapshot(jsonString: string): ParsedSnapshotResult {
   let idCounter = 1;
 
   // Case A: Sidebery v5 native format with raw.tabs as nested array
-  if (Array.isArray(targetSnapshot.tabs)) {
+  const hadRawTabs = Array.isArray(targetSnapshot.tabs);
+  if (hadRawTabs) {
     // targetSnapshot.tabs is [ [ section0Tabs, section1Tabs, ... ] ] (windows -> sections/panels)
     targetSnapshot.rawTabsFormat = true;
 
@@ -191,8 +191,18 @@ export function parseSnapshot(jsonString: string): ParsedSnapshotResult {
     normalizedWindows["1"] = { tabs: [] };
   }
 
+  // Never retain the raw nested v5 `tabs` array alongside normalized windows:
+  // serializeSnapshot rebuilds v5 tabs from windows when rawTabsFormat is set.
+  const stripRawTabs = (snapshot: any) => {
+    if (!snapshot || typeof snapshot !== "object" || !("tabs" in snapshot)) {
+      return snapshot;
+    }
+    const { tabs: _rawTabs, ...rest } = snapshot;
+    return rest;
+  };
+  const snapshotWithoutRawTabs = stripRawTabs(targetSnapshot);
   const finalSnapshot: SideberySnapshot = {
-    ...targetSnapshot,
+    ...snapshotWithoutRawTabs,
     panels,
     windows: normalizedWindows,
     extensionBaseUrl,
@@ -200,22 +210,34 @@ export function parseSnapshot(jsonString: string): ParsedSnapshotResult {
 
   return {
     snapshot: finalSnapshot,
-    allSnapshots,
+    allSnapshots: allSnapshots.map(stripRawTabs),
     totalTabs,
     totalWindows: Object.keys(normalizedWindows).length,
     warnings,
   };
 }
 
-export function buildTabTree(tabs: SideberyTab[]): TabTreeNode[] {
+export function buildTabTree(tabs: SideberyTab[], warnings?: string[]): TabTreeNode[] {
   if (!tabs || tabs.length === 0) return [];
 
+  const recordWarning = (message: string) => {
+    if (warnings) {
+      warnings.push(message);
+    } else if (typeof console !== "undefined") {
+      console.warn(`[snapshotParser] ${message}`);
+    }
+  };
+
   const nodeMap = new Map<string, TabTreeNode>();
-  const rootNodes: TabTreeNode[] = [];
+  const orderedNodes: TabTreeNode[] = [];
 
   for (const tab of tabs) {
     const stringId = String(tab.id);
-    nodeMap.set(stringId, {
+    if (nodeMap.has(stringId)) {
+      recordWarning(`检测到重复的标签 ID "${stringId}"，已保留首个标签并忽略后续重复项`);
+      continue;
+    }
+    const node: TabTreeNode = {
       id: stringId,
       tab,
       children: [],
@@ -223,22 +245,77 @@ export function buildTabTree(tabs: SideberyTab[]): TabTreeNode[] {
       isPinned: !!tab.pinned,
       isExempt: isExemptUrl(tab.url, tab.pinned),
       isGroup: isGroupTab(tab),
-    });
+    };
+    nodeMap.set(stringId, node);
+    orderedNodes.push(node);
   }
 
-  for (const tab of tabs) {
-    const stringId = String(tab.id);
-    const node = nodeMap.get(stringId)!;
-    const parentId = tab.parentId != null && tab.parentId !== -1 && tab.parentId !== "-1" ? String(tab.parentId) : null;
+  const parentOf = new Map<TabTreeNode, TabTreeNode | null>();
+  for (const node of orderedNodes) {
+    const rawParent = node.tab.parentId;
+    const parentId =
+      rawParent !== undefined && rawParent !== null && rawParent !== -1 && rawParent !== "-1"
+        ? String(rawParent)
+        : null;
+    if (!parentId) {
+      parentOf.set(node, null);
+      continue;
+    }
+    if (parentId === node.id) {
+      recordWarning(`标签 "${node.id}" 的 parentId 指向自身，已提升为根节点`);
+      parentOf.set(node, null);
+      continue;
+    }
+    parentOf.set(node, nodeMap.get(parentId) ?? null);
+  }
 
-    if (parentId && nodeMap.has(parentId)) {
-      const parentNode = nodeMap.get(parentId)!;
-      node.depth = parentNode.depth + 1;
+  // Detect ancestor cycles (A -> B -> A) and promote every node in the cycle
+  // to a root so no subtree silently disappears from the tree.
+  const cycleNodes = new Set<TabTreeNode>();
+  const visitState = new Map<TabTreeNode, 1 | 2>();
+  for (const start of orderedNodes) {
+    if (visitState.get(start) === 2) continue;
+    const path: TabTreeNode[] = [];
+    let cursor: TabTreeNode | null = start;
+    while (cursor && visitState.get(cursor) !== 2) {
+      if (visitState.get(cursor) === 1) {
+        const cycleStart = path.indexOf(cursor);
+        for (let i = cycleStart; i < path.length; i++) {
+          cycleNodes.add(path[i]);
+        }
+        break;
+      }
+      visitState.set(cursor, 1);
+      path.push(cursor);
+      cursor = parentOf.get(cursor) ?? null;
+    }
+    for (const node of path) visitState.set(node, 2);
+  }
+
+  for (const node of cycleNodes) {
+    parentOf.set(node, null);
+    node.tab = { ...node.tab, parentId: -1, lvl: 0 };
+    node.depth = 0;
+    recordWarning(`标签 "${node.id}" 处于 parentId 循环中，已提升为根节点`);
+  }
+
+  const rootNodes: TabTreeNode[] = [];
+  for (const node of orderedNodes) {
+    const parentNode = parentOf.get(node) ?? null;
+    if (parentNode) {
       parentNode.children.push(node);
     } else {
       rootNodes.push(node);
     }
   }
+
+  const assignDepth = (nodes: TabTreeNode[], depth: number) => {
+    for (const node of nodes) {
+      node.depth = depth;
+      if (node.children.length > 0) assignDepth(node.children, depth + 1);
+    }
+  };
+  assignDepth(rootNodes, 0);
 
   return rootNodes;
 }

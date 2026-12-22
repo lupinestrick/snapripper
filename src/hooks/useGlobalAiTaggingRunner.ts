@@ -74,6 +74,7 @@ export function useGlobalAiTaggingRunner(source: AITaggingTaskSource, active = t
         mode: incremental ? "incremental" : "full",
         source,
         onUsage: (u) => recordAIUsage(u),
+        getUsageStats: () => useConfigStore.getState().aiUsageStats,
       });
       if (!result) return;
       const verifyNote =
@@ -92,6 +93,8 @@ export function useGlobalAiTaggingRunner(source: AITaggingTaskSource, active = t
     } catch (err: any) {
       if (err?.name === "AbortError") {
         toast.info("已中止 AI 打标");
+      } else if (err?.name === "AILimitError") {
+        toast.warning(err?.message || "已达到今日 AI 调用限额，已中止打标");
       } else {
         toast.error(`AI 打标失败: ${err?.message || "请求异常"}`);
       }

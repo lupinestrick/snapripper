@@ -22,6 +22,7 @@ import {
   AIMergeCategorySummary,
 } from "@/types/ai";
 import { extractDomain, isExemptUrl } from "@/utils/urlHelper";
+import { isTabEligibleForRules, type RuleEligibilityOptions } from "./ruleEngine";
 import {
   AIChatTurn,
   AICallOptions,
@@ -462,9 +463,16 @@ export async function splitClusterWithAI(
 export function extractOutlineFromResponse(rawResponse: string): {
   outline?: SchemeOutline;
   cleanedText: string;
+  parseFailed?: boolean;
 } {
   let cleanedText = rawResponse.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
-  const parsed = extractAndParseJSON(rawResponse);
+  let parsed: any;
+  let parseFailed = false;
+  try {
+    parsed = extractAndParseJSON(rawResponse);
+  } catch {
+    parseFailed = true;
+  }
   const rawList: any[] = Array.isArray(parsed)
     ? parsed
     : Array.isArray(parsed?.categories)
@@ -482,7 +490,7 @@ export function extractOutlineFromResponse(rawResponse: string): {
     .filter((c) => c.name.length > 0);
 
   if (categories.length === 0) {
-    return { cleanedText };
+    return { cleanedText, parseFailed };
   }
 
   cleanedText = cleanedText.replace(/```(?:json)?[\s\S]*?```/gi, "").trim();
@@ -492,6 +500,7 @@ export function extractOutlineFromResponse(rawResponse: string): {
       notes: parsed && !Array.isArray(parsed) && parsed.notes ? String(parsed.notes).trim() : undefined,
     },
     cleanedText,
+    parseFailed: false,
   };
 }
 
@@ -577,9 +586,15 @@ ${clusterDigest}`;
       },
     }
   );
-  const { outline, cleanedText } = extractOutlineFromResponse(rawResponse);
+  const { outline, cleanedText, parseFailed } = extractOutlineFromResponse(rawResponse);
   return {
-    text: cleanedText || (options?.previousOutline ? "已按你的要求更新分类大纲，请确认或继续调整：" : "已生成分类大纲，请确认或调整后映射全量微簇："),
+    text:
+      cleanedText ||
+      (parseFailed
+        ? "AI 回复未能解析为有效的大纲 JSON，请重试或调整提示后重试。"
+        : options?.previousOutline
+          ? "已按你的要求更新分类大纲，请确认或继续调整："
+          : "已生成分类大纲，请确认或调整后映射全量微簇："),
     outline,
     reasoning: capturedReasoning || undefined,
   };
@@ -591,9 +606,16 @@ export function extractGrillRoundFromResponse(
 ): {
   grillRound: ArchitectGrillRound;
   cleanedText: string;
+  parseFailed?: boolean;
 } {
   let cleanedText = rawResponse.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
-  const parsed = extractAndParseJSON(rawResponse);
+  let parsed: any;
+  let parseFailed = false;
+  try {
+    parsed = extractAndParseJSON(rawResponse);
+  } catch {
+    parseFailed = true;
+  }
 
   const normalizeOptions = (rawOpts: any[], qId: string): ArchitectGrillOption[] => {
     if (!Array.isArray(rawOpts)) return [];
@@ -689,6 +711,7 @@ export function extractGrillRoundFromResponse(
       ...(suggestedSkeleton ? { suggestedSkeleton } : {}),
     },
     cleanedText,
+    parseFailed,
   };
 }
 
@@ -742,9 +765,18 @@ export async function sendArchitectDiagnosisRequest(
     turns,
     options
   );
-  const { grillRound, cleanedText } = extractGrillRoundFromResponse(rawResponse, options?.round ?? 1);
+  const { grillRound, cleanedText, parseFailed } = extractGrillRoundFromResponse(
+    rawResponse,
+    options?.round ?? 1
+  );
   return {
-    text: cleanedText || (grillRound.done ? grillRound.summary || "边界已对齐，可以开始生成方案。" : "请确认以下问题："),
+    text:
+      cleanedText ||
+      (parseFailed
+        ? "AI 回复未能解析为有效的诊断 JSON，请重试。"
+        : grillRound.done
+          ? grillRound.summary || "边界已对齐，可以开始生成方案。"
+          : "请确认以下问题："),
     chips: [],
     grillRound,
   };
@@ -1025,12 +1057,20 @@ export function applySchemeToSnapshot(
     clusterReport?: ClusterCompressionReport;
     tabTags?: Record<string, string[]>;
     autoCleanEmptyGroups?: boolean;
+    exemptPinned?: boolean;
+    exemptInternalPages?: boolean;
   }
 ): AIProcessedCache {
   const primaryWinId = Object.keys(rawSnapshot.windows)[0] || "1";
   const tabs = rawSnapshot.windows[primaryWinId]?.tabs || [];
   const lockedPanels = new Set(options?.clusterReport?.excludedPanelIds);
-  const nonExemptTabs = tabs.filter(t => !isExemptUrl(t.url, t.pinned) && !lockedPanels.has(t.panelId || "main"));
+  const eligibility: RuleEligibilityOptions = {
+    exemptPinned: options?.exemptPinned ?? true,
+    exemptInternalPages: options?.exemptInternalPages ?? true,
+  };
+  const nonExemptTabs = tabs.filter(
+    (t) => isTabEligibleForRules(t, eligibility) && !lockedPanels.has(t.panelId || "main")
+  );
 
   const targetMode = options?.targetMode || scheme.targetMode || "tree";
   const crossPanelMerge = options?.crossPanelMerge ?? true;
@@ -1072,7 +1112,9 @@ export function applySchemeToSnapshot(
           tabs,
           rawSnapshot.panels,
           scheme.granularity || "balanced",
-          options?.tabTags
+          options?.tabTags,
+          undefined,
+          eligibility
         )
       : undefined);
 
@@ -1269,11 +1311,12 @@ function isClusterCompressionReport(
 export function getFallbackSchemes(
   tabs: SideberyTab[],
   panelsOrReport?: Record<string, SideberyPanel> | ClusterCompressionReport,
-  granularity: ClusterGranularity = "balanced"
+  granularity: ClusterGranularity = "balanced",
+  eligibility?: RuleEligibilityOptions
 ): ReorganizationScheme[] {
   const report: ClusterCompressionReport = isClusterCompressionReport(panelsOrReport)
     ? panelsOrReport
-    : clusterSnapshotTabs(tabs, panelsOrReport, granularity);
+    : clusterSnapshotTabs(tabs, panelsOrReport, granularity, undefined, undefined, eligibility);
 
   const clusters = report.clusters;
   if (clusters.length === 0) {
@@ -1308,8 +1351,8 @@ export function getFallbackSchemes(
 
   if (remainingClusters.length > 0) {
     schemeACategories.push({
-      name: "🗂️ 其他长尾与零散专题",
-      description: `聚合剩余 ${remainingClusters.length} 个小微簇，便于集中断舍离`,
+      name: "🗂️ 其他未单独成类的微簇",
+      description: `汇总主题证据不足或尚未单独成类的 ${remainingClusters.length} 个微簇，集中查看后再决定去向`,
       clusterIds: remainingClusters.map((c) => c.id),
       matchDomains: [],
       matchKeywords: [],
@@ -1366,8 +1409,8 @@ export function getFallbackSchemes(
     const secondaryTopics = topicClusters.slice(mid);
 
     schemeCCategories.push({
-      name: "📁 [折叠] 高频核心站点组",
-      description: `收纳频率最高的 ${primaryTopics.length} 个域名/主题簇`,
+      name: "📁 [折叠] 核心站点与主题组",
+      description: `收纳 ${primaryTopics.length} 个主要域名/主题簇`,
       clusterIds: primaryTopics.map((c) => c.id),
       matchDomains: Array.from(new Set(primaryTopics.flatMap((c) => c.domains))).slice(0, 5),
       matchKeywords: [],
@@ -1389,8 +1432,8 @@ export function getFallbackSchemes(
   }
   if (tailClusters.length > 0) {
     schemeCCategories.push({
-      name: "📥 [折叠] 零散长尾待清区",
-      description: "集中待筛选或待关闭的孤立页，随时一键释放内存",
+      name: "📥 [折叠] 主题待确认散页",
+      description: "主题证据不足或未归入其他分类的散页，集中查看后再决定去向",
       clusterIds: tailClusters.map((c) => c.id),
       matchDomains: [],
       matchKeywords: [],
@@ -1402,8 +1445,8 @@ export function getFallbackSchemes(
   return [
     {
       id: "scheme_cluster_topics",
-      name: "方案 A：高频微簇主题聚合架构",
-      strategy: `基于本地预聚类压缩出的 ${clusters.length} 个微簇（100% 覆盖 ${report.nonExemptCount} 个非豁免标签），将核心专题独立分组并收拢长尾`,
+      name: "方案 A：微簇主题聚合架构",
+      strategy: `基于本地预聚类压缩出的 ${clusters.length} 个微簇（100% 覆盖 ${report.nonExemptCount} 个非豁免标签），将主要微簇独立分组，其余微簇汇总为一组`,
       tags: ["100%覆盖", "零盲区推荐", "专题清晰"],
       granularity: report.granularity,
       categories: schemeACategories,
@@ -1414,7 +1457,7 @@ export function getFallbackSchemes(
     {
       id: "scheme_panel_topology",
       name: "方案 B：面板拓扑均衡重构架构",
-      strategy: "尊重现有面板划分并收敛散落标签，消除碎片化孤岛，适合多工作区协同",
+      strategy: "尊重现有面板划分并收拢散落标签，适合多工作区协同",
       tags: ["面板模式", "拓扑整理", "不破坏习惯"],
       granularity: report.granularity,
       categories: schemeBCategories,

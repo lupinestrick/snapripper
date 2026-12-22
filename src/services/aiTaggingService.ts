@@ -1,10 +1,12 @@
 import { AI_EVIDENCE_POLICY } from "@/constants/aiPrompts";
 import { SideberyTab } from "@/types/sidebery";
-import { AIConfig, AITaggingConfig, ClusterCompressionReport } from "@/types/ai";
+import { AICallSettings, AIConfig, AITaggingConfig, AIUsageStats, ClusterCompressionReport } from "@/types/ai";
 import { isGroupTab } from "./snapshotParser";
 import { extractDomain, isExemptUrl } from "@/utils/urlHelper";
 import {
   abortableDelay,
+  checkAICallLimits,
+  resolveCallSettings,
   sendAIConversationRequest,
   extractAndParseJSON,
   AICallOptions,
@@ -596,6 +598,8 @@ export async function runBatchTabTagging(
     anchorVocabulary?: string[];
     clusterHintsByTabId?: Record<string, string>;
     verifyLowConfidenceTags?: boolean;
+    /** Reads persisted daily usage (e.g. from config store) so mid-run limits include prior calls. */
+    getUsageStats?: () => AIUsageStats | undefined;
   }
 ): Promise<TabTaggingResult> {
   const batches = chunkTabsForTagging(tabs, taggingConfig, {
@@ -626,6 +630,47 @@ export async function runBatchTabTagging(
   let failedTabs = 0;
   let uncoveredTabs = 0;
 
+  // Daily call/token limits are re-checked before every batch and verification request.
+  const limitSettings: AICallSettings = {
+    ...resolveCallSettings(aiConfig, "light"),
+    minIntervalSeconds: 0,
+  };
+  const now = new Date();
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
+    now.getDate()
+  ).padStart(2, "0")}`;
+  const baselineUsage = options?.getUsageStats?.();
+  const baselineSameDay = baselineUsage?.date === todayKey;
+  let runCallCount = 0;
+  let runPromptTokens = 0;
+  let runCompletionTokens = 0;
+  const assertWithinCallLimits = () => {
+    const usage: AIUsageStats = {
+      date: todayKey,
+      callsToday: (baselineSameDay ? baselineUsage!.callsToday : 0) + runCallCount,
+      totalCalls: (baselineSameDay ? baselineUsage!.totalCalls : 0) + runCallCount,
+      promptTokensToday: (baselineSameDay ? baselineUsage!.promptTokensToday : 0) + runPromptTokens,
+      completionTokensToday:
+        (baselineSameDay ? baselineUsage!.completionTokensToday : 0) + runCompletionTokens,
+    };
+    const limit = checkAICallLimits(limitSettings, usage);
+    if (!limit.ok) {
+      const err = new Error(
+        `AI 打标已中止：${limit.reason || "已达到今日调用或 Token 限额，请稍后重试"}`
+      );
+      err.name = "AILimitError";
+      throw err;
+    }
+  };
+  const trackedOptions: AICallOptions = {
+    ...options,
+    onUsage: (u) => {
+      runPromptTokens += Number(u?.promptTokens) || 0;
+      runCompletionTokens += Number(u?.completionTokens) || 0;
+      options?.onUsage?.(u);
+    },
+  };
+
   if (batches.length === 0) {
     return {
       tabTags: mergedTags,
@@ -645,6 +690,7 @@ export async function runBatchTabTagging(
     if (options?.signal?.aborted) {
       throw new DOMException("Aborted", "AbortError");
     }
+    assertWithinCallLimits();
     const batchIntervalMs =
       idx > 0
         ? Math.min(Math.max(Number(aiConfig.callSettings?.minIntervalSeconds ?? 0), 0), 10) * 1000
@@ -662,11 +708,12 @@ export async function runBatchTabTagging(
     );
 
     try {
+      runCallCount += 1;
       const raw = await sendAIConversationRequest(
         aiConfig,
         systemPrompt,
         [{ role: "user", content: userPrompt }],
-        { ...options, taskKind: "light" }
+        { ...trackedOptions, taskKind: "light" }
       );
       const parsedBatch = parseTaggingBatchResponseDetailed(raw, validIds, {
         ...taggingConfig,
@@ -765,6 +812,7 @@ export async function runBatchTabTagging(
         if (options?.signal?.aborted) {
           throw new DOMException("Aborted", "AbortError");
         }
+        assertWithinCallLimits();
         const verifyIntervalMs =
           Math.min(Math.max(Number(aiConfig.callSettings?.minIntervalSeconds ?? 0), 0), 10) * 1000;
         if (verifyIntervalMs > 0) {
@@ -792,11 +840,12 @@ export async function runBatchTabTagging(
             taggingConfig,
             dynamicVocab
           );
+          runCallCount += 1;
           const raw = await sendAIConversationRequest(
             aiConfig,
             systemPrompt,
             [{ role: "user", content: userPrompt }],
-            { ...options, taskKind: "light" }
+            { ...trackedOptions, taskKind: "light" }
           );
           const parsedVerify = parseTaggingBatchResponseDetailed(raw, validVerifyIds, {
             ...taggingConfig,

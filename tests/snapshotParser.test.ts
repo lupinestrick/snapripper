@@ -1,4 +1,10 @@
-import { parseSnapshot, buildTabTree, flattenTabTree, serializeSnapshot } from "../src/services/snapshotParser";
+import {
+  parseSnapshot,
+  buildTabTree,
+  flattenTabTree,
+  serializeSnapshot,
+  isGroupTab,
+} from "../src/services/snapshotParser";
 import { MOCK_SIDEBERY_SNAPSHOT } from "../src/utils/mockSnapshot";
 
 export function runSnapshotParserTests() {
@@ -57,6 +63,106 @@ export function runSnapshotParserTests() {
       !exportedV5.windows &&
       !exportedV5.rawTabsFormat,
     "serializeSnapshot exports edited v5 tabs and strips internal windows/rawTabsFormat"
+  );
+
+  // --- Ticket 14 regressions ---
+
+  // COR(32): ordinary web URLs containing group.html are not group tabs.
+  assert(
+    isGroupTab({ url: "https://example.com/group.html" }) === false &&
+      isGroupTab({ url: "https://example.com/docs/group.html?x=1" }) === false,
+    "isGroupTab ignores ordinary web URLs containing group.html"
+  );
+  assert(
+    isGroupTab({ url: "moz-extension://abc/sidebery/group.html#Dev" }) === true &&
+      isGroupTab({ url: "about:blank#group" }) === true &&
+      isGroupTab({ url: "group:dev" }) === true &&
+      isGroupTab({ url: "https://example.com/", isGroup: true }) === true,
+    "isGroupTab accepts explicit Sidebery group markers"
+  );
+  const plainGroupHtmlParsed = parseSnapshot(
+    JSON.stringify({
+      windows: {
+        "1": {
+          tabs: [
+            { id: 1, panelId: "main", parentId: -1, lvl: 0, title: "Group How-To", url: "https://example.com/group.html" },
+          ],
+        },
+      },
+    })
+  ).snapshot.windows["1"].tabs[0];
+  assert(
+    plainGroupHtmlParsed.isGroup === false && plainGroupHtmlParsed.title === "Group How-To",
+    "parseSnapshot does not treat ordinary group.html web pages as group tabs"
+  );
+
+  // COR(73): duplicate ids keep the first node and warn; parent cycles become roots.
+  const dupIdWarnings: string[] = [];
+  const dupIdTree = buildTabTree(
+    [
+      { id: 1, panelId: "main", parentId: -1, lvl: 0, title: "First", url: "https://first.example/" },
+      { id: 1, panelId: "main", parentId: -1, lvl: 0, title: "Second", url: "https://second.example/" },
+      { id: 2, panelId: "main", parentId: 1, lvl: 1, title: "Child", url: "https://child.example/" },
+    ] as any,
+    dupIdWarnings
+  );
+  const dupIdFlat = flattenTabTree(dupIdTree);
+  assert(
+    dupIdFlat.length === 2 &&
+      dupIdFlat.filter((t) => String(t.id) === "1").length === 1 &&
+      dupIdFlat.find((t) => String(t.id) === "1")?.url === "https://first.example/" &&
+      String(dupIdFlat.find((t) => String(t.id) === "2")?.parentId) === "1" &&
+      dupIdWarnings.length >= 1,
+    "buildTabTree keeps the first duplicate id, attaches children once, and records a warning"
+  );
+
+  const cycleWarnings: string[] = [];
+  const cycleTree = buildTabTree(
+    [
+      { id: 11, panelId: "main", parentId: 11, lvl: 3, title: "Self", url: "https://self.example/" },
+      { id: 21, panelId: "main", parentId: 22, lvl: 2, title: "A", url: "https://a.example/" },
+      { id: 22, panelId: "main", parentId: 21, lvl: 2, title: "B", url: "https://b.example/" },
+      { id: 23, panelId: "main", parentId: 21, lvl: 3, title: "C", url: "https://c.example/" },
+      { id: 24, panelId: "main", parentId: 23, lvl: 4, title: "D", url: "https://d.example/" },
+    ] as any,
+    cycleWarnings
+  );
+  const cycleFlat = flattenTabTree(cycleTree);
+  const selfNode = cycleFlat.find((t) => String(t.id) === "11");
+  const aNode = cycleFlat.find((t) => String(t.id) === "21");
+  const bNode = cycleFlat.find((t) => String(t.id) === "22");
+  const cNode = cycleFlat.find((t) => String(t.id) === "23");
+  const dNode = cycleFlat.find((t) => String(t.id) === "24");
+  assert(
+    cycleFlat.length === 5 &&
+      selfNode?.parentId === -1 &&
+      selfNode?.lvl === 0 &&
+      aNode?.parentId === -1 &&
+      aNode?.lvl === 0 &&
+      bNode?.parentId === -1 &&
+      bNode?.lvl === 0 &&
+      String(cNode?.parentId) === "21" &&
+      cNode?.lvl === 1 &&
+      String(dNode?.parentId) === "23" &&
+      dNode?.lvl === 2 &&
+      cycleWarnings.length >= 2,
+    "buildTabTree promotes self-referencing and ancestor-cycle tabs to roots without dropping tabs"
+  );
+
+  // PFM(10): parsed snapshot must not retain the raw v5 nested tabs array.
+  const v5Result = parseSnapshot(v5Input);
+  assert(
+    v5Result.snapshot.rawTabsFormat === true &&
+      !Object.prototype.hasOwnProperty.call(v5Result.snapshot, "tabs") &&
+      v5Result.snapshot.windows["1"].tabs.length === 1 &&
+      v5Result.snapshot.windows["1"].tabs[0].url === "https://old.example.com",
+    "parseSnapshot strips raw v5 tabs while keeping normalized windows and rawTabsFormat"
+  );
+  assert(
+    (v5Result.allSnapshots || []).every(
+      (s: any) => !Object.prototype.hasOwnProperty.call(s, "tabs")
+    ),
+    "parseSnapshot does not retain raw v5 tabs in allSnapshots"
   );
 
   console.log(`Snapshot Parser Tests Completed: ${passed} passed, ${failed} failed.\n`);
