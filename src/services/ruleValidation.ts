@@ -19,9 +19,20 @@ export interface RuleValidationResult {
 }
 
 export type RuleImportMode = "merge" | "replace";
+/**
+ * 解析后的规则导入设置：仅包含文件中显式提供的全局设置字段，
+ * 便于替换导入时保留用户当前未在文件里出现的设置。
+ */
+export type ParsedRulesSettings = Pick<RulesSettings, "rules"> &
+  Partial<
+    Pick<
+      RulesSettings,
+      "treatExistingGroupsAsUnit" | "defaultMinThreshold" | "crossPanelMerge" | "createGroupTabs"
+    >
+  >;
 export interface RuleImportResult {
   valid: boolean;
-  settings?: RulesSettings;
+  settings?: ParsedRulesSettings;
   issues: RuleValidationIssue[];
 }
 
@@ -37,7 +48,7 @@ const isPositiveInteger = (value: unknown): value is number =>
 /** Hardening limits for imported rules (defense against abusive/huge files). */
 export const MAX_RULES_COUNT = 2000;
 export const MAX_CONDITIONS_PER_RULE = 50;
-export const MAX_REGEX_LENGTH = 1000;
+export const MAX_REGEX_LENGTH = 200;
 export const MAX_MIN_THRESHOLD = 100;
 export const MAX_TARGET_PANEL_NAME_LENGTH = 120;
 export const MAX_RULE_NAME_LENGTH = 200;
@@ -57,6 +68,141 @@ const SETTING_KEYS = new Set([
   "treatExistingGroupsAsUnit", "defaultMinThreshold", "crossPanelMerge", "createGroupTabs",
 ]);
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{3}$|^#[0-9a-fA-F]{6}$/;
+const BACKREFERENCE_PATTERN = /\\(?:[1-9]\d*|k<[^>]*>)/;
+const QUANTIFIER_BRACES_PATTERN = /^\{\d+(?:,\d*)?\}/;
+
+interface RegexGroupFrame {
+  hasQuantifier: boolean;
+  hasAlternation: boolean;
+  branches: string[];
+  current: string;
+}
+
+function readRegexQuantifier(
+  pattern: string,
+  pos: number
+): { end: number; quantifier: string } | null {
+  const ch = pattern[pos];
+  if (ch === "*" || ch === "+" || ch === "?") {
+    return { end: pos + 1, quantifier: ch };
+  }
+  if (ch === "{") {
+    const match = QUANTIFIER_BRACES_PATTERN.exec(pattern.slice(pos));
+    if (match) return { end: pos + match[0].length, quantifier: match[0] };
+  }
+  return null;
+}
+
+/**
+ * 启发式识别高风险（易灾难性回溯）正则：反向引用、嵌套量词、量词作用于
+ * 存在前缀/重复歧义的分支组（如 (a|aa)+）。普通模式（^/docs、(foo|bar)+）放行。
+ */
+export function isUnsafeRegexPattern(pattern: string): boolean {
+  if (!pattern) return false;
+  if (BACKREFERENCE_PATTERN.test(pattern)) return true;
+
+  const stack: RegexGroupFrame[] = [];
+  let inClass = false;
+  let escaped = false;
+  let i = 0;
+
+  while (i < pattern.length) {
+    const ch = pattern[i];
+    if (escaped) {
+      if (stack.length) stack[stack.length - 1].current += ch;
+      escaped = false;
+      i++;
+      continue;
+    }
+    if (ch === "\\") {
+      escaped = true;
+      if (stack.length) stack[stack.length - 1].current += ch;
+      i++;
+      continue;
+    }
+    if (inClass) {
+      if (ch === "]") inClass = false;
+      if (stack.length) stack[stack.length - 1].current += ch;
+      i++;
+      continue;
+    }
+    if (ch === "[") {
+      inClass = true;
+      if (stack.length) stack[stack.length - 1].current += ch;
+      i++;
+      continue;
+    }
+    if (ch === "(") {
+      // Skip group header prefixes: (?: (?= (?! (?<= (?<! (?<name>
+      let headerEnd = i + 1;
+      if (pattern[i + 1] === "?") {
+        if (pattern[i + 2] === ":" || pattern[i + 2] === "=" || pattern[i + 2] === "!") {
+          headerEnd = i + 3;
+        } else if (pattern[i + 2] === "<" && (pattern[i + 3] === "=" || pattern[i + 3] === "!")) {
+          headerEnd = i + 4;
+        } else if (pattern[i + 2] === "<") {
+          const close = pattern.indexOf(">", i + 3);
+          headerEnd = close === -1 ? i + 2 : close + 1;
+        } else {
+          headerEnd = i + 2;
+        }
+      }
+      stack.push({ hasQuantifier: false, hasAlternation: false, branches: [], current: "" });
+      i = headerEnd;
+      continue;
+    }
+    if (ch === "|") {
+      if (stack.length) {
+        const frame = stack[stack.length - 1];
+        frame.hasAlternation = true;
+        frame.branches.push(frame.current);
+        frame.current = "";
+      }
+      i++;
+      continue;
+    }
+    if (ch === ")") {
+      const frame = stack.pop();
+      if (!frame) {
+        i++;
+        continue;
+      }
+      if (frame.hasAlternation) frame.branches.push(frame.current);
+      const quantifier = readRegexQuantifier(pattern, i + 1);
+      const isQuantified = Boolean(quantifier);
+      if (isQuantified && frame.hasQuantifier) return true;
+      if (isQuantified && frame.hasAlternation) {
+        for (let a = 0; a < frame.branches.length; a++) {
+          for (let b = 0; b < frame.branches.length; b++) {
+            if (a === b) continue;
+            const left = frame.branches[a];
+            const right = frame.branches[b];
+            if (left.length > 0 && right.startsWith(left)) return true;
+          }
+        }
+      }
+      const parent = stack[stack.length - 1];
+      if (parent) {
+        if (frame.hasQuantifier || isQuantified) parent.hasQuantifier = true;
+        parent.current += `(${frame.current})${quantifier?.quantifier ?? ""}`;
+      }
+      i = quantifier ? quantifier.end : i + 1;
+      continue;
+    }
+    const quantifier = readRegexQuantifier(pattern, i);
+    if (quantifier) {
+      if (stack.length) {
+        stack[stack.length - 1].hasQuantifier = true;
+        stack[stack.length - 1].current += quantifier.quantifier;
+      }
+      i = quantifier.end;
+      continue;
+    }
+    if (stack.length) stack[stack.length - 1].current += ch;
+    i++;
+  }
+  return false;
+}
 
 export function getRuleValidationContext(snapshot?: SideberySnapshot | null): RuleValidationContext {
   if (!snapshot) return {};
@@ -157,10 +303,13 @@ export function validateRules(input: unknown, context: RuleValidationContext = {
           add(`${cPath}.value`, `条件值过长（上限 ${MAX_CONDITION_VALUE_LENGTH} 字符）`);
         }
         if (condition.operator === "regex" && typeof condition.value === "string") {
-          if (condition.value.trim().length > MAX_REGEX_LENGTH) {
+          const pattern = condition.value.trim();
+          if (pattern.length > MAX_REGEX_LENGTH) {
             add(`${cPath}.value`, `正则表达式过长（上限 ${MAX_REGEX_LENGTH} 字符）`);
+          } else if (isUnsafeRegexPattern(pattern)) {
+            add(`${cPath}.value`, "正则表达式包含高风险模式（如嵌套量词、反向引用或歧义分支），请简化后再试");
           } else {
-            try { new RegExp(condition.value.trim(), "i"); }
+            try { new RegExp(pattern, "i"); }
             catch { add(`${cPath}.value`, "正则表达式无效"); }
           }
         }
@@ -253,17 +402,35 @@ export function parseRulesImport(json: string, context: RuleValidationContext = 
   if (issues.some(i => i.severity === "error")) return { valid: false, issues };
   return { valid: true, issues, settings: {
     rules: result.rules,
-    treatExistingGroupsAsUnit: (source.treatExistingGroupsAsUnit as boolean | undefined) ?? true,
-    defaultMinThreshold: (source.defaultMinThreshold as number | undefined) ?? 2,
+    ...(source.treatExistingGroupsAsUnit !== undefined ? { treatExistingGroupsAsUnit: source.treatExistingGroupsAsUnit as boolean } : {}),
+    ...(source.defaultMinThreshold !== undefined ? { defaultMinThreshold: source.defaultMinThreshold as number } : {}),
     ...(source.crossPanelMerge !== undefined ? { crossPanelMerge: source.crossPanelMerge as boolean } : {}),
     ...(source.createGroupTabs !== undefined ? { createGroupTabs: source.createGroupTabs as boolean } : {}),
   } };
 }
 
-export function prepareRulesImport(current: RulesSettings, imported: RulesSettings, mode: RuleImportMode) {
+export function prepareRulesImport(
+  current: RulesSettings,
+  imported: ParsedRulesSettings,
+  mode: RuleImportMode
+): { settings: RulesSettings; addedCount: number; skippedCount: number } {
   const ids = new Set(current.rules.map(rule => rule.id));
   const additions = imported.rules.filter(rule => !ids.has(rule.id));
-  return mode === "merge"
-    ? { settings: { ...current, rules: [...current.rules, ...additions] }, addedCount: additions.length, skippedCount: imported.rules.length - additions.length }
-    : { settings: { ...current, ...imported }, addedCount: imported.rules.length, skippedCount: 0 };
+  if (mode === "merge") {
+    return {
+      settings: { ...current, rules: [...current.rules, ...additions] },
+      addedCount: additions.length,
+      skippedCount: imported.rules.length - additions.length,
+    };
+  }
+  const settings: RulesSettings = {
+    ...current,
+    rules: imported.rules,
+    treatExistingGroupsAsUnit:
+      imported.treatExistingGroupsAsUnit ?? current.treatExistingGroupsAsUnit,
+    defaultMinThreshold: imported.defaultMinThreshold ?? current.defaultMinThreshold,
+    ...(imported.crossPanelMerge !== undefined ? { crossPanelMerge: imported.crossPanelMerge } : {}),
+    ...(imported.createGroupTabs !== undefined ? { createGroupTabs: imported.createGroupTabs } : {}),
+  };
+  return { settings, addedCount: imported.rules.length, skippedCount: 0 };
 }

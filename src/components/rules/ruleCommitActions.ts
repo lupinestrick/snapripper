@@ -179,7 +179,11 @@ export function getRuleFieldErrors(
     const rel = issue.path.slice("rules[0].".length);
     return pathPrefixes.some(
       (prefix) =>
-        rel === prefix || rel.startsWith(`${prefix}.`) || rel.startsWith(`${prefix}[`)
+        rel === prefix ||
+        rel.startsWith(`${prefix}.`) ||
+        rel.startsWith(`${prefix}[`) ||
+        // Array-level errors (e.g. condition count limit) block edits within that array.
+        (prefix.startsWith(`${rel}[`) && rel.length > 0)
     );
   });
 }
@@ -356,12 +360,15 @@ export function commitRuleExcludeDomain(
   const base = cleanRuleForCommit(target);
   if (base.matchMode !== "all") return null;
   const existing = base.conditions || [];
-  const alreadyExcluded = existing.some(
-    (cond) =>
-      cond.field === "domain" &&
-      (cond.operator === "notContains" || cond.operator === "notEquals") &&
-      (cond.value || "").trim().toLowerCase() === domainValue.toLowerCase()
-  );
+  const targetDomain = domainValue.toLowerCase();
+  const alreadyExcluded = existing.some((cond) => {
+    if (cond.field !== "domain") return false;
+    const value = (cond.value || "").trim().toLowerCase();
+    if (!value) return false;
+    if (cond.operator === "notContains") return targetDomain.includes(value);
+    if (cond.operator === "notEquals") return targetDomain === value;
+    return false;
+  });
   if (alreadyExcluded) return null;
   const updated: CategorizationRule = {
     ...base,
