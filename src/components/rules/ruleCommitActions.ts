@@ -188,10 +188,35 @@ function getRulesSettings(): RulesSettings {
   return useConfigStore.getState().rulesSettings;
 }
 
-export function commitRuleReplace(nextRule: CategorizationRule, label: string): boolean {
+/** Validate a candidate rule set before it enters the undo stack. */
+export function validateRuleCommit(
+  rules: CategorizationRule[],
+  context: RuleValidationContext = {}
+): { valid: boolean; error?: string } {
+  const result = validateRules(rules, { ...context, requireIds: true });
+  if (result.valid) return { valid: true };
+  return {
+    valid: false,
+    error: result.issues.find((issue) => issue.severity === "error")?.message || "规则校验失败",
+  };
+}
+
+function isValidRuleCommit(
+  rules: CategorizationRule[],
+  context: RuleValidationContext = {}
+): boolean {
+  return validateRuleCommit(rules, context).valid;
+}
+
+export function commitRuleReplace(
+  nextRule: CategorizationRule,
+  label: string,
+  context: RuleValidationContext = {}
+): boolean {
   if (!nextRule || !nextRule.id) return false;
   const settings = getRulesSettings();
   if (!settings.rules.some((r) => r.id === nextRule.id)) return false;
+  if (!isValidRuleCommit([nextRule], context)) return false;
   const next: RulesSettings = {
     ...settings,
     rules: settings.rules.map((r) => (r.id === nextRule.id ? nextRule : r)),
@@ -201,7 +226,8 @@ export function commitRuleReplace(nextRule: CategorizationRule, label: string): 
 
 export function commitRuleAdd(
   rule: Omit<CategorizationRule, "id"> | CategorizationRule,
-  label: string
+  label: string,
+  context: RuleValidationContext = {}
 ): CategorizationRule | null {
   if (!rule) return null;
   const settings = getRulesSettings();
@@ -211,6 +237,7 @@ export function commitRuleAdd(
     id: existingId || createRuleId("rule"),
   } as CategorizationRule;
   if (settings.rules.some((r) => r.id === newRule.id)) return null;
+  if (!isValidRuleCommit([newRule], context)) return null;
   const next: RulesSettings = {
     ...settings,
     rules: [...settings.rules, newRule],
@@ -269,7 +296,10 @@ export function commitRuleReorder(fromIndex: number, toIndex: number): boolean {
   return useRulesUndoStore.getState().applyChange(next, `调整「${moved.name}」优先级`);
 }
 
-export function commitRuleDuplicate(rule: CategorizationRule): CategorizationRule | null {
+export function commitRuleDuplicate(
+  rule: CategorizationRule,
+  context: RuleValidationContext = {}
+): CategorizationRule | null {
   if (!rule) return null;
   const settings = getRulesSettings();
   const copy: CategorizationRule = {
@@ -280,6 +310,7 @@ export function commitRuleDuplicate(rule: CategorizationRule): CategorizationRul
       ? { conditions: rule.conditions.map((cond) => ({ ...cond })) }
       : {}),
   };
+  if (!isValidRuleCommit([copy], context)) return null;
   const next: RulesSettings = {
     ...settings,
     rules: [...settings.rules, copy],
@@ -291,13 +322,15 @@ export function commitRuleDuplicate(rule: CategorizationRule): CategorizationRul
 
 export function commitRuleMergeDraft(
   targetRuleId: string,
-  draft: CategorizationRule
+  draft: Omit<CategorizationRule, "id"> | CategorizationRule,
+  context: RuleValidationContext = {}
 ): CategorizationRule | null {
   if (!draft) return null;
   const settings = getRulesSettings();
   const target = settings.rules.find((r) => r.id === targetRuleId);
   if (!target) return null;
   const merged = cleanRuleForCommit(mergeRuleConditions(target, draft));
+  if (!isValidRuleCommit([merged], context)) return null;
   const next: RulesSettings = {
     ...settings,
     rules: settings.rules.map((r) => (r.id === targetRuleId ? merged : r)),
@@ -312,7 +345,8 @@ export function commitRuleMergeDraft(
 
 export function commitRuleExcludeDomain(
   ruleId: string,
-  domain: string
+  domain: string,
+  context: RuleValidationContext = {}
 ): CategorizationRule | null {
   const domainValue = (domain || "").trim();
   if (!domainValue) return null;
@@ -341,6 +375,7 @@ export function commitRuleExcludeDomain(
       },
     ],
   };
+  if (!isValidRuleCommit([updated], context)) return null;
   const next: RulesSettings = {
     ...settings,
     rules: settings.rules.map((r) => (r.id === ruleId ? updated : r)),
@@ -348,4 +383,20 @@ export function commitRuleExcludeDomain(
   return useRulesUndoStore.getState().applyChange(next, `排除域名 ${domainValue}`)
     ? updated
     : null;
+}
+
+/** Commit a whole rule set (batch tools) only when every rule validates. */
+export function commitRuleSet(
+  nextRules: CategorizationRule[],
+  label: string,
+  context: RuleValidationContext = {}
+): boolean {
+  if (!Array.isArray(nextRules)) return false;
+  if (!isValidRuleCommit(nextRules, context)) return false;
+  const settings = getRulesSettings();
+  const next: RulesSettings = {
+    ...settings,
+    rules: nextRules,
+  };
+  return useRulesUndoStore.getState().applyChange(next, label);
 }

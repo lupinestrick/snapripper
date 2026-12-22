@@ -7,6 +7,16 @@ import { formatBackupTimestamp } from "@/services/configBackup";
 import type { SideberySnapshot } from "@/types/sidebery";
 import type { AIChatMessage, AIChatSession, ProportionReport } from "@/types/ai";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
+import {
+  readRuleChatSessions,
+  useRuleChatSessionsStore,
+  type RuleChatSession,
+} from "@/store/useRuleChatSessionsStore";
+
+export {
+  RULE_CHAT_SESSIONS_STORAGE_KEY,
+  readRuleChatSessions,
+} from "@/store/useRuleChatSessionsStore";
 
 /**
  * Full-fidelity snapshot data package (`snapripper-snapshot-data`).
@@ -32,8 +42,7 @@ const clone = <T,>(value: T): T =>
 const asString = (value: unknown, fallback = ""): string =>
   typeof value === "string" ? value : fallback;
 
-/** localStorage key owned by AIRulesChatModal (rule-assistant chat sessions). */
-export const RULE_CHAT_SESSIONS_STORAGE_KEY = "snapripper_rule_chat_sessions_v1";
+/** localStorage key shared with the rule-assistant chat store (re-exported below). */
 
 /**
  * Snapshot-data files can legitimately be large (thousands of tabs plus chat
@@ -85,26 +94,8 @@ export interface SnapshotDataSource {
   ruleChatSessions?: unknown[];
 }
 
-export function readRuleChatSessions(): unknown[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(RULE_CHAT_SESSIONS_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeRuleChatSessions(sessions: unknown[]): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    window.localStorage.setItem(RULE_CHAT_SESSIONS_STORAGE_KEY, JSON.stringify(sessions));
-    return true;
-  } catch {
-    return false;
-  }
+function writeRuleChatSessions(sessions: RuleChatSession[]): boolean {
+  return useRuleChatSessionsStore.getState().replaceSessions(sessions);
 }
 
 function countSnapshotTabs(snapshot: SideberySnapshot | null | undefined): number {
@@ -350,8 +341,9 @@ export interface RestoreSnapshotDataResult {
  * `rootNodes`, `duplicateUrls`, expansion/selection and every other derived
  * view state are rebuilt exactly like a normal import (and the undo history
  * starts clean). Tags, the proportion report and chat history are then
- * layered back on via `setState`. Rule-assistant sessions are written back
- * to their localStorage key, where AIRulesChatModal picks them up on open.
+ * layered back on via `setState`. Rule-assistant sessions replace the shared
+ * rule-chat store (which also persists them to localStorage), so a mounted
+ * AIRulesChatModal reloads the restored sessions instead of overwriting them.
  */
 export function restoreSnapshotDataBackup(
   envelope: SnapshotDataBackupFile
@@ -402,7 +394,10 @@ export function restoreSnapshotDataBackup(
     redoStack: [],
   });
 
-  if (Array.isArray(data.ruleChatSessions) && !writeRuleChatSessions(data.ruleChatSessions)) {
+  if (
+    Array.isArray(data.ruleChatSessions) &&
+    !writeRuleChatSessions(data.ruleChatSessions as RuleChatSession[])
+  ) {
     warnings.push("规则助手对话记录未能写入本地存储（当前环境不支持 localStorage）");
   }
 
