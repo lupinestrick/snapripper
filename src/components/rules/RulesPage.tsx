@@ -12,7 +12,6 @@ import { CategorizationRule, RuleActionType } from "@/types/sidebery";
 import { flattenTabTree } from "@/services/snapshotParser";
 import {
   formatRuleConditionsCompact,
-  mergeRuleConditions,
   normalizeRuleToDSL,
   previewRulesOnTabs,
   RulePreviewStats,
@@ -367,11 +366,6 @@ export function RulesPage() {
   const {
     rulesSettings,
     uiSettings,
-    addRule,
-    updateRule,
-    deleteRule,
-    toggleRule,
-    reorderRules,
     setActivePage,
     setUISettings,
     exemptPinned,
@@ -483,14 +477,14 @@ export function RulesPage() {
 
   const handleDuplicateRule = useCallback(
     (rule: CategorizationRule) => {
-      const { id: _id, ...rest } = normalizeRuleToDSL(rule);
-      addRule({
-        ...rest,
-        name: `${rule.name} (副本)`,
-      });
+      const copy = commitRuleDuplicate(normalizeRuleToDSL(rule), validationContext);
+      if (!copy) {
+        toast.warning("规则校验失败，无法复制该规则");
+        return;
+      }
       toast.success(`已复制规则「${rule.name}」`);
     },
-    [addRule]
+    [validationContext]
   );
 
   useEffect(() => {
@@ -526,13 +520,15 @@ export function RulesPage() {
   const handleDropRuleAt = useCallback(
     (targetIdx: number) => {
       if (draggedRuleIdx !== null && draggedRuleIdx !== targetIdx) {
-        reorderRules(draggedRuleIdx, targetIdx);
+        if (!commitRuleReorder(draggedRuleIdx, targetIdx)) {
+          toast.warning("未调整优先级");
+        }
       }
       setDraggedRuleIdx(null);
       setDragOverRuleIdx(null);
       setDragReadyIdx(null);
     },
-    [draggedRuleIdx, reorderRules]
+    [draggedRuleIdx]
   );
 
   const handleDragEnd = useCallback(() => {
@@ -608,18 +604,24 @@ export function RulesPage() {
   };
 
   const handleSaveModal = (saved: Omit<CategorizationRule, "id"> | CategorizationRule) => {
+    const name = (saved.name || "").trim();
     if (editorState.isNew) {
-      addRule(saved as Omit<CategorizationRule, "id">);
+      const created = commitRuleAdd(saved, `创建规则「${name}」`, validationContext);
+      if (!created) toast.warning("规则校验失败，未创建规则");
     } else if ("id" in saved) {
-      updateRule(saved.id, saved);
+      const updated = commitRuleReplace(saved, `编辑规则「${name}」`, validationContext);
+      if (!updated) toast.warning("规则校验失败，未保存修改");
     }
   };
 
   const handleMergeIntoExisting = (targetRuleId: string, incoming: Omit<CategorizationRule, "id">) => {
     const target = rulesSettings.rules.find((r) => r.id === targetRuleId);
     if (!target) return;
-    const merged = mergeRuleConditions(target, incoming);
-    updateRule(targetRuleId, merged);
+    const merged = commitRuleMergeDraft(targetRuleId, incoming, validationContext);
+    if (!merged) {
+      toast.warning("合并后的规则未通过校验（如条件数量超过上限），未修改规则");
+      return;
+    }
     toast.success(`已将条件合并到「${target.name}」`);
   };
 
@@ -628,8 +630,9 @@ export function RulesPage() {
   /* ------------------------------------------------------------------ */
 
   const handleSplitCommitRule = useCallback(
-    (nextRule: CategorizationRule, label: string) => commitRuleReplace(nextRule, label),
-    []
+    (nextRule: CategorizationRule, label: string) =>
+      commitRuleReplace(nextRule, label, validationContext),
+    [validationContext]
   );
 
   const handleSplitToggle = useCallback((ruleId: string) => {
@@ -640,14 +643,20 @@ export function RulesPage() {
     commitRuleReorder(fromIndex, toIndex);
   }, []);
 
-  const handleSplitDuplicate = useCallback((rule: CategorizationRule): string | undefined => {
-    const copy = commitRuleDuplicate(rule);
-    if (!copy) return undefined;
-    toast.success(`已复制规则「${rule.name}」`);
-    return copy.id;
-  }, []);
+  const handleSplitDuplicate = useCallback(
+    (rule: CategorizationRule): string | undefined => {
+      const copy = commitRuleDuplicate(rule, validationContext);
+      if (!copy) {
+        toast.warning("规则校验失败，无法复制该规则");
+        return undefined;
+      }
+      toast.success(`已复制规则「${rule.name}」`);
+      return copy.id;
+    },
+    [validationContext]
+  );
 
-  const handleSplitDelete = useCallback(async (ruleId: string) => {
+  const handleDeleteRule = useCallback(async (ruleId: string) => {
     const rule = useConfigStore.getState().rulesSettings.rules.find((r) => r.id === ruleId);
     if (!rule) return;
     const confirmed = await confirmAction({
@@ -709,13 +718,15 @@ export function RulesPage() {
 
   const handleSplitMergeDraft = useCallback(
     (targetRuleId: string, draft: CategorizationRule) => {
-      const merged = commitRuleMergeDraft(targetRuleId, draft);
+      const merged = commitRuleMergeDraft(targetRuleId, draft, validationContext);
       if (merged) {
         setRuleDraft(null);
         toast.success(`已将条件合并到「${merged.name}」`);
+      } else {
+        toast.warning("合并后的规则未通过校验（如条件数量超过上限），未修改规则");
       }
     },
-    [setRuleDraft]
+    [setRuleDraft, validationContext]
   );
 
   const handleSplitDiscardDraft = useCallback(async () => {
@@ -1040,11 +1051,11 @@ export function RulesPage() {
                 isDragReady={dragReadyIdx === originalIndex}
                 isDragging={draggedRuleIdx === originalIndex}
                 isDragTarget={dragOverRuleIdx === originalIndex && draggedRuleIdx !== originalIndex}
-                onToggle={toggleRule}
+                onToggle={handleSplitToggle}
                 onPreview={handleGridPreview}
                 onEdit={handleOpenEdit}
                 onDuplicate={handleDuplicateRule}
-                onDelete={deleteRule}
+                onDelete={handleDeleteRule}
                 onJumpToWorkbench={handleJumpToWorkbench}
                 onDragReadyChange={setDragReadyIdx}
                 onDragStartIdx={setDraggedRuleIdx}
@@ -1088,7 +1099,7 @@ export function RulesPage() {
           onToggle={handleSplitToggle}
           onReorder={handleSplitReorder}
           onDuplicate={handleSplitDuplicate}
-          onDelete={handleSplitDelete}
+          onDelete={handleDeleteRule}
           onPreview={handleSplitPreview}
           onJumpToWorkbench={handleJumpToWorkbench}
           onSortByHits={handleSortByHits}

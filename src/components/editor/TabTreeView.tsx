@@ -15,7 +15,8 @@ import { TabTreeNode } from "@/types/sidebery";
 import { toast } from "@/store/useFeedbackStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
-import { filterTree } from "@/services/treeOperations";
+import { filterTree, buildTreeFilterPredicate, collectAncestorIdsWithMatchingDescendants } from "@/services/treeOperations";
+import { flattenVisibleTree, isRowLevelKeyTarget } from "./treeViewLogic";
 import { buildWorkbenchRulePredicate } from "@/services/ruleEngine";
 import { extractDomain, getFaviconUrl } from "@/utils/urlHelper";
 import { Button } from "@/components/ui/button";
@@ -27,28 +28,7 @@ const ROW_HEIGHT_COMFORTABLE = 40;
 const VIRTUAL_OVERSCAN = 10;
 const FALLBACK_VIEWPORT_HEIGHT = 640;
 
-interface FlatTreeItem {
-  node: TabTreeNode;
-  depth: number;
-  hasChildren: boolean;
-  isExpanded: boolean;
-}
-
-function flattenVisibleTree(nodes: TabTreeNode[], expandedIds: Set<string>): FlatTreeItem[] {
-  const items: FlatTreeItem[] = [];
-  const walk = (list: TabTreeNode[], depth: number) => {
-    for (const node of list) {
-      const hasChildren = Boolean(node.children && node.children.length > 0);
-      const isExpanded = hasChildren && expandedIds.has(node.id);
-      items.push({ node, depth, hasChildren, isExpanded });
-      if (isExpanded) {
-        walk(node.children, depth + 1);
-      }
-    }
-  };
-  walk(nodes, 0);
-  return items;
-}
+const EMPTY_ID_SET: ReadonlySet<string> = new Set<string>();
 
 export interface TabTreeViewProps {
   filteredTree?: TabTreeNode[];
@@ -103,23 +83,20 @@ export function TabTreeView({ filteredTree: providedFilteredTree }: TabTreeViewP
 
   const rulePredicate = useMemo(
     () =>
-      providedFilteredTree
-        ? undefined
-        : buildWorkbenchRulePredicate(rules, {
-            ruleId: ruleFilter,
-            onlyUnmatched: onlyUnmatchedByRules,
-            eligibility: { exemptPinned, exemptInternalPages },
-          }),
-    [providedFilteredTree, rules, ruleFilter, onlyUnmatchedByRules, exemptPinned, exemptInternalPages]
+      buildWorkbenchRulePredicate(rules, {
+        ruleId: ruleFilter,
+        onlyUnmatched: onlyUnmatchedByRules,
+        eligibility: { exemptPinned, exemptInternalPages },
+      }),
+    [rules, ruleFilter, onlyUnmatchedByRules, exemptPinned, exemptInternalPages]
   );
 
   const combinedPredicate = useMemo(() => {
-    if (providedFilteredTree) return undefined;
     if (!rulePredicate && !aiTagFilter) return undefined;
     return (tab: import("@/types/sidebery").SideberyTab) =>
       (!rulePredicate || rulePredicate(tab)) &&
       (!aiTagFilter || (aiTabTags[String(tab.id)] || []).includes(aiTagFilter));
-  }, [providedFilteredTree, rulePredicate, aiTagFilter, aiTabTags]);
+  }, [rulePredicate, aiTagFilter, aiTabTags]);
 
   const filteredTree = useMemo(() => {
     if (providedFilteredTree) return providedFilteredTree;
@@ -143,9 +120,43 @@ export function TabTreeView({ filteredTree: providedFilteredTree }: TabTreeViewP
     combinedPredicate,
   ]);
 
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() ||
+      panelFilter ||
+      containerFilter ||
+      onlyDuplicates ||
+      onlyPinned ||
+      ruleFilter ||
+      onlyUnmatchedByRules ||
+      aiTagFilter
+  );
+
+  const forcedExpandedIds = useMemo(() => {
+    if (!hasActiveFilters) return EMPTY_ID_SET;
+    const matches = buildTreeFilterPredicate(searchQuery, {
+      panelId: panelFilter || undefined,
+      containerId: containerFilter || undefined,
+      showOnlyDuplicates: onlyDuplicates,
+      duplicateUrls,
+      showOnlyPinned: onlyPinned,
+      tabPredicate: combinedPredicate,
+    });
+    return collectAncestorIdsWithMatchingDescendants(filteredTree, matches);
+  }, [
+    hasActiveFilters,
+    filteredTree,
+    searchQuery,
+    panelFilter,
+    containerFilter,
+    onlyDuplicates,
+    onlyPinned,
+    duplicateUrls,
+    combinedPredicate,
+  ]);
+
   const flatItems = useMemo(
-    () => flattenVisibleTree(filteredTree, expandedIds),
-    [filteredTree, expandedIds]
+    () => flattenVisibleTree(filteredTree, expandedIds, forcedExpandedIds),
+    [filteredTree, expandedIds, forcedExpandedIds]
   );
 
   const rowHeight = density === "comfortable" ? ROW_HEIGHT_COMFORTABLE : ROW_HEIGHT_COMPACT;
@@ -407,6 +418,7 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
         selectTab(node.id, e.ctrlKey || e.metaKey || e.shiftKey);
       }}
       onKeyDown={(e) => {
+        if (!isRowLevelKeyTarget(e.target, e.currentTarget)) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           selectTab(node.id, e.ctrlKey || e.metaKey || e.shiftKey);
