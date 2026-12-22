@@ -181,283 +181,286 @@
 - 影响: 导入含 customExemptPatterns 的配置后，本次会话 process/AI/规则/diff 的豁免判定仍用旧列表，设置页显示与实际行为不一致。
 - 建议: 导入统一经过 store action，或 setState 后显式 setCustomExemptPatterns；更稳妥由 store 订阅 uiSettings.customExemptPatterns 同步缓存。
 
-### [P2] [COR(28)] 流式 usage 回调被多次触发，导致调用次数与 Token 统计重复累加
+### [P2] [COR(28)] [已修复] 流式 usage 回调被多次触发，导致调用次数与 Token 统计重复累加
 - 位置: src/services/aiService.ts:498
 - 现状: consumeSSEStream 中 Anthropic 在 message_start（474-480）与 message_delta（481-486）各调用 onUsage，Gemini（497-504）无 usageReported 去重，仅 OpenAI（517-523）有；AIPage.tsx:1149-1153 每次回调 recordAIUsage，useConfigStore.ts:443-458 每次 callsToday+1 并累加 token。
 - 影响: 一次流式请求被计为多次调用、输出 token 重复累加，dailyCallLimit/dailyTokenLimit 提前耗尽，统计失真。
 - 建议: 每次请求只上报一次 usage：Anthropic 合并 input/output 在流结束回调，Gemini 仅最后一个 usageMetadata 或流结束上报，或在 consumeSSEStream 累计后统一回调。
 
-### [P2] [COR(29)] 快照数据包恢复仅做浅校验，可注入畸形聊天消息导致 AI 页崩溃
+### [P2] [COR(29)] [已修复] 快照数据包恢复仅做浅校验，可注入畸形聊天消息导致 AI 页崩溃
 - 位置: src/services/snapshotDataBackup.ts:223
 - 现状: 恢复仅 `Array.isArray(data.aiChatMessages) ? filter(isRecord) : []`，不校验 id/sender/text；aiChatSessions 只校验 id 字符串；ruleChatSessions 只做 Array.isArray（257）就写 localStorage。
 - 影响: 畸形备份可让 AIPage.tsx:2266 的 MarkdownView `content.split` 抛 TypeError 崩溃 AI 页；畸形规则会话也会破坏规则助手加载。
 - 建议: 恢复时按 schema 归一化并丢弃非法项（校验消息 id/sender/text、会话结构、数组长度上限），记录 warning 后再写入 store/localStorage。
 
-### [P2] [COR(30)] diffEngine 的 unchanged 判定按 id 查 Map 而非按位置比较，会丢弃真实的重排结果
+### [P2] [COR(30)] [已修复] diffEngine 的 unchanged 判定按 id 查 Map 而非按位置比较，会丢弃真实的重排结果
 - 位置: src/services/diffEngine.ts:464
 - 现状: unchanged 用 `originalById.get(String(tab.id))` 比对 panelId/parentId/lvl，不比较 flattened 与 originalTabs 的索引/顺序。
 - 影响: 仅顺序重排（如 ruleOwned 前置、跨面板聚合重排）且字段未变时被判 unchanged，469 行回退 originalTabs 丢弃重排；一旦有其他变更重排又突然出现。
 - 建议: 按索引比较 flattened[idx] 与 originalTabs[idx] 的 id/字段，或比较 flatten 后的 id 序列是否一致。
 
-### [P2] [COR(31)] reorganizeTreeIntoCategories 把所有 preservedNodes 放到树最前面，且后代命中即保留整棵祖先子树
+### [P2] [COR(31)] [已修复] reorganizeTreeIntoCategories 把所有 preservedNodes 放到树最前面，且后代命中即保留整棵祖先子树
 - 位置: src/services/treeOperations.ts:311
 - 现状: 第 311 行把所有 preservedNodes 放到 finalTree 最前，违背 244 行“must stay in place”；277 行 isPreserved 只要子树任一后代命中 preserveTabIds 就保留整棵根子树。
 - 影响: 置顶/豁免/锁定标签整体跑到树顶部，改变原顺序；只排除一个深层子标签也会让同根下未排除的兄弟标签退出分类。
 - 建议: 记录根节点原位置，按原顺序交错回填 preservedNodes 与分类 header；对根节点递归拆分 children，仅保护命中分支，其余子分支照常分类。
 
-### [P2] [COR(32)] isGroupTab 使用 includes("group.html")，普通网页 URL 会被误判为分组标签
+### [P2] [COR(32)] [已修复] isGroupTab 使用 includes("group.html")，普通网页 URL 会被误判为分组标签
 - 位置: src/services/snapshotParser.ts:28
 - 现状: 已匹配 `/sidebery/group.html` 后又用 `lower.includes("group.html")` 宽泛判断，任意含该串的普通网页都被当分组。
 - 影响: 普通 URL 如 https://example.com/group.html 会被覆盖标题、在聚类/去重/导出 URL 中被排除，甚至被 pruneEmptyGroups 当空组清理。
 - 建议: 删除 `includes("group.html")`，只保留 `/sidebery/group.html`、`about:blank#group`、`group:` 前缀等明确特征。
 
-### [P2] [COR(33)] cleanUrlForAI 删除跟踪参数后没有把 parsed.search 拼回结果，所有查询参数被全部丢弃
+### [P2] [COR(33)] [已修复] cleanUrlForAI 删除跟踪参数后没有把 parsed.search 拼回结果，所有查询参数被全部丢弃
 - 位置: src/utils/urlHelper.ts:95
 - 现状: 删除 trackingParams 后只返回 hostname+pathname，未拼回 parsed.search，删除循环成为死逻辑。
 - 影响: AI 摘要中 youtube.com/watch?v=xxx 变为 youtube.com/watch，搜索 ?q=、商品 ?id=、GitHub ?tab= 等查询上下文全部丢失，分类/聚类质量下降。
 - 建议: 删除跟踪参数后拼回 parsed.search（必要时限制长度），并补 ?v=/?id= 保留参数单测。
 
-### [P2] [COR(34)] extractDomainByMode 的 suffix/keyword 模式缺少大量公共后缀，会把无关域名合并成一组
+### [P2] [COR(34)] [已修复] extractDomainByMode 的 suffix/keyword 模式缺少大量公共后缀，会把无关域名合并成一组
 - 位置: src/services/domainMergeEngine.ts:74
 - 现状: MULTI_PART_TLDS 仅少量组合，缺 co.in、com.mx、com.tr、co.za、com.vn 及 github.io 等；suffix 模式返回 co.in，keyword 模式返回 Co。
 - 影响: a.co.in 与 b.co.in 等无关站点被合并进同一分组，默认 matchMode=suffix 直接受影响。
 - 建议: 引入公共后缀列表或扩充常见 ccSLD/私有后缀；无法识别时保守保留完整 hostname，keyword 模式基于 eTLD 取主体。
 
-### [P2] [COR(35)] 重复 URL 判定规则在 getDuplicateUrlSet、去重、健康检查与导出之间不一致
+### [P2] [COR(35)] [已修复] 重复 URL 判定规则在 getDuplicateUrlSet、去重、健康检查与导出之间不一致
 - 位置: src/services/treeOperations.ts:137
 - 现状: getDuplicateUrlSet 用原始 tab.url 计数、仅排除 about:，不排除 pinned/exempt、不去 #hash；deduplicateTreeNodes（578-586）与 buildFilteredExportSnapshot（snapshotDataService.ts:340-353）则去 #hash 并跳过 isExemptUrl；computeSnapshotHealth 混合两种口径。
 - 影响: ProcessPage.tsx:207 用去 hash 后的 URL 查原始 Set，带 hash 的重复 URL 永远查不到；仅 pinned 标签构成的重复被统计却不会被去重，界面统计与实际结果不符。
 - 建议: 抽出统一 normalizeUrlForDedup 与 isDeduplicableTab，getDuplicateUrlSet、去重、健康检查、导出全部复用。
 
-### [P2] [COR(36)] buildFilteredExportSnapshot 去重或按面板过滤时直接丢弃父标签，子标签留下悬空 parentId
+### [P2] [COR(36)] [已修复] buildFilteredExportSnapshot 去重或按面板过滤时直接丢弃父标签，子标签留下悬空 parentId
 - 位置: src/services/snapshotDataService.ts:349
 - 现状: 对 flattenTabTree 结果按 URL 去重时直接 continue 丢弃重复父标签，子标签仍保留并指向已删除 parentId；按面板过滤（332）遇到跨面板父子同理。
 - 影响: 导出快照结构非法，rawTabsFormat 按 lvl 重建时子标签挂到错误前序标签下，Sidebery 导入可能丢弃或错位。
 - 建议: 在树结构上执行去重/面板过滤，删除父节点时提升或递归删除子节点；导出前清理 parentId 不在剩余集合中的标签（重置 -1/lvl 0）。
 
-### [P2] [COR(37)] reorganizeTabsIntoPanels 复用旧 panel_cat_N 面板名/颜色，且跨面板清理只重置当前节点 lvl
+### [P2] [COR(37)] [已修复] reorganizeTabsIntoPanels 复用旧 panel_cat_N 面板名/颜色，且跨面板清理只重置当前节点 lvl
 - 位置: src/services/treeOperations.ts:437
 - 现状: 以 index 生成 panel_cat_N，复用已有面板时不更新 name/color，同名类别还会创建多余空面板；473-477 清理跨面板父级时只重置当前节点 parentId/lvl，后代 lvl 保持旧深度。
 - 影响: 第二次面板重组时分类与面板标题/颜色错位；跨面板父标签被提升为根后孙标签 lvl 跳跃，rawTabsFormat 导出只写 lvl，导入层级错乱。
 - 建议: 按类别名稳定生成不与现有面板冲突的 id，复用时同步更新 name/color 并先按名称去重；清理跨面板父级后递归调整整棵子树 lvl，或重建树后 flatten 生成一致 lvl。
 
-### [P2] [COR(38)] domain 字段的 contains 与 equals 被实现成同一种后缀匹配，默认“含”条件无法按子串命中
+### [P2] [COR(38)] [已修复] domain 字段的 contains 与 equals 被实现成同一种后缀匹配，默认“含”条件无法按子串命中
 - 位置: src/services/ruleEngine.ts:93
 - 现状: domain 字段把 contains 与 equals 都实现为 `haystack === cleanNeedle || haystack.endsWith(\`.${cleanNeedle}\`)`；默认条件为 domain/contains，界面标签“包含/等于”。
 - 影响: `domain contains google` 对 google.com/docs.google.com 均不命中，`equals github.com` 却命中 docs.github.com，与界面语义不符，用户误以为规则失效。
 - 建议: 区分语义：contains 做子串匹配、equals 精确匹配，或新增显式“域名后缀/子域”操作符并修正 UI/AI 文案；注意 commitRuleExcludeDomain 依赖后缀语义需同步调整。
 
-### [P2] [COR(39)] 替换导入缺少全局设置字段时会重置用户当前的 treatExistingGroupsAsUnit / defaultMinThreshold
+### [P2] [COR(39)] [已修复] 替换导入缺少全局设置字段时会重置用户当前的 treatExistingGroupsAsUnit / defaultMinThreshold
 - 位置: src/services/ruleValidation.ts:268
 - 现状: parseRulesImport 对未提供的全局设置无条件填默认值（256-257 `treatExistingGroupsAsUnit ?? true`、`defaultMinThreshold ?? 2`），prepareRulesImport 替换模式 `{ ...current, ...imported }` 覆盖 current。
 - 影响: 导入仅含 rules 的旧版/残缺规则文件会静默重置用户当前全局设置，与“未提供可选全局设置不被清掉”的意图不符。
 - 建议: 保留字段是否出现的信息，替换模式按 `imported.x ?? current.x` 合并，仅显式提供时覆盖；补 legacy 文件测试。
 
-### [P2] [COR(40)] 规则条件 50 条上限校验缺失：合并/排除域名与检查器追加条件可突破上限并先写入后报错
+### [P2] [COR(40)] [已修复] 规则条件 50 条上限校验缺失：合并/排除域名与检查器追加条件可突破上限并先写入后报错
 - 位置: src/components/rules/ruleCommitActions.ts:300
 - 现状: commitRuleMergeDraft（300）与 commitRuleExcludeDomain（334-343）直接提交，不调用 validateRules；RuleInspectorBody.tsx:1479-1493 添加条件时 commitCandidate 先写入第 51 条，之后才检查 path 为 rules[0].conditions 的 limitIssue，无法拦截。
 - 影响: 规则可突破 MAX_CONDITIONS_PER_RULE=50，导出的备份因 validateRules 失败无法再导入，AI 增量应用也会被阻塞；界面报错时数据已被改写，可重复提交第 52、53 条。
 - 建议: 所有合并/追加路径提交前对 candidate 做完整 validateRules 或检查条件数量上限，超限时返回错误并保持 pending 状态不写入。
 
-### [P2] [COR(41)] AI 打标仅运行前检查一次限额，单次批量运行可远超 dailyCallLimit/dailyTokenLimit
+### [P2] [COR(41)] [已修复] AI 打标仅运行前检查一次限额，单次批量运行可远超 dailyCallLimit/dailyTokenLimit
 - 位置: src/hooks/useGlobalAiTaggingRunner.ts:62
 - 现状: 仅在启动前调用一次 checkAICallLimits；runBatchTabTagging（aiTaggingService.ts:635-722）逐批请求并通过 onUsage 累加，循环及复核阶段不再检查限额。
 - 影响: dailyCallLimit=5 而快照需 20 批时仍发出 20+ 次调用，dailyTokenLimit 同样整轮突破。
 - 建议: 每批及复核前用累计 usage + callSettings 重新校验（读 useConfigStore.getState()），超限以明确错误中止并保留已完成批次标签。
 
-### [P2] [COR(42)] 诊断/大纲/精炼回复未包含可解析 JSON 时直接抛错，整轮交互失败
+### [P2] [COR(42)] [已修复] 诊断/大纲/精炼回复未包含可解析 JSON 时直接抛错，整轮交互失败
 - 位置: src/services/aiArchitectEngine.ts:596
 - 现状: extractGrillRoundFromResponse（596）与 extractOutlineFromResponse（467）直接 extractAndParseJSON(rawResponse)，aiService.ts:1564 无 JSON 时抛错；sendArchitectDiagnosisRequest/sendArchitectOutlineRequest 无 try/catch；aiClusterRefineService.parseRefinePlan（194）非法 JSON 也抛错。
 - 影响: 模型只输出自然语言或 JSON 截断时整轮交互失败，已生成文本丢失；大纲失败还会落入本地兜底，精炼仅 toast。
 - 建议: 解析包 try/catch，失败时保留 cleanedText 降级为纯文本回复或提示重试；记录原始响应便于重试。
 
-### [P2] [COR(43)] repairJSONString 在字符串字面量内误删 //、/* 与省略号，破坏合法 JSON
+### [P2] [COR(43)] [已修复] repairJSONString 在字符串字面量内误删 //、/* 与省略号，破坏合法 JSON
 - 位置: src/services/aiService.ts:1437
 - 现状: repairJSONString 用正则删除 //、/* */ 与 `\.{3,}`，不跟踪字符串状态；extractAndParseJSON 原生 parse 失败后调用它。
 - 影响: 字符串内 "A//B"、路径、中文描述中的 "..." 被截断或删除，修复其他语法缺陷时破坏合法内容。
 - 建议: 改为逐字符状态机（跟踪引号与转义）只处理字符串外注释和尾逗号，移除全局省略号替换。
 
-### [P2] [COR(44)] AI Diff 预览策略切换会回写并持久化全局 crossPanelMerge 配置
+### [P2] [COR(44)] [已修复] AI Diff 预览策略切换会回写并持久化全局 crossPanelMerge 配置
 - 位置: src/store/useSnapshotStore.ts:1460
 - 现状: updateProcessedTreeTarget 在 options.crossPanelMerge 与当前值不同时调用 setCrossPanelMerge；AIDiffModal.tsx:206-224 handleStrategyChange 切换预览策略即触发，useConfigStore persist 无 partialize 会落盘。
 - 影响: 差分预览试看“原地建组/跨面板归并”永久改写全局 crossPanelMerge，关闭弹窗也不回滚；selectedMode 只写不读为死状态。
 - 建议: 预览策略仅存 AIDiffModal/aiProcessedCache 局部字段，应用时再按用户意图写回；删除 selectedMode。
 
-### [P2] [COR(45)] 配置迁移：旧内置供应商与已有自定义供应商同 baseUrl 时丢失 API Key，旧 provider="custom" 且无 customProviders 时当前配置被清空
+### [P2] [COR(45)] [已修复] 配置迁移：旧内置供应商与已有自定义供应商同 baseUrl 时丢失 API Key，旧 provider="custom" 且无 customProviders 时当前配置被清空
 - 位置: src/store/useConfigStore.ts:930
 - 现状: 迁移 alreadyExists 分支只 migratedIdMap.set 后 continue，不复制 builtinKey 槽位的 apiKeys/baseURLs/models/cachedModels/pinnedModels 到 match.id；provider==="custom" 且 customProviders 为空时迁移循环只遍历 BUILTIN_PROVIDER_KEYS，resolvedProvider 落到 ""。
 - 影响: 旧内置供应商与同 baseUrl 自定义供应商并存时切到自定义 id 后 apiKey 变空；旧版 provider="custom" 无 customProviders 时当前配置被清空，密钥留在池中不再使用。
 - 建议: alreadyExists 分支在目标槽为空时复制源槽位数据；识别 provider==="custom" 时合成 legacy CustomAIProvider 并保留槽位，或在 UI 提示恢复。
 
-### [P2] [COR(46)] updateSchemeInChat / updateOutlineInChat 缺少目标会话参数，切换会话时异步结果丢失或写错会话
+### [P2] [COR(46)] [已修复] updateSchemeInChat / updateOutlineInChat 缺少目标会话参数，切换会话时异步结果丢失或写错会话
 - 位置: src/store/useSnapshotStore.ts:1322
 - 现状: updateSchemeInChat（1322-1341）与 updateOutlineInChat（1342-1356）只映射 state.aiChatMessages 并写回 activeChatSessionId 对应会话；addAiChatMessage（1252-1266）已有 targetSessionId 支持。
 - 影响: 拆簇/批量细分/蓝图保存等异步操作完成后若用户切换会话，结果写入当前会话时找不到 msgId 而静默丢失，AIPage.tsx:1418 的过期检查还会误报方案已切换。
 - 建议: 增加 targetSessionId 参数，AIPage 发起异步时捕获 originSessionId 并在回调传入。
 
-### [P2] [COR(47)] IndexedDB 写入失败被静默吞掉，迁移失败仍删除 localStorage 旧数据，导致快照永久丢失
+### [P2] [COR(47)] [已修复] IndexedDB 写入失败被静默吞掉，迁移失败仍删除 localStorage 旧数据，导致快照永久丢失
 - 位置: src/store/useSnapshotStore.ts:431
 - 现状: 迁移代码 `await idbSet(name, legacy).catch(() => {}); localStorage.removeItem(name)`，写入失败仍删唯一副本；普通 setItem（442-449）在 idbSet 失败时仅 console.warn 后 return，不降级 localStorage 也不提示。
 - 影响: IDB 配额不足/隐私模式/被阻塞时，刷新后快照、AI 会话、撤销历史可能回到旧数据或永久丢失，用户以为已保存。
 - 建议: 仅 idbSet 成功后再 removeItem；失败时保留 localStorage 或降级写入并暴露持久化错误状态/toast；记录 removeItem 异常。
 
-### [P2] [COR(48)] 内存 undo/redo 栈无上限，与持久化 slice(-5) 不一致
+### [P2] [COR(48)] [已修复] 内存 undo/redo 栈无上限，与持久化 slice(-5) 不一致
 - 位置: src/store/useSnapshotStore.ts:865
 - 现状: 内存 undoStack 入栈均为 `[...undoStack, rawSnapshot]` 无上限（865/894/924/952/1047/1092/1196/1229 等），partialize 则 slice(-5)（1571-1572）。
 - 影响: 长会话内存随操作线性增长；刷新后撤销步数突缩为 5，行为不一致。
 - 建议: 定义 MAX_UNDO_STEPS，入栈即 slice(-MAX_UNDO_STEPS)，内存与持久化共用同一上限。
 
-### [P2] [COR(49)] 快照加载/刷新后筛选状态不一致：panelFilter 丢失且 containerFilter 未重置
+### [P2] [COR(49)] [已修复] 快照加载/刷新后筛选状态不一致：panelFilter 丢失且 containerFilter 未重置
 - 位置: src/store/useSnapshotStore.ts:1556
 - 现状: partialize 持久化 activePanelId 但无 panelFilter，merge 未由 activePanelId 重建 panelFilter；loadSnapshot（541）重置 panelFilter 却漏掉 containerFilter，resetToInitialSnapshot（580）与 clearAllCache（1521）有重置。
 - 影响: 刷新后侧栏/工作台显示“全部”而 ProcessPage current 按某面板统计；换快照后旧容器筛选仍生效，树为空并显示旧“容器: xxx”胶囊。
 - 建议: 同时持久化 panelFilter 并在 merge 校验 panelId 仍存在（或由 activePanelId 推导）；loadSnapshot 补 `containerFilter: null`，抽取 resetWorkbenchFilters 复用。
 
-### [P2] [COR(50)] 反问诊断、离线方案与微簇精炼使用未过滤的 clusterReport，忽略重命名/排除
+### [P2] [COR(50)] [已修复] 反问诊断、离线方案与微簇精炼使用未过滤的 clusterReport，忽略重命名/排除
 - 位置: src/components/ai/AIPage.tsx:742
 - 现状: 启动页统计（613-641）用 effectiveClusterReport，但 handleRunDiagnosis（742）、handleInstantLocalSchemes（852）、handleRunArchitectClusterRefine（529）及 tailReport 生成（577-589）仍用原始 clusterReport，未应用 overrides。
 - 影响: 已排除簇仍进入反问/离线方案/精炼，重命名丢失，启动页数字与实际请求不一致。
 - 建议: 三处统一改为 `effectiveClusterReport || clusterReport`，tail report 先套用 manual/refine names 与 excludedClusterIds。
 
-### [P2] [COR(51)] AddProviderForm 自动拉取模型存在竞态，旧请求结果会覆盖新输入
+### [P2] [COR(51)] [已修复] AddProviderForm 自动拉取模型存在竞态，旧请求结果会覆盖新输入
 - 位置: src/components/ai/AddProviderModal.tsx:157
 - 现状: useEffect 在 baseUrl/apiKey/type 变化 650ms 后调用 runFetchModels，cleanup 只 clearTimeout；runFetchModels（114-155）无 requestId/AbortController，直接 setFetchedModels/setFetchHint/finally setFetching(false)。
 - 影响: 旧请求晚到覆盖新 URL 的模型列表与提示并提前关闭 loading；输入 Key 中途停顿 650ms 就用半截 Key 请求并闪现 401。
 - 建议: 维护递增 requestId 或 AbortController 只接受最新结果，清理时 abort；自动拉取改为失焦/点击触发。
 
-### [P2] [COR(52)] 批量细分大簇缺少过期校验，切换会话/编辑后结果静默丢失
+### [P2] [COR(52)] [已修复] 批量细分大簇缺少过期校验，切换会话/编辑后结果静默丢失
 - 位置: src/components/ai/AIPage.tsx:1432
 - 现状: handleBatchSplitLargeClusters 在 1487-1502 await splitClusterWithAI 后无校验，直接 1508 updateSchemeInChat；单簇拆分 1417-1421 有 rawSnapshot/方案引用校验。
 - 影响: 最多 3 次串行拆分期间切换会话/编辑方案/重载快照，结果静默丢失或覆盖刚做的编辑，仍提示“已完成细分”；1472 行重复 flattenTabTree。
 - 建议: 每次 await 后复用过期检查，失效则中止剩余拆分并 toast；复用已 memo 的 allTabs/tabById。
 
-### [P2] [COR(53)] 蓝图画布分类卡片拖拽未写入 dataTransfer，Firefox 下拖拽不生效
+### [P2] [COR(53)] [已修复] 蓝图画布分类卡片拖拽未写入 dataTransfer，Firefox 下拖拽不生效
 - 位置: src/components/ai/BlueprintCanvasModal.tsx:909
 - 现状: 未分配池卡片 onDragStart（687-691）设置 effectAllowed 与 `setData("text/plain", c.id)`，分类卡片 onDragStart（909-912）只有 stopPropagation 与 setDraggingClusterId。
 - 影响: Firefox 要求 dragstart 调用 setData 才启动 HTML5 拖拽，分类卡片无法拖到其他分类或未分配池。
 - 建议: 两处统一设置 `effectAllowed="move"` 与 `setData("text/plain", c.id)`。
 
-### [P2] [COR(54)] 将条件操作符切换为 regex 时未校验无效正则，非法规则被直接提交
+### [P2] [COR(54)] [已修复] 将条件操作符切换为 regex 时未校验无效正则，非法规则被直接提交
 - 位置: src/components/rules/RuleInspectorBody.tsx:1426
 - 现状: handleConditionOperatorChange 只以 `` [`conditions[${index}].operator`] `` 作为 pathPrefixes 调用 commitCandidate，丢弃返回值；非法正则错误路径是 conditions[i].value（ruleValidation.ts:159-165），被 getRuleFieldErrors 过滤。
 - 影响: 切换为 regex 且正则非法时规则仍被 commitRuleReplace 写入并压栈，之后 liveIssues 才显示错误，evaluateCondition 捕获异常返回 false，规则静默永不命中。
 - 建议: 操作符变更时用 `` [`conditions[${index}]`] `` 或整条规则校验，失败不提交并提示错误。
 
-### [P2] [COR(55)] 规则编辑器关闭即丢弃未保存修改，无脏检查确认
+### [P2] [COR(55)] [已修复] 规则编辑器关闭即丢弃未保存修改，无脏检查确认
 - 位置: src/components/rules/RuleEditorModal.tsx:186
 - 现状: Dialog onOpenChange 关闭即 onClose，X/取消按钮直接 onClose；ui/dialog.tsx 默认 closeOnInteractOutside/closeOnEscape 为 true，draft 仅局部 state 无 dirty 判断，AIRulesChatModal.tsx:1813-1822 编辑草案同样丢失。
 - 影响: 编辑多条条件/动作/阈值时误点遮罩、按 Esc 或点 X 即丢弃全部未提交修改，AI 草案编辑也会丢失。
 - 建议: 记录 draft 相对 initialRule 的 dirty 状态，关闭时 dirty 先 confirmAction 确认。
 
-### [P2] [COR(56)] AI 草案按同名规则“增量应用”会整体覆盖已有规则
+### [P2] [COR(56)] [已修复] AI 草案按同名规则“增量应用”会整体覆盖已有规则
 - 位置: src/components/rules/AIRulesChatModal.tsx:679
 - 现状: addSelected 按 `name.trim().toLowerCase()` 匹配同名规则，命中时用 `existing[matchIdx] = { ...rule, id: prevRule.id, ... }` 整体替换 conditions/action/scope/color/minThreshold；按钮只显示“新增 N · 更新 M”计数，不展示 diff。
 - 影响: 用户手工维护的同名规则可能在只看到计数时被 AI 草案整体覆盖（仅能靠撤销恢复）。
 - 建议: 应用前列出将被覆盖的规则名与字段 diff 并要求确认，或同名默认合并条件（保留 AI 更新动作/作用域时需显式确认）。
 
-### [P2] [COR(57)] “AI 标签建组”第一阶段忽略用户聚类策略、标签耦合先验和作用范围
+### [P2] [COR(57)] [已修复] “AI 标签建组”第一阶段忽略用户聚类策略、标签耦合先验和作用范围
 - 位置: src/components/process/ProcessPage.tsx:631
 - 现状: `fullClusterReport = clusterSnapshotTabs(allTabs, panels, granularity)` 未传 effectiveTopicTags 与 clusterPolicy；refineMicroClustersWithAI（641-646）与 extractRefinePriors（651）未传 topicTagsByTab/protectHubDomains；phase1、countUntaggedEligibleTabs、startGlobalAiTagging 均用全量 allTabs 而非 scopedTabs。
 - 影响: 自定义 minClusterSize/maxClusters/pathBucketMode、标签耦合先验与当前作用范围不作用于 AI 标签建组，结果与检查器/KPI 不一致，并浪费 token。
 - 建议: 用 scopedTabs、effectiveTopicTags、clusterPolicy 构造报告并补齐 topicTagsByTab/protectHubDomains；若需全局打标应在文案明确并让 DIFF 范围一致。
 
-### [P2] [COR(58)] 切换聚拢粒度会静默重置“结构保护”开关，恢复默认未重置耦合开关
+### [P2] [COR(58)] [已修复] 切换聚拢粒度会静默重置“结构保护”开关，恢复默认未重置耦合开关
 - 位置: src/components/process/ProcessPage.tsx:165
 - 现状: setClusterGranularity 与 ClusterSettingsModal.tsx:278 预设切换直接写入 `{ ...CLUSTER_POLICY_PRESETS[g] }`，预设把 protectGroupSubtrees/protectTreeSubtrees 硬编码 true；AIPage.tsx:371 同样；ClusterSettingsModal.tsx:183 handleResetDefaults 未重置 onChangeClusterCoupling。
 - 影响: 用户关闭“结构保护”后切换粗略/均衡/精细会被重置回 true，折叠组/子树意外被拆开；恢复默认后耦合先验仍保持关闭。
 - 建议: 抽取 applyGranularityPreset 保留 protectGroupSubtrees/protectTreeSubtrees，三处统一使用；handleResetDefaults 补 onChangeClusterCoupling(true)。
 
-### [P2] [COR(59)] 检查器内的 AI 精炼在请求返回后未校验快照/范围/粒度是否变化
+### [P2] [COR(59)] [已修复] 检查器内的 AI 精炼在请求返回后未校验快照/范围/粒度是否变化
 - 位置: src/components/process/ProcessPage.tsx:1491
 - 现状: onRunAIRefine 在 await refineMicroClustersWithAI 后直接把 plan.names 写入 processRefineNames，未校验 rawSnapshot/scopeKey/clusterReport，也未传 signal；精炼中粒度 SegmentGroup 仍可切换。
 - 影响: 请求期间改范围/粒度或导入/撤销快照，plan.names 会按 c1..cn 错配到新簇，且无法取消，浪费 AI 调用。
 - 建议: 复用 handleRunAIClusterRefine 的校验与 AbortController，await 后比较 scopeKey/rawSnapshot/报告版本，不匹配则丢弃并提示。
 
-### [P2] [COR(60)] 应用变更时同步写入的 AI 标签不进入撤销栈，撤销无法完整回滚
+### [P2] [COR(60)] [已修复] 应用变更时同步写入的 AI 标签不进入撤销栈，撤销无法完整回滚
 - 位置: src/components/process/ProcessPage.tsx:532
 - 现状: 应用变更时先 applySnapshotUpdate(diffResults.newSnapshot, "执行处理中心变更") 再 mergeAiTabTags(tagPatch)；undoStack 只保存 SideberySnapshot，DiffHopupModal 承诺“支持随时撤销回滚”。
 - 影响: 撤销后树结构回滚但 aiTabTags 保留新增标签，后续打标/建组/耦合先验基于残留标签，状态不一致。
 - 建议: undoStack 保存 `{ snapshot, tagsPatch }` 或前后 aiTabTags，undo/redo 一并恢复；或在 UI 明确标签同步不可随撤销回滚。
 
-### [P2] [COR(61)] 批量删除无确认且无就近撤销入口
+### [P2] [COR(61)] [已修复] 批量删除无确认且无就近撤销入口
 - 位置: src/components/editor/BatchBar.tsx:120
 - 现状: “删除”按钮直接 `onClick={deleteSelected}`，紧邻固定/解固；deleteSelected（useSnapshotStore.ts:875-902）无 confirmAction、无带撤销的 toast，仅压入 undoStack。
 - 影响: 一次误点批量移除所选标签并清空选择，撤销按钮在工具栏不显眼，误触成本高。
 - 建议: 删除前 confirmAction（显示待删数量），或删除后 toast 提供“撤销”操作；配合裁剪隐藏选中项降低误删范围。
 
-### [P2] [COR(62)] 清空 AI 标签为即时不可逆操作，无确认且打标进行中仍可触发
+### [P2] [COR(62)] [已修复] 清空 AI 标签为即时不可逆操作，无确认且打标进行中仍可触发
 - 位置: src/components/editor/WorkbenchSettingsModal.tsx:306
 - 现状: clearAiTabTags 直接 `set({ aiTabTags: {}, aiTagFilter: null })`（useSnapshotStore.ts:728）不入 undoStack；WorkbenchSettingsModal.tsx:306、SettingsPage.tsx:2460、WorkbenchFilterModal.tsx:211 均无确认；后两者未检查 aiTaggingTask.isRunning。
 - 影响: 误点即丢失全部 AI 打标结果且无法撤销；打标进行中清空后下一批进度又会写回部分标签。
 - 建议: 清空前 confirmAction（destructive，显示标签页数）；打标运行时禁用或先中止再确认清空。
+- 关闭说明: 设置页“清空打标”入口由后续补丁补齐（合并 `866c25d`）：先经 destructive `confirmAction` 显示已打标页数，打标运行中不可触发。
 
-### [P2] [COR(63)] 关闭“AI 标签页打标”开关后，打标进行中无法再点击按钮中止
+### [P2] [COR(63)] [已修复] 关闭“AI 标签页打标”开关后，打标进行中无法再点击按钮中止
 - 位置: src/components/editor/WorkbenchSettingsModal.tsx:269
 - 现状: 打标按钮 `disabled={!taggingConfig.enabled || !rawSnapshot || allTabs.length === 0}`，而启用开关在打标期间未禁用；isTagging 时按钮文案为“点击中止”。
 - 影响: 打标中关闭开关后按钮立即变灰，无法从设置弹窗中止正在消耗额度的批量任务；SettingsPage.tsx:2418-2424 同样。
 - 建议: disabled 改为 `(!isTagging && !taggingConfig.enabled) || !rawSnapshot || allTabs.length === 0`，确保中止入口始终可用。
+- 关闭说明: 设置页入口由后续补丁补齐（合并 `866c25d`）：中止按钮 disabled 仅在未打标且开关关闭时生效，打标中关闭开关仍可中止。
 
-### [P2] [COR(64)] 侧栏会话行存在 button 嵌套 button 的非法交互结构
+### [P2] [COR(64)] [已修复] 侧栏会话行存在 button 嵌套 button 的非法交互结构
 - 位置: src/components/layout/AppSidebar.tsx:541
 - 现状: 会话整行是 Button（456），内部 span（541）又渲染保存/编辑/删除多个 Button（544/558/573）。
 - 影响: button 嵌套 button 属非法 HTML，React 19 dev 会告警，键盘焦点、点击与读屏语义不可靠。
 - 建议: 外层改为 div/li，标题区独立 button 负责切换会话，编辑/删除按钮作为同级元素。
 
-### [P2] [COR(65)] ConfigImportModal 重新选择文件后，规则导入仍使用最初的 source
+### [P2] [COR(65)] [已修复] ConfigImportModal 重新选择文件后，规则导入仍使用最初的 source
 - 位置: src/components/settings/ConfigImportModal.tsx:598
 - 现状: 传给 RuleImportModal 的是 props `source={{ name: source.fileName, json: source.raw }}`，而 handleReplaceFile（77-85）只更新 activeSource，预览与文件名基于 activeSource。
 - 影响: 重新选择正确规则文件后界面预览是新文件，点“打开规则导入”实际导入的仍是旧文件。
 - 建议: 改为 `source={{ name: activeSource.fileName, json: activeSource.raw }}`，关闭时重置状态。
 
-### [P2] [COR(66)] 新增/删除供应商后设置页 availableModels 仍是旧供应商列表，模型下拉混入错误模型
+### [P2] [COR(66)] [已修复] 新增/删除供应商后设置页 availableModels 仍是旧供应商列表，模型下拉混入错误模型
 - 位置: src/components/settings/SettingsPage.tsx:284
 - 现状: availableModels 仅在初始化与 handleSelectProvider 更新；AddProviderModal 调 addCustomProvider 直接切 provider（useConfigStore.ts:598），deleteCustomProvider 也直接切换，均不经过 handleSelectProvider；1869 行把旧 availableModels 作为 extraModels 合并。
 - 影响: 新增并自动切换供应商后模型下拉显示上一个供应商模型，点选会写入错误模型标识符；删除当前供应商后同样残留。
 - 建议: 从 getProviderMeta + cachedModels[slot] 派生模型列表，或 effect 监听 aiConfig.provider/type 重置。
 
-### [P2] [COR(67)] 设置页“清除缓存”确认文案遗漏 AI 对话历史且“Cookie 缓存”表述不准确
+### [P2] [COR(67)] [已修复] 设置页“清除缓存”确认文案遗漏 AI 对话历史且“Cookie 缓存”表述不准确
 - 位置: src/components/settings/SettingsPage.tsx:433
 - 现状: 确认文案只写“清除导入的标签和编辑记录…清除本地 Cookie 缓存”，clearAllCache（useSnapshotStore.ts:1541-1549）还清空 aiChatMessages/aiChatSessions/activeChatSessionId/proportionReport/undoStack/redoStack。
 - 影响: 用户以为仅清标签/编辑记录，实际永久删除全部 AI 对话历史、分析报告与撤销栈。
 - 建议: 复用 SnapshotFileHopupModal.tsx:326 的文案，明确列出清空项，移除“Cookie 缓存”误导表述。
 
-### [P2] [COR(68)] 快照导出下载在 click 后立即 revokeObjectURL，Firefox/Safari 可能取消下载
+### [P2] [COR(68)] [已修复] 快照导出下载在 click 后立即 revokeObjectURL，Firefox/Safari 可能取消下载
 - 位置: src/components/layout/SnapshotFileHopupModal.tsx:74
 - 现状: downloadTextFile 在 `a.click()` 后同步 removeChild + `URL.revokeObjectURL(url)`；同仓库 ConfigExportModal.tsx:41、CredentialBackupModal.tsx:51 均延迟 1000ms 释放，AIMergeReportModal.tsx:355/378 同样同步释放。
 - 影响: Firefox/Safari 可能尚未开始下载即撤销 blob URL，导致下载失败或空文件。
 - 建议: 统一 `setTimeout(() => URL.revokeObjectURL(url), 1000)`，并修复 AIMergeReportModal 两处。
 
-### [P2] [COR(69)] 快照文件弹窗的“仅指定面板”导出状态不随弹窗/快照重置，旧面板 ID 无法取消
+### [P2] [COR(69)] [已修复] 快照文件弹窗的“仅指定面板”导出状态不随弹窗/快照重置，旧面板 ID 无法取消
 - 位置: src/components/layout/SnapshotFileHopupModal.tsx:120
 - 现状: 打开重置 effect（120-129）不重置 scopeMode/selectedPanelIds/dedupOnExport/compactJson；导入新快照后旧面板 ID 仍在，UI 只渲染当前 panelStats 按钮，旧 ID 无法取消；1145 行仅在 length===0 时初始化。
 - 影响: 之前选“仅指定面板”后导入另一快照，导出预览为 0 有效标签且旧 ID 看不到也删不掉。
 - 建议: isOpen 或 fileName/rawSnapshot 变化时重置这些状态；selectedPanelIds 与当前 panelStats 取交集后再用于 buildFilteredExportSnapshot。
 
-### [P2] [COR(70)] aiProcessedCache 应用后不清理且不持久化，处理中心 AI 步骤既可重复应用旧方案又会在刷新后消失
+### [P2] [COR(70)] [已修复] aiProcessedCache 应用后不清理且不持久化，处理中心 AI 步骤既可重复应用旧方案又会在刷新后消失
 - 位置: src/components/ai/AIDiffModal.tsx:229
 - 现状: handleDirectApply 与 ProcessPage.handleConfirmApply（519-542）applySnapshotUpdate 后未清理 aiProcessedCache；applySnapshotUpdate 不置 null，ProcessPage.tsx:920 仍以 !aiProcessedCache 启用“AI 方案映射”；partialize（1556-1573）未持久化 aiProcessedCache。
 - 影响: 可基于已重组快照重复套用旧 originalSnapshot/classificationMap；刷新后处理中心显示“无缓存”，已生成方案无法落地只能重新调用 AI。
 - 建议: 应用成功后 setAiProcessedCache(null) 或标记已应用；如需刷新可用，仅持久化分类映射/摘要。
 
-### [P2] [COR(71)] 推理预算错误重试把 reasoningEffort=off 改写为 low，重新开启思考
+### [P2] [COR(71)] [已修复] 推理预算错误重试把 reasoningEffort=off 改写为 low，重新开启思考
 - 位置: src/services/aiService.ts:1089
 - 现状: 首次请求把 `reasoningEffort === "off"` 映射为 `"none"`（1043-1046），重试分支 `(callCfg.reasoningEffort !== "auto" || isReasoningModel ? { reasoning_effort: "low" } : {})` 对 off 仍为真并发送 `"low"`。
 - 影响: 用户关闭思考后一旦上游返回 reasoning budget 错误，重试重新开启推理，增加 token 与延迟，与“关闭”设置矛盾。
 - 建议: 对 off 保持 `"none"` 或不发送 reasoning_effort，仅对 low/medium/high 降级；抽取统一 resolveReasoningEffort 复用。
 
-### [P2] [COR(72)] AI 方案应用硬编码置顶/内置页豁免，忽略用户豁免设置
+### [P2] [COR(72)] [已修复] AI 方案应用硬编码置顶/内置页豁免，忽略用户豁免设置
 - 位置: src/services/aiArchitectEngine.ts:1033
 - 现状: nonExemptTabs 用 `!isExemptUrl(t.url, t.pinned)`，urlHelper.ts:62/65-74 对 pinned/about:/moz-extension: 恒豁免；applySchemeToSnapshot options（1021-1028）与 AIPage.tsx:1544-1551 调用均无 exemptPinned/exemptInternalPages；tabClusterEngine.ts:191-194 同样硬编码。
 - 影响: 全局设置“豁免固定标签/豁免浏览器内部页”对 AI 架构师无效，与规则引擎读取开关的语义不一致。
 - 建议: 增加 exemptPinned/exemptInternalPages 选项并从 config 传入，统一复用 isTabEligibleForRules，让聚类、评分、应用使用同一资格集合。
+- 关闭说明: AI 架构师页、模型设置弹层与聚类/方案引擎统一接受豁免设置（`exemptPinned`/`exemptInternalPages`）并复用 `isTabEligibleForRules`；ProcessPage/diffEngine/useSnapshotStore 等本地聚类调用仍沿用默认豁免（行为不变）。
 
-### [P2] [COR(73)] buildTabTree 对重复 id 与 parentId 环无防护，会静默丢标签或重复挂载子树
+### [P2] [COR(73)] [已修复] buildTabTree 对重复 id 与 parentId 环无防护，会静默丢标签或重复挂载子树
 - 位置: src/services/snapshotParser.ts:234
 - 现状: `buildTabTree` 先用 `nodeMap.set` 建索引，重复 id 时后写入的节点覆盖前者；第二个循环对每个 tab 都执行 `nodeMap.get(stringId)`，两份同 id 标签会拿到同一个节点对象并各自 push 一次，先创建的节点则永远不进入树。`parentId === 自身` 或 A↔B 互为父级时会形成环：环内节点都挂到对方 children，没有任何一个进入 rootNodes，整段子树从树/导出中消失。
 - 影响: 损坏或旧版快照可静默丢失标签或重复导出同一子树；`flattenTabTree` 的数量与原始 tabs 不一致，后续 diff/规则/导出都会基于错误的树。
 - 建议: 建索引时检测重复 id（保留首个或按规则合并）并记录警告；解析 parentId 时拒绝 `parentId === id`，用 visited 集合做祖先环检测，命中环时把节点提升为根并清空 parentId/lvl；补充环与重复 id 的解析测试。
 
-### [P2] [COR(74)] deduplicateTreeNodes 丢弃重复父节点时连同整棵子树一起删除，且 removedCount 不计子节点
+### [P2] [COR(74)] [已修复] deduplicateTreeNodes 丢弃重复父节点时连同整棵子树一起删除，且 removedCount 不计子节点
 - 位置: src/services/treeOperations.ts:587
 - 现状: 非分组节点判定为重复后直接 `continue`，`processList(node.children)` 不会执行；其子节点即使 URL 唯一也一并消失，`removedCount += 1` 只统计父节点，子节点既不进入 `seenUrls` 也不计入删除数。`autoCleanEmptyGroups` 只处理空分组，不会救回这些子标签。
 - 影响: “去重”可能静默删除一整支不重复的标签，导出/应用后数据缺失；界面显示的删除数量低于实际丢失数量，用户难以察觉。
@@ -603,31 +606,32 @@
 - 影响: 打开快照后每个可见标签的域名（含内网/本地域名）都会作为请求参数发送给 Google，泄露用户浏览历史；滚动时新进入视口的行持续产生请求，离线时全部退化为 `onError` 隐藏。
 - 建议: 移除 Google 远程 favicon 服务，改用本地占位/首字母头像或快照内已有图标；如保留第三方服务应做成显式开关并跳过 group/about/内部页；同时让解析器保留 `favIconUrl`，仅允许 `data:image/...` 或受信任同源资源，禁止私网地址。
 
-### [P2] [SEC(5)] API 密钥以明文持久化在 localStorage，且全局与槽位重复保存
+### [P2] [SEC(5)] [已修复] API 密钥以明文持久化在 localStorage，且全局与槽位重复保存
 - 位置: src/store/useConfigStore.ts:876（密钥字段见 987-998）
 - 现状: `useConfigStore.ts:875-877` 的 persist 只有 `name: "snapripper_config_storage_v9"` 与 merge，没有 `partialize`、加密或迁移逻辑；`aiConfig.apiKey` 与 `aiConfig.apiKeys` 同属 state（375-379、987-998 行）并被 JSON 序列化进同源 localStorage。项目已有的 AES-GCM/PBKDF2 能力（`types/backup.ts:192-203`）只用于导出文件。
 - 影响: 任何同源 XSS、恶意扩展或能读取浏览器配置文件的本地程序都可一次性取得全部明文密钥；用户可能误以为密钥受加密备份保护。
 - 建议: 将密钥池从配置持久化中剥离到独立的加密存储（复用现有 AES-GCM/PBKDF2 或 WebCrypto 派生密钥），或在 persist 中通过 `partialize` 剥离密钥字段；只保留当前槽位，避免 `apiKey` 与 `apiKeys` 双写。
+- 关闭说明: 采用持久化剥离方案：`partialize` 不再把 `aiConfig.apiKeys`/`aiConfig.apiKey` 写入 localStorage，刷新后需重新输入密钥或通过加密凭据备份恢复；旧版本遗留的明文数据会在后续持久化写入时被剥离后的状态覆盖。
 
-### [P2] [SEC(6)] 规则正则只校验语法与长度，灾难性回溯可阻塞主线程
+### [P2] [SEC(6)] [已修复] 规则正则只校验语法与长度，灾难性回溯可阻塞主线程
 - 位置: src/services/ruleEngine.ts:122
 - 现状: `ruleValidation.ts:159-166` 对 regex 仅检查长度（`MAX_REGEX_LENGTH = 1000`，第 40 行）与 `try { new RegExp(condition.value.trim(), "i"); }`，不做任何回溯风险检查；`ruleEngine.ts:120-123` 的 `evaluateCondition` 每次评估都 `new RegExp(rawVal, "i")` 后 `re.test(haystack)`（并对 `secondaryUrl` 再 test 一次），无编译缓存。`domainMergeEngine.ts:100` 的 custom 正则同样无防护。输入来源包括 AI 生成规则（`AIRulesChatModal.tsx:572`）与规则 JSON 导入（`parseRulesImport`）。
 - 影响: `(a+)+$` 一类嵌套量词正则可通过校验，在预览/分组/diff 热路径按“标签×规则”反复执行，`MAX_RULES_COUNT = 2000` 进一步放大，可导致主线程长时间卡死；重复编译正则本身也是明显性能浪费。
 - 建议: 校验阶段拒绝明显危险模式（嵌套量词、反向引用等启发式规则）并收紧长度上限；运行时预编译并缓存正则；对可疑模式放入 Web Worker 执行或加超时/步数保护。
 
-### [P2] [SEC(7)] 凭据备份允许单字符弱密码，且导入时先读完整文件再校验 5MB 限制
+### [P2] [SEC(7)] [已修复] 凭据备份允许单字符弱密码，且导入时先读完整文件再校验 5MB 限制
 - 位置: src/services/credentialBackup.ts:228
 - 现状: `encryptCredentials` 仅检查 `if (!password) throw new Error("请输入备份密码")`，无最小长度或强度校验；`CredentialBackupModal.tsx:89-97` 的强度提示（“偏弱”）仅为展示文本，130-131 行 `canExport` 与 153-165 行 `handleExport` 只要求非空且两次一致，单字符密码即可导出全部 API 密钥（PBKDF2 210,000 次迭代对弱密码仍可离线快速穷举）。导入路径 188 行 `await file.text()` 发生在 `parseCredentialBackupJson`（`credentialBackup.ts:145` 才检查 5MB）之前，`ConfigImportModal.tsx:80` 的重新选择/拖拽路径同样先 `file.text()`。
 - 影响: 弱密码几乎无法抵御离线爆破，备份文件等同明文；超大文件在大小校验前被完整读入内存，可能造成页面卡顿或内存压力。
 - 建议: 在 `encryptCredentials` 与导出按钮同时强制最低长度（如 ≥8~12 位）并拒绝“偏弱”档，提供随机密码生成；读取前先检查 `file.size` 上限，再调用 `file.text()`，配置导入同样处理。
 
-### [P2] [SEC(8)] 新增供应商表单在输入 URL 后自动把 API Key 发往任意地址
+### [P2] [SEC(8)] [已修复] 新增供应商表单在输入 URL 后自动把 API Key 发往任意地址
 - 位置: src/components/ai/AddProviderModal.tsx:174
 - 现状: `AddProviderModal.tsx:157-178` 只要 `baseUrl` 匹配 `/^https?:\/\/.+/i` 且 `apiKey` 非空（或 localhost），就在 650ms 后自动调用 `runFetchModels`，无用户显式确认；`fetchAvailableModels` 会把 Key 放入 `x-api-key`/`Authorization`（`aiService.ts:1292-1296`）、`x-goog-api-key`（1322 行）或 `Authorization: Bearer`（1347-1349 行）发往该地址。远程地址允许 `http://` 明文，anthropic 协议对非 anthropic.com 地址还会额外附加 Bearer 头。
 - 影响: 用户输入或粘贴自定义 Base URL 与密钥后，在点击“添加”前密钥已被自动发往该主机；URL 拼写错误、被诱导粘贴或先填 Key 后改 URL 都可能把密钥发给非预期服务，明文 HTTP 下更会被旁路读取。
 - 建议: 改为用户显式点击“获取模型”才携带密钥请求；自动获取仅限官方域名或本地地址，非官方地址需先保存/二次确认，并强制 HTTPS。
 
-### [P2] [SEC(9)] 打开快照标签页未限制协议，window.open 可接收 javascript:/data: 等 URL
+### [P2] [SEC(9)] [已修复] 打开快照标签页未限制协议，window.open 可接收 javascript:/data: 等 URL
 - 位置: src/components/ai/SchemeCard.tsx:1365
 - 现状: `SchemeCard.tsx:1365`、`TabTreeView.tsx:393-396`、`MicroClusterInspectorModal.tsx:597` 均直接 `window.open(tab.url, "_blank", "noopener,noreferrer")`，未做协议校验。导入链路 `snapshotParser.ts` 在 136、176、308 行直接透传 `t.url || ""`，`validateSnapshotData`（12-19 行）只检查 windows/tabs 结构，无协议白名单；`urlHelper.ts:72` 的 `isExemptUrl` 甚至把 `javascript:` 当作豁免 URL。
 - 影响: 恶意或异常快照可包含 `javascript:`、`data:`、`file:` 等协议，用户点击“打开”时把非预期协议交给浏览器，可能导致脚本执行、钓鱼页或本地文件访问（具体行为受现代浏览器对顶层导航的限制）。
@@ -666,97 +670,97 @@
 - 建议: 为响应体设置最大字节数（如 10MB）并检查 `Content-Length`；流式响应通过 `TransformStream` 计数并设置最大字节与空闲超时；在流真正结束/取消前不要清除超时或移除 abort 监听，并在客户端断开时主动 abort 上游（与安全维度同类修复合并处理）。
 - 关闭说明: SSE 空闲超时与客户端断开中止已由基线提交（[COR(4)]）修复；响应大小上限由第一波工单 07 关闭。
 
-### [P2] [PFM(6)] 命中详情逐标签重扫全部规则，且弹层一次性渲染全部命中行
+### [P2] [PFM(6)] [已修复] 命中详情逐标签重扫全部规则，且弹层一次性渲染全部命中行
 - 位置: src/services/ruleEngine.ts:422
 - 现状: `collectRuleHitDetails` 在循环内对每个命中标签执行 `explainTabMatch(tab, rules).matchedRule`（422），`explainTabMatch` 无短路 filter 全部规则并逐条 `normalizeRuleToDSL`、`new RegExp`；`RuleHitHopup.tsx:159-162` 每次打开/切换规则都调用，第 345 行直接 `filteredRows.map` 渲染全部行（每行 `getTabDomain` 内 `new URL`、`isDomainExcluded` 遍历规则条件），无截断、无虚拟滚动、无 memo。
 - 影响: 打开宽泛规则命中详情时复杂度 O(命中数×规则数)，`MAX_RULES_COUNT=2000` 时可达百万级求值；数千命中标签时一次性渲染全部行导致弹层打开与搜索输入明显卡顿。
 - 建议: 单趟计算规则优先级 owner 映射或复用 `previewRulesOnTabs` 缓存，避免每标签重扫；在 `collectRuleHitDetails` 预计算 domain；对 rows 做上限截断（如前 200 行 + 显示更多）或虚拟列表，行组件 memo 化。
 
-### [P2] [PFM(7)] 规则预览缓存按条件签名无限累积，草稿逐字输入持续写入 matchedIndices 并重跑预览
+### [P2] [PFM(7)] [已修复] 规则预览缓存按条件签名无限累积，草稿逐字输入持续写入 matchedIndices 并重跑预览
 - 位置: src/services/ruleEngine.ts:307
 - 现状: `ruleMatchCache` 为 `WeakMap<tabs, Map<sig, matchedIndices>>`，`perTabCache.set(sig, computed)`（307）只写不删、无容量/LRU 上限。`RulesSplitList.tsx:815-822` 的 `draftStats` 依赖 `normalizedDraft`，`RuleInspectorBody.tsx:1447-1452` 每次击键 `applyDraft`，`RulesSplitList.tsx:1533-1538` 名称输入也逐键 `applyDraftPatch`，每次都调用 `previewRulesOnTabs(tabs, [...rules, { ...normalizedDraft, enabled: true }], eligibility)`，生成新条件签名并缓存一份 `matchedIndices`（`getRuleMatchSignature` 不含 name，改名称时仍重跑全部规则签名循环）。编辑期间 `allTabs` 引用稳定，旧签名条目一直保留到快照替换。
 - 影响: 长时间编辑草稿或大快照下内存持续增长并加重 GC；每次按键仍需全量扫描 eligibleTabs 并重算所有规则签名。
 - 建议: 为 per-tabs 缓存设置 LRU/条目上限（如最近 100 个签名）并按 `rule.id` 淘汰旧签名；草稿预览改为可覆盖的单槽缓存或不写入共享缓存；`draftStats` 使用 `useDeferredValue`/防抖。
 
-### [P2] [PFM(8)] 大量组件无选择器整店订阅，任意 store 更新重渲染应用外壳与常驻隐藏组件
+### [P2] [PFM(8)] [已修复] 大量组件无选择器整店订阅，任意 store 更新重渲染应用外壳与常驻隐藏组件
 - 位置: src/app/page.tsx:22
 - 现状: `page.tsx:22-41` 直接解构 `useSnapshotStore()` / `useConfigStore()`，`AppSidebar.tsx:56-79`、`WorkbenchView.tsx:17-32`、`SearchFilter.tsx:31-68`、`TabTreeView.tsx:75-102`、`BatchBar.tsx:18-39`、`ProcessPage.tsx:103-136`、`RulesPage.tsx:381-391`、`useGlobalAiTaggingRunner.ts:15-32`、`AIModelSettingsHopup.tsx:83-100`、`SnapshotFileHopupModal.tsx:80-95`、`SettingsPage.tsx:177-235` 均无 selector；`page.tsx:210-224` 用 `display: activePage === "workbench" ? "flex" : "none"` 让 WorkbenchView 常驻挂载，`isActive` 仅用于跳过键盘监听；`WorkbenchFilterModal.tsx:22-45` 关闭态仍执行 `flattenTabTree`/`unmatchedCount`/`summarizeTabTags` 等 memo。
 - 影响: zustand 无 selector 订阅整个 state，任意 `set` 都触发重渲染。流式生成约 6Hz 更新 `generatingAiSessions`、打标每批更新 `aiTabTags`/`aiTaggingTask`，导致根组件 WorkbenchPage、AppSidebar、隐藏的 WorkbenchView/SearchFilter/TabTreeView/BatchBar 全部重渲染（流式仅改 `generatingAiSessions` 时隐藏工作台不会重算过滤树，但组件函数仍重渲染）；用户停在其它页面也在持续空转重渲染。在其它页面修改快照时，隐藏工作台还会重算 `filterTree`/`matchCount`/`flattenVisibleTree`。
 - 建议: 所有订阅改为字段级 selector + `useShallow`；`generatingAiSessions` 拆为仅由实时推理叶子组件订阅的 transient 源；非当前页卸载 WorkbenchView 或用 `isActive` 门控重型 memo；关闭态弹窗的 memo 以 `isOpen` 守卫或拆出仅打开时挂载的子组件。
 
-### [P2] [PFM(9)] 搜索输入无防抖，每次按键双遍过滤全树并重复执行谓词与对象克隆
+### [P2] [PFM(9)] [已修复] 搜索输入无防抖，每次按键双遍过滤全树并重复执行谓词与对象克隆
 - 位置: src/components/editor/SearchFilter.tsx:253
 - 现状: `onChange={(e) => setSearchQuery(e.target.value)}` 无防抖/`useDeferredValue`；`WorkbenchView.tsx:69-82` 的 `filterTree` 已遍历整棵树并逐节点执行 `combinedPredicate` 与 searchQuery 匹配（`treeOperations.ts:105-131`），`WorkbenchView.tsx:84-97` 的 `matchCount` 又 `flattenTabTree(filteredTree)` 并再次执行 `combinedPredicate` 与 `toLowerCase` 匹配；`flattenTabTree`（snapshotParser.ts:251-257）对每个节点 `{...tab}` 克隆，`treeOperations.ts:115-124` 也 spread 新对象。启用规则筛选时 `combinedPredicate` 逐标签调用 `matchTabWithRule` 并重复编译正则（与首条规则热路径叠加）。
 - 影响: 每次键入触发双遍全树遍历、两倍谓词成本（仅未命中模式下为 explainTabMatch）与一次全量对象分配；数千至万级标签快照上连打输入明显延迟。
 - 建议: 搜索值使用 `useDeferredValue` 或 120–150ms 防抖；让 `filterTree` 单次递归同时返回 `{ tree, matchCount }`（区分自身命中与仅结构保留祖先），删除 `matchCount` 的二次 `flattenTabTree`+谓词；`flattenTabTree` 下游不修改标签时直接返回原引用。
 
-### [P2] [PFM(10)] parseSnapshot 保留原始 v5 tabs 嵌套数组，内存与体积估算翻倍
+### [P2] [PFM(10)] [已修复] parseSnapshot 保留原始 v5 tabs 嵌套数组，内存与体积估算翻倍
 - 位置: src/services/snapshotParser.ts:194
 - 现状: `finalSnapshot = { ...targetSnapshot, panels, windows: normalizedWindows, extensionBaseUrl }`，Case A 在 95-97 行已标记 `rawTabsFormat` 并把原始嵌套 `tabs` 留在 `targetSnapshot` 上，因此 `finalSnapshot` 同时持有原始 tabs 与标准化 windows；`computeSnapshotHealth`（snapshotDataService.ts:201）用 `JSON.stringify(snapshot, null, 2)` 估体积，`useSnapshotStore` 的 partialize 也会持久化 `rawSnapshot`/`initialSnapshot`。`serializeSnapshot` 只依赖 windows 重建 tabs。
 - 影响: 同一批标签在内存与 IndexedDB 中存两份，健康检查展示的 `estimatedJsonBytes` 约虚高一倍，存储与内存占用放大。
 - 建议: 构造 `finalSnapshot` 时显式剔除原始 `tabs` 与 `rawTabsFormat`（如 `const { tabs: _rawTabs, ...rest } = targetSnapshot`），仅在导出时由 `serializeSnapshot` 按 windows 重建。
 
-### [P2] [PFM(11)] diffEngine 多处用 Array.includes 在 filter 内做成员判断，大快照下退化为 O(n²)
+### [P2] [PFM(11)] [已修复] diffEngine 多处用 Array.includes 在 filter 内做成员判断，大快照下退化为 O(n²)
 - 位置: src/services/diffEngine.ts:397
 - 现状: `currentTree.filter(node => !preserved.includes(node))`（397）、`preserved.includes(node)`（402）、`currentTree.filter(node => !aiOwned.includes(node))`（415）、`if (protectedUnits.includes(node))`（451）均在遍历内对数组做线性扫描；同文件 386-387 对 `protectedIds` 已正确使用 `Set.has`。
 - 影响: 当 AI 分类覆盖大部分节点或存在大量有子树/受保护节点时，累计数千万次引用比较，`computeSnapshotDiff` 在处理/Diff 预览主线程明显卡顿；小快照影响较小。
 - 建议: 将 `preserved`、`aiOwned`、`protectedUnits` 预先转为 `Set<TabTreeNode>`（或 `Set<string>` id），filter 中使用 `Set.has`，O(n²) 降为 O(n)。
 
-### [P2] [PFM(12)] Token 预算估算对中文严重低估，且系统提示与最后一条用户输入不受裁剪
+### [P2] [PFM(12)] [已修复] Token 预算估算对中文严重低估，且系统提示与最后一条用户输入不受裁剪
 - 位置: src/services/aiService.ts:697
 - 现状: `estimateApproxTokens` 为 `Math.ceil(text.length / 2.5)`；`truncateChatTurns`（717-724）只扣除 `sysTokens`，预算下限 `Math.max(2048, ...)`，`while (sliced.length > 1 && totalTokens() > budget) sliced.shift()` 永远保留最后一条消息、不裁剪系统提示。调用方 `aiArchitectEngine.ts:728/858-860` 将完整中文微簇摘要拼入系统提示，`AIPage.tsx:3187` 的 textarea 无 `maxLength`。
 - 影响: CJK 文本约 1 字符 ≈ 1 token，按 len/2.5 估算低估 2~2.5 倍；长中文历史或超大系统提示/用户输入时实际请求可能超出 `maxContextTokens` 甚至模型上下文上限，导致 400 或静默截断，预算控制失效。
 - 建议: 按字符类别估算（CJK 约 1 token/字，拉丁约 0.25~0.3 token/字符）；为系统提示与最后一条输入预留明确预算，对超长当前输入设硬上限（截断或明确报错）。
 
-### [P2] [PFM(13)] SchemeCard 在渲染期反复 flattenTabTree(rootNodes)，滚动时每帧重建全量标签数组
+### [P2] [PFM(13)] [已修复] SchemeCard 在渲染期反复 flattenTabTree(rootNodes)，滚动时每帧重建全量标签数组
 - 位置: src/components/ai/SchemeCard.tsx:972
 - 现状: 浮层渲染内 `flattenTabTree(rootNodes).filter((t) => tabIdSet.has(String(t.id)))`（972），"查看全部"弹窗渲染内再次同样调用（1312）；`flattenTabTree` 为每个标签创建新对象。滚动同步 effect（94-167）在 `anchorRect` 变化时 `setActiveClusterInfo` 触发整个 SchemeCard 重渲染。
 - 影响: 打开微簇浮层后滚动页面，每帧滚动同步都重渲染并 O(全部标签) 重建过滤，千级标签快照明显掉帧；弹窗每次重渲染同样全量重建。
 - 建议: 组件内 `const flatTabs = useMemo(() => flattenTabTree(rootNodes), [rootNodes])` 并建 `Map<string, SideberyTab>` 按 tabIds 查表；滚动定位拆成只更新浮层坐标的轻量子组件。
 
-### [P2] [PFM(14)] AIModelSettingsHopup 常驻订阅整个快照 store，打开限制页时同步重复全量聚类
+### [P2] [PFM(14)] [已修复] AIModelSettingsHopup 常驻订阅整个快照 store，打开限制页时同步重复全量聚类
 - 位置: src/components/ai/AIModelSettingsHopup.tsx:100
 - 现状: `const { rawSnapshot, rootNodes, aiTabTags } = useSnapshotStore();` 无 selector；组件在 AIPage 3302 无条件挂载，关闭时仅 return null，hooks 仍运行。104-110 的 tagSignals 在 isOpen 时即执行 `buildArchitectTagSignals(flattenTabTree(rootNodes), ...)`；112-120 打开 limits 页时同步执行 `clusterSnapshotTabs(allTabs, rawSnapshot.panels, granularity)`，而 AIPage（484-493）已计算过 clusterReport。
 - 影响: 弹窗关闭时流式每 160ms 更新与打标每批更新都会让它重渲染；打开"调用参数与限制"页签在主线程同步重复完整聚类，大快照下打开卡顿；且该次聚类未传 `topicTagsByTab` 与 `clusterPolicy`，显示口径可能与 AIPage 实际 report 不一致。
 - 建议: 改用细粒度 selector 或仅 `isOpen` 时渲染内部子组件；复用 AIPage 的 `clusterReport` 与 `allTabs` 传入，避免重复聚类并统一口径；`tagSignals` 仅在需要时计算。
 
-### [P2] [PFM(15)] 规则列表行未 memo 化且名称输入状态提升到列表组件，输入时整表重渲染
+### [P2] [PFM(15)] [已修复] 规则列表行未 memo 化且名称输入状态提升到列表组件，输入时整表重渲染
 - 位置: src/components/rules/RulesSplitList.tsx:1417
 - 现状: `RuleListRow`（395）为普通函数组件，未 `React.memo`；渲染时（1399-1418）传入内联 `onMoveByKeyboard={(direction) => moveRuleToAdjacentVisible(entry.rule.id, direction)}`，960-978 的 drag 回调也未 `useCallback`；名称输入状态 `nameText` 定义在顶层（778），1533-1538 每次按键 `setNameText`（并 `applyDraftPatch`）重渲染整个 RulesSplitList 与全部可见 RuleListRow（1389 直接 map 全量，未虚拟化）。
 - 影响: 规则数量上百时在名称输入框每按一键都重渲染整表（含大量内联样式与事件处理器），输入明显卡顿。
 - 建议: `React.memo` 包裹 `RuleListRow` 并通过 `useCallback`/ref 按 id 分发稳定回调；将名称输入状态下沉到独立子组件，或仅在 blur/Enter 时更新顶层状态。
 
-### [P2] [PFM(16)] AI 规则助手关闭时仍计算全量快照摘要上下文
+### [P2] [PFM(16)] [已修复] AI 规则助手关闭时仍计算全量快照摘要上下文
 - 位置: src/components/rules/AIRulesChatModal.tsx:194
 - 现状: `snapshotContext` 的 `useMemo` 没有 `isOpen` 判断，而 `if (!isOpen) return null;`（295）位于所有 hook 之后；组件在 `RulesPage.tsx:1120` 无条件渲染，依赖含 `rulesSettings.rules`、`rawSnapshot`、`allTabs`。每次规则增删改或快照变化都会 `flattenTabTree` 并对全部标签执行 `buildUnmatchedSnapshotContext`（逐标签 `explainTabMatch`，O(标签×规则)）。同文件 278 的 stats memo 已有 `isOpen &&` 守卫。
 - 影响: 即使 AI 弹窗从未打开，规则管理主流程每次规则变更都会同步执行 O(标签×规则) 的重复求值，抵消 RulesPage 434-437 的 `useDeferredValue` 优化，拖慢规则管理。
 - 建议: 在 memo 开头加 `if (!isOpen || !rawSnapshot || allTabs.length === 0) return null;`，或将整个弹窗内容拆为仅在 `isOpen` 时挂载的子组件；同时复用预编译规则/缓存结果（与首条规则热路径优化合并）。
 
-### [P2] [PFM(17)] RulesPage 中 RuleGridCard 的 React.memo 被内联 onDragOverIdx 与依赖 draggedRuleIdx 的 onDropIdx 击穿
+### [P2] [PFM(17)] [已修复] RulesPage 中 RuleGridCard 的 React.memo 被内联 onDragOverIdx 与依赖 draggedRuleIdx 的 onDropIdx 击穿
 - 位置: src/components/rules/RulesPage.tsx:1053
 - 现状: `RuleGridCard`（94）为 `React.memo`，但 1034-1059 每次渲染新建 `onDragOverIdx={(idx) => { if (draggedRuleIdx !== null) setDragOverRuleIdx(idx); }}`；`handleDropRuleAt`（528-538）依赖 `draggedRuleIdx`，拖拽开始/结束也换引用。
 - 影响: 拖拽经过卡片时 `setDragOverRuleIdx` 触发 RulesPage 重渲染，所有可见 RuleGridCard 因新函数 prop 全部重渲染，规则数量多（50+）时拖拽明显掉帧。
 - 建议: 用 `useCallback` 稳定 `onDragOverIdx`（内部通过 `draggedRuleIdxRef` 读取当前索引并对相同 idx 去重）；`handleDropRuleAt` 同样改为读取 ref 的稳定 `useCallback`；或把拖拽状态放入 Context 仅卡片按需消费 `isDragTarget`。
 
-### [P2] [PFM(18)] Diff 双树对比全量挂载节点且搜索时在每层递归重复过滤
+### [P2] [PFM(18)] [已修复] Diff 双树对比全量挂载节点且搜索时在每层递归重复过滤
 - 位置: src/components/process/DiffHopupModal.tsx:940
 - 现状: `expandAllTree` 默认 `true`（73）；顶层 `nodes.filter((n) => nodeMatchesSearch(n, q))`（863），`DiffNodeItem` 内又对 children 调用递归 `nodeMatchesSearch`（940-942，内部遍历整个子树）；每个节点都有 `useEffect(() => { setCollapsed(!expandAll); }, [expandAll])`（907-909）；`estimateHeight` 为内联函数（669），使 `MasonryColumns.tsx:84-87` 的 `useMemo` 每次渲染失效；487/524 同时渲染 before/after 两棵完整树。
 - 影响: 数千标签时打开"左右树对比"同时渲染两棵完整树与每节点 state/effect，首屏卡顿；搜索每输入一个字符重新渲染整棵树并在每层重复 O(子树) 过滤，输入明显掉帧。
 - 建议: 用 `useDeferredValue` + 预计算一次匹配集合 `Set<id>`，子节点直接按集合判断；默认仅展开前 N 层或使用虚拟滚动；`expandAll` 通过 context 或单个状态传递而非每节点 effect；把 `estimateHeight` 提到组件外稳定引用。
 
-### [P2] [PFM(19)] OverviewHopup 打开时同步执行聚类、规则预演与基线 diff，易阻塞主线程
+### [P2] [PFM(19)] [已修复] OverviewHopup 打开时同步执行聚类、规则预演与基线 diff，易阻塞主线程
 - 位置: src/components/layout/OverviewHopup.tsx:149
 - 现状: 打开弹窗的 analytics `useMemo`（59-231）内同步执行 `clusterSnapshotTabs(allTabs, panels, "balanced")`（149）、`previewRulesOnTabs(allTabs, rules, {...})`（151）和 `compareSnapshotsBaseline(initialSnapshot, rawSnapshot, activeWindowId)`（200）；依赖含 `rawSnapshot`/`initialSnapshot`/`rootNodes`/`rules`/`aiTabTags` 等，弹窗打开期间这些引用变化会整套重算。
 - 影响: 大快照下点击侧栏"快照分析"出现可感知主线程卡顿；`compareSnapshotsBaseline` 对每个面板 filter 全量 tabs（O(panels×tabs)），聚类无缓存，打开期间任何 store 相关变更都重复整套计算。
 - 建议: 按 snapshot 引用缓存 clusterReport/ruleStats 或复用已有结果；重计算移入 `startTransition`/Web Worker；拆分依赖，避免无关字段变化触发整块重算。
 
-### [P2] [PFM(20)] computeSnapshotHealth 与导出预览对整份快照做美化序列化并创建 Blob，切换选项重复执行
+### [P2] [PFM(20)] [已修复] computeSnapshotHealth 与导出预览对整份快照做美化序列化并创建 Blob，切换选项重复执行
 - 位置: src/services/snapshotDataService.ts:201
 - 现状: `computeSnapshotHealth` 执行 `new Blob([JSON.stringify(snapshot, null, 2)]).size`；`SnapshotFileHopupModal.tsx:131-140` 打开弹窗即调用；`155-183` 的 `exportPreview` memo 仅判断 `isOpen && rawSnapshot`（未判断 viewMode），调用 `buildFilteredExportSnapshot` + `serializeSnapshot`（非 compact 时 `JSON.stringify(copy, null, 2)`）+ `new Blob([jsonString]).size`，依赖包含每个导出选项（scopeMode/selectedPanelIds/dedupOnExport/compactJson/resetSnapshotIdOnExport/resetSnapshotTimeOnExport），每次切换选项重新执行；导入新快照时 rawSnapshot/rootNodes 变化还会再序列化一次。
 - 影响: 大快照下打开弹窗或切换任意导出选项都会在主线程对完整快照做缩进序列化并复制大字符串/Blob（约 1.5–2 倍紧凑 JSON 体积），造成可感知卡顿；仅查看健康信息或切到 compare 页也承担该开销。
 - 建议: 体积估算改用紧凑 `JSON.stringify` 的 `length` 或已有 `rawFileSize`（SnapshotFileHopupModal.tsx:85/892），无需缩进与 Blob；导出预览仅在 io 视图/展开导出区/点击下载时计算或延迟（`useDeferredValue`/`requestIdleCallback`），大小与完整导出内容解耦，依赖按真正影响输出的选项拆分。
 
-### [P2] [PFM(21)] 首屏入口 page.tsx 为 "use client" 且静态导入全部页面与弹窗，未做代码分割
+### [P2] [PFM(21)] [已修复] 首屏入口 page.tsx 为 "use client" 且静态导入全部页面与弹窗，未做代码分割
 - 位置: src/app/page.tsx:8
 - 现状: `src/app/page.tsx:1` 为 `"use client"`，4-13 行静态导入 `AppSidebar`/`WorkbenchView`/`ProcessPage`/`RulesPage`/`AIPage`/`SettingsPage`/`AIDiffModal`/`AIMergeReportModal`/`OverviewHopup`；AIPage 约 3388 行、SettingsPage 约 3389 行、ProcessPage 1852 行、RulesPage 1157 行，且 AIPage 静态拉入 `tabClusterEngine`、`schemeClusterSplit`、`aiService` 等重依赖；三个弹窗在 251-257 无条件挂载；全仓无 `next/dynamic` 或 `React.lazy`。
 - 影响: 只停留在工作台首屏也要下载、解析并执行 Process/Rules/AI/Settings 四个大页面及其依赖（聚类、AI 引擎、Markdown 解析、规则引擎等），显著增加首屏 JS 体积、解析时间与 TTI，低端设备可交互延迟更长。
@@ -814,31 +818,31 @@
 - 影响: 中文拼音输入法下按 Enter 确认候选词会被当作发送/提交，未上屏的拼音或半成品被发出并清空输入框；重命名与置顶输入也会在选词时被提前提交。
 - 建议: 在 Enter 分支前加入 `if (e.nativeEvent.isComposing || e.keyCode === 229) return;`，并把该判断抽成通用提交处理函数（或 hook），复用到发送框、重命名输入、置顶输入三处。
 
-### [P2] [UX(2)] 单条规则测试器不提供面板/容器输入，作用域与容器条件无法正确测试
+### [P2] [UX(2)] [已修复] 单条规则测试器不提供面板/容器输入，作用域与容器条件无法正确测试
 - 位置: src/components/rules/RuleInspectorBody.tsx:1283
 - 现状: 测试器调用为 `testTabAgainstRules({ url: testUrl, title: testTitle }, rules)`，UI（src/components/rules/RuleInspectorBody.tsx:2166-2186）只有 URL 与标题两个输入；src/components/rules/RulesPage.tsx:779 的网格测试器同样只传 url/title。而 `testTabAgainstRules`（src/services/ruleEngine.ts:786-805）本身支持 `panelId`/`containerId`，并会把缺省 panelId 固定为 `"main"`、containerId 留为 `undefined`。
 - 影响: 任何 `scope=panel/container` 的规则，或包含 panel/container 条件的规则，在测试器中即使 URL/标题本应匹配也常常显示“未命中任何已启用规则”；容器条件在空 needleg 下恒为 false（否定操作符甚至恒为 true），用户会据此误改本身正确的规则。panel 规则仅在目标面板恰为 `"main"` 时偶然命中。
 - 建议: 在测试器 UI 增加面板与容器选择（默认取当前快照的面板/容器），将选中值传入 `testTabAgainstRules`；未选择容器时明确提示“未指定容器”，不要用 `undefined` 静默参与匹配。
 
-### [P2] [UX(3)] 兜底方案文案与 AI 证据边界相悖，暗示“断舍离/待关闭”
+### [P2] [UX(3)] [已修复] 兜底方案文案与 AI 证据边界相悖，暗示“断舍离/待关闭”
 - 位置: src/services/aiArchitectEngine.ts:1393
 - 现状: `getFallbackSchemes` 生成的用户可见离线方案仍使用促清理文案：第 1312 行 `` description: `聚合剩余 ${remainingClusters.length} 个小微簇，便于集中断舍离` ``，第 1392-1393 行 `"📥 [折叠] 零散长尾待清区"` 与 `"集中待筛选或待关闭的孤立页，随时一键释放内存"`。而 src/services/aiPrompts.ts:22 的 `AI_EVIDENCE_POLICY` 禁止推断资源价值/清理意愿，第 101 行更写明 `tail_misc 表示主题证据不足，不代表低频、过期或应该关闭`。
 - 影响: 离线兜底是常用路径，这些文案向用户传达了与产品原则相反的低价值判断，可能诱导误关标签页，并与 AI 生成方案的口径不一致。
 - 建议: 改为中性描述，例如“未分配/主题待确认的散页，集中查看后再决定去向”，与 `ARCHITECT_EVIDENCE_POLICY` 的措辞保持一致，并同步修改方案名称。
 
-### [P2] [UX(4)] 编辑方案/大纲会触发聊天流强制滚到底部
+### [P2] [UX(4)] [已修复] 编辑方案/大纲会触发聊天流强制滚到底部
 - 位置: src/components/ai/AIPage.tsx:418
 - 现状: `useEffect` 依赖 `[aiChatMessages, isGenerating]`，只要数组引用变化就执行 `messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })`；而 `updateSchemeInChat`（src/store/useSnapshotStore.ts:1322-1341）与 `updateOutlineInChat`（1342-1356）无论消息内容是否变化都通过 `.map` 返回新数组。触发入口包括大纲保存（AIPage.tsx:2374）、方案卡微调/移动微簇（2586）、拆簇与批量拆簇（1375、1423、1457、1508）、Blueprint 保存/应用（3376、3381）。
 - 影响: 用户在长消息内点击微簇芯片移动/排除微簇或保存大纲时，视图被平滑滚到底部，打断当前操作位置，长会话中需要反复找回原处。
 - 建议: 依赖改为消息数量与最后一条消息 id，例如 `[aiChatMessages.length, lastMessageId, isGenerating]`，仅在新增消息或生成开始/结束时滚动；方案/大纲的原地更新不触发滚动。
 
-### [P2] [UX(5)] 合并报告静默截断明细（80/120 条）且无加载更多提示
+### [P2] [UX(5)] [已修复] 合并报告静默截断明细（80/120 条）且无加载更多提示
 - 位置: src/components/ai/AIMergeReportModal.tsx:765
 - 现状: 分组视图每分类 `items.slice(0, 80)`（第 765 行），平铺视图 `filteredItems.slice(0, 120)`（第 788 行），两处均无“显示更多”或截断提示；第 736 行分类 Badge 与第 554-582 行统计卡显示完整 `items.length`。搜索虽然基于完整 `filteredItems`/`itemsByCat` 过滤，可命中被截断条目，但界面没有任何“只展示部分”的提示；`buildMarkdownReport`（326-329）自身也截断为前 100 条。
 - 影响: 快照超过阈值时大量标签在界面不可见，分类 Badge 与统计仍显示总数，用户会误以为报告完整，无法核对被截断标签的去向或改判，导出的 Markdown 也会缺项。
 - 建议: 改为分页或虚拟列表，并在列表底部显示“已展示 X / 共 Y 条”；若保留导出入口，需同时修正 Markdown 导出的 100 条截断，或明确标注导出范围。
 
-### [P2] [UX(6)] 切换页面会卸载 AIPage，未发送草稿、面板锁定与大纲编辑状态丢失
+### [P2] [UX(6)] [已修复] 切换页面会卸载 AIPage，未发送草稿、面板锁定与大纲编辑状态丢失
 - 位置: src/app/page.tsx:243
 - 现状: 页面按 `{activePage === "ai" && <AIPage />}` 条件渲染，切到 process/rules/settings 即卸载 AIPage（WorkbenchView 则通过 `isActive` 保持挂载）。AIPage 内 `inputPrompt`（第 356 行）、`excludedPanelIds`（389）、`selectedDirectionId`（390）、`editingOutlineDraft`（401-402）、`selectedGrillOptions`（400）都是组件本地 `useState`，未写入 store。ProcessPage 的 `clusterMode`（142）、`pipeline`（175-181）、`diffResults`（186-196）等同样在卸载时重置。
 - 影响: 用户写好提示词或锁定面板后去规则页确认再回来，输入草稿、会话作用范围和大纲编辑内容全部重置；处理页的聚类模式与流水线状态也每次进入重来，形成明显的重复劳动。
@@ -882,31 +886,31 @@
 - 影响: 默认设置下所有 `confirmAction`（删除供应商、清空缓存、覆盖导入、还原原件等）都变成右侧 100vh 抽屉，内容挤在顶部、按钮不居中，确认场景的视觉层级被破坏。
 - 建议: 给确认弹窗的 `Dialog.Positioner` 加 `data-dialog-layout="classic"`；同时逐个检查上述小型弹窗，需要居中确认语义的显式 opt-out，避免被全局抽屉样式劫持。
 
-### [P2] [UI(2)] 排序确认弹层一次性渲染所有归属变化，大快照下产生数千 DOM 行
+### [P2] [UI(2)] [已修复] 排序确认弹层一次性渲染所有归属变化，大快照下产生数千 DOM 行
 - 位置: src/components/rules/RuleBatchReviewModal.tsx:43
 - 现状: `{review.plan.changes.map((change, i) => <li key={`${change.tabId}_${i}`}>...`（42-47 行）对全部 change 直接 map；`planRulesSort` 在 ruleOperations.ts:41-48 为每个归属变化的可整理标签 push 一条 change，`useRuleBatchActions.ts` 也无数量上限。上方文案只显示 `review.plan.changes.length` 总数，列表本身无截断、聚合或虚拟化。
 - 影响: 在数千标签的快照上点击"按命中数排序"，确认弹层会立即渲染数千个列表项，打开明显卡顿，且用户无法从超长列表中确认影响范围。
 - 建议: 只渲染前 N 条（如 50/100）并在末尾提示"另有 X 个标签归属将变化"；或按 `fromRuleName → toRuleName` 聚合计数展示，细节按需展开；必要时使用虚拟列表。
 
-### [P2] [UI(3)] 窄屏下 Diff 左右树对比仍强制双列，内容被压缩
+### [P2] [UI(3)] [已修复] 窄屏下 Diff 左右树对比仍强制双列，内容被压缩
 - 位置: src/components/ai/AIDiffModal.tsx:553、src/components/process/DiffHopupModal.tsx:458
 - 现状: 两处树视图容器都写死 `gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)"`，为内联样式、无媒体查询覆盖；`isNarrowScreen` 仅用于面板下拉/选择器（AIDiffModal.tsx:69/87-92/422，DiffHopupModal.tsx:267），树对比区未使用。AIDiffModal 的 Dialog 宽度为 94vw，标题在 AIDiffModal.tsx:1271-1278 使用单行 ellipsis 截断。
 - 影响: 窗口宽度 <800px（手机、窄侧栏）时两列各约 45-47vw，缩进后的标题、域名与计数被严重截断，几乎无法阅读和操作，同时浪费纵向空间。
 - 建议: 在 `isNarrowScreen` 时改为单列，并复用 SegmentGroup/UnifiedSelect 切换"处理前/处理后"（或上下堆叠、各自独立滚动），搜索过滤保持两侧同步。
 
-### [P2] [UI(4)] 关闭 AI 打标时，Bento 底部行在宽屏留下空列
+### [P2] [UI(4)] [已修复] 关闭 AI 打标时，Bento 底部行在宽屏留下空列
 - 位置: src/components/process/ProcessBentoView.tsx:539
 - 现状: 底部行 `<div className="sr-grid-balanced" style={{ gap: "0.75rem" }}>` 内是 `aiCards`（`p.aiTaggingEnabled ? [...] : []`）加 1 张"组合流水线"卡片；默认 `DEFAULT_AI_TAGGING_CONFIG.enabled === false`，因此只有 2 项。globals.css:2172-2179 在容器 `min-width: 800px` 下设为 `repeat(3, minmax(0, 1fr))`，且只为 `:nth-child(3n + 1):last-child` 做跨列，2 个子项时末项不匹配，第三列留空。代码注释还写着 "symmetric, zero orphans"。
 - 影响: 桌面默认状态下底部行只有两张卡片占前两列，右侧出现空白，破坏网格对称性，卡片宽度也与上一行三列不一致。
 - 建议: 底部网格按实际卡片数自适应（如 `repeat(auto-fit, minmax(240px, 1fr))`），或在仅 2 项时使用两列布局/让"组合流水线"占满剩余空间。
 
-### [P2] [UI(5)] BatchBar 固定居中胶囊无最大宽度与换行，窄屏下按钮被裁切且缺少 toolbar 语义
+### [P2] [UI(5)] [已修复] BatchBar 固定居中胶囊无最大宽度与换行，窄屏下按钮被裁切且缺少 toolbar 语义
 - 位置: src/components/editor/BatchBar.tsx:93
 - 现状: 浮条为 `position: "fixed"`、`bottom: "1.25rem"`、`left: "50%"`、`translateX(-50%)`、`borderRadius: "9999px"`、`display: "flex"`，无 `maxWidth`、`flexWrap`、`overflowX`，也没有 `role="toolbar"`/`aria-label`。选中后同时渲染删除/固定/取消固定/移至/建为分组/AI 打标/存为规则/取消等 8 个控件（117-257 行），总宽约 570-660px。末尾取消按钮（247-257 行）只有 `<X size={13} />`，无 `aria-label`，`Button.tsx` 的兜底 aria-label 仅取 `title` 或字符串 children，此处均为空。
 - 影响: 375-600px 窄屏下胶囊宽度超出视口，两端按钮不可见也不可点，且无法滚动；`left: 50%` 相对整个 viewport 定位，左侧 AppSidebar（210px/64px）与 WorkbenchView 面板栏（184px）会让胶囊明显偏离树区域中心。读屏软件不会将其识别为工具栏，取消选择按钮没有可访问名称。
 - 建议: 容器加 `role="toolbar" aria-label="批量操作"`、`maxWidth: "calc(100vw - 1.5rem)"`、`flexWrap: "wrap"` 并配合 `justifyContent: "center"`（窄屏可改为底部操作条或"更多"菜单收纳次要动作）；取消按钮补 `aria-label="取消选择"`；居中改为按主内容区计算而非整个视口。
 
-### [P2] [UI(6)] 模型搜索下拉被 CollapsibleSection 的 overflow:hidden 裁剪
+### [P2] [UI(6)] [已修复] 模型搜索下拉被 CollapsibleSection 的 overflow:hidden 裁剪
 - 位置: src/components/ui/collapsible.tsx:113
 - 现状: 折叠内容内层 `<div style={{ overflow: "hidden", minHeight: 0 }}>` 会裁剪绝对定位后代；SettingsPage.tsx 把模型输入区包在 CollapsibleSection 内，1773 行的 `position: "relative"` wrapper 与 1848-1866 行 `position: "absolute"`、`maxHeight: "220px"` 的下拉都位于该裁剪区内。下拉下方可用高度（置顶模型条 + API Key 行 + 操作行 + padding）约 130-160px，不足 220px。
 - 影响: 展开模型下拉后，超出折叠区块底边的部分被裁掉，滚动条下段也不可见，用户无法完整浏览/点选模型，视觉上明显截断。
@@ -986,67 +990,69 @@
 - 影响: 键盘用户无法切换会话、选择模型、启停规则、展开差异/微簇节点或选择主题家族；读屏得不到按钮/展开/选中状态（无 `aria-expanded`/`aria-pressed`）；点击规则卡片任意位置（标题、徽标、条件 chip）都会切换启停，误触概率高。违反 WCAG 2.1.1 / 4.1.2。
 - 建议: 行/卡片改原生 `<button type="button">`，或补 `role="button"`、`tabIndex={0}` 与 Enter/Space 处理；折叠项补 `aria-expanded`，选中项补 `aria-pressed`/`aria-current`。规则卡片内放显式 `Switch`/`Checkbox` 并阻止冒泡，拖拽把手改为 button 并复用 `RulesSplitList` 的键盘调序；环形图分段可依赖已有可聚焦图例按钮（674-704）并给分段加等价名称。
 
-### [P2] [A11Y(7)] 规则编辑器色块、匹配模式和删除条件按钮缺少可访问名称与选中状态
+### [P2] [A11Y(7)] [已修复] 规则编辑器色块、匹配模式和删除条件按钮缺少可访问名称与选中状态
 - 位置: src/components/rules/RuleEditorModal.tsx:275
 - 现状: `COLOR_SWATCHES.map` 渲染的原生 `<button>` 无 `aria-label`/`title`/`aria-pressed`，仅用边框表达选中（275-289）；AND/OR 按钮（357-384）无 `aria-pressed` 或 radiogroup 语义；删除条件 `Button` 仅含 `<Trash2 size={13} />`，未传 `title` 时 `button.tsx:92` 不会生成 `aria-label`（464-473）；242/255 的 `<label>` 无 `htmlFor`，245/258 的 Input 无 `id`/`aria-label`。
 - 影响: 读屏用户无法识别控件用途与当前选中的颜色/匹配模式，删除条件按钮无名称；名称、阈值输入框与标签未关联，聚焦时只听到“编辑框”。
 - 建议: 色块加 `aria-label={`颜色 ${c}`}` 与 `aria-pressed`；匹配模式改用 `radiogroup`/`role="radio" aria-checked` 或 `aria-pressed`；删除按钮补 `aria-label={`删除条件 ${idx + 1}`}`；label 加 `htmlFor`、Input 加对应 `id`。可复用同仓 `RuleInspectorBody.tsx:519-539、558-577` 已采用的 ariaLabel/title 写法。
 
-### [P2] [A11Y(8)] 虚拟化树视图的 ARIA tree 键盘模式不完整，滚动会丢失焦点
+### [P2] [A11Y(8)] [已修复] 虚拟化树视图的 ARIA tree 键盘模式不完整，滚动会丢失焦点
 - 位置: src/components/editor/TabTreeView.tsx:404
 - 现状: 每行 `<div role="treeitem" ... tabIndex={0} ...>`（399-418）均可 Tab 聚焦，键盘仅处理 Enter/Space 与 ArrowLeft/Right，无 ArrowUp/ArrowDown/Home/End，也无 roving tabindex；272-334 虚拟化只渲染 `[startIndex, endIndex)` 窗口，容器 `role="tree"`（288-289）无 `aria-activedescendant`。
 - 影响: 树内可能有数百行，键盘用户需逐行 Tab；滚动导致当前聚焦行被卸载后焦点回落到 `body`，不符合 WAI-ARIA TreeView 模式。
 - 建议: 实现 roving tabindex（仅活动行 `tabIndex={0}`），补 ArrowUp/ArrowDown/Home/End 导航；记录 active id，在虚拟窗口变化后恢复焦点，或改用 `aria-activedescendant`。
 
-### [P2] [A11Y(9)] 导入校验的错误/警告/成功提示文字在浅色主题下对比度不足
+### [P2] [A11Y(9)] [已修复] 导入校验的错误/警告/成功提示文字在浅色主题下对比度不足
 - 位置: src/components/settings/ConfigImportModal.tsx:295
 - 现状: 错误框使用 `backgroundColor: "var(--danger-subtle)"` + `color: "var(--danger)"`（293-295、499-501），警告框使用 `var(--warning-subtle)` + `var(--warning)`（315-317、525-527）；park-light token（globals.css:16-29、773-776）下 warning 约 2.81:1、danger 约 3.35:1、success 约 2.79:1，正文仅 0.75rem（305/511/537）。
 - 影响: 默认 Park Light 主题下，导入失败原因、覆盖警告等关键信息难以辨认，影响信息传达。
 - 建议: 为浅色主题增加更深的语义文本 token（`--danger-text`/`--warning-text`/`--success-text`），或改为 `color-mix(in srgb, var(--warning) 65%, var(--text-main))` 之类保证 ≥4.5:1 的写法；不要把 500 级色直接当正文色。
 
-### [P2] [A11Y(10)] 设置页模型输入是自建无键盘支持的 combobox，API 配置表单标签未与输入框关联
+### [P2] [A11Y(10)] [已修复] 设置页模型输入是自建无键盘支持的 combobox，API 配置表单标签未与输入框关联
 - 位置: src/components/settings/SettingsPage.tsx:1774
 - 现状: 裸 `<input type="text" ... onFocus={() => setModelDropdownOpen(true)} />`（1774-1804）无 `role="combobox"`、`aria-expanded`/`aria-controls` 或 `onKeyDown`；下拉项是 `<div key={m} onClick={...}>`（1928-1940），无 `role="option"`/`tabIndex`；1613/1738/2092 的 `<label>API Base URL</label>`、`<label>模型名称</label>`、`<label>API Key ...</label>` 均无 `htmlFor`，对应输入框无 `id`/`aria-label`（`input.tsx:8-27` 透传 props，可加 id）。
 - 影响: 键盘用户无法用方向键/Escape/Enter 操作模型下拉，读屏听到的是无标签输入框和无角色可点击 div，难以完成供应商配置。1807 行展开按钮虽有 `title` 可兜底名称，但缺失 `aria-expanded`/`aria-haspopup`。
 - 建议: 模型选择改用 Ark UI `Select`/`Combobox`，或补全 combobox/listbox 角色、`aria-expanded` 与键盘处理；为每个 label 加 `htmlFor` 并在 Input/裸 input 上加对应 `id` 或 `aria-label`。
 
-### [P2] [A11Y(11)] 设置页“导入配置/规则”用 label 模拟按钮且隐藏 input，键盘无法触发
+### [P2] [A11Y(11)] [已修复] 设置页“导入配置/规则”用 label 模拟按钮且隐藏 input，键盘无法触发
 - 位置: src/components/settings/SettingsPage.tsx:3190
 - 现状: `<label title="..."> ... <input type="file" accept=".json" onChange={handleImportAll} style={{ display: "none" }} /></label>`（3190-3220），label 无 `tabIndex`/`role`/`onKeyDown`，input 为 `display:none` 不在 Tab 顺序中。
 - 影响: 键盘用户无法聚焦或回车打开文件选择器，读屏也无法识别为按钮；设置页的配置备份导入只有此入口，纯键盘操作不可用。
 - 建议: 改为普通 `<Button onClick={() => importInputRef.current?.click()}>`，file input 用 ref 隐藏并由按钮触发，与 `RulesPage.tsx:868-872` 的正确模式一致。
 
-### [P2] [A11Y(12)] 大量表单控件仅靠 `placeholder` 或未关联的 `<label>`，缺少可访问名称
+### [P2] [A11Y(12)] [已修复] 大量表单控件仅靠 `placeholder` 或未关联的 `<label>`，缺少可访问名称
 - 位置: src/components/ai/AddProviderModal.tsx:302
 - 现状: `<label style={{...}}>供应商名称</label><Input type="text" ... placeholder="例如: DeepSeek / OpenAI / Ollama" />`（302-311），label 无 `htmlFor`、Input 无 `id`/`aria-label`；同类见同文件 334-355、391-415，`AIModelSettingsHopup.tsx:736-786`，`SnapshotFileHopupModal.tsx:579-585`（过滤变更标签）、836-849（粘贴文本）、1234-1243（导出文件名），`RulesPage.tsx:932-938`（规则搜索）与 980-993（测试 URL/标题），`DiffHopupModal.tsx:364-370`，`MicroClusterInspectorModal.tsx:251-264`（搜索框，清空按钮 266-279 只有图标），`DiffSettingsModal.tsx:324-331、337-350`（仅旁置 span），`AIMergeReportModal.tsx:638-644`，`AIDiffModal.tsx:501-507`，`SettingsPage.tsx:1704-1713、2095-2102、2279-2292`。
 - 影响: 读屏聚焦输入框时只听到“编辑框”或 placeholder（输入后即消失），无法知道字段用途；语音控制无法按标签定位；密码/API Key 字段尤其受影响。
 - 建议: 给 `<label>` 加 `htmlFor` 并为 Input 加对应 `id`，或直接传 `aria-label`（参考 `RulesSplitList.tsx:1218-1225`）；搜索/清空等工具控件同样补名称。
+- 关闭说明: 由工单 15、17、18 按文件范围共同关闭（AddProviderModal/SettingsPage/AIPage 由 18、17 覆盖；规则、Diff、弹层与搜索控件由 15 覆盖；AIModelSettingsHopup/AIMergeReportModal 由 17 覆盖）。
 
-### [P2] [A11Y(13)] 选中/切换类按钮未暴露 `aria-pressed`，状态只能靠颜色判断
+### [P2] [A11Y(13)] [已修复] 选中/切换类按钮未暴露 `aria-pressed`，状态只能靠颜色判断
 - 位置: src/components/editor/WorkbenchSettingsModal.tsx:121
 - 现状: 布局选项 `<button key={opt.id} type="button" onClick={() => setUISettings({ workbenchPanelLayout: opt.id })} style={{ borderColor: active ? "var(--accent-solid)" : "var(--border-subtle)" }}>`（121-145）无 `aria-pressed`；同类：`SnapshotFileHopupModal.tsx:1129-1151`（导出范围）、`ProcessPage.tsx:1226-1253`（流水线预设卡）、`DiffHopupModal.tsx:330-347`（视图切换）与 408-427（粒度）、`MicroClusterInspectorModal.tsx:295-313`（筛选胶囊）、`WorkbenchView.tsx:192-210`（面板项）、`AddProviderModal.tsx:274-297`（快捷模板）与 320-330（协议）、`AIPage.tsx:3142-3160`（排除面板）。
 - 影响: 读屏用户无法得知当前选中哪一项，只能听到一串相似按钮；筛选与切换对色觉障碍用户不友好。
 - 建议: 为切换按钮补 `aria-pressed={active}`；互斥单选组改用 `role="radiogroup"` + `role="radio" aria-checked` 或复用已有 `SegmentGroup`；面板项可用 `aria-current`。`AppSidebar.tsx:360/382/463`、`SnapshotFileHopupModal.tsx:1164` 已有正确写法可参考。
+- 关闭说明: 由工单 15、17、18 按文件范围共同关闭（AddProviderModal/SettingsPage 由 18；Workbench/Process/Diff/规则弹层由 15；AIPage 排除面板由 17）。
 
-### [P2] [A11Y(14)] Toast 无 `aria-live`/`role="status"`，确认弹窗正文未绑定 `Dialog.Description`
+### [P2] [A11Y(14)] [已修复] Toast 无 `aria-live`/`role="status"`，确认弹窗正文未绑定 `Dialog.Description`
 - 位置: src/components/ui/FeedbackHost.tsx:39
 - 现状: Toast 容器 `<div style={{ position: "fixed", ... zIndex: 300, pointerEvents: "none" }}>`（38-51）无 `role`/`aria-live`；确认弹窗正文是普通 `<div>`（141-143），未使用 `dialog.tsx:234-246` 已提供的 `Dialog.Description`，也没有 `aria-describedby`；关闭 X（130-138）无名称。
 - 影响: 保存/撤销/导入成功、AI 失败等反馈不会被读屏播报；打开危险确认框时只读标题，不读“将删除 N 项”等后果说明，增加误确认风险。
 - 建议: 给 Toast 栈加 `role="status" aria-live="polite"`（错误项用 `role="alert"`/`aria-live="assertive"`）；正文改为 `<Dialog.Description>` 或加 `id` 并由 `aria-describedby` 关联；关闭按钮补 `aria-label`。
 
-### [P2] [A11Y(15)] AI 对话消息流缺少 `role="log"`/`aria-live`，流式回复不会被读屏播报
+### [P2] [A11Y(15)] [已修复] AI 对话消息流缺少 `role="log"`/`aria-live`，流式回复不会被读屏播报
 - 位置: src/components/ai/AIPage.tsx:2197
 - 现状: `{aiChatMessages.map((msg) => { ... })}` 直接渲染在普通滚动容器内（2197-2198），无 `role="log"`、`aria-live`、`aria-busy`；2626-2668 的生成中区域也无 `role="status"`；`AIRulesChatModal.tsx:997-1008` 同样无 live 区域。全文件检索 `aria-live`/`role="log"`/`role="status"`/`aria-busy` 均无结果。
 - 影响: 读屏用户在发送问题后听不到生成状态和流式回复，长回答完成后也无提示，只能手动浏览。
 - 建议: 消息列表加 `role="log" aria-live="polite" aria-relevant="additions text"`，生成中状态用 `role="status"`，失败用 `role="alert"`。
 
-### [P2] [A11Y(16)] 添加供应商的模型下拉仅绑定 `onMouseDown`，键盘无法选择已获取模型
+### [P2] [A11Y(16)] [已修复] 添加供应商的模型下拉仅绑定 `onMouseDown`，键盘无法选择已获取模型
 - 位置: src/components/ai/AddProviderModal.tsx:485
 - 现状: 选项 `<button key={m} type="button" onMouseDown={(e) => { e.preventDefault(); setModel(m); setIsSearchingModel(false); setIsModelDropdownOpen(false); }} ...>`（485-515）无 `onClick`；输入框 `onBlur` 用 `setTimeout(..., 160)` 关闭下拉（398-403）；展开按钮同样只绑 `onMouseDown`（417-447）。
 - 影响: 键盘 Enter/Space 触发的是 `click` 而非 `mousedown`，无法选中模型；Tab 离开输入框 160ms 后下拉卸载、焦点丢失。输入框虽可手打模型名，但无法键盘浏览已获取列表。
 - 建议: 改为 `onClick` 选择，使用 Ark UI `Select`/`Combobox`，或补 `role="listbox"/"option"` + ArrowUp/ArrowDown/Enter/Esc；下拉关闭放到容器 `onBlur` 中判断 `relatedTarget`，不要用定时器；展开按钮补 `aria-label`/`aria-expanded`。
 
-### [P2] [A11Y(17)] 侧边栏对话历史行把 Button/Input 嵌套在 Button 内，属于非法交互嵌套
+### [P2] [A11Y(17)] [已修复] 侧边栏对话历史行把 Button/Input 嵌套在 Button 内，属于非法交互嵌套
 - 位置: src/components/layout/AppSidebar.tsx:456
 - 现状: 外层 `<Button className="sr-sidebar-subitem">` 在编辑态渲染原生 `<Input>`（481-505），并包含保存/编辑/删除三个 `Button`（544/558/573）；`<button>` 的内容模型不允许交互内容。
 - 影响: button/input 嵌套属非法 HTML，聚焦与屏幕阅读器语义混乱；重命名输入框与外层行操作互相干扰。（点击输入框冒泡已由 485 行 `stopPropagation` 与 466-470 的 `if (!isEditing)` 缓解。）
