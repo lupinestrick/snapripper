@@ -29,6 +29,7 @@ import {
   ClusterGranularity,
   ClusterCompressionReport,
   ClusterPolicy,
+  applyGranularityPreset,
   matchClusterPolicyPreset,
   normalizeClusterPolicy,
 } from "@/types/ai";
@@ -61,6 +62,9 @@ import {
 } from "@/services/processScope";
 import {
   buildRefineFingerprint,
+  buildTagGroupingPhase1Report,
+  buildTagGroupingRefineOptions,
+  isInspectorRefineResultCurrent,
   isRefineSessionValid,
   planSyncAndTagRemaining,
   type RefineSessionFingerprint,
@@ -178,6 +182,13 @@ export function ProcessPage() {
   const [syncTagsOnRefineApply, setSyncTagsOnRefineApply] = useState(true);
   const [tailSelection, setTailSelection] = useState<{ parent: ClusterCompressionReport; id: string } | null>(null);
   const [appliedNotification, setAppliedNotification] = useState<string | null>(null);
+  const inspectorRefineControllerRef = useRef<AbortController | null>(null);
+  useEffect(() => {
+    return () => {
+      inspectorRefineControllerRef.current?.abort();
+      inspectorRefineControllerRef.current = null;
+    };
+  }, []);
   const clusterPolicy = useMemo(
     () => normalizeClusterPolicy(uiSettings.clusterPolicy),
     [uiSettings.clusterPolicy]
@@ -187,7 +198,7 @@ export function ProcessPage() {
     matchedClusterPreset === "custom" ? "balanced" : matchedClusterPreset;
   const isCustomClusterPolicy = matchedClusterPreset === "custom";
   const setClusterGranularity = (g: ClusterGranularity) => {
-    setUISettings({ clusterPolicy: { ...CLUSTER_POLICY_PRESETS[g] } });
+    setUISettings({ clusterPolicy: applyGranularityPreset(clusterPolicy, g) });
   };
   const setClusterPolicy = (next: ClusterPolicy) => {
     setUISettings({ clusterPolicy: normalizeClusterPolicy(next) });
@@ -452,7 +463,7 @@ export function ProcessPage() {
         enableLocalCluster: options.enableLocalCluster,
         clusterGranularity: granularityOverride ?? clusterGranularity,
         clusterPolicy: granularityOverride
-          ? { ...CLUSTER_POLICY_PRESETS[granularityOverride], protectGroupSubtrees: clusterPolicy.protectGroupSubtrees, protectTreeSubtrees: clusterPolicy.protectTreeSubtrees }
+          ? applyGranularityPreset(clusterPolicy, granularityOverride)
           : clusterPolicy,
         ...localOverrides,
         enableAICategorize: options.enableAI,
@@ -554,6 +565,10 @@ export function ProcessPage() {
     return false;
   };
 
+  const cancelInspectorAIRefine = () => {
+    inspectorRefineControllerRef.current?.abort();
+  };
+
   const previewRefinement = () => {
       if (!refineSession || !validSession(refineSession)) return;
       const { classificationMap, labels } = refineMapping(refineSession.report, refineSession.plan, acceptedMerges, nameEdits);
@@ -620,10 +635,7 @@ export function ProcessPage() {
         refinePriors.directTaggedTabCount > 0
           ? refinePriors.directTagPatch
           : null;
-      applySnapshotUpdate(diffResults.newSnapshot, "执行处理中心变更");
-      if (tagPatch) {
-        mergeAiTabTags(tagPatch);
-      }
+      applySnapshotUpdate(diffResults.newSnapshot, "执行处理中心变更", tagPatch);
       // COR(70): once applied, the cached AI scheme must not be re-applied to
       // the already reorganized snapshot.
       if (refineSession || lastExecutedOptions?.enableAI) {
@@ -727,7 +739,7 @@ export function ProcessPage() {
     const isStaleRun = () =>
       useSnapshotStore.getState().rawSnapshot !== originSnapshot ||
       readLiveScopeKey() !== originScopeKey;
-    const allTabs = flattenTabTree(rootNodes);
+    const targetTabs = scopedTabs;
     let tagsMap = aiTabTags || {};
     if (Object.keys(tagsMap).length === 0) {
       const limitCheck = checkAICallLimits(aiCallSettings, aiUsageStats);
@@ -741,10 +753,19 @@ export function ProcessPage() {
         let clusterHintsByTabId: Record<string, string> | undefined;
         let directWriteCount = 0;
 
-        const fullClusterReport =
-          couplingEnabled && allTabs.length > 0
-            ? clusterSnapshotTabs(allTabs, originSnapshot.panels, clusterGranularity)
-            : null;
+        const fullClusterReport = buildTagGroupingPhase1Report({
+          tabs: targetTabs,
+          panels: originSnapshot.panels,
+          granularity: clusterGranularity,
+          couplingEnabled,
+          topicTagsByTab: effectiveTopicTags,
+          clusterPolicy,
+        });
+        const refineOptions = buildTagGroupingRefineOptions({
+          topicTagsByTab: effectiveTopicTags,
+          includeTailClusters: includeTailInRefine,
+          protectHubDomains,
+        });
         if (fullClusterReport && refineCandidates(fullClusterReport).length > 0) {
           setIsRefiningClusters(true);
           try {
@@ -754,6 +775,7 @@ export function ProcessPage() {
               fullClusterReport,
               uiSettings,
               {
+                ...refineOptions,
                 onUsage: (u) => {
                   usageRecorded = true;
                   recordAIUsage(u);
@@ -768,9 +790,10 @@ export function ProcessPage() {
               return;
             }
             const priors = extractRefinePriors(fullClusterReport, plan, [], undefined, {
+              ...refineOptions,
               existingTabTags: tagsMap,
               taggingConfig: aiTaggingConfig,
-              tabs: allTabs,
+              tabs: targetTabs,
             });
             phase1Report = fullClusterReport;
             anchorVocabulary = priors.anchorVocabulary;
@@ -793,10 +816,10 @@ export function ProcessPage() {
           return;
         }
 
-        const remainingEligible = countUntaggedEligibleTabs(allTabs, aiTaggingConfig, tagsMap);
+        const remainingEligible = countUntaggedEligibleTabs(targetTabs, aiTaggingConfig, tagsMap);
         if (remainingEligible > 0 || Object.keys(tagsMap).length === 0) {
           const res = await startGlobalAiTagging({
-            tabs: allTabs,
+            tabs: targetTabs,
             aiConfig: { ...aiConfig, callSettings: aiCallSettings },
             taggingConfig: aiTaggingConfig,
             incremental: directWriteCount > 0,
@@ -837,7 +860,7 @@ export function ProcessPage() {
     }
 
     const { classificationMap, categoryNames } = buildClassificationFromTabTags(
-      allTabs,
+      targetTabs,
       tagsMap,
       aiTaggingConfig
     );
@@ -1358,6 +1381,7 @@ export function ProcessPage() {
                     <button
                       key={preset.id}
                       type="button"
+                      aria-pressed={selected}
                       onClick={() => selectPipelinePreset(preset.id)}
                       style={{
                         padding: "0.65rem 0.8rem",
@@ -1600,6 +1624,20 @@ export function ProcessPage() {
               toast.warning(limitCheck.reason || "已触发 AI 调用限制");
               return;
             }
+            const originSnapshot = useSnapshotStore.getState().rawSnapshot;
+            if (!originSnapshot) return;
+            const originScopeKey = readLiveScopeKey();
+            const originGranularity = clusterGranularity;
+            const originTabIds = scopedTabs.map((t) => t.id);
+            const fingerprint = buildRefineFingerprint({
+              baseSnapshot: originSnapshot,
+              scopeKey: originScopeKey,
+              granularity: originGranularity,
+              tabIds: originTabIds,
+            });
+            const controller = new AbortController();
+            inspectorRefineControllerRef.current?.abort();
+            inspectorRefineControllerRef.current = controller;
             setIsRefiningClusters(true);
             void (async () => {
               try {
@@ -1611,6 +1649,7 @@ export function ProcessPage() {
                   {
                     topicTagsByTab: effectiveTopicTags,
                     includeTailClusters: includeTailInRefine,
+                    signal: controller.signal,
                     onUsage: (u) => {
                       usageRecorded = true;
                       currentConfig.recordAIUsage(u);
@@ -1619,6 +1658,18 @@ export function ProcessPage() {
                 );
                 if (!usageRecorded) {
                   currentConfig.recordAIUsage({ promptTokens: 0, completionTokens: 0 });
+                }
+                if (controller.signal.aborted) return;
+                const liveSnapshot = useSnapshotStore.getState().rawSnapshot;
+                const stillCurrent = isInspectorRefineResultCurrent(fingerprint, {
+                  baseSnapshot: liveSnapshot,
+                  scopeKey: readLiveScopeKey(),
+                  granularity: clusterGranularity,
+                  tabIds: scopedTabs.map((t) => t.id),
+                });
+                if (!stillCurrent) {
+                  toast.warning("快照、范围或粒度已变化，已放弃本次 AI 精炼结果");
+                  return;
                 }
                 if (plan.names.size > 0) {
                   setProcessRefineNames((prev) => {
@@ -1633,12 +1684,20 @@ export function ProcessPage() {
                   toast.info("AI 未返回可采纳的新命名建议");
                 }
               } catch (err: any) {
-                toast.error(`AI 微簇精炼失败: ${err?.message || "请求异常"}`);
+                if (err?.name === "AbortError") {
+                  toast.info("已中止 AI 精炼");
+                } else {
+                  toast.error(`AI 微簇精炼失败: ${err?.message || "请求异常"}`);
+                }
               } finally {
-                setIsRefiningClusters(false);
+                if (inspectorRefineControllerRef.current === controller) {
+                  inspectorRefineControllerRef.current = null;
+                  setIsRefiningClusters(false);
+                }
               }
             })();
           }}
+          onCancelAIRefine={cancelInspectorAIRefine}
         />
       )}
 

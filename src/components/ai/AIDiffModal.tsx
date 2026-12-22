@@ -32,6 +32,12 @@ import {
 } from "lucide-react";
 import { extractDomain } from "@/utils/urlHelper";
 import { shouldHandleRowKeyActivation } from "@/utils/a11y";
+import {
+  collectTreeSearchMatchIds,
+  estimateChangesGroupHeight,
+  filterTreeByMatchIds,
+  getDiffTreeLayout,
+} from "@/services/diffTreeSearch";
 
 interface AIDiffModalProps {
   isOpen: boolean;
@@ -72,7 +78,8 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
   const [isNarrowScreen, setIsNarrowScreen] = useState(false);
   const [onlyChangedPanels, setOnlyChangedPanels] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [expandAllTree, setExpandAllTree] = useState(true);
+  const [expandAllTree, setExpandAllTree] = useState(false);
+  const diffLayout = getDiffTreeLayout(isNarrowScreen);
 
   // Explicit 3-way strategy: "keep" (stay in original panels) | "merge" (tree merge into existing panel) | "panel" (new top-level panels)
   const [strategy, setStrategy] = useState<"keep" | "merge" | "panel">(() => {
@@ -445,6 +452,7 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
                         <button
                           key={p.id}
                           type="button"
+                          aria-pressed={isActive}
                           onClick={() => setActivePanelId(p.id)}
                           style={{
                             display: "inline-flex",
@@ -504,6 +512,7 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
+                  aria-label={strategy === "panel" && viewMode === "changes" ? "搜索新建面板名、标签标题或来源面板" : "搜索标签标题、域名或新建分类"}
                   placeholder={strategy === "panel" && viewMode === "changes" ? "搜索新建面板名、标签标题或来源面板..." : "搜索标签标题、域名或新建分类..."}
                   style={{ paddingLeft: "1.9rem", fontSize: "0.76rem", paddingTop: "0.28rem", paddingBottom: "0.28rem" }}
                 />
@@ -524,6 +533,7 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
                   variant="ghost"
                   size="xs"
                   pill
+                  aria-pressed={expandAllTree}
                   onClick={() => setExpandAllTree((prev) => !prev)}
                   style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}
                 >
@@ -552,7 +562,7 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
               )}
             </div>
           ) : (
-            <div style={{ flex: 1, display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", overflow: "hidden" }}>
+            <div style={{ flex: 1, display: "grid", gridTemplateColumns: diffLayout.gridTemplateColumns, gridTemplateRows: diffLayout.gridTemplateRows, overflow: "hidden" }}>
               {/* Left: Before */}
               <div
                 style={{
@@ -783,9 +793,12 @@ function PanelModeGlobalSummaryView({
         </div>
       ) : (
         <MasonryColumns
-          items={filteredNewPanels}
+          items={filteredNewPanels.map((p) => ({
+            ...p,
+            afterTabs: panelSummaries.get(p.id)?.afterTabs || [],
+          }))}
           getKey={(p) => p.id}
-          estimateHeight={(p) => 48 + Math.min((panelSummaries.get(p.id)?.afterTabs.length || 0) * 26, 260)}
+          estimateHeight={estimateNewPanelHeight}
           renderItem={(panel) => {
             const s = panelSummaries.get(panel.id);
             const tabs = (s?.afterTabs || []).filter(
@@ -967,7 +980,7 @@ function ChangesSummaryView({
           <MasonryColumns
             items={filteredGroups}
             getKey={(group) => group.id}
-            estimateHeight={(group) => 44 + Math.min(group.children.length * 24, 260)}
+            estimateHeight={estimateChangesGroupHeight}
             renderItem={(group) => {
               const isExpanded = expandedGroups.has(group.id) || Boolean(q);
               return (
@@ -1137,10 +1150,8 @@ function ChangesSummaryView({
   );
 }
 
-function nodeMatchesSearch(node: TabTreeNode, q: string): boolean {
-  if (!q) return true;
-  if (matchesSearch(node.tab, q)) return true;
-  return node.children.some((c) => nodeMatchesSearch(c, q));
+function estimateNewPanelHeight(panel: { id: string; name?: string; afterTabs?: SideberyTab[] }): number {
+  return 48 + Math.min((panel.afterTabs?.length || 0) * 26, 260);
 }
 
 function DiffTreeColumn({
@@ -1159,7 +1170,19 @@ function DiffTreeColumn({
   expandAll: boolean;
 }) {
   const q = searchQuery.trim().toLowerCase();
-  const visibleNodes = q ? nodes.filter((n) => nodeMatchesSearch(n, q)) : nodes;
+  const matchIds = useMemo(() => collectTreeSearchMatchIds(nodes, q), [nodes, q]);
+  const visibleNodes = filterTreeByMatchIds(nodes, matchIds);
+  const [toggledIds, setToggledIds] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    setToggledIds(new Set());
+  }, [expandAll]);
+  const toggleNode = (id: string) =>
+    setToggledIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   if (visibleNodes.length === 0) {
     return (
@@ -1179,7 +1202,9 @@ function DiffTreeColumn({
           searchQuery={q}
           removedIds={removedIds}
           movedInIds={movedInIds}
-          expandAll={expandAll}
+          matchIds={matchIds}
+          collapsed={expandAll ? toggledIds.has(node.id) : !toggledIds.has(node.id)}
+          onToggle={() => toggleNode(node.id)}
         />
       ))}
     </div>
@@ -1192,20 +1217,19 @@ function DiffNodeItem({
   searchQuery,
   removedIds,
   movedInIds,
-  expandAll,
+  matchIds,
+  collapsed,
+  onToggle,
 }: {
   node: TabTreeNode;
   isBefore: boolean;
   searchQuery: string;
   removedIds?: Set<string | number>;
   movedInIds?: Set<string | number>;
-  expandAll: boolean;
+  matchIds: ReadonlySet<string> | null;
+  collapsed: boolean;
+  onToggle: () => void;
 }) {
-  const [collapsed, setCollapsed] = useState(false);
-
-  useEffect(() => {
-    setCollapsed(!expandAll);
-  }, [expandAll]);
 
   const isGroup = node.isGroup || Boolean((node as any).categoryName);
   const isNewlyAddedGroup =
@@ -1237,9 +1261,7 @@ function DiffNodeItem({
         ? "var(--accent-text)"
         : "var(--text-main)";
 
-  const visibleChildren = searchQuery
-    ? node.children.filter((c) => nodeMatchesSearch(c, searchQuery))
-    : node.children;
+  const visibleChildren = filterTreeByMatchIds(node.children, matchIds);
 
   return (
     <div>
@@ -1247,11 +1269,11 @@ function DiffNodeItem({
         role={visibleChildren.length > 0 ? "button" : undefined}
         tabIndex={visibleChildren.length > 0 ? 0 : undefined}
         aria-expanded={visibleChildren.length > 0 ? (!collapsed || Boolean(searchQuery)) : undefined}
-        onClick={() => visibleChildren.length > 0 && setCollapsed((prev) => !prev)}
+        onClick={() => visibleChildren.length > 0 && onToggle()}
         onKeyDown={(e) => {
           if (visibleChildren.length > 0 && shouldHandleRowKeyActivation(e)) {
             e.preventDefault();
-            setCollapsed((prev) => !prev);
+            onToggle();
           }
         }}
         style={{
@@ -1316,7 +1338,9 @@ function DiffNodeItem({
               searchQuery={searchQuery}
               removedIds={removedIds}
               movedInIds={movedInIds}
-              expandAll={expandAll}
+              matchIds={matchIds}
+              collapsed={collapsed}
+              onToggle={onToggle}
             />
           ))}
         </div>

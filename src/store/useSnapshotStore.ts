@@ -304,7 +304,11 @@ interface SnapshotStoreState {
   markSelectedPinned: (pinned: boolean) => void;
   moveSelectedToPanel: (targetPanelId: string) => void;
   groupSelectedTabs: (groupTitle?: string) => void;
-  applySnapshotUpdate: (newSnapshot: SideberySnapshot, actionLabel?: string) => void;
+  applySnapshotUpdate: (
+    newSnapshot: SideberySnapshot,
+    actionLabel?: string,
+    tagPatch?: Record<string, string[]> | null
+  ) => void;
   resetToInitialSnapshot: () => boolean;
   undo: () => void;
   redo: () => void;
@@ -1066,7 +1070,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
     }
   },
 
-  applySnapshotUpdate: (newSnapshot, actionLabel) => {
+  applySnapshotUpdate: (newSnapshot, actionLabel, tagPatch) => {
     const { rawSnapshot, undoStack, aiTabTags, aiTagFilter, expandedIds, rootNodes } = get();
     if (!rawSnapshot) return;
 
@@ -1075,7 +1079,10 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
     const tabs = newSnapshot.windows[primaryWinId]?.tabs || [];
     const tree = buildTabTree(tabs);
     const duplicates = getDuplicateUrlSet(tabs);
-    const tagState = pruneTagsState(aiTabTags, aiTagFilter, tabs);
+    // COR(60): tags synced with the apply are merged before the single
+    // history entry is captured, so undo/redo restores snapshot + tags together.
+    const mergedTags = tagPatch ? applyTabTagPatch(aiTabTags, tagPatch) : aiTabTags;
+    const tagState = pruneTagsState(mergedTags, aiTagFilter, tabs);
     const existingRootIds = new Set(rootNodes.map((n) => n.id));
     const nextExpanded = new Set(expandedIds);
     for (const n of tree) {

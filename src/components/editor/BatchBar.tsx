@@ -7,7 +7,7 @@ import { useConfigStore, DEFAULT_AI_TAGGING_CONFIG } from "@/store/useConfigStor
 import { flattenTabTree } from "@/services/snapshotParser";
 import { buildDraftRuleFromTabs } from "@/services/ruleEngine";
 import { checkAICallLimits } from "@/services/aiService";
-import { toast } from "@/store/useFeedbackStore";
+import { confirmAction, toast } from "@/store/useFeedbackStore";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Menu } from "@/components/ui/menu";
@@ -63,6 +63,20 @@ export function BatchBar() {
     toast.success("已创建分组");
   };
 
+  const handleDeleteSelected = async () => {
+    const count = validSelectedIds.size;
+    if (count === 0) return;
+    const confirmed = await confirmAction({
+      title: "删除选中标签页",
+      message: `确定要删除选中的 ${count} 个标签页吗？`,
+      confirmLabel: "删除",
+      destructive: true,
+    });
+    if (!confirmed) return;
+    deleteSelected();
+    toast.success(`已删除 ${count} 个标签页`);
+  };
+
   const handleTagSelected = async () => {
     if (isTagging || !rawSnapshot) return;
     const allTabs = flattenTabTree(rootNodes);
@@ -103,18 +117,23 @@ export function BatchBar() {
   return (
     <div
       className="sr-float-bar-in"
+      role="toolbar"
+      aria-label="批量操作"
       style={{
-        position: "fixed",
-        bottom: "1.25rem",
+        position: "absolute",
+        bottom: "1rem",
         left: "50%",
         transform: "translateX(-50%)",
+        maxWidth: "calc(100% - 1.5rem)",
         backgroundColor: "var(--bg-surface)",
         border: "1px solid var(--border-card)",
         boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.3)",
-        borderRadius: "9999px",
+        borderRadius: "1rem",
         padding: "0.35rem 0.85rem",
         display: "flex",
+        flexWrap: "wrap",
         alignItems: "center",
+        justifyContent: "center",
         gap: "0.4rem",
         zIndex: 50,
       }}
@@ -128,7 +147,7 @@ export function BatchBar() {
       <Button
         size="xs"
         pill
-        onClick={deleteSelected}
+        onClick={handleDeleteSelected}
         style={{
           backgroundColor: "var(--danger-subtle)",
           color: "var(--danger)",

@@ -31,6 +31,7 @@ import { runRuleCoreP2Tests } from "./ruleCoreP2.test";
 import { runStateConfigBackupTests } from "./stateConfigBackup.test";
 import { runRulesUiP2Tests } from "./rulesUiP2.test";
 import { runAiServicesP2Tests } from "./aiServicesP2.test";
+import { runWorkbenchProcessP2Tests } from "./workbenchProcessP2.test";
 
 console.log("==========================================");
 console.log("   SnapRipper Automated Test Suite");
@@ -57,6 +58,7 @@ const p21 = runA11yTests();
 const p22 = runSnapshotDataServiceTests();
 const p23 = runRulesUiP2Tests();
 const p25 = runRuleCoreP2Tests();
+const p27 = runWorkbenchProcessP2Tests();
 
 let p10 = false;
 let p11 = false;
@@ -98,7 +100,7 @@ runAiPromptPolicyTests()
   })
   .then((ok) => {
     p26 = ok;
-    if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13 && p14 && p15 && p16 && p17 && p18 && p19 && p20 && p21 && p22 && p23 && p24 && p25 && p26) {
+    if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13 && p14 && p15 && p16 && p17 && p18 && p19 && p20 && p21 && p22 && p23 && p24 && p25 && p26 && p27) {
       console.log("\n🎉 ALL TESTS PASSED SUCCESSFULLY!");
       process.exit(0);
     } else {

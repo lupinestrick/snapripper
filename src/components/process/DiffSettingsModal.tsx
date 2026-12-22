@@ -224,6 +224,7 @@ export function DiffSettingsModal({
                     variant={localScope === opt.id ? "subtle" : "outline"}
                     size="xs"
                     pill
+                    aria-pressed={localScope === opt.id}
                     onClick={() => setLocalScope(opt.id)}
                   >
                     {opt.label}
@@ -253,6 +254,7 @@ export function DiffSettingsModal({
                         <button
                           key={p.id}
                           type="button"
+                          aria-pressed={isChecked}
                           onClick={() => handleTogglePanelSelect(p.id)}
                           style={{
                             display: "inline-flex",
@@ -360,6 +362,7 @@ export function DiffSettingsModal({
                     variant={localMatchMode === mode.id ? "subtle" : "outline"}
                     size="xs"
                     pill
+                    aria-pressed={localMatchMode === mode.id}
                     onClick={() => setLocalMatchMode(mode.id)}
                   >
                     {mode.label}
@@ -372,6 +375,7 @@ export function DiffSettingsModal({
                   <Input
                     type="text"
                     size="sm"
+                    aria-label="自定义正则提取规则"
                     placeholder="自定义正则提取规则，如 (?:https?:\/\/)?([^\/]+)"
                     value={localCustomPattern}
                     onChange={(e) => setLocalCustomPattern(e.target.value)}
@@ -385,6 +389,7 @@ export function DiffSettingsModal({
                 <Input
                   type="number"
                   size="sm"
+                  aria-label="同域名成组阈值"
                   min={1}
                   max={50}
                   value={localMinThreshold}
