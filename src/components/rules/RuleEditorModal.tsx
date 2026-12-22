@@ -17,6 +17,7 @@ import { toast } from "@/store/useFeedbackStore";
 import { TARGET_NONE, buildConditionTargetOptions } from "./ruleCommitActions";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
 import { Input } from "@/components/ui/input";
 import { UnifiedSelect, type UnifiedSelectOption } from "@/components/ui/select";
 import { X, Plus, Trash2, Check, Eye, Copy, GitMerge } from "lucide-react";
@@ -196,7 +197,7 @@ export function RuleEditorModal({
     <>
     <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <Dialog.Backdrop style={{ zIndex: 110 }} />
-      <Dialog.Positioner style={{ zIndex: 120 }}>
+      <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 120 }}>
         <Dialog.Content
           style={{
             maxWidth: "620px",
@@ -664,7 +665,7 @@ export function RuleEditorModal({
         }}
       >
         <Dialog.Backdrop style={{ zIndex: 130 }} />
-        <Dialog.Positioner style={{ zIndex: 140 }}>
+        <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 140 }}>
           <Dialog.Content
             style={{
               width: "min(600px, 92vw)",

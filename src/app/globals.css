@@ -15,6 +15,7 @@
   --radius-dialog: 12px;
   --danger: #e5484d;
   --danger-hover: #dc3e42;
+  --danger-fg: #ffffff;
   --success: #30a46c;
   --warning: #f1a10d;
   --accent-secondary: var(--warning);
@@ -767,13 +768,14 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --accent-subtle-hover: #fedce7;
   --accent-border: #eaacc3;
   --accent-text: #cb1d63;
-  --accent-fg: #ffffff;
+  --accent-fg: #000000;
 
   /* System Feedback */
-  --danger: #e5484d;
-  --danger-hover: #dc3e42;
-  --success: #30a46c;
-  --warning: #d97706;
+  --danger: #bb3b3f;
+  --danger-hover: #c23a3e;
+  --danger-fg: #ffffff;
+  --success: #23784f;
+  --warning: #a05704;
   --accent-secondary: #b45309;
 
   /* Buttons */
@@ -820,12 +822,13 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --accent-subtle-hover: rgba(233, 61, 130, 0.25);
   --accent-border: rgba(233, 61, 130, 0.4);
   --accent-text: #ff92ad;
-  --accent-fg: #ffffff;
+  --accent-fg: #000000;
 
   /* System Feedback */
-  --danger: #e5484d;
+  --danger: #ea6f72;
   --danger-hover: #f2555a;
-  --success: #30a46c;
+  --danger-fg: #000000;
+  --success: #3aa873;
   --warning: #f59e0b;
   --accent-secondary: #e2a03f;
 
@@ -873,13 +876,14 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --accent-subtle-hover: rgba(94, 129, 172, 0.22);
   --accent-border: rgba(94, 129, 172, 0.36);
   --accent-text: #5e81ac;
-  --accent-fg: #eceff4;
+  --accent-fg: #000000;
 
   /* System Feedback (High-contrast accessible on light) */
-  --danger: #c94a54;
+  --danger: #a43d45;
   --danger-hover: #b03a44;
-  --success: #2f855a;
-  --warning: #b7791f;
+  --danger-fg: #ffffff;
+  --success: #266c49;
+  --warning: #845716;
   --accent-secondary: #b46d58;
 
   /* Buttons */
@@ -915,7 +919,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
 
   /* Texts */
   --text-main: #5c6a72;
-  --text-muted: #829181;
+  --text-muted: #636e62;
 
   /* Accents (Everforest Green) */
   --accent: #8da101;
@@ -925,13 +929,14 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --accent-subtle-hover: rgba(141, 161, 1, 0.22);
   --accent-border: rgba(141, 161, 1, 0.36);
   --accent-text: #5d6c01;
-  --accent-fg: #ffffff;
+  --accent-fg: #000000;
 
   /* System Feedback */
-  --danger: #d9534f;
+  --danger: #b04340;
   --danger-hover: #c5403c;
-  --success: #8da101;
-  --warning: #b57614;
+  --danger-fg: #ffffff;
+  --success: #616e01;
+  --warning: #8f5d10;
   --accent-secondary: #c57d26;
 
   /* Buttons */
@@ -967,7 +972,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
 
   /* Texts */
   --text-main: #4c585f;
-  --text-muted: #7f8d84;
+  --text-muted: #616b65;
 
   /* Accents (Everforest Moss Green) */
   --accent: #7f9412;
@@ -977,13 +982,14 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --accent-subtle-hover: rgba(123, 143, 18, 0.22);
   --accent-border: rgba(123, 143, 18, 0.36);
   --accent-text: #556608;
-  --accent-fg: #ffffff;
+  --accent-fg: #000000;
 
   /* System Feedback */
-  --danger: #d9534f;
+  --danger: #ae423f;
   --danger-hover: #c5403c;
-  --success: #6f8f1e;
-  --warning: #b57614;
+  --danger-fg: #ffffff;
+  --success: #566f17;
+  --warning: #8d5c10;
   --accent-secondary: #c57d26;
 
   /* Buttons */
@@ -1019,7 +1025,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
 
   /* Texts */
   --text-main: #5c6a72;
-  --text-muted: #7f8d84;
+  --text-muted: #5a635d;
 
   /* Accents (Everforest Green) */
   --accent: #8da101;
@@ -1029,13 +1035,14 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --accent-subtle-hover: rgba(141, 161, 1, 0.22);
   --accent-border: rgba(141, 161, 1, 0.36);
   --accent-text: #5d6c01;
-  --accent-fg: #ffffff;
+  --accent-fg: #000000;
 
   /* System Feedback */
-  --danger: #d9534f;
+  --danger: #a53f3c;
   --danger-hover: #c5403c;
-  --success: #8da101;
-  --warning: #b57614;
+  --danger-fg: #ffffff;
+  --success: #5b6701;
+  --warning: #86570f;
   --accent-secondary: #c57d26;
 
   /* Buttons */
@@ -1070,7 +1077,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
 
   /* Texts */
   --text-main: #d3c6aa;
-  --text-muted: #9da9a0;
+  --text-muted: #a1ada4;
 
   /* Accents (Everforest Green) */
   --accent: #a7c080;
@@ -1083,8 +1090,9 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --accent-fg: #1e2326;
 
   /* System Feedback */
-  --danger: #e67e80;
+  --danger: #ec9fa0;
   --danger-hover: #ed9496;
+  --danger-fg: #000000;
   --success: #a7c080;
   --warning: #dbbc7f;
   --accent-secondary: #e69875;
@@ -1121,7 +1129,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
 
   /* Texts */
   --text-main: #d3c6aa;
-  --text-muted: #9da9a0;
+  --text-muted: #abb6ae;
 
   /* Accents (Everforest Green) */
   --accent: #a7c080;
@@ -1134,9 +1142,10 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --accent-fg: #232a2e;
 
   /* System Feedback */
-  --danger: #e67e80;
+  --danger: #efadae;
   --danger-hover: #ed9496;
-  --success: #a7c080;
+  --danger-fg: #000000;
+  --success: #b0c78d;
   --warning: #dbbc7f;
   --accent-secondary: #e69875;
 
@@ -1172,7 +1181,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
 
   /* Texts */
   --text-main: #d3c6aa;
-  --text-muted: #9da9a0;
+  --text-muted: #b4beb7;
 
   /* Accents (Everforest Green) */
   --accent: #a7c080;
@@ -1185,10 +1194,11 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --accent-fg: #293136;
 
   /* System Feedback */
-  --danger: #e67e80;
+  --danger: #f2bcbd;
   --danger-hover: #ed9496;
-  --success: #a7c080;
-  --warning: #dbbc7f;
+  --danger-fg: #000000;
+  --success: #bed1a2;
+  --warning: #e0c692;
   --accent-secondary: #e69875;
 
   /* Buttons */
@@ -1237,9 +1247,10 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --accent-fg: #2e3440;
 
   /* System Feedback (Official Nord Aurora: nord11 / nord14 / nord13) */
-  --danger: #bf616a;
-  --danger-hover: #a54e56;
-  --success: #a3be8c;
+  --danger: #e4bdc0;
+  --danger-hover: #ecc7ca;
+  --danger-fg: #000000;
+  --success: #b9cda7;
   --warning: #ebcb8b;
   --accent-secondary: #d08770;
 
@@ -1294,7 +1305,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
 
   /* Texts */
   --text-main: #4c4f69;
-  --text-muted: #6c6f85;
+  --text-muted: #5f6174;
 
   /* Accents (Catppuccin Latte Mauve) */
   --accent: #8839ef;
@@ -1307,10 +1318,11 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --accent-fg: #ffffff;
 
   /* System Feedback */
-  --danger: #d20f39;
+  --danger: #bd0e33;
   --danger-hover: #b80c31;
-  --success: #40a02b;
-  --warning: #df8e1d;
+  --danger-fg: #ffffff;
+  --success: #2d6f1e;
+  --warning: #895712;
   --accent-secondary: #d96b38;
 
   /* Buttons */
@@ -1376,8 +1388,9 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --accent-fg: #232634;
 
   /* System Feedback */
-  --danger: #e78284;
+  --danger: #ec9b9d;
   --danger-hover: #ea999c;
+  --danger-fg: #000000;
   --success: #a6d189;
   --warning: #e5c890;
   --accent-secondary: #ef9f76;
@@ -1447,6 +1460,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   /* System Feedback */
   --danger: #ed8796;
   --danger-hover: #ee99a0;
+  --danger-fg: #000000;
   --success: #a6da95;
   --warning: #eed49f;
   --accent-secondary: #f5a97f;
@@ -1517,6 +1531,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   /* System Feedback */
   --danger: #f38ba8;
   --danger-hover: #eba0ac;
+  --danger-fg: #000000;
   --success: #a6e3a1;
   --warning: #f9e2af;
   --accent-secondary: #fab387;
@@ -1627,7 +1642,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --acc-frost-7-fg: #2e3440;
   --acc-frost-8-fg: #2e3440;
   --acc-frost-9-fg: #2e3440;
-  --acc-frost-10-fg: #eceff4;
+  --acc-frost-10-fg: #000000;
   --acc-aurora-red: #bf616a;
   --acc-aurora-orange: #d08770;
   --acc-aurora-yellow: #ebcb8b;
@@ -1635,14 +1650,21 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --acc-aurora-purple: #b48ead;
 }
 
-/* Park presets (full scope) */
-:root[data-theme^="park-"][data-accent="crimson"] { --theme-accent: var(--acc-crimson); --theme-accent-fg: #ffffff; }
-:root[data-theme^="park-"][data-accent="blue"] { --theme-accent: var(--acc-blue); --theme-accent-fg: #ffffff; }
-:root[data-theme^="park-"][data-accent="purple"] { --theme-accent: var(--acc-purple); --theme-accent-fg: #ffffff; }
-:root[data-theme^="park-"][data-accent="green"] { --theme-accent: var(--acc-green); --theme-accent-fg: #ffffff; }
-:root[data-theme^="park-"][data-accent="teal"] { --theme-accent: var(--acc-teal); --theme-accent-fg: #ffffff; }
-:root[data-theme^="park-"][data-accent="pink"] { --theme-accent: var(--acc-pink); --theme-accent-fg: #ffffff; }
-:root[data-theme^="park-"][data-accent="mono"] { --theme-accent: var(--acc-mono); --theme-accent-fg: var(--acc-mono-fg); }
+/* Park presets (full scope) — foregrounds picked by measured contrast (WCAG AA) */
+:root[data-theme="park-light"][data-accent="crimson"] { --theme-accent: var(--acc-crimson); --theme-accent-fg: #000000; }
+:root[data-theme="park-light"][data-accent="blue"] { --theme-accent: var(--acc-blue); --theme-accent-fg: #000000; }
+:root[data-theme="park-light"][data-accent="purple"] { --theme-accent: var(--acc-purple); --theme-accent-fg: #ffffff; }
+:root[data-theme="park-light"][data-accent="green"] { --theme-accent: var(--acc-green); --theme-accent-fg: #000000; }
+:root[data-theme="park-light"][data-accent="teal"] { --theme-accent: var(--acc-teal); --theme-accent-fg: #000000; }
+:root[data-theme="park-light"][data-accent="pink"] { --theme-accent: var(--acc-pink); --theme-accent-fg: #000000; }
+:root[data-theme="park-light"][data-accent="mono"] { --theme-accent: var(--acc-mono); --theme-accent-fg: var(--acc-mono-fg); }
+:root[data-theme="park-dark"][data-accent="crimson"] { --theme-accent: var(--acc-crimson); --theme-accent-fg: #000000; }
+:root[data-theme="park-dark"][data-accent="blue"] { --theme-accent: var(--acc-blue); --theme-accent-fg: #ffffff; }
+:root[data-theme="park-dark"][data-accent="purple"] { --theme-accent: var(--acc-purple); --theme-accent-fg: #000000; }
+:root[data-theme="park-dark"][data-accent="green"] { --theme-accent: var(--acc-green); --theme-accent-fg: #000000; }
+:root[data-theme="park-dark"][data-accent="teal"] { --theme-accent: var(--acc-teal); --theme-accent-fg: #000000; }
+:root[data-theme="park-dark"][data-accent="pink"] { --theme-accent: var(--acc-pink); --theme-accent-fg: #000000; }
+:root[data-theme="park-dark"][data-accent="mono"] { --theme-accent: var(--acc-mono); --theme-accent-fg: var(--acc-mono-fg); }
 /* Custom accent: --theme-accent and --theme-accent-fg are set inline on <html> */
 :root[data-theme^="park-"][data-accent="custom"] { --theme-accent-fg: #ffffff; }
 

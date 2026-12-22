@@ -462,14 +462,48 @@ export function mixHex(a: string, b: string, ratio: number): string {
   return "#" + mixed.map((v) => v.toString(16).padStart(2, "0")).join("");
 }
 
-/** Pick white or dark foreground based on relative luminance (WCAG). */
-export function getContrastFg(hex: string): string {
-  const r = parseInt(hex.slice(1, 3), 16) / 255;
-  const g = parseInt(hex.slice(3, 5), 16) / 255;
-  const b = parseInt(hex.slice(5, 7), 16) / 255;
+function parseHexChannels(hex: string): [number, number, number] {
+  const value = hex.trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(value)) {
+    return [
+      parseInt(value.slice(1, 3), 16),
+      parseInt(value.slice(3, 5), 16),
+      parseInt(value.slice(5, 7), 16),
+    ];
+  }
+  if (/^#[0-9a-f]{3}$/.test(value)) {
+    return [
+      parseInt(value[1] + value[1], 16),
+      parseInt(value[2] + value[2], 16),
+      parseInt(value[3] + value[3], 16),
+    ];
+  }
+  throw new Error(`Invalid hex color: ${hex}`);
+}
+
+/** WCAG 2.x relative luminance of a hex color. */
+export function getRelativeLuminance(hex: string): number {
   const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-  const L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-  return L > 0.35 ? "#1a1a2e" : "#ffffff";
+  const [r, g, b] = parseHexChannels(hex);
+  return 0.2126 * lin(r / 255) + 0.7152 * lin(g / 255) + 0.0722 * lin(b / 255);
+}
+
+/** WCAG 2.x contrast ratio between two hex colors (1–21). */
+export function getContrastRatio(a: string, b: string): number {
+  const la = getRelativeLuminance(a);
+  const lb = getRelativeLuminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+/**
+ * Pick white or black foreground, whichever has the higher measured contrast.
+ * Comparing measured ratios (instead of a luminance threshold) guarantees the
+ * chosen foreground reaches WCAG AA for every background color.
+ */
+export function getContrastFg(hex: string): string {
+  return getContrastRatio(hex, "#ffffff") >= getContrastRatio(hex, "#000000")
+    ? "#ffffff"
+    : "#000000";
 }
 
 /** Park uses slightly different tones for light vs dark. */
@@ -531,7 +565,7 @@ export const NORD_ACCENT_OPTIONS: NordAccentOption[] = [
   { name: "frost-7", label: "Frost 7", hex: "#8fbcbb", fg: "#2e3440", group: "frost" },
   { name: "frost-8", label: "Frost 8", hex: "#88c0d0", fg: "#2e3440", group: "frost" },
   { name: "frost-9", label: "Frost 9", hex: "#81a1c1", fg: "#2e3440", group: "frost" },
-  { name: "frost-10", label: "Frost 10", hex: "#5e81ac", fg: "#eceff4", group: "frost" },
+  { name: "frost-10", label: "Frost 10", hex: "#5e81ac", fg: "#000000", group: "frost" },
   { name: "aurora-red", label: "Aurora Red", hex: "#bf616a", fg: "#eceff4", group: "aurora" },
   { name: "aurora-orange", label: "Aurora Orange", hex: "#d08770", fg: "#2e3440", group: "aurora" },
   { name: "aurora-yellow", label: "Aurora Yellow", hex: "#ebcb8b", fg: "#2e3440", group: "aurora" },

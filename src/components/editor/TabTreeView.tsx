@@ -236,7 +236,7 @@ export function TabTreeView({ filteredTree: providedFilteredTree }: TabTreeViewP
               onClick={() => fileInputRef.current?.click()}
               style={{
                 backgroundColor: "var(--accent-solid)",
-                color: "#fff",
+                color: "var(--accent-fg)",
                 display: "inline-flex",
                 alignItems: "center",
                 gap: "0.4rem",

@@ -1052,7 +1052,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                         borderRadius: "50%",
                         backgroundColor: isUser ? "var(--accent-solid)" : "var(--bg-surface)",
                         border: isUser ? "none" : "1px solid var(--border-card)",
-                        color: isUser ? "#fff" : "var(--accent)",
+                        color: isUser ? "var(--accent-fg)" : "var(--accent)",
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",

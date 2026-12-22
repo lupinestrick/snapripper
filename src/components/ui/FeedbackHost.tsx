@@ -5,6 +5,7 @@ import { useFeedbackStore, ToastType } from "@/store/useFeedbackStore";
 import { useConfigStore } from "@/store/useConfigStore";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
 import { CheckCircle2, AlertTriangle, AlertCircle, Info, X } from "lucide-react";
 
 const TOAST_ICON: Record<ToastType, React.ReactNode> = {
@@ -101,7 +102,7 @@ export function FeedbackHost() {
           }}
         >
           <Dialog.Backdrop style={{ zIndex: 250 }} />
-          <Dialog.Positioner style={{ zIndex: 260 }}>
+          <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 260 }}>
             <Dialog.Content
               style={{
                 maxWidth: "400px",
@@ -162,7 +163,7 @@ export function FeedbackHost() {
                   onClick={() => resolveConfirm(true)}
                   style={
                     pendingConfirm.destructive
-                      ? { backgroundColor: "var(--danger)", color: "#fff" }
+                      ? { backgroundColor: "var(--danger)", color: "var(--danger-fg)" }
                       : undefined
                   }
                 >

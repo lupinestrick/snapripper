@@ -1539,7 +1539,7 @@ export function ProcessPage() {
                 onClick={() => runPipeline(pipeline)}
                 style={{
                   backgroundColor: "var(--accent-solid)",
-                  color: "#fff",
+                  color: "var(--accent-fg)",
                   fontWeight: 600,
                 }}
               >

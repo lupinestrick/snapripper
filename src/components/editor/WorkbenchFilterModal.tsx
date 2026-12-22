@@ -5,6 +5,7 @@ import { createListCollection } from "@ark-ui/react/select";
 import { Dialog } from "@/components/ui/dialog";
 import { UnifiedSelect } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
 import { SwitchRow } from "@/components/ui/switch";
 import { useConfigStore } from "@/store/useConfigStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
@@ -122,7 +123,7 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
   return (
     <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <Dialog.Backdrop style={{ zIndex: 110 }} />
-      <Dialog.Positioner style={{ zIndex: 120 }}>
+      <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 120 }}>
         {isOpen && (
           <Dialog.Content
             style={{
