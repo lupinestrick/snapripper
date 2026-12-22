@@ -6,6 +6,8 @@ import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { flattenTabTree } from "@/services/snapshotParser";
 import { computeSnapshotComposition } from "@/services/snapshotDataService";
 import { extractDomain } from "@/utils/urlHelper";
+import { shouldSubmitOnEnter } from "@/utils/imeSubmit";
+import { confirmAndDeleteAiChatSession } from "@/services/aiChatSessionActions";
 import { SnapshotFileHopupModal } from "./SnapshotFileHopupModal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -74,7 +76,6 @@ export function AppSidebar() {
     generatingAiSessions,
     selectAiChatSession,
     renameAiChatSession,
-    deleteAiChatSession,
     setIsOverviewHopupOpen,
   } = useSnapshotStore();
   const [isCompact, setIsCompact] = useState(false);
@@ -485,7 +486,7 @@ export function AppSidebar() {
                               onClick={(e) => e.stopPropagation()}
                               onChange={(e) => setEditingTitleValue(e.target.value)}
                               onKeyDown={(e) => {
-                                if (e.key === "Enter") {
+                                if (shouldSubmitOnEnter(e)) {
                                   renameAiChatSession(session.id, editingTitleValue);
                                   setEditingSessionId(null);
                                 } else if (e.key === "Escape") {
@@ -573,7 +574,9 @@ export function AppSidebar() {
                             <Button
                               variant="ghost"
                               size="xs"
-                              onClick={() => deleteAiChatSession(session.id)}
+                              onClick={() => {
+                                void confirmAndDeleteAiChatSession(session.id, isSessionGenerating);
+                              }}
                               title={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
                               aria-label={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
                               style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)" }}

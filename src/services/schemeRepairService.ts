@@ -207,7 +207,9 @@ export async function repairSchemesIfNeeded(
       errorsAfter: errorsBefore,
       issues: fallbackIssues,
     };
-  } catch {
+  } catch (err: any) {
+    // User-initiated cancellation must propagate instead of being treated as a repair failure.
+    if (options?.signal?.aborted || err?.name === "AbortError") throw err;
     return {
       schemes,
       attempted: true,

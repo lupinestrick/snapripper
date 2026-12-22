@@ -18,6 +18,7 @@ import { runCredentialBackupTests } from "./credentialBackup.test";
 import { runSnapshotDataBackupTests } from "./snapshotDataBackup.test";
 import { runConfigStoreSettingsTests } from "./configStoreSettings.test";
 import { runProcessPageTests } from "./processPage.test";
+import { runAiArchitectPageTests } from "./aiArchitectPage.test";
 
 console.log("==========================================");
 console.log("   SnapRipper Automated Test Suite");
@@ -43,6 +44,7 @@ let p11 = false;
 let p12 = false;
 let p13 = false;
 let p14 = false;
+let p15 = false;
 runAiPromptPolicyTests()
   .then(() => runAiTaggingVerificationLoopTest())
   .then((ok) => { p11 = ok; })
@@ -54,7 +56,11 @@ runAiPromptPolicyTests()
   .then(() => runConfigStoreSettingsTests())
   .then((ok) => {
   p14 = ok;
-  if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13 && p14) {
+  })
+  .then(() => runAiArchitectPageTests())
+  .then((ok) => {
+  p15 = ok;
+  if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13 && p14 && p15) {
     console.log("\n🎉 ALL TESTS PASSED SUCCESSFULLY!");
     process.exit(0);
   } else {
