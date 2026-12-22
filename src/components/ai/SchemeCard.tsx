@@ -456,7 +456,7 @@ export const SchemeCard = React.memo(function SchemeCard({
                       aria-label="关闭方案诊断详情"
                       style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)" }}
                     >
-                      <X size={13} />
+                      <X size={13} aria-hidden="true" />
                     </Button>
                   </div>
                   <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem", maxHeight: "220px", overflowY: "auto" }}>
@@ -935,7 +935,7 @@ export const SchemeCard = React.memo(function SchemeCard({
                     aria-label="关闭微簇详情"
                     style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)", flexShrink: 0 }}
                   >
-                    <X size={13} />
+                    <X size={13} aria-hidden="true" />
                   </Button>
                 </Tooltip>
               </div>
@@ -1194,7 +1194,7 @@ export const SchemeCard = React.memo(function SchemeCard({
                     onClick={() => handleExcludeCluster(activeCluster.id)}
                     style={{ fontSize: "0.69rem", color: "var(--danger)", padding: "0.14rem 0.5rem" }}
                   >
-                    <X size={11} />
+                    <X size={11} aria-hidden="true" />
                     <span>暂不整理此微簇</span>
                   </Button>
                 ) : (
@@ -1290,7 +1290,7 @@ export const SchemeCard = React.memo(function SchemeCard({
                 </div>
                 <Dialog.CloseTrigger asChild>
                   <Button variant="ghost" size="xs" title="关闭" style={{ width: 28, height: 28, padding: 0 }}>
-                    <X size={16} />
+                    <X size={16} aria-hidden="true" />
                   </Button>
                 </Dialog.CloseTrigger>
               </header>
@@ -1386,7 +1386,7 @@ export const SchemeCard = React.memo(function SchemeCard({
                                 color: isExcluded ? "var(--accent-text)" : "var(--danger)",
                               }}
                             >
-                              {isExcluded ? <RotateCcw size={11} /> : <X size={11} />}
+                              {isExcluded ? <RotateCcw size={11} /> : <X size={11} aria-hidden="true" />}
                               <span>{isExcluded ? "移回簇" : "移出簇"}</span>
                             </Button>
                           )}

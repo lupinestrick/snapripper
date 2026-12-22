@@ -2025,6 +2025,11 @@ input, button, select, textarea {
   animation: sr-slide-in-left var(--motion-dur-panel) var(--motion-ease-drawer) forwards;
 }
 
+.sr-donut-segment:focus-visible {
+  outline: none;
+  stroke-width: 17px;
+}
+
 .sr-popover-in {
   animation: sr-popover-in var(--motion-dur-popover) var(--motion-ease-out) forwards;
   transform-origin: top center;

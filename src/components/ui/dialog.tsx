@@ -4,6 +4,7 @@ import React, { createContext, useContext, useEffect, useId, useLayoutEffect, us
 import { Dialog as ArkDialog } from "@ark-ui/react/dialog";
 import { Portal } from "@ark-ui/react/portal";
 import { dialog } from "@/../styled-system/recipes";
+import { resolveCloseTriggerLabel } from "@/utils/a11y";
 
 const DialogTopmostContext = createContext<boolean>(true);
 const DialogPortalContext = createContext<React.RefObject<HTMLDivElement | null> | undefined>(undefined);
@@ -244,5 +245,14 @@ export const Dialog = {
       );
     }
   ),
-  CloseTrigger: ArkDialog.CloseTrigger,
+  CloseTrigger: React.forwardRef<
+    HTMLButtonElement,
+    React.ComponentPropsWithoutRef<typeof ArkDialog.CloseTrigger>
+  >(({ "aria-label": ariaLabel, ...props }, ref) => (
+    <ArkDialog.CloseTrigger
+      ref={ref}
+      aria-label={resolveCloseTriggerLabel(ariaLabel)}
+      {...props}
+    />
+  )),
 };

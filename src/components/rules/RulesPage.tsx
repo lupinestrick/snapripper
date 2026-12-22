@@ -45,6 +45,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SegmentGroup } from "@/components/ui/segment-group";
+import { SwitchRow } from "@/components/ui/switch";
 import {
   Plus,
   Trash2,
@@ -83,6 +84,7 @@ interface RuleGridCardProps {
   onDuplicate: (rule: CategorizationRule) => void;
   onDelete: (id: string) => void;
   onJumpToWorkbench: (ruleId: string) => void;
+  onMoveByKeyboard: (ruleId: string, direction: -1 | 1) => void;
   onDragReadyChange: (idx: number | null) => void;
   onDragStartIdx: (idx: number) => void;
   onDragOverIdx: (idx: number) => void;
@@ -105,6 +107,7 @@ const RuleGridCard = React.memo(function RuleGridCard({
   onDuplicate,
   onDelete,
   onJumpToWorkbench,
+  onMoveByKeyboard,
   onDragReadyChange,
   onDragStartIdx,
   onDragOverIdx,
@@ -119,7 +122,6 @@ const RuleGridCard = React.memo(function RuleGridCard({
   return (
     <div
       draggable={isDragReady}
-      onClick={() => onToggle(rule.id)}
       onDragStart={(e) => {
         if (!isDragReady) {
           e.preventDefault();
@@ -138,7 +140,7 @@ const RuleGridCard = React.memo(function RuleGridCard({
         onDropIdx(originalIndex);
       }}
       onDragEnd={onDragEnd}
-      title="点击启用/停用规则 · 按住左下把手拖动调整优先级"
+      title="使用开关启用/停用规则 · 按住左下把手拖动或使用方向键调整优先级"
       style={{
         padding: "0.95rem 0.9rem 0.75rem",
         minHeight: "184px",
@@ -161,9 +163,10 @@ const RuleGridCard = React.memo(function RuleGridCard({
       }}
     >
       <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-        {/* Top row: color dot + full-width title */}
+        {/* Top row: color dot + full-width title + explicit enable switch */}
         <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", minWidth: 0 }}>
           <span
+            aria-hidden="true"
             style={{
               width: 9,
               height: 9,
@@ -174,6 +177,8 @@ const RuleGridCard = React.memo(function RuleGridCard({
           />
           <span
             style={{
+              flex: 1,
+              minWidth: 0,
               fontWeight: 600,
               fontSize: "0.85rem",
               color: rule.enabled ? "var(--text-main)" : "var(--text-muted)",
@@ -184,6 +189,17 @@ const RuleGridCard = React.memo(function RuleGridCard({
             title={rule.name}
           >
             {rule.name}
+          </span>
+          <span style={{ display: "inline-flex", alignItems: "center", flexShrink: 0 }}>
+            <SwitchRow
+              variant="inline"
+              fontSize="0.66rem"
+              label="启用"
+              ariaLabel={`启用规则「${rule.name || "未命名规则"}」`}
+              checked={rule.enabled}
+              onChange={() => onToggle(rule.id)}
+              style={{ padding: 0, gap: "0.3rem" }}
+            />
           </span>
         </div>
 
@@ -291,13 +307,26 @@ const RuleGridCard = React.memo(function RuleGridCard({
           gap: "0.25rem",
         }}
       >
-        <span
+        <button
+          type="button"
+          data-rule-grid-handle={rule.id}
+          aria-label={`拖动或使用上下方向键调整规则「${rule.name || "未命名规则"}」优先级`}
+          title="按住拖动或使用上下方向键调整优先级"
           onMouseDown={(e) => {
             e.stopPropagation();
             onDragReadyChange(originalIndex);
           }}
           onMouseUp={() => onDragReadyChange(null)}
           onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowUp") {
+              e.preventDefault();
+              onMoveByKeyboard(rule.id, -1);
+            } else if (e.key === "ArrowDown") {
+              e.preventDefault();
+              onMoveByKeyboard(rule.id, 1);
+            }
+          }}
           style={{
             display: "inline-flex",
             alignItems: "center",
@@ -306,12 +335,14 @@ const RuleGridCard = React.memo(function RuleGridCard({
             color: "var(--text-muted)",
             cursor: "grab",
             padding: "2px 4px",
+            background: "transparent",
+            border: "none",
+            fontFamily: "inherit",
           }}
-          title="按住拖动调整优先级"
         >
-          <GripVertical size={13} />
+          <GripVertical size={13} aria-hidden="true" />
           <span>#{originalIndex + 1}</span>
-        </span>
+        </button>
         <div
           style={{ display: "flex", alignItems: "center", gap: "0.15rem" }}
           onClick={(e) => e.stopPropagation()}
@@ -324,7 +355,7 @@ const RuleGridCard = React.memo(function RuleGridCard({
             style={{ padding: "0.25rem" }}
             title="查看命中标签"
           >
-            <Eye size={13} />
+            <Eye size={13} aria-hidden="true" />
           </Button>
           <Button
             variant="ghost"
@@ -334,7 +365,7 @@ const RuleGridCard = React.memo(function RuleGridCard({
             style={{ padding: "0.25rem" }}
             title="复制规则"
           >
-            <Copy size={13} />
+            <Copy size={13} aria-hidden="true" />
           </Button>
           <Button
             variant="ghost"
@@ -344,7 +375,7 @@ const RuleGridCard = React.memo(function RuleGridCard({
             style={{ padding: "0.25rem" }}
             title="编辑"
           >
-            <Edit3 size={13} />
+            <Edit3 size={13} aria-hidden="true" />
           </Button>
           <Button
             variant="ghost"
@@ -354,7 +385,7 @@ const RuleGridCard = React.memo(function RuleGridCard({
             style={{ padding: "0.25rem", color: "var(--text-muted)" }}
             title="删除"
           >
-            <Trash2 size={13} />
+            <Trash2 size={13} aria-hidden="true" />
           </Button>
         </div>
       </div>
@@ -641,6 +672,21 @@ export function RulesPage() {
 
   const handleSplitReorder = useCallback((fromIndex: number, toIndex: number) => {
     commitRuleReorder(fromIndex, toIndex);
+  }, []);
+
+  const handleGridMoveByKeyboard = useCallback((ruleId: string, direction: -1 | 1) => {
+    const rules = useConfigStore.getState().rulesSettings.rules;
+    const fromIndex = rules.findIndex((r) => r.id === ruleId);
+    if (fromIndex < 0) return;
+    const toIndex = fromIndex + direction;
+    if (toIndex < 0 || toIndex >= rules.length) return;
+    commitRuleReorder(fromIndex, toIndex);
+    window.requestAnimationFrame(() => {
+      const handle = document.querySelector<HTMLButtonElement>(
+        `[data-rule-grid-handle="${ruleId}"]`
+      );
+      handle?.focus();
+    });
   }, []);
 
   const handleSplitDuplicate = useCallback(
@@ -980,9 +1026,11 @@ export function RulesPage() {
                     <button
                       type="button"
                       onClick={() => setIsTesterOpen(false)}
+                      aria-label="关闭测试器"
+                      title="关闭测试器"
                       style={{ background: "transparent", border: "none", color: "var(--text-muted)", cursor: "pointer", padding: "2px" }}
                     >
-                      <X size={13} />
+                      <X size={13} aria-hidden="true" />
                     </button>
                   </div>
                   <div style={{ display: "grid", gridTemplateColumns: "minmax(220px, 2fr) minmax(160px, 1fr)", gap: "0.5rem" }}>
@@ -1057,6 +1105,7 @@ export function RulesPage() {
                 onDuplicate={handleDuplicateRule}
                 onDelete={handleDeleteRule}
                 onJumpToWorkbench={handleJumpToWorkbench}
+                onMoveByKeyboard={handleGridMoveByKeyboard}
                 onDragReadyChange={setDragReadyIdx}
                 onDragStartIdx={setDraggedRuleIdx}
                 onDragOverIdx={(idx) => {

@@ -20,6 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import type { ClusterCompressionReport, ClusterGranularity } from "@/types/ai";
 import type { SideberyTab } from "@/types/sidebery";
+import { shouldHandleRowKeyActivation } from "@/utils/a11y";
 
 export type ClusterInspectorFilter = "all" | "ai" | "manual" | "excluded" | "tail";
 
@@ -152,7 +153,7 @@ export function MicroClusterInspectorModal({
             </div>
             <Dialog.CloseTrigger asChild>
               <Button variant="ghost" size="xs" pill onClick={onClose} style={{ padding: "4px" }}>
-                <X size={15} />
+                <X size={15} aria-hidden="true" />
               </Button>
             </Dialog.CloseTrigger>
           </div>
@@ -266,6 +267,8 @@ export function MicroClusterInspectorModal({
                 <button
                   type="button"
                   onClick={() => setSearchQuery("")}
+                  aria-label="清空搜索"
+                  title="清空搜索"
                   style={{
                     border: "none",
                     background: "transparent",
@@ -275,7 +278,7 @@ export function MicroClusterInspectorModal({
                     display: "inline-flex",
                   }}
                 >
-                  <X size={11} />
+                  <X size={11} aria-hidden="true" />
                 </button>
               )}
             </div>
@@ -354,9 +357,20 @@ export function MicroClusterInspectorModal({
                 return (
                   <div
                     key={clu.id}
+                    role={isEditingThis ? undefined : "button"}
+                    tabIndex={isEditingThis ? undefined : 0}
+                    aria-expanded={isEditingThis ? undefined : isExpanded}
+                    aria-label={isEditingThis ? undefined : `微簇 ${clu.id} ${displayName}`}
                     onClick={() => {
                       if (isEditingThis) return;
                       setExpandedIds((prev) => ({ ...prev, [clu.id]: !prev[clu.id] }));
+                    }}
+                    onKeyDown={(e) => {
+                      if (isEditingThis) return;
+                      if (shouldHandleRowKeyActivation(e)) {
+                        e.preventDefault();
+                        setExpandedIds((prev) => ({ ...prev, [clu.id]: !prev[clu.id] }));
+                      }
                     }}
                     style={{
                       padding: "0.55rem 0.75rem",
@@ -391,6 +405,7 @@ export function MicroClusterInspectorModal({
                       >
                         <ChevronDown
                           size={14}
+                          aria-hidden="true"
                           style={{
                             color: "var(--text-muted)",
                             flexShrink: 0,
@@ -493,7 +508,7 @@ export function MicroClusterInspectorModal({
                           }}
                           style={{ width: 24, height: 24, padding: 0, color: "var(--text-muted)" }}
                         >
-                          <Edit3 size={12} />
+                          <Edit3 size={12} aria-hidden="true" />
                         </Button>
                         <Button
                           variant="ghost"
@@ -508,7 +523,7 @@ export function MicroClusterInspectorModal({
                             color: isExcluded ? "var(--accent)" : "var(--text-muted)",
                           }}
                         >
-                          {isExcluded ? <RotateCcw size={12} /> : <EyeOff size={12} />}
+                          {isExcluded ? <RotateCcw size={12} aria-hidden="true" /> : <EyeOff size={12} aria-hidden="true" />}
                         </Button>
                         <Badge variant="outline" size="sm" style={{ fontSize: "0.65rem" }}>
                           {clu.tabCount} 标签
@@ -594,10 +609,11 @@ export function MicroClusterInspectorModal({
                                 size="xs"
                                 variant="ghost"
                                 title="在浏览器中打开"
+                                aria-label={`在浏览器中打开 ${tab.title || tab.url}`}
                                 onClick={() => window.open(tab.url, "_blank", "noopener,noreferrer")}
                                 style={{ padding: "0.2rem", height: "22px", flexShrink: 0 }}
                               >
-                                <ExternalLink size={12} />
+                                <ExternalLink size={12} aria-hidden="true" />
                               </Button>
                             </div>
                           ))

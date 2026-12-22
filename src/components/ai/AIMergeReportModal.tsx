@@ -532,7 +532,7 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
                 </Button>
                 <Dialog.CloseTrigger asChild>
                   <Button variant="ghost" size="xs" pill onClick={onClose} style={{ padding: "4px" }}>
-                    <X size={15} />
+                    <X size={15} aria-hidden="true" />
                   </Button>
                 </Dialog.CloseTrigger>
               </div>
@@ -713,19 +713,35 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
                           }}
                         >
                           <div
-                            onClick={() => toggleExpandCat(key)}
                             style={{
                               padding: "0.55rem 0.8rem",
                               display: "flex",
                               alignItems: "center",
                               justifyContent: "space-between",
                               gap: "0.5rem",
-                              cursor: "pointer",
                               backgroundColor: isExpanded ? "var(--bg-card)" : "transparent",
                             }}
                           >
-                            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", minWidth: 0 }}>
-                              {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                            <button
+                              type="button"
+                              aria-expanded={isExpanded}
+                              onClick={() => toggleExpandCat(key)}
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "0.45rem",
+                                minWidth: 0,
+                                flex: 1,
+                                padding: 0,
+                                border: "none",
+                                background: "transparent",
+                                color: "inherit",
+                                cursor: "pointer",
+                                textAlign: "left",
+                                font: "inherit",
+                              }}
+                            >
+                              {isExpanded ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
                               <span style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--text-main)" }}>
                                 {cat.categoryName}
                               </span>
@@ -740,7 +756,7 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
                                   跨面板 {cat.movedAcrossPanelsCount}
                                 </Badge>
                               )}
-                            </div>
+                            </button>
 
                             {cat.categoryName !== "保持原位" && (
                               <Button
@@ -754,7 +770,7 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
                                 title="将该分类高频域名沉淀为本地自动规则"
                                 style={{ fontSize: "0.69rem", flexShrink: 0 }}
                               >
-                                <BookmarkPlus size={12} />
+                                <BookmarkPlus size={12} aria-hidden="true" />
                                 <span>存为规则</span>
                               </Button>
                             )}

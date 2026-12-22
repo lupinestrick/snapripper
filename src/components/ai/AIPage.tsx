@@ -1962,6 +1962,8 @@ export function AIPage() {
                 pill
                 onClick={undo}
                 disabled={undoStack.length === 0}
+                aria-label="撤销"
+                title="撤销"
                 style={{
                   width: "30px",
                   height: "30px",
@@ -1969,7 +1971,7 @@ export function AIPage() {
                   color: undoStack.length > 0 ? "var(--text-main)" : "var(--text-muted)",
                 }}
               >
-                <Undo2 size={14} />
+                <Undo2 size={14} aria-hidden="true" />
               </Button>
             </Tooltip>
           )}
@@ -2070,12 +2072,6 @@ export function AIPage() {
                       return (
                         <div
                           key={session.id}
-                          onClick={() => {
-                            if (!isEditing) {
-                              selectAiChatSession(session.id);
-                              setHistoryMenuOpen(false);
-                            }
-                          }}
                           style={{
                             display: "flex",
                             alignItems: "center",
@@ -2085,7 +2081,6 @@ export function AIPage() {
                             borderRadius: "0.5rem",
                             backgroundColor: isActive ? "var(--accent-subtle)" : "transparent",
                             color: isActive ? "var(--accent-text)" : "var(--text-main)",
-                            cursor: isEditing ? "default" : "pointer",
                             fontSize: "0.76rem",
                           }}
                         >
@@ -2094,6 +2089,7 @@ export function AIPage() {
                               type="text"
                               autoFocus
                               value={editingTitleValue}
+                              aria-label="对话名称"
                               onClick={(e) => e.stopPropagation()}
                               onChange={(e) => setEditingTitleValue(e.target.value)}
                               onKeyDown={(e) => {
@@ -2117,18 +2113,32 @@ export function AIPage() {
                               }}
                             />
                           ) : (
-                            <span
+                            <button
+                              type="button"
+                              aria-pressed={isActive}
+                              aria-label={session.title}
+                              onClick={() => {
+                                selectAiChatSession(session.id);
+                                setHistoryMenuOpen(false);
+                              }}
                               style={{
                                 flex: 1,
                                 minWidth: 0,
                                 display: "flex",
                                 alignItems: "center",
                                 gap: "0.3rem",
+                                background: "transparent",
+                                border: "none",
+                                color: "inherit",
+                                cursor: "pointer",
+                                padding: 0,
+                                textAlign: "left",
+                                font: "inherit",
                               }}
                               title={session.title}
                             >
                               {isSessionGenerating && (
-                                <Loader2 size={11} className="animate-spin" style={{ color: "var(--accent)", flexShrink: 0 }} />
+                                <Loader2 size={11} className="animate-spin" aria-hidden="true" style={{ color: "var(--accent)", flexShrink: 0 }} />
                               )}
                               <span
                                 style={{
@@ -2142,7 +2152,7 @@ export function AIPage() {
                               >
                                 {session.title}
                               </span>
-                            </span>
+                            </button>
                           )}
 
                           <div
@@ -2161,7 +2171,7 @@ export function AIPage() {
                                 aria-label="保存名称"
                                 style={{ padding: "2px", minHeight: "auto", color: "var(--success)" }}
                               >
-                                <Check size={13} />
+                                <Check size={13} aria-hidden="true" />
                               </Button>
                             ) : (
                               <Button
@@ -2175,7 +2185,7 @@ export function AIPage() {
                                 aria-label="编辑名称"
                                 style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)" }}
                               >
-                                <Edit3 size={12} />
+                                <Edit3 size={12} aria-hidden="true" />
                               </Button>
                             )}
 
@@ -2189,7 +2199,7 @@ export function AIPage() {
                               aria-label={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
                               style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)" }}
                             >
-                              <Trash2 size={12} />
+                              <Trash2 size={12} aria-hidden="true" />
                             </Button>
                           </div>
                         </div>
@@ -2257,6 +2267,7 @@ export function AIPage() {
                   <button
                     type="button"
                     onClick={() => selectAiChatSession(session.id)}
+                    aria-pressed={isActive}
                     title={session.title}
                     style={{
                       background: "transparent",
@@ -2275,7 +2286,7 @@ export function AIPage() {
                     }}
                   >
                     {isSessionGenerating && (
-                      <Loader2 size={11} className="animate-spin" style={{ color: "var(--accent)", flexShrink: 0 }} />
+                      <Loader2 size={11} className="animate-spin" aria-hidden="true" style={{ color: "var(--accent)", flexShrink: 0 }} />
                     )}
                     <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {session.title}
@@ -2290,7 +2301,7 @@ export function AIPage() {
                     title={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
                     aria-label={`删除对话 ${session.title}`}
                   >
-                    <X size={11} />
+                    <X size={11} aria-hidden="true" />
                   </button>
                 </div>
               );
@@ -2791,7 +2802,7 @@ export function AIPage() {
                                 }}
                                 style={{ width: 24, height: 24, padding: 0, color: "var(--text-muted)" }}
                               >
-                                <X size={12} />
+                                <X size={12} aria-hidden="true" />
                               </Button>
                             </div>
                           ))}

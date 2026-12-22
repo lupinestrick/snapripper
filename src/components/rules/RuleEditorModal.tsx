@@ -229,7 +229,7 @@ export function RuleEditorModal({
             </Dialog.Title>
             <Dialog.CloseTrigger asChild>
               <Button variant="ghost" size="xs" pill onClick={onClose} style={{ padding: "4px" }}>
-                <X size={16} />
+                <X size={16} aria-hidden="true" />
               </Button>
             </Dialog.CloseTrigger>
           </div>
@@ -712,7 +712,7 @@ export function RuleEditorModal({
               </div>
               <Dialog.CloseTrigger asChild>
                 <Button variant="ghost" size="xs" title="关闭" style={{ width: 28, height: 28, padding: 0 }}>
-                  <X size={16} />
+                  <X size={16} aria-hidden="true" />
                 </Button>
               </Dialog.CloseTrigger>
             </header>

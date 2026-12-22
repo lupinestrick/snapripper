@@ -969,7 +969,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
 
                 <Dialog.CloseTrigger asChild>
                   <Button variant="ghost" size="xs" pill onClick={onClose} style={{ padding: "4px" }}>
-                    <X size={15} />
+                    <X size={15} aria-hidden="true" />
                   </Button>
                 </Dialog.CloseTrigger>
               </div>
@@ -1567,7 +1567,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                           display: "inline-flex",
                         }}
                       >
-                        <X size={11} />
+                        <X size={11} aria-hidden="true" />
                       </button>
                     </span>
                   ))}
@@ -1865,7 +1865,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
               </Dialog.Title>
               <Dialog.CloseTrigger asChild>
                 <Button variant="ghost" size="xs" title="关闭设置" style={{ width: 28, height: 28, padding: 0 }}>
-                  <X size={16} />
+                  <X size={16} aria-hidden="true" />
                 </Button>
               </Dialog.CloseTrigger>
             </header>

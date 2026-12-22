@@ -135,7 +135,7 @@ export function BatchBar() {
           borderColor: "var(--danger-border)",
         }}
       >
-        <Trash2 size={12} />
+        <Trash2 size={12} aria-hidden="true" />
         <span>删除</span>
       </Button>
 
@@ -149,12 +149,12 @@ export function BatchBar() {
           borderColor: "var(--warning-border)",
         }}
       >
-        <Pin size={12} />
+        <Pin size={12} aria-hidden="true" />
         <span>固定</span>
       </Button>
 
       <Button size="xs" pill onClick={() => markSelectedPinned(false)}>
-        <PinOff size={12} />
+        <PinOff size={12} aria-hidden="true" />
         <span>解固</span>
       </Button>
 
@@ -165,7 +165,7 @@ export function BatchBar() {
         >
           <Menu.Trigger asChild>
             <Button size="xs" pill style={{ color: "var(--accent)" }}>
-              <FolderInput size={12} />
+              <FolderInput size={12} aria-hidden="true" />
               <span>移至</span>
             </Button>
           </Menu.Trigger>
@@ -188,7 +188,7 @@ export function BatchBar() {
       >
         <Popover.Trigger asChild>
           <Button size="xs" pill>
-            <FolderPlus size={12} />
+            <FolderPlus size={12} aria-hidden="true" />
             <span>建为分组</span>
           </Button>
         </Popover.Trigger>
@@ -234,7 +234,7 @@ export function BatchBar() {
           onClick={handleTagSelected}
           style={{ color: "var(--accent)" }}
         >
-          {isTagging ? <Loader2 size={12} className="animate-spin" /> : <Tag size={12} />}
+          {isTagging ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Tag size={12} aria-hidden="true" />}
           <span>{isTagging ? "打标中…" : "AI 打标"}</span>
         </Button>
       )}
@@ -251,7 +251,7 @@ export function BatchBar() {
         }}
         title="从当前选中标签页提炼并创建规则"
       >
-        <BookmarkPlus size={12} />
+        <BookmarkPlus size={12} aria-hidden="true" />
         <span>存为规则</span>
       </Button>
 
@@ -261,9 +261,11 @@ export function BatchBar() {
           size="xs"
           pill
           onClick={clearSelection}
+          aria-label="取消选择"
+          title="取消选择"
           style={{ width: "24px", height: "24px", padding: 0, color: "var(--text-muted)" }}
         >
-          <X size={13} />
+          <X size={13} aria-hidden="true" />
         </Button>
       </Tooltip>
     </div>

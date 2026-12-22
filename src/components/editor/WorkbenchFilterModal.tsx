@@ -176,7 +176,7 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
                     onClick={onClose}
                     style={{ color: "var(--text-muted)", padding: "4px" }}
                   >
-                    <X size={15} />
+                    <X size={15} aria-hidden="true" />
                   </Button>
                 </Dialog.CloseTrigger>
               </div>

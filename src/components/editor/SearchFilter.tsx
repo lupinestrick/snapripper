@@ -264,8 +264,9 @@ export function SearchFilter({
                   alignItems: "center",
                 }}
                 title="清空"
+                aria-label="清空搜索"
               >
-                <X size={12} />
+                <X size={12} aria-hidden="true" />
               </button>
             )}
           </div>
@@ -339,7 +340,7 @@ export function SearchFilter({
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   容器: {activeContainerName}
                 </span>
-                <X size={11} />
+                <X size={11} aria-hidden="true" />
               </Button>
             </Tooltip>
           )}
@@ -359,7 +360,7 @@ export function SearchFilter({
                 }}
               >
                 <span>仅置顶</span>
-                <X size={11} />
+                <X size={11} aria-hidden="true" />
               </Button>
             </Tooltip>
           )}
@@ -379,7 +380,7 @@ export function SearchFilter({
                 }}
               >
                 <span>规则未命中</span>
-                <X size={11} />
+                <X size={11} aria-hidden="true" />
               </Button>
             </Tooltip>
           )}
@@ -399,7 +400,7 @@ export function SearchFilter({
                 }}
               >
                 <span>#{aiTagFilter}</span>
-                <X size={11} />
+                <X size={11} aria-hidden="true" />
               </Button>
             </Tooltip>
           )}
@@ -422,7 +423,7 @@ export function SearchFilter({
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   规则: {activeRuleName}
                 </span>
-                <X size={11} />
+                <X size={11} aria-hidden="true" />
               </Button>
             </Tooltip>
           )}
@@ -442,7 +443,7 @@ export function SearchFilter({
                 }}
               >
                 <span>重复 {duplicateCount}</span>
-                <X size={11} />
+                <X size={11} aria-hidden="true" />
               </Button>
             </Tooltip>
           )}
@@ -561,12 +562,14 @@ export function SearchFilter({
               pill
               variant="ghost"
               onClick={() => setSettingsOpen(true)}
+              aria-label="工作台设置"
+              title="工作台设置"
               style={{
                 color: "var(--text-muted)",
                 padding: "0.35rem",
               }}
             >
-              <Settings size={15} />
+              <Settings size={15} aria-hidden="true" />
             </Button>
           </Tooltip>
         </div>
