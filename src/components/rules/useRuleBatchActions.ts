@@ -6,7 +6,7 @@ import { DEFAULT_RULES_SETTINGS } from "@/services/ruleEngine";
 import { planDisableZeroHitRules, planRulesSort } from "@/services/ruleOperations";
 import { useConfigStore } from "@/store/useConfigStore";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
-import { useRulesUndoStore } from "@/store/useRulesUndoStore";
+import { commitRuleSet, validateRuleCommit } from "./ruleCommitActions";
 import type { PendingRuleChange } from "./RuleBatchReviewModal";
 
 export interface RuleBatchActions {
@@ -52,12 +52,18 @@ export function useRuleBatchActions(tabs: SideberyTab[]): RuleBatchActions {
       toast.warning("快照或规则已变化，请重新预览操作");
       return;
     }
-    useRulesUndoStore
-      .getState()
-      .applyChange(
-        { ...review.before, rules: review.plan.rules },
-        review.kind === "sort" ? "按命中数排序" : "停用零匹配规则"
-      );
+    const label = review.kind === "sort" ? "按命中数排序" : "停用零匹配规则";
+    const validation = validateRuleCommit(review.plan.rules);
+    if (!validation.valid) {
+      setReview(null);
+      toast.warning(validation.error || "规则校验失败，未应用批量操作");
+      return;
+    }
+    if (!commitRuleSet(review.plan.rules, label)) {
+      setReview(null);
+      toast.warning("批量操作未产生变更，未写入撤销记录");
+      return;
+    }
     setReview(null);
     toast.success("规则已更新，可撤销本次操作");
   };
@@ -70,10 +76,15 @@ export function useRuleBatchActions(tabs: SideberyTab[]): RuleBatchActions {
       destructive: true,
     });
     if (!confirmed) return;
-    const current = useConfigStore.getState().rulesSettings;
-    useRulesUndoStore
-      .getState()
-      .applyChange({ ...current, rules: DEFAULT_RULES_SETTINGS.rules }, "恢复默认规则");
+    const validation = validateRuleCommit(DEFAULT_RULES_SETTINGS.rules);
+    if (!validation.valid) {
+      toast.warning(validation.error || "默认规则校验失败，未应用");
+      return;
+    }
+    if (!commitRuleSet(DEFAULT_RULES_SETTINGS.rules, "恢复默认规则")) {
+      toast.info("当前规则已是默认预设");
+      return;
+    }
     toast.success("已恢复默认预设规则");
   };
 

@@ -10,6 +10,7 @@ import { runAiArchitectIntentTests } from "./aiArchitectIntent.test";
 import { runRuleReliabilityTests } from "./ruleReliability.test";
 import { runRuleEligibilityTests } from "./ruleEligibility.test";
 import { runRuleSplitCommitTests } from "./ruleSplitCommit.test";
+import { runRuleChatTests } from "./ruleChat.test";
 import { runAiPromptPolicyTests } from "./aiPromptPolicy.test";
 import { runAiTaggingTests, runAiTaggingVerificationLoopTest } from "./aiTagging.test";
 import { runConfigBackupTests } from "./configBackup.test";
@@ -44,6 +45,7 @@ runAiPromptPolicyTests()
   .then(() => runRuleReliabilityTests())
   .then(() => { p12 = runRuleEligibilityTests(); })
   .then(() => { p13 = runRuleSplitCommitTests(); })
+  .then(() => { runRuleChatTests(); })
   .then(() => runCredentialBackupTests())
   .then((p10) => {
   if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13) {
