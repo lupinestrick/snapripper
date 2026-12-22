@@ -1,13 +1,16 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SwitchRow } from "@/components/ui/switch";
-import { useConfigStore, ProcessScope } from "@/store/useConfigStore";
-import { DomainMatchMode } from "@/services/domainMergeEngine";
+import { useConfigStore } from "@/store/useConfigStore";
 import { X, SlidersHorizontal, Check, Globe } from "lucide-react";
+import {
+  createDiffSettingsDraft,
+  type DiffSettingsDraft,
+} from "@/services/processSettingsDraft";
 
 export interface DiffSettingsModalProps {
   isOpen: boolean;
@@ -20,7 +23,6 @@ export interface DiffSettingsModalProps {
 export function DiffSettingsModal({
   isOpen,
   onClose,
-  activePanelId,
   panels = [],
   onSave,
 }: DiffSettingsModalProps) {
@@ -43,29 +45,81 @@ export function DiffSettingsModal({
     setRulesSettings,
   } = useConfigStore();
 
-  // Local draft states
-  const [localScope, setLocalScope] = useState<ProcessScope>(processScope);
-  const [localSelectedPanels, setLocalSelectedPanels] = useState<string[]>(
-    selectedProcessPanelIds.length > 0 ? selectedProcessPanelIds : activePanelId ? [activePanelId] : []
-  );
+  const buildDraft = () =>
+    createDiffSettingsDraft({
+      processScope,
+      selectedProcessPanelIds,
+      domainMergeConfig,
+      exemptPinned,
+      exemptInternalPages,
+      preserveSubtrees,
+      cascadeSelectChildren,
+      rulesSettings,
+      panels,
+    });
 
-  const [localMatchMode, setLocalMatchMode] = useState<DomainMatchMode>(domainMergeConfig.matchMode);
-  const [localCustomPattern, setLocalCustomPattern] = useState<string>(domainMergeConfig.customPattern || "");
-  const [localMinThreshold, setLocalMinThreshold] = useState<number>(domainMergeConfig.minThreshold || 2);
+  // Draft is rebuilt from the current store values every time the dialog opens.
+  const [draft, setDraft] = useState<DiffSettingsDraft>(buildDraft);
+  useEffect(() => {
+    if (!isOpen) return;
+    setDraft(
+      createDiffSettingsDraft({
+        processScope: useConfigStore.getState().processScope,
+        selectedProcessPanelIds: useConfigStore.getState().selectedProcessPanelIds,
+        domainMergeConfig: useConfigStore.getState().domainMergeConfig,
+        exemptPinned: useConfigStore.getState().exemptPinned,
+        exemptInternalPages: useConfigStore.getState().exemptInternalPages,
+        preserveSubtrees: useConfigStore.getState().preserveSubtrees,
+        cascadeSelectChildren: useConfigStore.getState().cascadeSelectChildren,
+        rulesSettings: useConfigStore.getState().rulesSettings,
+        panels,
+      })
+    );
+    // Reset only when the dialog opens; edits while open must not be clobbered.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
-  const [localExemptPinned, setLocalExemptPinned] = useState(exemptPinned);
-  const [localExemptInternal, setLocalExemptInternal] = useState(exemptInternalPages);
-  const [localPreserveSubtrees, setLocalPreserveSubtrees] = useState(preserveSubtrees);
-  const [localCascade, setLocalCascade] = useState(cascadeSelectChildren);
-  const [localTreatGroupAsUnit, setLocalTreatGroupAsUnit] = useState(
-    rulesSettings.treatExistingGroupsAsUnit ?? true
-  );
-  const [localCrossPanelMerge, setLocalCrossPanelMerge] = useState(
-    rulesSettings.crossPanelMerge ?? true
-  );
-  const [localCreateGroupTabs, setLocalCreateGroupTabs] = useState(
-    rulesSettings.createGroupTabs ?? true
-  );
+  const updateDraft = <K extends keyof DiffSettingsDraft>(
+    key: K,
+    value: DiffSettingsDraft[K]
+  ) => setDraft((prev) => ({ ...prev, [key]: value }));
+
+  const localScope = draft.processScope;
+  const localSelectedPanels = draft.selectedProcessPanelIds;
+  const localMatchMode = draft.domainMatchMode;
+  const localCustomPattern = draft.domainCustomPattern;
+  const localMinThreshold = draft.domainMinThreshold;
+  const localExemptPinned = draft.exemptPinned;
+  const localExemptInternal = draft.exemptInternalPages;
+  const localPreserveSubtrees = draft.preserveSubtrees;
+  const localCascade = draft.cascadeSelectChildren;
+  const localTreatGroupAsUnit = draft.treatExistingGroupsAsUnit;
+  const localCrossPanelMerge = draft.crossPanelMerge;
+  const localCreateGroupTabs = draft.createGroupTabs;
+  const setLocalScope = (value: DiffSettingsDraft["processScope"]) =>
+    updateDraft("processScope", value);
+  const setLocalSelectedPanels = (value: string[]) =>
+    updateDraft("selectedProcessPanelIds", value);
+  const setLocalMatchMode = (value: DiffSettingsDraft["domainMatchMode"]) =>
+    updateDraft("domainMatchMode", value);
+  const setLocalCustomPattern = (value: string) =>
+    updateDraft("domainCustomPattern", value);
+  const setLocalMinThreshold = (value: number) =>
+    updateDraft("domainMinThreshold", value);
+  const setLocalExemptPinned = (value: boolean) =>
+    updateDraft("exemptPinned", value);
+  const setLocalExemptInternal = (value: boolean) =>
+    updateDraft("exemptInternalPages", value);
+  const setLocalPreserveSubtrees = (value: boolean) =>
+    updateDraft("preserveSubtrees", value);
+  const setLocalCascade = (value: boolean) =>
+    updateDraft("cascadeSelectChildren", value);
+  const setLocalTreatGroupAsUnit = (value: boolean) =>
+    updateDraft("treatExistingGroupsAsUnit", value);
+  const setLocalCrossPanelMerge = (value: boolean) =>
+    updateDraft("crossPanelMerge", value);
+  const setLocalCreateGroupTabs = (value: boolean) =>
+    updateDraft("createGroupTabs", value);
 
   const handleTogglePanelSelect = (pId: string) => {
     if (localSelectedPanels.includes(pId)) {
@@ -76,21 +130,21 @@ export function DiffSettingsModal({
   };
 
   const handleSaveAndApply = () => {
-    setProcessScope(localScope);
-    setSelectedProcessPanelIds(localSelectedPanels);
+    setProcessScope(draft.processScope);
+    setSelectedProcessPanelIds(draft.selectedProcessPanelIds);
     setDomainMergeConfig({
-      matchMode: localMatchMode,
-      customPattern: localCustomPattern,
-      minThreshold: localMinThreshold,
+      matchMode: draft.domainMatchMode,
+      customPattern: draft.domainCustomPattern,
+      minThreshold: draft.domainMinThreshold,
     });
-    setExemptPinned(localExemptPinned);
-    setExemptInternalPages(localExemptInternal);
-    setPreserveSubtrees(localPreserveSubtrees);
-    setCascadeSelectChildren(localCascade);
+    setExemptPinned(draft.exemptPinned);
+    setExemptInternalPages(draft.exemptInternalPages);
+    setPreserveSubtrees(draft.preserveSubtrees);
+    setCascadeSelectChildren(draft.cascadeSelectChildren);
     setRulesSettings({
-      treatExistingGroupsAsUnit: localTreatGroupAsUnit,
-      crossPanelMerge: localCrossPanelMerge,
-      createGroupTabs: localCreateGroupTabs,
+      treatExistingGroupsAsUnit: draft.treatExistingGroupsAsUnit,
+      crossPanelMerge: draft.crossPanelMerge,
+      createGroupTabs: draft.createGroupTabs,
     });
 
     onSave?.();

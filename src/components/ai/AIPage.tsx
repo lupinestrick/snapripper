@@ -1,6 +1,7 @@
 "use client";
 
 import type { TabMicroCluster } from "@/types/ai";
+import type { SideberySnapshot } from "@/types/sidebery";
 
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import {
@@ -72,6 +73,7 @@ import {
 } from "@/services/aiClusterRefineService";
 import { ClusterSettingsModal } from "@/components/process/ClusterSettingsModal";
 import { MicroClusterInspectorModal } from "@/components/process/MicroClusterInspectorModal";
+import { reconcileClusterOverrides } from "@/services/clusterOverrides";
 import { AddProviderModal } from "./AddProviderModal";
 import { SchemeCard } from "./SchemeCard";
 import { MarkdownView } from "./MarkdownView";
@@ -492,13 +494,36 @@ export function AIPage() {
     );
   }, [rawSnapshot, allTabs, granularity, architectTagSignals, clusterPolicy]);
 
-  // Clear session-only refine/rename/exclude overrides whenever the underlying report changes
+  // Preserve session-only rename/exclude overrides for clusters whose tab set
+  // survives tag batches, coupling or granularity changes; reset on snapshot change.
+  const architectOverrideContextRef = useRef<{
+    snapshot: SideberySnapshot | null;
+    report: ClusterCompressionReport | null;
+  } | null>(null);
   useEffect(() => {
-    setArchitectRefineNames(new Map());
-    setArchitectManualNames(new Map());
-    setArchitectExcludedClusterIds([]);
-    setTailSelection(null);
-  }, [clusterReport]);
+    const previous = architectOverrideContextRef.current;
+    const next = { snapshot: rawSnapshot, report: clusterReport ?? null };
+    if (!previous) {
+      architectOverrideContextRef.current = next;
+      return;
+    }
+    const reconciled = reconcileClusterOverrides({
+      previous: { ...previous, scopeKey: "all" },
+      next: { ...next, scopeKey: "all" },
+      overrides: {
+        refineNames: architectRefineNames,
+        manualNames: architectManualNames,
+        excludedClusterIds: architectExcludedClusterIds,
+      },
+    });
+    setArchitectRefineNames(reconciled.refineNames);
+    setArchitectManualNames(reconciled.manualNames);
+    setArchitectExcludedClusterIds(reconciled.excludedClusterIds);
+    if (previous.report !== next.report) setTailSelection(null);
+    architectOverrideContextRef.current = next;
+    // Reconcile only when the derived report/base changes, not on override edits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clusterReport, rawSnapshot]);
 
   const effectiveClusterReport = useMemo<ClusterCompressionReport | undefined>(() => {
     if (!clusterReport) return undefined;

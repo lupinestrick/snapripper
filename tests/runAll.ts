@@ -17,6 +17,7 @@ import { runConfigBackupImportTests } from "./configBackupImport.test";
 import { runCredentialBackupTests } from "./credentialBackup.test";
 import { runSnapshotDataBackupTests } from "./snapshotDataBackup.test";
 import { runConfigStoreSettingsTests } from "./configStoreSettings.test";
+import { runProcessPageTests } from "./processPage.test";
 
 console.log("==========================================");
 console.log("   SnapRipper Automated Test Suite");
@@ -29,6 +30,7 @@ const p4 = runAIRestructureTests();
 const p5 = runDiffEngineTests();
 runClusterRefineTests();
 runClusterIntegrityTests();
+runProcessPageTests();
 runSchemeQualityTests();
 runAiArchitectIntentTests();
 const p6 = runAiTaggingTests();

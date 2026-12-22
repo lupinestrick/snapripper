@@ -40,6 +40,10 @@ export interface ProcessingOptions {
   enableLocalCluster?: boolean;
   clusterGranularity?: ClusterGranularity;
   clusterPolicy?: Partial<ClusterPolicy>;
+  // Explicit tab-level overrides from the micro-cluster inspector: excluded
+  // tabs stay ungrouped and renamed clusters use the override as group title.
+  excludedClusterTabIds?: string[];
+  clusterLabelByTabId?: Record<string, string>;
   enableAICategorize: boolean;
   aiClassificationMap?: Map<string, string>;
   aiCategoryNames?: string[];
@@ -82,6 +86,9 @@ function applyLocalClusterToTreeNodes(
   const preserveSubtrees = options.preserveSubtrees ?? true;
   const createGroupTab = options.createGroupTabs ?? true;
   const granularity = options.clusterGranularity || "balanced";
+  const excludedClusterTabIds = new Set(
+    (options.excludedClusterTabIds || []).map(String)
+  );
 
   const pinnedOrGrouped: TabTreeNode[] = [];
   const looseNodes: TabTreeNode[] = [];
@@ -105,7 +112,13 @@ function applyLocalClusterToTreeNodes(
     return { newNodes: nodes, groupsCreated: 0 };
   }
 
-  const looseTabs = looseNodes.map((n) => n.tab);
+  const looseTabs = looseNodes
+    .map((n) => n.tab)
+    .filter((t) => !excludedClusterTabIds.has(String(t.id)));
+  if (looseTabs.length < 2) {
+    return { newNodes: nodes, groupsCreated: 0 };
+  }
+
   const report = clusterSnapshotTabs(
     looseTabs,
     undefined,
@@ -173,7 +186,10 @@ function applyLocalClusterToTreeNodes(
       return;
     }
 
-    const baseLabel = clu.labelHint || "cluster";
+    const overrideLabel = clu.tabIds
+      .map((tid) => options.clusterLabelByTabId?.[String(tid)])
+      .find(Boolean);
+    const baseLabel = overrideLabel || clu.labelHint || "cluster";
     const occurrence = (labelOccurrences.get(baseLabel) || 0) + 1;
     labelOccurrences.set(baseLabel, occurrence);
     const displayLabel = occurrence > 1 ? `${baseLabel} (${occurrence})` : baseLabel;
@@ -362,7 +378,11 @@ export function computeSnapshotDiff(
       }
     }
     if (options.enableLocalCluster) {
+      const excludedClusterTabIds = new Set(
+        (options.excludedClusterTabIds || []).map(String)
+      );
       const loose = withoutAI.filter(unit => !unit.isGroup && !unit.isCategoryHeader &&
+        !excludedClusterTabIds.has(String(unit.id)) &&
         !((options.preserveSubtrees ?? true) && unit.children.length > 0));
       const byId = new Map(loose.map(unit => [unit.id, unit]));
       const report = clusterSnapshotTabs(
