@@ -376,8 +376,6 @@ export function RulesPage() {
     setUISettings,
     exemptPinned,
     exemptInternalPages,
-    crossPanelMerge: configCrossPanelMerge,
-    createGroupTabs: configCreateGroupTabs,
   } = useConfigStore();
 
   const {
@@ -451,8 +449,8 @@ export function RulesPage() {
   const hideDisabled = Boolean(uiSettings?.rulesHideDisabled);
   const onlyWithHits = Boolean(uiSettings?.rulesOnlyWithHits);
   const showSampleTitles = Boolean(uiSettings?.rulesShowSampleTitles);
-  const crossPanelMerge = rulesSettings.crossPanelMerge ?? configCrossPanelMerge;
-  const createGroupTabs = rulesSettings.createGroupTabs ?? configCreateGroupTabs;
+  const crossPanelMerge = rulesSettings.crossPanelMerge ?? true;
+  const createGroupTabs = rulesSettings.createGroupTabs ?? true;
 
   const handlingPendingDraft = (pending: Omit<CategorizationRule, "id">) => {
     const nextDraft = normalizeRuleDraft(pending, rulesSettings.defaultMinThreshold || 2);

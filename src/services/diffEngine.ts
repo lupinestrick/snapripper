@@ -267,6 +267,7 @@ export function computeSnapshotDiff(
   };
   const effectivePanelIds = getEffectivePanelIds(options);
   const crossPanelMerge = options.crossPanelMerge ?? rulesSettings.crossPanelMerge ?? true;
+  const createGroupTabs = options.createGroupTabs ?? rulesSettings.createGroupTabs ?? true;
   const extensionBaseUrl = snapshot.extensionBaseUrl || "moz-extension://sidebery-placeholder";
   const inScope = (panelId: string) => !effectivePanelIds || effectivePanelIds.has(panelId);
   const bucketTabs = (tabs: SideberyTab[]) => {
@@ -453,7 +454,11 @@ export function computeSnapshotDiff(
       totalGroupsCreated += result.groupsCreated;
     }
     if (options.enableLocalCluster) {
-      const result = applyLocalClusterToTreeNodes(currentTree, options, extensionBaseUrl);
+      const result = applyLocalClusterToTreeNodes(
+        currentTree,
+        { ...options, createGroupTabs },
+        extensionBaseUrl
+      );
       currentTree = result.newNodes;
       totalGroupsCreated += result.groupsCreated;
     }
@@ -462,7 +467,7 @@ export function computeSnapshotDiff(
         categoryLabels: options.aiCategoryLabels,
         allocateHeaderId: options.aiCategoryLabels ? allocateRefineHeader : undefined,
         crossPanelMerge: false,
-        createGroupTab: options.createGroupTabs ?? rulesSettings.createGroupTabs ?? true,
+        createGroupTab: createGroupTabs,
         extensionBaseUrl,
       });
       totalGroupsCreated += result.filter(node => !aiOwned.includes(node)).length;

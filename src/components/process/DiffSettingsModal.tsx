@@ -43,10 +43,6 @@ export function DiffSettingsModal({
     setCascadeSelectChildren,
     rulesSettings,
     setRulesSettings,
-    crossPanelMerge,
-    setCrossPanelMerge,
-    createGroupTabs,
-    setCreateGroupTabs,
   } = useConfigStore();
 
   const buildDraft = () =>
@@ -59,8 +55,6 @@ export function DiffSettingsModal({
       preserveSubtrees,
       cascadeSelectChildren,
       rulesSettings,
-      crossPanelMerge,
-      createGroupTabs,
       panels,
     });
 
@@ -78,8 +72,6 @@ export function DiffSettingsModal({
         preserveSubtrees: useConfigStore.getState().preserveSubtrees,
         cascadeSelectChildren: useConfigStore.getState().cascadeSelectChildren,
         rulesSettings: useConfigStore.getState().rulesSettings,
-        crossPanelMerge: useConfigStore.getState().crossPanelMerge,
-        createGroupTabs: useConfigStore.getState().createGroupTabs,
         panels,
       })
     );
@@ -154,8 +146,6 @@ export function DiffSettingsModal({
       crossPanelMerge: draft.crossPanelMerge,
       createGroupTabs: draft.createGroupTabs,
     });
-    setCrossPanelMerge(draft.crossPanelMerge);
-    setCreateGroupTabs(draft.createGroupTabs);
 
     onSave?.();
     onClose();

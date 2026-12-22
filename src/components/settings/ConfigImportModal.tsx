@@ -140,7 +140,7 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
       context,
     });
     if (Object.keys(nonRulePlan.patch).length > 0) {
-      useConfigStore.setState(nonRulePlan.patch as never);
+      useConfigStore.getState().applyConfigPatch(nonRulePlan.patch);
     }
 
     // Rules last, via the undo store, so nothing overwrites them.

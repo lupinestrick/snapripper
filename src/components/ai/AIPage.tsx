@@ -289,9 +289,9 @@ export function AIPage() {
     setUISettings,
     setActivePage,
     sidebarCollapsed,
-    crossPanelMerge,
-    createGroupTabs,
   } = useConfigStore();
+  const crossPanelMerge = rulesSettings.crossPanelMerge ?? true;
+  const createGroupTabs = rulesSettings.createGroupTabs ?? true;
 
   const {
     rawSnapshot,

@@ -1473,11 +1473,13 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
     const classificationMap = new Map<string, string>(Object.entries(aiProcessedCache.classificationMap));
     const categories = aiProcessedCache.categoryNames.map((name, i) => ({ id: `cat_${i}`, name }));
 
-    const { crossPanelMerge, createGroupTabs, setCrossPanelMerge } = useConfigStore.getState();
+    const { rulesSettings, setRulesSettings } = useConfigStore.getState();
+    const crossPanelMerge = rulesSettings.crossPanelMerge ?? true;
+    const createGroupTabs = rulesSettings.createGroupTabs ?? true;
     const resolvedCrossPanelMerge =
       targetMode === "panel" ? true : (options?.crossPanelMerge ?? crossPanelMerge);
     if (options?.crossPanelMerge !== undefined && options.crossPanelMerge !== crossPanelMerge) {
-      setCrossPanelMerge(options.crossPanelMerge);
+      setRulesSettings({ crossPanelMerge: options.crossPanelMerge });
     }
 
     // Rebuild the same protection set the original apply used: excluded tabs

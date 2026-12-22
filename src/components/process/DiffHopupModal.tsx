@@ -66,7 +66,8 @@ export function DiffHopupModal({
   clusterGranularity,
   onChangeClusterGranularity,
 }: DiffHopupModalProps) {
-  const { uiSettings, crossPanelMerge, setCrossPanelMerge } = useConfigStore();
+  const { uiSettings, rulesSettings, setRulesSettings } = useConfigStore();
+  const crossPanelMerge = rulesSettings.crossPanelMerge ?? true;
   const [activePanelId, setActivePanelId] = useState<string>("");
   const [isNarrowScreen, setIsNarrowScreen] = useState(false);
   const [viewMode, setViewMode] = useState<"changes" | "tree">("changes");
@@ -387,7 +388,7 @@ export function DiffHopupModal({
                   <Checkbox
                     checked={crossPanelMerge}
                     onChange={(checked) => {
-                      setCrossPanelMerge(checked);
+                      setRulesSettings({ crossPanelMerge: checked });
                       setTimeout(() => onRecomputeDiff(), 0);
                     }}
                     label={<span>跨面板去重</span>}

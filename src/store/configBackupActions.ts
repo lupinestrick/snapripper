@@ -117,7 +117,7 @@ export function applyImportedConfig(
   // overwrites it. When the user didn't select the rules section, the mirror
   // still reflects the file's process flags, matching a direct apply.
   if (Object.keys(plan.patch).length > 0) {
-    useConfigStore.setState(plan.patch as never);
+    useConfigStore.getState().applyConfigPatch(plan.patch);
   }
 
   // Rules go through their own normalize pass so merge/replace and the undo
