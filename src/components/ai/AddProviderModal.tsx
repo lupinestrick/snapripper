@@ -583,7 +583,7 @@ export function AddProviderModal({ isOpen, onClose }: AddProviderModalProps) {
             </div>
             <Dialog.CloseTrigger asChild>
               <Button variant="ghost" size="xs" pill onClick={onClose} style={{ padding: "4px" }}>
-                <X size={15} />
+                <X size={15} aria-hidden="true" />
               </Button>
             </Dialog.CloseTrigger>
           </div>

@@ -514,7 +514,7 @@ export function BlueprintCanvasModal({
               </Button>
               <Dialog.CloseTrigger asChild>
                 <Button variant="ghost" size="xs" pill onClick={onClose} style={{ padding: "4px" }}>
-                  <X size={16} />
+                  <X size={16} aria-hidden="true" />
                 </Button>
               </Dialog.CloseTrigger>
             </div>
@@ -959,7 +959,7 @@ export function BlueprintCanvasModal({
                                   display: "flex",
                                 }}
                               >
-                                <X size={11} />
+                                <X size={11} aria-hidden="true" />
                               </button>
                             </div>
                           </div>

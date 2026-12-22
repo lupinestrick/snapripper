@@ -254,7 +254,7 @@ export function ClusterSettingsModal(props: ClusterSettingsModalProps) {
             )}
             <Dialog.CloseTrigger asChild>
               <Button variant="ghost" size="xs" title="关闭设置" style={{ width: 28, height: 28, padding: 0 }}>
-                <X size={16} />
+                <X size={16} aria-hidden="true" />
               </Button>
             </Dialog.CloseTrigger>
           </header>

@@ -152,7 +152,7 @@ export function ConfigExportModal({ isOpen, onClose }: ConfigExportModalProps) {
                 onClick={onClose}
                 style={{ width: 28, height: 28, padding: 0, color: "var(--text-muted)" }}
               >
-                <X size={15} />
+                <X size={15} aria-hidden="true" />
               </Button>
             </Dialog.CloseTrigger>
           </header>

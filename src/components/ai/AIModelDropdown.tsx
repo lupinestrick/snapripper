@@ -207,10 +207,6 @@ export function AIModelDropdown({
               return (
                 <div
                   key={m}
-                  onClick={() => {
-                    selectAIModel(m);
-                    setOpen(false);
-                  }}
                   style={{
                     display: "flex",
                     alignItems: "center",
@@ -220,12 +216,33 @@ export function AIModelDropdown({
                     borderRadius: "0.45rem",
                     backgroundColor: isSelected ? "var(--accent-subtle)" : "transparent",
                     color: isSelected ? "var(--accent-text)" : "var(--text-main)",
-                    cursor: "pointer",
                     fontSize: "0.75rem",
                   }}
                 >
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.3rem", minWidth: 0 }}>
-                    {isPinned && <Pin size={11} style={{ color: "var(--accent)", flexShrink: 0 }} />}
+                  <button
+                    type="button"
+                    aria-pressed={isSelected}
+                    aria-label={`选择模型 ${m}`}
+                    onClick={() => {
+                      selectAIModel(m);
+                      setOpen(false);
+                    }}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.3rem",
+                      background: "transparent",
+                      border: "none",
+                      color: "inherit",
+                      cursor: "pointer",
+                      padding: 0,
+                      textAlign: "left",
+                      font: "inherit",
+                    }}
+                  >
+                    {isPinned && <Pin size={11} aria-hidden="true" style={{ color: "var(--accent)", flexShrink: 0 }} />}
                     <span
                       style={{
                         overflow: "hidden",
@@ -236,7 +253,7 @@ export function AIModelDropdown({
                     >
                       {m}
                     </span>
-                  </div>
+                  </button>
 
                   <div style={{ display: "flex", alignItems: "center", gap: "0.25rem", flexShrink: 0 }}>
                     <button
@@ -245,6 +262,8 @@ export function AIModelDropdown({
                         e.stopPropagation();
                         togglePinnedModel(currentSlot, m);
                       }}
+                      aria-label={isPinned ? `取消置顶模型 ${m}` : `置顶模型 ${m}`}
+                      aria-pressed={isPinned}
                       title={isPinned ? "取消置顶" : "置顶模型"}
                       style={{
                         background: "transparent",
@@ -256,9 +275,9 @@ export function AIModelDropdown({
                         alignItems: "center",
                       }}
                     >
-                      <Pin size={11} />
+                      <Pin size={11} aria-hidden="true" />
                     </button>
-                    {isSelected && <Check size={12} style={{ color: "var(--accent)" }} />}
+                    {isSelected && <Check size={12} aria-hidden="true" style={{ color: "var(--accent)" }} />}
                   </div>
                 </div>
               );

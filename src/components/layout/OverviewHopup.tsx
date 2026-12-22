@@ -9,6 +9,7 @@ import { clusterSnapshotTabs } from "@/services/tabClusterEngine";
 import { summarizeTabTags } from "@/services/aiTaggingService";
 import { compareSnapshotsBaseline } from "@/services/snapshotDataService";
 import { extractDomain, isExemptUrl } from "@/utils/urlHelper";
+import { shouldHandleRowKeyActivation } from "@/utils/a11y";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -270,8 +271,8 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
             }}
           >
             <div style={{ display: "flex", justifyContent: "flex-end" }}>
-              <Button variant="ghost" size="xs" pill onClick={onClose} style={{ padding: "4px" }}>
-                <X size={15} />
+              <Button variant="ghost" size="xs" pill onClick={onClose} aria-label="关闭" title="关闭" style={{ padding: "4px" }}>
+                <X size={15} aria-hidden="true" />
               </Button>
             </div>
             <BarChart3 size={28} style={{ color: "var(--accent)", margin: "0.25rem auto 0.75rem" }} />
@@ -333,7 +334,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
 
             <Dialog.CloseTrigger asChild>
               <Button variant="ghost" size="xs" pill onClick={onClose} style={{ padding: "4px" }}>
-                <X size={15} />
+                <X size={15} aria-hidden="true" />
               </Button>
             </Dialog.CloseTrigger>
           </div>
@@ -633,6 +634,10 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                               return (
                                 <circle
                                   key={c.id}
+                                  className="sr-donut-segment"
+                                  role="button"
+                                  tabIndex={0}
+                                  aria-label={`${c.name}: ${c.count} (${c.pct}%)`}
                                   cx={56}
                                   cy={56}
                                   r={radius}
@@ -643,6 +648,12 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                                   strokeDashoffset={dashOffset}
                                   style={{ cursor: "pointer", transition: "opacity 0.15s ease" }}
                                   onClick={() => jumpToWorkbench({ container: c.id })}
+                                  onKeyDown={(e) => {
+                                    if (shouldHandleRowKeyActivation(e)) {
+                                      e.preventDefault();
+                                      jumpToWorkbench({ container: c.id });
+                                    }
+                                  }}
                                 >
                                   <title>{`${c.name}: ${c.count} (${c.pct}%)`}</title>
                                 </circle>

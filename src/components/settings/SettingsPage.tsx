@@ -753,7 +753,7 @@ export function SettingsPage() {
                       aria-label="关闭"
                       style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)" }}
                     >
-                      <X size={13} />
+                      <X size={13} aria-hidden="true" />
                     </Button>
                   </div>
                 </div>
@@ -1221,8 +1221,10 @@ export function SettingsPage() {
             })();
 
             return (
-              <div
+              <button
+                type="button"
                 key={family.id}
+                aria-pressed={isSelected}
                 onPointerDown={() => {
                   tuneOpenOnPointerDownRef.current = themeTuneOpen;
                 }}
@@ -1248,6 +1250,10 @@ export function SettingsPage() {
                   display: "flex",
                   flexDirection: "column",
                   gap: "0.4rem",
+                  width: "100%",
+                  textAlign: "left",
+                  font: "inherit",
+                  color: "inherit",
                 }}
               >
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.35rem" }}>
@@ -1264,7 +1270,7 @@ export function SettingsPage() {
                     {family.name}
                   </span>
                   {isSelected && (
-                    <Check size={13} style={{ color: "var(--accent-text)", flexShrink: 0 }} />
+                    <Check size={13} aria-hidden="true" style={{ color: "var(--accent-text)", flexShrink: 0 }} />
                   )}
                 </div>
 
@@ -1315,7 +1321,7 @@ export function SettingsPage() {
                     />
                   )}
                 </div>
-              </div>
+              </button>
             );
           })}
           </div>
@@ -2845,7 +2851,7 @@ export function SettingsPage() {
                       }
                       style={{ padding: 0, minHeight: "auto", color: "var(--text-muted)" }}
                     >
-                      <X size={11} />
+                      <X size={11} aria-hidden="true" />
                     </Button>
                   </Badge>
                 );
@@ -2935,7 +2941,7 @@ export function SettingsPage() {
                       }
                       style={{ padding: 0, minHeight: "auto", color: "var(--text-muted)" }}
                     >
-                      <X size={11} />
+                      <X size={11} aria-hidden="true" />
                     </Button>
                   </Badge>
                 ))}
@@ -3135,7 +3141,7 @@ export function SettingsPage() {
                         }
                         style={{ padding: 0, minHeight: "auto", color: "var(--text-muted)" }}
                       >
-                        <X size={11} />
+                        <X size={11} aria-hidden="true" />
                       </Button>
                     </Badge>
                   ))}
@@ -3388,7 +3394,7 @@ export function SettingsPage() {
                         style={{ padding: "4px" }}
                         title="关闭"
                       >
-                        <X size={15} />
+                        <X size={15} aria-hidden="true" />
                       </Button>
                     </Dialog.CloseTrigger>
                   </div>

@@ -24,6 +24,7 @@ import {
   ChevronsUpDown,
 } from "lucide-react";
 import { extractDomain } from "@/utils/urlHelper";
+import { shouldHandleRowKeyActivation } from "@/utils/a11y";
 import { DiffSettingsModal } from "./DiffSettingsModal";
 import { summarizeDiff } from "@/services/diffSummary";
 
@@ -240,7 +241,7 @@ export function DiffHopupModal({
                   style={{ color: "var(--text-muted)", padding: "4px" }}
                   title="关闭"
                 >
-                  <X size={16} />
+                  <X size={16} aria-hidden="true" />
                 </Button>
               </Dialog.CloseTrigger>
             </div>
@@ -947,7 +948,16 @@ function DiffNodeItem({
   return (
     <div>
       <div
+        role={visibleChildren.length > 0 ? "button" : undefined}
+        tabIndex={visibleChildren.length > 0 ? 0 : undefined}
+        aria-expanded={visibleChildren.length > 0 ? (!collapsed || Boolean(searchQuery)) : undefined}
         onClick={() => visibleChildren.length > 0 && setCollapsed((prev) => !prev)}
+        onKeyDown={(e) => {
+          if (visibleChildren.length > 0 && shouldHandleRowKeyActivation(e)) {
+            e.preventDefault();
+            setCollapsed((prev) => !prev);
+          }
+        }}
         style={{
           display: "flex",
           alignItems: "center",
@@ -962,7 +972,7 @@ function DiffNodeItem({
         }}
       >
         {visibleChildren.length > 0 && (
-          <span style={{ display: "inline-flex", color: "var(--text-muted)", flexShrink: 0 }}>
+          <span aria-hidden="true" style={{ display: "inline-flex", color: "var(--text-muted)", flexShrink: 0 }}>
             {collapsed && !searchQuery ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
           </span>
         )}

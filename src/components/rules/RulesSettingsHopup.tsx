@@ -96,7 +96,7 @@ export function RulesSettingsHopup({
             </div>
             <Dialog.CloseTrigger asChild>
               <Button variant="ghost" size="xs" pill onClick={closeSettings} style={{ padding: "4px" }}>
-                <X size={15} />
+                <X size={15} aria-hidden="true" />
               </Button>
             </Dialog.CloseTrigger>
           </div>

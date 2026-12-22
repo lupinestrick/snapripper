@@ -7,6 +7,7 @@ import { flattenTabTree } from "@/services/snapshotParser";
 import { computeSnapshotComposition } from "@/services/snapshotDataService";
 import { extractDomain } from "@/utils/urlHelper";
 import { shouldSubmitOnEnter } from "@/utils/imeSubmit";
+import { getFocusableElements, trapFocusKeyDown } from "@/utils/a11y";
 import { confirmAndDeleteAiChatSession } from "@/services/aiChatSessionActions";
 import { SnapshotFileHopupModal } from "./SnapshotFileHopupModal";
 import { Button } from "@/components/ui/button";
@@ -88,6 +89,8 @@ export function AppSidebar() {
   const [editingTitleValue, setEditingTitleValue] = useState("");
   const navGroupRef = useRef<HTMLDivElement>(null);
   const navBtnRefs = useRef<Partial<Record<AppPage, HTMLButtonElement | null>>>({});
+  const drawerPanelRef = useRef<HTMLElement | null>(null);
+  const lastFocusedBeforeDrawerRef = useRef<HTMLElement | null>(null);
   const [navIndicator, setNavIndicator] = useState<{ top: number; height: number; ready: boolean }>({
     top: 0,
     height: 0,
@@ -121,13 +124,36 @@ export function AppSidebar() {
 
   useEffect(() => {
     if (!isMobile || !mobileDrawerOpen) return;
+    const panel = drawerPanelRef.current;
+    lastFocusedBeforeDrawerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    if (panel) {
+      const focusables = getFocusableElements(panel);
+      (focusables[0] ?? panel).focus();
+    }
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setMobileDrawerOpen(false);
+        return;
+      }
+      if (e.key === "Tab" && panel) {
+        trapFocusKeyDown(panel, e);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousBodyOverflow;
+      const restoreTarget = lastFocusedBeforeDrawerRef.current;
+      lastFocusedBeforeDrawerRef.current = null;
+      if (restoreTarget && document.contains(restoreTarget)) {
+        restoreTarget.focus();
+      }
+    };
   }, [isMobile, mobileDrawerOpen, setMobileDrawerOpen]);
 
   const allTabs = useMemo(
@@ -213,6 +239,11 @@ export function AppSidebar() {
 
   const sidebarElement = (
       <aside
+        ref={drawerPanelRef}
+        role={isMobile ? "dialog" : undefined}
+        aria-modal={isMobile ? true : undefined}
+        aria-label={isMobile ? "导航" : undefined}
+        tabIndex={isMobile ? -1 : undefined}
         className={isMobile ? "sr-drawer-panel" : undefined}
         style={{
           width: effectiveCompact ? "64px" : isMobile ? "224px" : "210px",
@@ -944,6 +975,7 @@ export function AppSidebar() {
           <>
             <div
               className="sr-drawer-backdrop"
+              aria-hidden="true"
               onClick={() => setMobileDrawerOpen(false)}
               style={{
                 position: "fixed",

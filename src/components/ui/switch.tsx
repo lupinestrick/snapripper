@@ -10,6 +10,7 @@ export interface SwitchRowProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
+  ariaLabel?: string;
   /**
    * "card": bordered subtle card row (SettingsPage, AIModelSettingsHopup)
    * "inline": compact borderless row (modals & dense option lists)
@@ -28,6 +29,7 @@ export function SwitchRow({
   checked,
   onChange,
   disabled = false,
+  ariaLabel,
   variant = "card",
   fontSize,
   style,
@@ -50,7 +52,9 @@ export function SwitchRow({
         ...style,
       }}
     >
-      <ArkSwitch.HiddenInput />
+      {/* Ark sets aria-labelledby to the visible label; when a custom ariaLabel is given,
+          clear it so the custom name is the accessible name (aria-labelledby="" falls back to aria-label). */}
+      <ArkSwitch.HiddenInput aria-label={ariaLabel} aria-labelledby={ariaLabel ? "" : undefined} />
       <ArkSwitch.Label
         className={classes.label}
         style={{

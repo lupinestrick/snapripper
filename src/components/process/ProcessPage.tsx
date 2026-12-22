@@ -1189,9 +1189,11 @@ export function ProcessPage() {
                   size="xs"
                   pill
                   onClick={() => setAppliedNotification(null)}
+                  aria-label="关闭提示"
+                  title="关闭提示"
                   style={{ padding: "4px" }}
                 >
-                  <X size={13} />
+                  <X size={13} aria-hidden="true" />
                 </Button>
               </div>
             </div>
@@ -1334,7 +1336,7 @@ export function ProcessPage() {
                   onClick={() => setPipelineModalOpen(false)}
                   style={{ color: "var(--text-muted)", padding: "4px" }}
                 >
-                  <X size={15} />
+                  <X size={15} aria-hidden="true" />
                 </Button>
               </Dialog.CloseTrigger>
             </div>
@@ -1717,7 +1719,7 @@ export function ProcessPage() {
                 </Dialog.Title>
                 <Dialog.CloseTrigger asChild>
                   <Button variant="ghost" size="xs" title="关闭" style={{ width: 28, height: 28, padding: 0 }}>
-                    <X size={16} />
+                    <X size={16} aria-hidden="true" />
                   </Button>
                 </Dialog.CloseTrigger>
               </header>

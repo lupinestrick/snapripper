@@ -28,7 +28,7 @@ export function RuleBatchReviewModal({ review, onClose, onConfirm }: {
             <Dialog.Title style={{ fontSize: "0.95rem", fontWeight: 600 }}>
               {review.kind === "disable" ? "确认停用零匹配规则" : "确认调整规则优先级"}
             </Dialog.Title>
-            <Button variant="ghost" size="xs" aria-label="关闭确认" onClick={onClose}><X size={15} /></Button>
+            <Button variant="ghost" size="xs" aria-label="关闭确认" onClick={onClose}><X size={15} aria-hidden="true" /></Button>
           </header>
           <div style={{ padding: "1rem 1.1rem", overflowY: "auto", fontSize: "0.8rem", display: "grid", gap: "0.8rem" }}>
             {review.kind === "disable" ? <>

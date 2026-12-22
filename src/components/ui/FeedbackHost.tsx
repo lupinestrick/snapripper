@@ -86,7 +86,7 @@ export function FeedbackHost() {
                   flexShrink: 0,
                 }}
               >
-                <X size={13} />
+                <X size={13} aria-hidden="true" />
               </Button>
             </div>
           ))}
@@ -133,9 +133,11 @@ export function FeedbackHost() {
                   size="xs"
                   pill
                   onClick={() => resolveConfirm(false)}
+                  aria-label="关闭"
+                  title="关闭"
                   style={{ padding: "4px" }}
                 >
-                  <X size={14} />
+                  <X size={14} aria-hidden="true" />
                 </Button>
               </div>
 
