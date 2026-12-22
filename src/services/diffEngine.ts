@@ -412,7 +412,6 @@ export function computeSnapshotDiff(
   const dedupByPanel = new Map<string, number>();
   const output: TabTreeNode[] = [];
   for (const [panelId, panelUnits] of unitsByPanel) {
-    const protectedUnits = panelUnits.filter(unit => protectedIds.has(unit.id));
     let currentTree = panelUnits.filter(unit => !protectedIds.has(unit.id));
     // Empty/invalid scopes must never expand to all panels or normalize user data.
     if (currentTree.length === 0) {
@@ -423,12 +422,13 @@ export function computeSnapshotDiff(
       // A duplicate parent must not delete an entire protected subtree.
       const preserved = (options.preserveSubtrees ?? true)
         ? currentTree.filter(node => node.children.length > 0) : [];
-      const result = deduplicateTreeNodes(currentTree.filter(node => !preserved.includes(node)), {
+      const preservedSet = new Set(preserved);
+      const result = deduplicateTreeNodes(currentTree.filter(node => !preservedSet.has(node)), {
         keepStrategy: options.dedupKeepStrategy,
         autoCleanEmptyGroups: options.autoCleanEmptyGroups,
       });
       const surviving = new Map(result.newNodes.map(node => [node.id, node]));
-      currentTree = currentTree.flatMap(node => preserved.includes(node) ? [node] : surviving.has(node.id) ? [surviving.get(node.id)!] : []);
+      currentTree = currentTree.flatMap(node => preservedSet.has(node) ? [node] : surviving.has(node.id) ? [surviving.get(node.id)!] : []);
       totalDeduped += result.removedCount;
       dedupByPanel.set(panelId, result.removedCount);
     }
@@ -441,7 +441,8 @@ export function computeSnapshotDiff(
     currentTree = currentTree.filter(node => !effectiveRuleOwnedIds.has(node.id));
     const aiOwned = currentTree.filter(node => options.enableAICategorize &&
       options.aiCategoryNames?.includes(options.aiClassificationMap?.get(node.id)));
-    currentTree = currentTree.filter(node => !aiOwned.includes(node));
+    const aiOwnedSet = new Set(aiOwned);
+    currentTree = currentTree.filter(node => !aiOwnedSet.has(node));
     if (options.enableDomainMerge && options.domainMergeConfig) {
       const result = applyDomainMergeToTreeNodes(currentTree, options.domainMergeConfig, {
         exemptPinned: options.exemptPinned ?? true,
@@ -470,7 +471,7 @@ export function computeSnapshotDiff(
         createGroupTab: createGroupTabs,
         extensionBaseUrl,
       });
-      totalGroupsCreated += result.filter(node => !aiOwned.includes(node)).length;
+      totalGroupsCreated += result.filter(node => !aiOwnedSet.has(node)).length;
       currentTree = [...result, ...currentTree];
     }
     // Explicit rule actions can move a root outside this panel. Synchronize all
@@ -481,7 +482,7 @@ export function computeSnapshotDiff(
     // Keep protected nodes in their relative slots instead of moving them ahead
     // of every editable node. For no-op scopes this preserves exact input order.
     for (const node of panelUnits) {
-      if (protectedUnits.includes(node)) output.push(node);
+      if (protectedIds.has(node.id)) output.push(node);
       else if (remainingIndex < remaining.length) output.push(remaining[remainingIndex++]);
     }
     output.push(...remaining.slice(remainingIndex));
@@ -493,10 +494,15 @@ export function computeSnapshotDiff(
 
   const flattened = flattenTabTree(finalOutput);
   const originalById = new Map(originalTabs.map(tab => [String(tab.id), tab]));
-  // Preserve untouched data and ordering when processing produces no change.
-  const unchanged = flattened.length === originalTabs.length && flattened.every(tab => {
-    const old = originalById.get(String(tab.id));
-    return old && old.panelId === tab.panelId && String(old.parentId) === String(tab.parentId) &&
+  // Preserve untouched data and ordering only when the flattened result matches
+  // the original tabs position by position (id + placement). Comparing by id
+  // lookup alone would discard real reorders that keep the same fields.
+  const unchanged = flattened.length === originalTabs.length && flattened.every((tab, index) => {
+    const old = originalTabs[index];
+    return Boolean(old) &&
+      String(old.id) === String(tab.id) &&
+      old.panelId === tab.panelId &&
+      String(old.parentId) === String(tab.parentId) &&
       (old.lvl ?? 0) === tab.lvl;
   });
   const newTabs = unchanged ? originalTabs : flattened;

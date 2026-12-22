@@ -1,4 +1,9 @@
-import { validateRules, type RuleValidationContext, type RuleValidationIssue } from "./ruleValidation";
+import {
+  validateRules,
+  isUnsafeRegexPattern,
+  type RuleValidationContext,
+  type RuleValidationIssue,
+} from "./ruleValidation";
 import {
   SideberyTab,
   TabTreeNode,
@@ -90,10 +95,7 @@ function matchSingleValue(
   const cleanNeedle = needle.trim().toLowerCase();
   if (!cleanNeedle) return false;
 
-  if (field === "domain" && (operator === "contains" || operator === "equals")) {
-    return haystack === cleanNeedle || haystack.endsWith(`.${cleanNeedle}`);
-  }
-
+  // domain 与其他字段共用同一套操作符语义：contains 为子串匹配、equals 为精确匹配。
   switch (operator) {
     case "contains":
       return haystack.includes(cleanNeedle);
@@ -142,7 +144,7 @@ function getCompiledCondition(condition: RuleCondition): CompiledRuleCondition {
   }
 
   let regex: RegExp | null = null;
-  if (condition.operator === "regex" && rawVal) {
+  if (condition.operator === "regex" && rawVal && !isUnsafeRegexPattern(rawVal)) {
     try {
       regex = new RegExp(rawVal, "i");
     } catch {
@@ -350,6 +352,21 @@ export interface RulePreviewStats {
 interface CachedRuleMatchResult {
   matchedIndices: number[];
   sampleTitles: string[];
+  ruleId: string;
+  eligKey: string;
+}
+
+/** 每个标签数组最多保留的规则命中缓存条目数（按 LRU 淘汰）。 */
+export const MAX_RULE_MATCH_CACHE_ENTRIES = 100;
+
+export interface RulePreviewOptions {
+  /** 是否写入共享命中缓存；草稿/临时预览可设为 false 避免污染共享缓存。默认 true。 */
+  cache?: boolean;
+}
+
+/** 草稿规则不进入共享命中缓存，避免逐字编辑时持续累积条目。 */
+function isDraftRuleId(ruleId: string): boolean {
+  return ruleId.startsWith("draft_") || ruleId.startsWith("draft-");
 }
 
 export interface RuleEligibilityOptions {
@@ -411,17 +428,26 @@ function getOrComputeRuleMatch(
   tabsKey: SideberyTab[],
   eligibleTabs: SideberyTab[],
   compiledRule: CompiledRule,
-  eligKey: string
+  eligKey: string,
+  useCache: boolean
 ): CachedRuleMatchResult {
-  let perTabCache = ruleMatchCache.get(tabsKey);
-  if (!perTabCache) {
-    perTabCache = new Map();
-    ruleMatchCache.set(tabsKey, perTabCache);
+  const ruleId = String(compiledRule.rule.id ?? "");
+  const sig = `${eligKey}|${ruleId}|${compiledRule.signature}`;
+  let perTabCache: Map<string, CachedRuleMatchResult> | undefined;
+  if (useCache) {
+    perTabCache = ruleMatchCache.get(tabsKey);
+    if (!perTabCache) {
+      perTabCache = new Map();
+      ruleMatchCache.set(tabsKey, perTabCache);
+    }
+    const hit = perTabCache.get(sig);
+    if (hit) {
+      // Refresh LRU position.
+      perTabCache.delete(sig);
+      perTabCache.set(sig, hit);
+      return hit;
+    }
   }
-
-  const sig = `${eligKey}|${compiledRule.signature}`;
-  const hit = perTabCache.get(sig);
-  if (hit) return hit;
 
   const matchedIndices: number[] = [];
   const sampleTitles: string[] = [];
@@ -436,8 +462,19 @@ function getOrComputeRuleMatch(
     }
   }
 
-  const computed: CachedRuleMatchResult = { matchedIndices, sampleTitles };
-  perTabCache.set(sig, computed);
+  const computed: CachedRuleMatchResult = { matchedIndices, sampleTitles, ruleId, eligKey };
+  if (useCache && perTabCache) {
+    // A rule edit produces a new signature under the same rule id; drop stale entries.
+    for (const [key, entry] of perTabCache) {
+      if (entry.ruleId === ruleId && entry.eligKey === eligKey) perTabCache.delete(key);
+    }
+    while (perTabCache.size >= MAX_RULE_MATCH_CACHE_ENTRIES) {
+      const oldestKey = perTabCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      perTabCache.delete(oldestKey);
+    }
+    perTabCache.set(sig, computed);
+  }
   return computed;
 }
 
@@ -447,21 +484,25 @@ function getOrComputeRuleMatch(
 export function previewRulesOnTabs(
   tabs: SideberyTab[],
   rules: CategorizationRule[],
-  options: RuleEligibilityOptions = {}
+  options: RuleEligibilityOptions = {},
+  previewOptions: RulePreviewOptions = {}
 ): Map<string, RulePreviewStats> {
   const statsMap = new Map<string, RulePreviewStats>();
   const eligKey = getEligibilityKey(options);
   const eligibleTabs = getEligibleTabsForPreview(tabs, options);
   const claimedByRuleIdx = new Int32Array(eligibleTabs.length).fill(-1);
+  const cacheEnabled = previewOptions.cache !== false;
 
   for (let rIdx = 0; rIdx < rules.length; rIdx++) {
     const r = rules[rIdx];
     const compiledRule = compileRule(r, { forceEnabled: true });
+    const useCache = cacheEnabled && !isDraftRuleId(String(r.id || ""));
     const { matchedIndices, sampleTitles: cachedSamples } = getOrComputeRuleMatch(
       tabs,
       eligibleTabs,
       compiledRule,
-      eligKey
+      eligKey,
+      useCache
     );
 
     if (!r.enabled) {
@@ -524,6 +565,7 @@ export interface RuleHitRow {
   status: RuleHitStatus;
   ownerRuleId?: string;
   ownerRuleName?: string;
+  domain?: string;
 }
 
 export interface RuleHitDetails {
@@ -531,8 +573,43 @@ export interface RuleHitDetails {
   excludedMatches: number; // 条件满足但不可参与规则归类（置顶/内部/自定义豁免/分组）的标签数
 }
 
+/** 命中详情弹层首屏渲染行数上限，超出后由用户按页加载。 */
+export const RULE_HIT_DETAILS_RENDER_LIMIT = 200;
+
+/** 计算命中详情弹层当前应渲染的行（至少渲染一页，避免空白）。 */
+export function getVisibleRuleHitRows<T>(rows: readonly T[], visibleCount: number): T[] {
+  const limit = Math.max(RULE_HIT_DETAILS_RENDER_LIMIT, Math.floor(visibleCount));
+  return rows.slice(0, limit);
+}
+
+function getTabDomainForHit(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
 /**
- * 收集单条规则的命中明细（用于命中详情弹层：区分生效、被抢占、已停用与草稿状态）
+ * 判断规则中是否已有针对该域名的排除条件（与 domain 操作符语义保持一致：
+ * notContains 按子串匹配，notEquals 按精确匹配）。
+ */
+export function isDomainExcludedByRule(rule: CategorizationRule, domain: string): boolean {
+  const target = domain.trim().toLowerCase();
+  if (!target) return false;
+  return (normalizeRuleToDSL(rule).conditions || []).some((condition) => {
+    if (condition.field !== "domain") return false;
+    const value = (condition.value || "").trim().toLowerCase();
+    if (!value) return false;
+    if (condition.operator === "notContains") return target.includes(value);
+    if (condition.operator === "notEquals") return target === value;
+    return false;
+  });
+}
+
+/**
+ * 收集单条规则的命中明细（用于命中详情弹层：区分生效、被抢占、已停用与草稿状态）。
+ * 规则优先级归属单趟计算并复用规则命中缓存，避免逐标签重扫全部规则。
  */
 export function collectRuleHitDetails(
   tabs: SideberyTab[],
@@ -541,37 +618,65 @@ export function collectRuleHitDetails(
   options: RuleEligibilityOptions = {},
   opts: { draft?: boolean } = {}
 ): RuleHitDetails {
+  const eligKey = getEligibilityKey(options);
+  const eligibleTabs = getEligibleTabsForPreview(tabs, options);
+  const eligibleSet = new Set(eligibleTabs);
   const evalRule = compileRule(targetRule, { forceEnabled: true });
   const compiledRules = opts.draft ? [] : compileRules(rules);
-  const rows: RuleHitRow[] = [];
+  const targetUseCache = !opts.draft && !isDraftRuleId(String(targetRule.id || ""));
+  const targetMatch = getOrComputeRuleMatch(tabs, eligibleTabs, evalRule, eligKey, targetUseCache);
+  const targetHitIndices = targetMatch.matchedIndices;
+
   let excludedMatches = 0;
-
   for (const tab of tabs) {
-    const eligible = isTabEligibleForRules(tab, options);
-    if (!eligible) {
-      if (matchTabWithCompiledRule(tab, evalRule)) excludedMatches++;
-      continue;
-    }
-    if (!matchTabWithCompiledRule(tab, evalRule)) continue;
+    if (eligibleSet.has(tab)) continue;
+    if (matchTabWithCompiledRule(tab, evalRule)) excludedMatches++;
+  }
 
-    if (opts.draft) {
-      rows.push({ tab, status: "draft" });
-    } else if (!targetRule.enabled) {
-      rows.push({ tab, status: "disabled" });
-    } else {
-      const owner = findFirstMatchingRule(tab, compiledRules);
-      if (owner && owner.id !== targetRule.id) {
-        rows.push({
-          tab,
-          status: "shadowed",
-          ownerRuleId: owner.id,
-          ownerRuleName: owner.name,
-        });
-      } else {
-        rows.push({ tab, status: "effective" });
+  const hitIndexSet = new Set(targetHitIndices);
+  const owners = new Map<number, CategorizationRule>();
+  if (!opts.draft && targetRule.enabled && targetHitIndices.length > 0) {
+    let remaining = targetHitIndices.length;
+    for (const compiled of compiledRules) {
+      if (!compiled.enabled) continue;
+      const useCache = !isDraftRuleId(String(compiled.rule.id || ""));
+      const { matchedIndices } = getOrComputeRuleMatch(
+        tabs,
+        eligibleTabs,
+        compiled,
+        eligKey,
+        useCache
+      );
+      for (const idx of matchedIndices) {
+        if (!hitIndexSet.has(idx) || owners.has(idx)) continue;
+        owners.set(idx, compiled.rule);
+        remaining--;
       }
+      if (remaining === 0) break;
     }
   }
+
+  const rows: RuleHitRow[] = targetHitIndices.map((idx) => {
+    const tab = eligibleTabs[idx];
+    const domain = getTabDomainForHit(tab.url);
+    if (opts.draft) {
+      return { tab, status: "draft", domain };
+    }
+    if (!targetRule.enabled) {
+      return { tab, status: "disabled", domain };
+    }
+    const owner = owners.get(idx);
+    if (owner && owner.id !== targetRule.id) {
+      return {
+        tab,
+        status: "shadowed",
+        ownerRuleId: owner.id,
+        ownerRuleName: owner.name,
+        domain,
+      };
+    }
+    return { tab, status: "effective", domain };
+  });
 
   return { rows, excludedMatches };
 }

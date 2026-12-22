@@ -1,6 +1,35 @@
 import { SideberyTab, TabTreeNode } from "@/types/sidebery";
 import { isExemptUrl } from "@/utils/urlHelper";
 import { createIdAllocator, collectIdsFromNodes } from "@/utils/idAllocator";
+import { isUnsafeRegexPattern } from "./ruleValidation";
+
+const MAX_CUSTOM_REGEX_CACHE_ENTRIES = 50;
+const customRegexCache = new Map<string, RegExp | null>();
+
+/** Compile (once) and cache the custom domain regex; unsafe/invalid patterns are rejected. */
+function getCustomDomainRegex(pattern: string): RegExp | null {
+  if (customRegexCache.has(pattern)) {
+    const cached = customRegexCache.get(pattern) ?? null;
+    customRegexCache.delete(pattern);
+    customRegexCache.set(pattern, cached);
+    return cached;
+  }
+  let compiled: RegExp | null = null;
+  if (!isUnsafeRegexPattern(pattern)) {
+    try {
+      compiled = new RegExp(pattern, "i");
+    } catch {
+      compiled = null;
+    }
+  }
+  while (customRegexCache.size >= MAX_CUSTOM_REGEX_CACHE_ENTRIES) {
+    const oldest = customRegexCache.keys().next().value;
+    if (oldest === undefined) break;
+    customRegexCache.delete(oldest);
+  }
+  customRegexCache.set(pattern, compiled);
+  return compiled;
+}
 
 export type DomainMatchMode = "full" | "suffix" | "keyword" | "custom";
 
@@ -96,14 +125,12 @@ export function extractDomainByMode(
       if (!customPattern || !customPattern.trim()) {
         return hostname;
       }
-      try {
-        const reg = new RegExp(customPattern.trim(), "i");
+      const reg = getCustomDomainRegex(customPattern.trim());
+      if (reg) {
         const match = rawUrl.match(reg);
         if (match) {
           return match[1] || match[0];
         }
-      } catch {
-        return hostname;
       }
       return hostname;
     }
