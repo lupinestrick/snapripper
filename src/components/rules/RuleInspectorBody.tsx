@@ -35,11 +35,14 @@ import { validateRules, type RuleValidationContext } from "@/services/ruleValida
 import {
   TARGET_NONE,
   buildConditionTargetOptions,
+  buildRuleTesterInput,
   buildTargetOptions,
   cleanRuleForCommit,
   createEmptyRuleCondition,
   createRuleId,
   getRuleFieldErrors,
+  getRuleTesterContainerHint,
+  prepareConditionOperatorChange,
 } from "./ruleCommitActions";
 import type { RuleHitFilter } from "./RuleHitHopup";
 import type {
@@ -1171,9 +1174,12 @@ export function RuleInspectorBody({
   const [pendingFieldEdit, setPendingFieldEdit] = useState<{ index: number; field: "panel" | "container" } | null>(null);
   const [pendingCondition, setPendingCondition] = useState<RuleCondition | null>(null);
   const [rangeError, setRangeError] = useState<string | null>(null);
+  const [conditionError, setConditionError] = useState<string | null>(null);
   const [testerOpen, setTesterOpen] = useState(false);
   const [testUrl, setTestUrl] = useState("");
   const [testTitle, setTestTitle] = useState("");
+  const [testPanelId, setTestPanelId] = useState("");
+  const [testContainerId, setTestContainerId] = useState("");
   const [isNarrowLayout, setIsNarrowLayout] = useState(false);
   const conditionsWrapperRef = useRef<HTMLDivElement>(null);
   const pendingFieldWrapRef = useRef<HTMLSpanElement>(null);
@@ -1199,6 +1205,7 @@ export function RuleInspectorBody({
     setPendingFieldEdit(null);
     setPendingCondition(null);
     setRangeError(null);
+    setConditionError(null);
   }, [rule.id]);
 
   // Clicking outside the 范围与执行 wrapper, or pressing Esc, cancels paired commits.
@@ -1279,10 +1286,6 @@ export function RuleInspectorBody({
   );
 
   const testerHasInput = testUrl.trim().length > 0 || testTitle.trim().length > 0;
-  const ruleTestResult = useMemo(
-    () => (testerHasInput ? testTabAgainstRules({ url: testUrl, title: testTitle }, rules) : null),
-    [testerHasInput, testUrl, testTitle, rules]
-  );
 
   const panelOptions = useMemo<UnifiedSelectOption[]>(
     () => Object.entries(panels || {}).map(([id, panel]) => ({ value: id, label: panel?.name || id })),
@@ -1291,6 +1294,26 @@ export function RuleInspectorBody({
   const containerOptions = useMemo<UnifiedSelectOption[]>(
     () => Object.entries(containers || {}).map(([id, container]) => ({ value: id, label: container?.name || id })),
     [containers]
+  );
+  const effectiveTestPanelId =
+    testPanelId || (panels?.main ? "main" : panelOptions[0]?.value || "");
+  const testerInput = useMemo(
+    () =>
+      buildRuleTesterInput({
+        url: testUrl,
+        title: testTitle,
+        panelId: effectiveTestPanelId,
+        containerId: testContainerId,
+      }),
+    [testUrl, testTitle, effectiveTestPanelId, testContainerId]
+  );
+  const ruleTestResult = useMemo(
+    () => (testerHasInput ? testTabAgainstRules(testerInput, rules) : null),
+    [testerHasInput, testerInput, rules]
+  );
+  const testerContainerHint = useMemo(
+    () => (testerOpen ? getRuleTesterContainerHint(testContainerId, rules) : null),
+    [testerOpen, testContainerId, rules]
   );
 
   const ruleIndexMap = useMemo(() => {
@@ -1353,6 +1376,7 @@ export function RuleInspectorBody({
     );
 
   const handleConditionFieldChange = (index: number, field: RuleConditionField) => {
+    setConditionError(null);
     const current = conditions[index];
     if (!current) return;
     const isTargetField = field === "panel" || field === "container";
@@ -1397,6 +1421,7 @@ export function RuleInspectorBody({
   };
 
   const handleConditionTargetSelect = (index: number, val: string) => {
+    setConditionError(null);
     if (val === TARGET_NONE) return;
     const current = conditions[index];
     if (!current) return;
@@ -1418,15 +1443,30 @@ export function RuleInspectorBody({
       setPendingFieldEdit(null);
     }
     if (conditions[index]?.operator === operator) return;
-    const nextConditions = conditions.map((condition, i) => (i === index ? { ...condition, operator } : condition));
     if (isDraft) {
+      setConditionError(null);
+      const nextConditions = conditions.map((condition, i) => (i === index ? { ...condition, operator } : condition));
       applyDraft({ conditions: nextConditions });
       return;
     }
-    commitCandidate({ ...normalized, conditions: nextConditions }, editLabel, [`conditions[${index}].operator`]);
+    const result = prepareConditionOperatorChange(rule, index, operator, validationContext);
+    if (result.error) {
+      setConditionError(result.error);
+      return;
+    }
+    if (!result.nextRule) {
+      setConditionError(null);
+      return;
+    }
+    if (!onCommitRule(result.nextRule, editLabel)) {
+      setConditionError("规则未更改");
+      return;
+    }
+    setConditionError(null);
   };
 
   const handleConditionValueCommit = (index: number, text: string): string | null => {
+    setConditionError(null);
     const trimmed = text.trim();
     const currentValue = conditions[index]?.value || "";
     const nextConditions = conditions.map((condition, i) => (i === index ? { ...condition, value: trimmed } : condition));
@@ -1453,6 +1493,7 @@ export function RuleInspectorBody({
   };
 
   const handleDeleteCondition = (index: number) => {
+    setConditionError(null);
     if (conditions.length <= 1) return;
     const nextConditions = conditions.filter((_, i) => i !== index);
     if (isDraft) {
@@ -1463,6 +1504,7 @@ export function RuleInspectorBody({
   };
 
   const handleAddCondition = () => {
+    setConditionError(null);
     if (isDraft) {
       applyDraft({ conditions: [...conditions, createEmptyRuleCondition()] });
       return;
@@ -1740,6 +1782,8 @@ export function RuleInspectorBody({
   const handleClearTester = () => {
     setTestUrl("");
     setTestTitle("");
+    setTestPanelId("");
+    setTestContainerId("");
     urlInputRef.current?.focus();
   };
 
@@ -1888,6 +1932,11 @@ export function RuleInspectorBody({
                 </>
               )}
             </div>
+          )}
+          {conditionError && (
+            <span role="alert" style={{ fontSize: "0.7rem", lineHeight: 1.4, color: "var(--danger)" }}>
+              {conditionError}
+            </span>
           )}
           <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
             <Button
@@ -2184,6 +2233,45 @@ export function RuleInspectorBody({
                 style={TESTER_INPUT_STYLE}
               />
             </div>
+            <div style={TESTER_GRID_STYLE}>
+              <UnifiedSelect
+                value={effectiveTestPanelId || TARGET_NONE}
+                onChange={(val) => setTestPanelId(val === TARGET_NONE ? "" : val)}
+                options={
+                  panelOptions.length > 0
+                    ? panelOptions
+                    : [{ value: TARGET_NONE, label: "未指定面板" }]
+                }
+                ariaLabel="测试面板"
+                controlWidth="100%"
+              />
+              <UnifiedSelect
+                value={testContainerId || TARGET_NONE}
+                onChange={(val) => setTestContainerId(val === TARGET_NONE ? "" : val)}
+                options={[
+                  { value: TARGET_NONE, label: "未指定容器" },
+                  ...containerOptions,
+                ]}
+                ariaLabel="测试容器"
+                controlWidth="100%"
+              />
+            </div>
+            {testerContainerHint && (
+              <div
+                role="status"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "0.35rem",
+                  fontSize: "0.7rem",
+                  color: "var(--warning)",
+                  lineHeight: 1.4,
+                }}
+              >
+                <Info size={12} aria-hidden="true" style={{ flexShrink: 0 }} />
+                <span>{testerContainerHint}</span>
+              </div>
+            )}
 
             {!ruleTestResult ? (
               <div

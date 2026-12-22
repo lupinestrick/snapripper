@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -389,10 +389,10 @@ interface RuleListRowProps {
   onDragEnd: () => void;
   onDragOverRow: (originalIndex: number) => void;
   onDropRow: (originalIndex: number) => void;
-  onMoveByKeyboard: (direction: -1 | 1) => void;
+  onMoveByKeyboard: (ruleId: string, direction: -1 | 1) => void;
 }
 
-function RuleListRow({
+const RuleListRow = React.memo(function RuleListRow({
   rule,
   originalIndex,
   selected,
@@ -482,10 +482,10 @@ function RuleListRow({
         onKeyDown={(e) => {
           if (e.key === "ArrowUp") {
             e.preventDefault();
-            onMoveByKeyboard(-1);
+            onMoveByKeyboard(rule.id, -1);
           } else if (e.key === "ArrowDown") {
             e.preventDefault();
-            onMoveByKeyboard(1);
+            onMoveByKeyboard(rule.id, 1);
           }
         }}
         style={{
@@ -602,7 +602,7 @@ function RuleListRow({
       </button>
     </div>
   );
-}
+});
 
 interface DraftListRowProps {
   draft: CategorizationRule;
@@ -933,7 +933,7 @@ export function RulesSplitList({
     onDraftChange({ ...normalizedDraft, ...patch, matchDomain: undefined, matchKeyword: undefined });
   };
 
-  const focusHandleById = (ruleId: string) => {
+  const focusHandleById = useCallback((ruleId: string) => {
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         const handles = scrollRef.current?.querySelectorAll<HTMLButtonElement>("[data-rule-drag-handle]");
@@ -943,39 +943,55 @@ export function RulesSplitList({
         });
       });
     });
-  };
+  }, []);
 
-  const moveRuleToAdjacentVisible = (ruleId: string, direction: -1 | 1) => {
-    const idx = visibleRules.findIndex((entry) => entry.rule.id === ruleId);
-    if (idx < 0) return;
-    const targetIdx = idx + direction;
-    if (targetIdx < 0 || targetIdx >= visibleRules.length) return;
-    const fromEntry = visibleRules[idx];
-    const toEntry = visibleRules[targetIdx];
-    if (fromEntry.originalIndex === toEntry.originalIndex) return;
-    onReorder(fromEntry.originalIndex, toEntry.originalIndex);
-    focusHandleById(ruleId);
-  };
+  const moveRuleToAdjacentVisible = useCallback(
+    (ruleId: string, direction: -1 | 1) => {
+      const idx = visibleRules.findIndex((entry) => entry.rule.id === ruleId);
+      if (idx < 0) return;
+      const targetIdx = idx + direction;
+      if (targetIdx < 0 || targetIdx >= visibleRules.length) return;
+      const fromEntry = visibleRules[idx];
+      const toEntry = visibleRules[targetIdx];
+      if (fromEntry.originalIndex === toEntry.originalIndex) return;
+      onReorder(fromEntry.originalIndex, toEntry.originalIndex);
+      focusHandleById(ruleId);
+    },
+    [visibleRules, onReorder, focusHandleById]
+  );
 
-  const handleRowDragStart = (originalIndex: number) => {
-    setDraggingIndex(originalIndex);
+  const draggingIndexRef = useRef<number | null>(null);
+  const setDraggingIndexSafe = useCallback((index: number | null) => {
+    draggingIndexRef.current = index;
+    setDraggingIndex(index);
+  }, []);
+
+  const handleRowDragStart = useCallback(
+    (originalIndex: number) => {
+      setDraggingIndexSafe(originalIndex);
+      setDragOverIndex(null);
+    },
+    [setDraggingIndexSafe]
+  );
+  const handleRowDragEnd = useCallback(() => {
+    setDraggingIndexSafe(null);
     setDragOverIndex(null);
-  };
-  const handleRowDragEnd = () => {
-    setDraggingIndex(null);
-    setDragOverIndex(null);
-  };
-  const handleRowDragOver = (originalIndex: number) => {
-    if (draggingIndex === null || draggingIndex === originalIndex) return;
-    setDragOverIndex(originalIndex);
-  };
-  const handleRowDrop = (originalIndex: number) => {
-    if (draggingIndex !== null && draggingIndex !== originalIndex) {
-      onReorder(draggingIndex, originalIndex);
-    }
-    setDraggingIndex(null);
-    setDragOverIndex(null);
-  };
+  }, [setDraggingIndexSafe]);
+  const handleRowDragOver = useCallback((originalIndex: number) => {
+    if (draggingIndexRef.current === null || draggingIndexRef.current === originalIndex) return;
+    setDragOverIndex((prev) => (prev === originalIndex ? prev : originalIndex));
+  }, []);
+  const handleRowDrop = useCallback(
+    (originalIndex: number) => {
+      const fromIndex = draggingIndexRef.current;
+      if (fromIndex !== null && fromIndex !== originalIndex) {
+        onReorder(fromIndex, originalIndex);
+      }
+      setDraggingIndexSafe(null);
+      setDragOverIndex(null);
+    },
+    [onReorder, setDraggingIndexSafe]
+  );
 
   const handleMoveAbove = (targetRuleId: string) => {
     if (!selectedRule || selectedRuleIndex < 0) return;
@@ -1414,7 +1430,7 @@ export function RulesSplitList({
                     onDragEnd={handleRowDragEnd}
                     onDragOverRow={handleRowDragOver}
                     onDropRow={handleRowDrop}
-                    onMoveByKeyboard={(direction) => moveRuleToAdjacentVisible(entry.rule.id, direction)}
+                    onMoveByKeyboard={moveRuleToAdjacentVisible}
                   />
                 );
               })
