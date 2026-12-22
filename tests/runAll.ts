@@ -20,6 +20,7 @@ import { runSnapshotDataBackupTests } from "./snapshotDataBackup.test";
 import { runAiProxyResponseCapTests } from "./aiProxyResponseCap.test";
 import { runConfigStoreSettingsTests } from "./configStoreSettings.test";
 import { runProcessPageTests } from "./processPage.test";
+import { runAiArchitectPageTests } from "./aiArchitectPage.test";
 import { runWorkbenchTreeTests } from "./workbenchTree.test";
 import { runSnapshotStoreTests } from "./snapshotStore.test";
 
@@ -50,6 +51,7 @@ let p13 = false;
 let p15 = false;
 let p16 = false;
 let p17 = false;
+let p18 = false;
 runAiPromptPolicyTests()
   .then(() => runAiTaggingVerificationLoopTest())
   .then((ok) => { p11 = ok; })
@@ -68,7 +70,11 @@ runAiPromptPolicyTests()
   })
   .then((ok) => {
     p17 = ok;
-    if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13 && p14 && p15 && p16 && p17) {
+  })
+  .then(() => runAiArchitectPageTests())
+  .then((ok) => {
+    p18 = ok;
+    if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13 && p14 && p15 && p16 && p17 && p18) {
       console.log("\n🎉 ALL TESTS PASSED SUCCESSFULLY!");
       process.exit(0);
     } else {

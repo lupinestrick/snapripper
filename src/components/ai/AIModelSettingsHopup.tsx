@@ -19,6 +19,7 @@ import {
   isActiveModel,
 } from "@/services/aiService";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
+import { shouldSubmitOnEnter } from "@/utils/imeSubmit";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { flattenTabTree } from "@/services/snapshotParser";
 import { clusterSnapshotTabs } from "@/services/tabClusterEngine";
@@ -574,7 +575,7 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                         value={customPinInput}
                         onChange={(e) => setCustomPinInput(e.target.value)}
                         onKeyDown={(e) => {
-                          if (e.key === "Enter") {
+                          if (shouldSubmitOnEnter(e)) {
                             e.preventDefault();
                             handleAddCustomPin();
                           }

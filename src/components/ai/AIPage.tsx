@@ -3,7 +3,7 @@
 import type { TabMicroCluster } from "@/types/ai";
 import type { SideberySnapshot } from "@/types/sidebery";
 
-import React, { useState, useRef, useEffect, useMemo } from "react";
+import React, { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import {
   useConfigStore,
   resolveEffectiveAIChatHistoryLayout,
@@ -39,6 +39,16 @@ import {
 } from "@/services/aiArchitectEngine";
 import { applyClusterSplit, expandLocalSummary, reportForScheme } from "@/services/schemeClusterSplit";
 import { repairSchemesIfNeeded } from "@/services/schemeRepairService";
+import { shouldSubmitOnEnter } from "@/utils/imeSubmit";
+import { confirmAndDeleteAiChatSession } from "@/services/aiChatSessionActions";
+import {
+  resolveActiveSchemeTarget,
+  resolveMessageSelectedSchemeId,
+  resolveRecommendedSchemeId,
+  resolveSchemeForMessage,
+} from "@/services/aiArchitectSchemeSelection";
+import { buildSnapshotFingerprint, isSchemeSnapshotCompatible } from "@/services/snapshotFingerprint";
+import { selectGeneratingSessionIds, selectSessionGenerationState } from "@/services/aiArchitectStreaming";
 import {
   SCHEME_GRADE_LABELS,
   type SchemeGrade,
@@ -141,11 +151,71 @@ function schemeGradeColor(grade: SchemeGrade): string {
   return "var(--danger)";
 }
 
-function SchemeTabsGroup({
-  schemes,
-  getReport,
-  onSelectScheme,
+const EMPTY_SCHEMES: ReorganizationScheme[] = [];
+
+const LiveTracePanel = React.memo(function LiveTracePanel({ sessionId }: { sessionId: string }) {
+  const genState = useSnapshotStore((s) => selectSessionGenerationState(s, sessionId));
+  const liveTrace = genState?.liveTrace ?? null;
+  const statusText = genState?.statusText ?? "";
+  return (
+    <>
+      {liveTrace ? (
+        <ThinkingTraceView trace={liveTrace} isLive />
+      ) : (
+        <div
+          style={{
+            padding: "0.45rem 0.85rem",
+            borderRadius: "1rem",
+            backgroundColor: "var(--bg-surface)",
+            border: "1px solid var(--border-subtle)",
+            fontSize: "0.78rem",
+            color: "var(--text-muted)",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "0.4rem",
+          }}
+        >
+          <Loader2 size={13} className="animate-spin" />
+          <span>{statusText || "思考中..."}</span>
+        </div>
+      )}
+    </>
+  );
+});
+
+interface SchemeTabsGroupProps {
+  message: AIChatMessage;
+  fallbackReport?: ClusterCompressionReport;
+  selectedSchemeId: string | null;
+  applyingSchemeId: string | null;
+  onSelectScheme: (messageId: string, schemeId: string) => void;
+  onApply: (message: AIChatMessage, scheme: ReorganizationScheme, report?: ClusterCompressionReport) => void;
+  onTweak: (messageId: string, scheme: ReorganizationScheme) => void;
+  onChangeScheme: (message: AIChatMessage, updated: ReorganizationScheme) => void;
+  onOpenBlueprint: (message: AIChatMessage, scheme: ReorganizationScheme) => void;
+  onQuickRefine?: (message: AIChatMessage, scheme: ReorganizationScheme, prompt: string, fillOnly?: boolean) => void;
+  onSplitCluster?: (
+    messageId: string,
+    scheme: ReorganizationScheme,
+    cluster: TabMicroCluster,
+    report?: ClusterCompressionReport
+  ) => Promise<void>;
+  splittingClusterId?: string | null;
+  onBatchSplitLargeClusters?: (
+    messageId: string,
+    scheme: ReorganizationScheme,
+    report?: ClusterCompressionReport
+  ) => Promise<void>;
+  batchSplittingSchemeId?: string | null;
+  topicTagsByTab?: Record<string, string[]>;
+}
+
+const SchemeTabsGroup = React.memo(function SchemeTabsGroup({
+  message,
+  fallbackReport,
+  selectedSchemeId,
   applyingSchemeId,
+  onSelectScheme,
   onApply,
   onTweak,
   onChangeScheme,
@@ -156,30 +226,77 @@ function SchemeTabsGroup({
   onBatchSplitLargeClusters,
   batchSplittingSchemeId,
   topicTagsByTab,
-}: {
-  schemes: ReorganizationScheme[];
-  getReport: (id: string) => ClusterCompressionReport | undefined;
-  onSelectScheme: (id: string) => void;
-  applyingSchemeId: string | null;
-  onApply: (scheme: ReorganizationScheme) => void;
-  onTweak: (scheme: ReorganizationScheme) => void;
-  onChangeScheme: (updated: ReorganizationScheme) => void;
-  onOpenBlueprint: (scheme: ReorganizationScheme) => void;
-  onQuickRefine?: (scheme: ReorganizationScheme, prompt: string, fillOnly?: boolean) => void;
-  onSplitCluster?: (scheme: ReorganizationScheme, cluster: TabMicroCluster) => Promise<void>;
-  splittingClusterId?: string | null;
-  onBatchSplitLargeClusters?: (scheme: ReorganizationScheme) => Promise<void>;
-  batchSplittingSchemeId?: string | null;
-  topicTagsByTab?: Record<string, string[]>;
-}) {
-  const recommendedIdx = useMemo(
-    () => pickRecommendedSchemeIndex(schemes, (s) => getReport(s.id)),
-    [schemes, getReport]
+}: SchemeTabsGroupProps) {
+  const schemes = message.schemes || EMPTY_SCHEMES;
+  const recommendedId = useMemo(
+    () => resolveRecommendedSchemeId(message, fallbackReport),
+    [message, fallbackReport]
   );
-  const [selectedIdx, setSelectedIdx] = useState<number>(() => recommendedIdx);
-  const safeIdx = selectedIdx < schemes.length ? selectedIdx : recommendedIdx;
-  const activeScheme = schemes[safeIdx];
+  const recommendedIdx = useMemo(
+    () => schemes.findIndex((s) => s.id === recommendedId),
+    [schemes, recommendedId]
+  );
+  // Score each scheme once per schemes/report/topic-tag change instead of on every page render.
+  const entries = useMemo(
+    () =>
+      schemes.map((scheme) => {
+        const clusterReport = reportForScheme(message, scheme.id, fallbackReport);
+        return {
+          scheme,
+          clusterReport,
+          quality: clusterReport ? scoreScheme(scheme, clusterReport, { topicTagsByTab }) : null,
+        };
+      }),
+    [message, schemes, fallbackReport, topicTagsByTab]
+  );
+  const activeIdx = useMemo(() => {
+    if (selectedSchemeId) {
+      const idx = schemes.findIndex((s) => s.id === selectedSchemeId);
+      if (idx >= 0) return idx;
+    }
+    return recommendedIdx >= 0 ? recommendedIdx : 0;
+  }, [schemes, selectedSchemeId, recommendedIdx]);
 
+  const handleApply = useCallback(
+    (scheme: ReorganizationScheme) => {
+      onApply(message, scheme, reportForScheme(message, scheme.id, fallbackReport));
+    },
+    [message, fallbackReport, onApply]
+  );
+  const handleTweak = useCallback(
+    (scheme: ReorganizationScheme) => onTweak(message.id, scheme),
+    [message.id, onTweak]
+  );
+  const handleChangeScheme = useCallback(
+    (updated: ReorganizationScheme) => onChangeScheme(message, updated),
+    [message, onChangeScheme]
+  );
+  const handleOpenBlueprint = useCallback(
+    (scheme: ReorganizationScheme) => onOpenBlueprint(message, scheme),
+    [message, onOpenBlueprint]
+  );
+  const handleQuickRefine = useCallback(
+    (scheme: ReorganizationScheme, prompt: string, fillOnly?: boolean) =>
+      onQuickRefine?.(message, scheme, prompt, fillOnly),
+    [message, onQuickRefine]
+  );
+  const handleSplitCluster = useCallback(
+    (scheme: ReorganizationScheme, cluster: TabMicroCluster) =>
+      onSplitCluster
+        ? onSplitCluster(message.id, scheme, cluster, reportForScheme(message, scheme.id, fallbackReport))
+        : Promise.resolve(),
+    [message, fallbackReport, onSplitCluster]
+  );
+  const handleBatchSplit = useCallback(
+    (scheme: ReorganizationScheme) =>
+      onBatchSplitLargeClusters
+        ? onBatchSplitLargeClusters(message.id, scheme, reportForScheme(message, scheme.id, fallbackReport))
+        : Promise.resolve(),
+    [message, fallbackReport, onBatchSplitLargeClusters]
+  );
+
+  const activeEntry = entries[activeIdx];
+  const activeScheme = activeEntry?.scheme;
   if (!activeScheme) return null;
 
   return (
@@ -194,12 +311,16 @@ function SchemeTabsGroup({
         >
           <UnifiedTabs
             size="sm"
-            value={String(safeIdx)}
-            onChange={(val) => { const idx = Number(val); setSelectedIdx(idx); onSelectScheme(schemes[idx].id); }}
+            value={String(activeIdx)}
+            onChange={(val) => {
+              const idx = Number(val);
+              const picked = schemes[idx];
+              if (picked) onSelectScheme(message.id, picked.id);
+            }}
             listStyle={{ backgroundColor: "transparent", paddingInline: "0.2rem" }}
-            items={schemes.map((s, idx) => {
-              const clusterReport = getReport(s.id);
-              const quality = clusterReport ? scoreScheme(s, clusterReport, { topicTagsByTab }) : null;
+            items={entries.map((entry, idx) => {
+              const s = entry.scheme;
+              const quality = entry.quality;
               const tabErrorCount =
                 quality?.issues.filter((issue) => issue.severity === "error").length ?? 0;
               return {
@@ -255,23 +376,23 @@ function SchemeTabsGroup({
       <div key={activeScheme.id} className="sr-tab-panel-in">
         <SchemeCard
           scheme={activeScheme}
-          clusterReport={getReport(activeScheme.id)}
+          clusterReport={activeEntry.clusterReport}
           topicTagsByTab={topicTagsByTab}
           isApplying={applyingSchemeId === activeScheme.id}
-          onApply={onApply}
-          onTweak={onTweak}
-          onChangeScheme={onChangeScheme}
-          onOpenBlueprint={onOpenBlueprint}
-          onQuickRefine={onQuickRefine}
-          onSplitCluster={onSplitCluster}
+          onApply={handleApply}
+          onTweak={handleTweak}
+          onChangeScheme={handleChangeScheme}
+          onOpenBlueprint={handleOpenBlueprint}
+          onQuickRefine={onQuickRefine ? handleQuickRefine : undefined}
+          onSplitCluster={onSplitCluster ? handleSplitCluster : undefined}
           splittingClusterId={splittingClusterId}
-          onBatchSplitLargeClusters={onBatchSplitLargeClusters}
+          onBatchSplitLargeClusters={onBatchSplitLargeClusters ? handleBatchSplit : undefined}
           isBatchSplitting={batchSplittingSchemeId === activeScheme.id}
         />
       </div>
     </div>
   );
-}
+});
 
 export function AIPage() {
   const {
@@ -301,14 +422,14 @@ export function AIPage() {
     aiChatMessages,
     aiChatSessions,
     activeChatSessionId,
-    generatingAiSessions,
+    fileName,
+    initialLoadedAt,
     addAiChatMessage,
     updateSchemeInChat,
     updateOutlineInChat,
     startNewAiChat,
     selectAiChatSession,
     renameAiChatSession,
-    deleteAiChatSession,
     beginAiGeneration,
     updateAiGeneration,
     endAiGeneration,
@@ -317,7 +438,6 @@ export function AIPage() {
     setIsAIDiffModalOpen,
     setActiveMergeReport,
     aiTabTags,
-    aiTaggingTask,
   } = useSnapshotStore(
     useShallow((s) => ({
       rawSnapshot: s.rawSnapshot,
@@ -327,14 +447,14 @@ export function AIPage() {
       aiChatMessages: s.aiChatMessages,
       aiChatSessions: s.aiChatSessions,
       activeChatSessionId: s.activeChatSessionId,
-      generatingAiSessions: s.generatingAiSessions,
+      fileName: s.fileName,
+      initialLoadedAt: s.initialLoadedAt,
       addAiChatMessage: s.addAiChatMessage,
       updateSchemeInChat: s.updateSchemeInChat,
       updateOutlineInChat: s.updateOutlineInChat,
       startNewAiChat: s.startNewAiChat,
       selectAiChatSession: s.selectAiChatSession,
       renameAiChatSession: s.renameAiChatSession,
-      deleteAiChatSession: s.deleteAiChatSession,
       beginAiGeneration: s.beginAiGeneration,
       updateAiGeneration: s.updateAiGeneration,
       endAiGeneration: s.endAiGeneration,
@@ -343,23 +463,28 @@ export function AIPage() {
       setIsAIDiffModalOpen: s.setIsAIDiffModalOpen,
       setActiveMergeReport: s.setActiveMergeReport,
       aiTabTags: s.aiTabTags,
-      aiTaggingTask: s.aiTaggingTask,
     }))
+  );
+
+  // Only session ids are subscribed here; live trace ticks stay inside LiveTracePanel.
+  const generatingSessionIds = useSnapshotStore(
+    useShallow((s) => selectGeneratingSessionIds(s))
+  );
+  const aiTaggingRunning = useSnapshotStore((s) => s.aiTaggingTask.isRunning);
+  const taggingPhase = useSnapshotStore((s) =>
+    s.aiTaggingTask.isRunning ? s.aiTaggingTask.phase : null
   );
 
   // Defer re-clustering until background tagging finishes a run (or stops)
   const [settledAiTabTags, setSettledAiTabTags] = useState<Record<string, string[]>>(() => aiTabTags);
   useEffect(() => {
-    if (!aiTaggingTask.isRunning) {
+    if (!aiTaggingRunning) {
       setSettledAiTabTags(aiTabTags);
     }
-  }, [aiTabTags, aiTaggingTask.isRunning]);
+  }, [aiTabTags, aiTaggingRunning]);
 
   const [inputPrompt, setInputPrompt] = useState("");
-  const activeGenState = activeChatSessionId ? generatingAiSessions[activeChatSessionId] : undefined;
-  const isGenerating = Boolean(activeGenState);
-  const liveTrace = activeGenState?.liveTrace ?? null;
-  const statusText = activeGenState?.statusText ?? "";
+  const isGenerating = Boolean(activeChatSessionId && generatingSessionIds.includes(activeChatSessionId));
   const [applyingSchemeId, setApplyingSchemeId] = useState<string | null>(null);
   const clusterPolicy = useMemo(
     () => normalizeClusterPolicy(uiSettings.clusterPolicy),
@@ -407,6 +532,7 @@ export function AIPage() {
     messageId: string;
     scheme: ReorganizationScheme;
     report?: ClusterCompressionReport;
+    snapshotFingerprint?: string;
   } | null>(null);
 
   const tweakTarget = useRef<{ messageId: string; schemeId: string } | null>(null);
@@ -414,6 +540,33 @@ export function AIPage() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const streamRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const currentSnapshotFingerprint = useMemo(
+    () => buildSnapshotFingerprint(fileName, initialLoadedAt, rawSnapshot),
+    [fileName, initialLoadedAt, rawSnapshot]
+  );
+
+  // A new scheme message resets the selected scheme to its own recommended scheme.
+  const latestSchemeMessageId = useMemo(() => {
+    for (let i = aiChatMessages.length - 1; i >= 0; i--) {
+      if (aiChatMessages[i].schemes?.length) return aiChatMessages[i].id;
+    }
+    return null;
+  }, [aiChatMessages]);
+  useEffect(() => {
+    tweakTarget.current = null;
+    setSelectedTweakTarget(null);
+  }, [latestSchemeMessageId]);
+
+  // Leaving or closing the AI page cancels any in-flight architect requests.
+  useEffect(() => {
+    return () => {
+      const state = useSnapshotStore.getState();
+      for (const sessionId of Object.keys(state.generatingAiSessions || {})) {
+        state.abortAiGeneration(sessionId);
+      }
+    };
+  }, []);
 
   const currentProviderDef = getProviderMeta(aiConfig, aiConfig.provider);
 
@@ -708,18 +861,14 @@ export function AIPage() {
   const activeRefineScheme = useMemo(() => {
     if (activeGrillMsg?.grillRound && !activeGrillMsg.grillRound.done) return null;
     if (activeOutlineMsg?.outline) return null;
-    const pickedMsg = selectedTweakTarget
-      ? aiChatMessages.find((m) => m.id === selectedTweakTarget.messageId && m.schemes?.length)
-      : null;
-    const latestMsg = [...aiChatMessages].reverse().find((m) => m.schemes?.length);
-    const msg = pickedMsg || latestMsg;
-    if (!msg?.schemes?.length) return null;
-    const scheme =
-      (selectedTweakTarget && msg.id === selectedTweakTarget.messageId
-        ? msg.schemes.find((s) => s.id === selectedTweakTarget.schemeId)
-        : undefined) || msg.schemes[0];
-    return { messageId: msg.id, scheme };
-  }, [aiChatMessages, selectedTweakTarget, activeGrillMsg, activeOutlineMsg]);
+    const target = resolveActiveSchemeTarget(
+      aiChatMessages,
+      selectedTweakTarget,
+      effectiveClusterReport || clusterReport
+    );
+    if (!target) return null;
+    return { messageId: target.messageId, scheme: target.scheme };
+  }, [aiChatMessages, selectedTweakTarget, activeGrillMsg, activeOutlineMsg, effectiveClusterReport, clusterReport]);
 
   const composerPlaceholder = activeGrillMsg?.grillRound && !activeGrillMsg.grillRound.done
     ? "回复反问或补充边界要求…"
@@ -813,6 +962,7 @@ export function AIPage() {
           categorySkeleton: activeSkeletonCategories,
           history: answerOverride ? historyTurns : undefined,
           round: nextRound,
+          signal: diagController.signal,
           onUsage: (u) => {
             usageRecorded = true;
             recordAIUsage(u);
@@ -883,6 +1033,7 @@ export function AIPage() {
       text: `已完成本地预聚类（**${localReport.nonExemptCount}** 标签 → **${localReport.clusters.length}** 微簇，压缩 **${localReport.compressionRatio}%**）。点击下方选项卡切换方案，或点选微簇芯片即时调整：`,
       schemes: localSchemes,
       clusterReport: localReport,
+      snapshotFingerprint: currentSnapshotFingerprint,
     });
   };
 
@@ -956,7 +1107,8 @@ export function AIPage() {
     tweakTarget.current = null;
     setSelectedTweakTarget(null);
     const source = (!isFreshGeneration && target && aiChatMessages.find(m => m.id === target.messageId)) || latestSchemesMsg;
-    const selected = overrideScheme || source?.schemes?.find(s => s.id === target?.schemeId) || source?.schemes?.[0];
+    const selected =
+      overrideScheme || resolveSchemeForMessage(source, target, effectiveClusterReport || clusterReport);
     const sourceReport = !isFreshGeneration && source && selected
       ? reportForScheme(source, selected.id, effectiveClusterReport || clusterReport)
       : (effectiveClusterReport || clusterReport);
@@ -1246,6 +1398,7 @@ export function AIPage() {
             scopedReport,
             resolvedSchemes,
             {
+              signal: controller.signal,
               onUsage: (usage) => {
                 usageRecorded = true;
                 turnPromptTokens += usage.promptTokens || 0;
@@ -1319,6 +1472,7 @@ export function AIPage() {
         schemes: resolvedSchemes,
         clusterReport: resultReport,
         thinkingTrace,
+        snapshotFingerprint: currentSnapshotFingerprint,
       };
 
       if (schemes?.some((s) => s.name.includes("高频微簇主题聚合架构"))) {
@@ -1342,6 +1496,7 @@ export function AIPage() {
         text: `⚠️ **AI 响应异常** (${err.message || "连接失败"})\n\n已通过本地微簇引擎生成 3 套离线方案，可直接微调并预览 DIFF：`,
         schemes: fallbackSchemes,
         clusterReport: localReport,
+        snapshotFingerprint: currentSnapshotFingerprint,
         thinkingTrace: {
           modelName: activeModelName,
           providerName: currentProviderDef.name,
@@ -1549,9 +1704,15 @@ export function AIPage() {
 
   const handleApplyScheme = (
     scheme: ReorganizationScheme,
-    messageClusterReport?: ClusterCompressionReport
+    messageClusterReport?: ClusterCompressionReport,
+    messageSnapshotFingerprint?: string
   ) => {
     if (!rawSnapshot) return;
+
+    if (!isSchemeSnapshotCompatible(messageSnapshotFingerprint, currentSnapshotFingerprint)) {
+      toast.error("该方案基于其他快照生成，与当前快照不一致，无法应用。请基于当前快照重新生成方案。");
+      return;
+    }
 
     const qualityReport = messageClusterReport || clusterReport;
     if (qualityReport) {
@@ -1611,12 +1772,121 @@ export function AIPage() {
     );
   };
 
-  const handleTweakScheme = (scheme: ReorganizationScheme, messageId: string) => {
+  const handleTweakScheme = useCallback((scheme: ReorganizationScheme, messageId: string) => {
     tweakTarget.current = { messageId, schemeId: scheme.id };
     setSelectedTweakTarget({ messageId, schemeId: scheme.id });
     setInputPrompt(`基于【${scheme.name}】调整：`);
     textareaRef.current?.focus();
+  }, []);
+
+  const handleChangeSchemeInMessage = (
+    message: AIChatMessage,
+    updated: ReorganizationScheme
+  ) => {
+    const prevScheme = message.schemes?.find((item) => item.id === updated.id);
+    const rep = reportForScheme(message, updated.id, clusterReport);
+    if (prevScheme && rep) {
+      const prevCatByCluster = new Map<string, string>();
+      for (const c of prevScheme.categories) {
+        for (const cid of c.clusterIds || []) prevCatByCluster.set(cid, c.name);
+      }
+      let nextCorrections = correctionExamples;
+      for (const c of updated.categories) {
+        for (const cid of c.clusterIds || []) {
+          const oldCat = prevCatByCluster.get(cid);
+          if (oldCat && oldCat !== c.name) {
+            const clu = rep.clusters.find((x) => x.id === cid);
+            if (clu) {
+              nextCorrections = recordCorrectionExample(nextCorrections, {
+                clusterLabel: clu.labelHint,
+                domains: clu.domains,
+                targetCategory: c.name,
+                timestamp: Date.now(),
+              });
+            }
+          }
+        }
+      }
+      if (nextCorrections !== correctionExamples) {
+        setUISettings({ aiArchitectCorrections: nextCorrections });
+      }
+    }
+    updateSchemeInChat(message.id, updated);
   };
+
+  // Stable callbacks passed to memoized SchemeTabsGroup/SchemeCard. They delegate to the
+  // latest handlers via a ref so prop identity stays stable across page re-renders.
+  const schemeHandlersRef = useRef({
+    apply: handleApplyScheme,
+    change: handleChangeSchemeInMessage,
+    openBlueprint: (message: AIChatMessage, scheme: ReorganizationScheme) =>
+      setBlueprintTarget({
+        messageId: message.id,
+        scheme,
+        report: reportForScheme(message, scheme.id, clusterReport),
+        snapshotFingerprint: message.snapshotFingerprint,
+      }),
+    split: handleSplitCluster,
+    batchSplit: handleBatchSplitLargeClusters,
+    send: handleSendMessage,
+  });
+  schemeHandlersRef.current = {
+    apply: handleApplyScheme,
+    change: handleChangeSchemeInMessage,
+    openBlueprint: (message: AIChatMessage, scheme: ReorganizationScheme) =>
+      setBlueprintTarget({
+        messageId: message.id,
+        scheme,
+        report: reportForScheme(message, scheme.id, clusterReport),
+        snapshotFingerprint: message.snapshotFingerprint,
+      }),
+    split: handleSplitCluster,
+    batchSplit: handleBatchSplitLargeClusters,
+    send: handleSendMessage,
+  };
+
+  const stableSelectScheme = useCallback((messageId: string, schemeId: string) => {
+    tweakTarget.current = { messageId, schemeId };
+    setSelectedTweakTarget({ messageId, schemeId });
+  }, []);
+  const stableApplyScheme = useCallback(
+    (message: AIChatMessage, scheme: ReorganizationScheme, report?: ClusterCompressionReport) => {
+      schemeHandlersRef.current.apply(scheme, report, message.snapshotFingerprint);
+    },
+    []
+  );
+  const stableTweakScheme = useCallback(
+    (messageId: string, scheme: ReorganizationScheme) => handleTweakScheme(scheme, messageId),
+    [handleTweakScheme]
+  );
+  const stableChangeScheme = useCallback((message: AIChatMessage, updated: ReorganizationScheme) => {
+    schemeHandlersRef.current.change(message, updated);
+  }, []);
+  const stableOpenBlueprint = useCallback((message: AIChatMessage, scheme: ReorganizationScheme) => {
+    schemeHandlersRef.current.openBlueprint(message, scheme);
+  }, []);
+  const stableQuickRefine = useCallback(
+    (message: AIChatMessage, scheme: ReorganizationScheme, prompt: string, fillOnly?: boolean) => {
+      handleTweakScheme(scheme, message.id);
+      if (fillOnly) {
+        setInputPrompt(prompt);
+        textareaRef.current?.focus();
+      } else {
+        void schemeHandlersRef.current.send(prompt, undefined, scheme);
+      }
+    },
+    [handleTweakScheme]
+  );
+  const stableSplitCluster = useCallback(
+    (messageId: string, scheme: ReorganizationScheme, cluster: TabMicroCluster, report?: ClusterCompressionReport) =>
+      schemeHandlersRef.current.split(messageId, scheme, cluster, report),
+    []
+  );
+  const stableBatchSplit = useCallback(
+    (messageId: string, scheme: ReorganizationScheme, report?: ClusterCompressionReport) =>
+      schemeHandlersRef.current.batchSplit(messageId, scheme, report),
+    []
+  );
 
   return (
     <div
@@ -1795,7 +2065,7 @@ export function AIPage() {
                   ) : (
                     aiChatSessions.map((session) => {
                       const isActive = session.id === activeChatSessionId;
-                      const isSessionGenerating = Boolean(generatingAiSessions[session.id]);
+                      const isSessionGenerating = generatingSessionIds.includes(session.id);
                       const isEditing = editingSessionId === session.id;
                       return (
                         <div
@@ -1827,7 +2097,7 @@ export function AIPage() {
                               onClick={(e) => e.stopPropagation()}
                               onChange={(e) => setEditingTitleValue(e.target.value)}
                               onKeyDown={(e) => {
-                                if (e.key === "Enter") {
+                                if (shouldSubmitOnEnter(e)) {
                                   renameAiChatSession(session.id, editingTitleValue);
                                   setEditingSessionId(null);
                                 } else if (e.key === "Escape") {
@@ -1912,7 +2182,9 @@ export function AIPage() {
                             <Button
                               variant="ghost"
                               size="xs"
-                              onClick={() => deleteAiChatSession(session.id)}
+                              onClick={() => {
+                                void confirmAndDeleteAiChatSession(session.id, isSessionGenerating);
+                              }}
                               title={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
                               aria-label={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
                               style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)" }}
@@ -1975,7 +2247,7 @@ export function AIPage() {
           ) : (
             aiChatSessions.map((session) => {
               const isActive = session.id === activeChatSessionId;
-              const isSessionGenerating = Boolean(generatingAiSessions[session.id]);
+              const isSessionGenerating = generatingSessionIds.includes(session.id);
               return (
                 <div
                   key={session.id}
@@ -2012,7 +2284,9 @@ export function AIPage() {
                   <button
                     type="button"
                     className="sr-hstrip-close"
-                    onClick={() => deleteAiChatSession(session.id)}
+                    onClick={() => {
+                      void confirmAndDeleteAiChatSession(session.id, isSessionGenerating);
+                    }}
                     title={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
                     aria-label={`删除对话 ${session.title}`}
                   >
@@ -2115,7 +2389,7 @@ export function AIPage() {
                               {quickIsTagging ? <Loader2 size={10} className="animate-spin" /> : <Tag size={10} />}
                               <span>
                                 {quickIsTagging
-                                  ? `中止${aiTaggingTask.phase === "verify" ? "复核" : "打标"} ${quickTagProgressText}`
+                                  ? `中止${taggingPhase === "verify" ? "复核" : "打标"} ${quickTagProgressText}`
                                   : quickTaggedCount > 0 && quickUntaggedCount > 0
                                     ? `补标 (${quickUntaggedCount})`
                                     : quickTaggedCount > 0
@@ -2570,61 +2844,21 @@ export function AIPage() {
 
                   {msg.schemes && msg.schemes.length > 0 && (
                     <SchemeTabsGroup
-                      schemes={msg.schemes}
-                      onSelectScheme={id => {
-                        tweakTarget.current = { messageId: msg.id, schemeId: id };
-                        setSelectedTweakTarget({ messageId: msg.id, schemeId: id });
-                      }}
-                      getReport={id => reportForScheme(msg, id, clusterReport)}
+                      message={msg}
+                      fallbackReport={clusterReport}
+                      selectedSchemeId={resolveMessageSelectedSchemeId(msg, selectedTweakTarget, clusterReport)}
+                      onSelectScheme={stableSelectScheme}
                       applyingSchemeId={applyingSchemeId}
-                      onApply={(s) => handleApplyScheme(s, reportForScheme(msg, s.id, clusterReport))}
-                      onTweak={s => handleTweakScheme(s, msg.id)}
-                      onChangeScheme={(updated) => {
-                        const prevScheme = msg.schemes?.find((item) => item.id === updated.id);
-                        const rep = reportForScheme(msg, updated.id, clusterReport);
-                        if (prevScheme && rep) {
-                          const prevCatByCluster = new Map<string, string>();
-                          for (const c of prevScheme.categories) {
-                            for (const cid of c.clusterIds || []) prevCatByCluster.set(cid, c.name);
-                          }
-                          let nextCorrections = correctionExamples;
-                          for (const c of updated.categories) {
-                            for (const cid of c.clusterIds || []) {
-                              const oldCat = prevCatByCluster.get(cid);
-                              if (oldCat && oldCat !== c.name) {
-                                const clu = rep.clusters.find((x) => x.id === cid);
-                                if (clu) {
-                                  nextCorrections = recordCorrectionExample(nextCorrections, {
-                                    clusterLabel: clu.labelHint,
-                                    domains: clu.domains,
-                                    targetCategory: c.name,
-                                    timestamp: Date.now(),
-                                  });
-                                }
-                              }
-                            }
-                          }
-                          if (nextCorrections !== correctionExamples) {
-                            setUISettings({ aiArchitectCorrections: nextCorrections });
-                          }
-                        }
-                        updateSchemeInChat(msg.id, updated);
-                      }}
-                      onOpenBlueprint={(s) => setBlueprintTarget({ messageId: msg.id, scheme: s, report: reportForScheme(msg, s.id, clusterReport) })}
+                      onApply={stableApplyScheme}
+                      onTweak={stableTweakScheme}
+                      onChangeScheme={stableChangeScheme}
+                      onOpenBlueprint={stableOpenBlueprint}
                       splittingClusterId={splittingClusterId}
-                      onSplitCluster={(s, clu) => handleSplitCluster(msg.id, s, clu, reportForScheme(msg, s.id, clusterReport))}
-                      onBatchSplitLargeClusters={(s) => handleBatchSplitLargeClusters(msg.id, s, reportForScheme(msg, s.id, clusterReport))}
+                      onSplitCluster={stableSplitCluster}
+                      onBatchSplitLargeClusters={stableBatchSplit}
                       batchSplittingSchemeId={batchSplittingSchemeId}
                       topicTagsByTab={architectTagSignals.enabled ? architectTagSignals.topicTagsByTab : undefined}
-                      onQuickRefine={(s, prompt, fillOnly) => {
-                        handleTweakScheme(s, msg.id);
-                        if (fillOnly) {
-                          setInputPrompt(prompt);
-                          textareaRef.current?.focus();
-                        } else {
-                          handleSendMessage(prompt, undefined, s);
-                        }
-                      }}
+                      onQuickRefine={stableQuickRefine}
                     />
                   )}
 
@@ -2648,7 +2882,7 @@ export function AIPage() {
             );
           })}
 
-          {isGenerating && (
+          {isGenerating && activeChatSessionId && (
             <div style={{ display: "flex", gap: "0.7rem", alignItems: "flex-start" }}>
               <div
                 style={{
@@ -2668,26 +2902,7 @@ export function AIPage() {
               </div>
 
               <div style={{ flex: 1, minWidth: 0 }}>
-                {liveTrace ? (
-                  <ThinkingTraceView trace={liveTrace} isLive />
-                ) : (
-                  <div
-                    style={{
-                      padding: "0.45rem 0.85rem",
-                      borderRadius: "1rem",
-                      backgroundColor: "var(--bg-surface)",
-                      border: "1px solid var(--border-subtle)",
-                      fontSize: "0.78rem",
-                      color: "var(--text-muted)",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "0.4rem",
-                    }}
-                  >
-                    <Loader2 size={13} className="animate-spin" />
-                    <span>{statusText || "思考中..."}</span>
-                  </div>
-                )}
+                <LiveTracePanel sessionId={activeChatSessionId} />
               </div>
             </div>
           )}
@@ -3216,7 +3431,7 @@ export function AIPage() {
               value={inputPrompt}
               onChange={(e) => setInputPrompt(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
+                if (shouldSubmitOnEnter(e)) {
                   e.preventDefault();
                   handleSendMessage();
                 }
@@ -3405,7 +3620,7 @@ export function AIPage() {
           if (blueprintTarget) {
             updateSchemeInChat(blueprintTarget.messageId, updated);
           }
-          handleApplyScheme(updated, blueprintTarget?.report);
+          handleApplyScheme(updated, blueprintTarget?.report, blueprintTarget?.snapshotFingerprint);
         }}
       />
     </div>
