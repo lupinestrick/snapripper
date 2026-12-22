@@ -10,14 +10,17 @@ import { runAiArchitectIntentTests } from "./aiArchitectIntent.test";
 import { runRuleReliabilityTests } from "./ruleReliability.test";
 import { runRuleEligibilityTests } from "./ruleEligibility.test";
 import { runRuleSplitCommitTests } from "./ruleSplitCommit.test";
+import { runRuleChatTests } from "./ruleChat.test";
 import { runAiPromptPolicyTests } from "./aiPromptPolicy.test";
 import { runAiTaggingTests, runAiTaggingVerificationLoopTest } from "./aiTagging.test";
 import { runConfigBackupTests } from "./configBackup.test";
 import { runConfigBackupImportTests } from "./configBackupImport.test";
 import { runCredentialBackupTests } from "./credentialBackup.test";
 import { runSnapshotDataBackupTests } from "./snapshotDataBackup.test";
+import { runAiProxyResponseCapTests } from "./aiProxyResponseCap.test";
 import { runConfigStoreSettingsTests } from "./configStoreSettings.test";
 import { runProcessPageTests } from "./processPage.test";
+import { runAiArchitectPageTests } from "./aiArchitectPage.test";
 import { runWorkbenchTreeTests } from "./workbenchTree.test";
 import { runSnapshotStoreTests } from "./snapshotStore.test";
 import { runThemeContrastTests } from "./themeContrast.test";
@@ -42,8 +45,8 @@ const p7 = runConfigBackupTests();
 const p8 = runConfigBackupImportTests();
 const p9 = runSnapshotDataBackupTests();
 const p14 = runWorkbenchTreeTests();
-const p17 = runThemeContrastTests();
-const p18 = runDialogLayoutTests();
+const p19 = runThemeContrastTests();
+const p20 = runDialogLayoutTests();
 
 let p10 = false;
 let p11 = false;
@@ -51,27 +54,38 @@ let p12 = false;
 let p13 = false;
 let p15 = false;
 let p16 = false;
+let p17 = false;
+let p18 = false;
 runAiPromptPolicyTests()
   .then(() => runAiTaggingVerificationLoopTest())
   .then((ok) => { p11 = ok; })
   .then(() => runRuleReliabilityTests())
   .then(() => { p12 = runRuleEligibilityTests(); })
   .then(() => { p13 = runRuleSplitCommitTests(); })
+  .then(() => { runRuleChatTests(); })
   .then(() => runCredentialBackupTests())
   .then((ok) => { p10 = ok; })
   .then(() => runConfigStoreSettingsTests())
   .then((ok) => { p16 = ok; })
   .then(() => runSnapshotStoreTests())
   .then((ok) => {
-  p15 = ok;
-  if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13 && p14 && p15 && p16 && p17 && p18) {
-    console.log("\n🎉 ALL TESTS PASSED SUCCESSFULLY!");
-    process.exit(0);
-  } else {
-    console.error("\n❌ SOME TESTS FAILED!");
+    p15 = ok;
+    return runAiProxyResponseCapTests();
+  })
+  .then((ok) => {
+    p17 = ok;
+  })
+  .then(() => runAiArchitectPageTests())
+  .then((ok) => {
+    p18 = ok;
+    if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13 && p14 && p15 && p16 && p17 && p18 && p19 && p20) {
+      console.log("\n🎉 ALL TESTS PASSED SUCCESSFULLY!");
+      process.exit(0);
+    } else {
+      console.error("\n❌ SOME TESTS FAILED!");
+      process.exit(1);
+    }
+  }).catch((error) => {
+    console.error(error);
     process.exit(1);
-  }
-}).catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+  });

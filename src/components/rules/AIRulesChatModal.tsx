@@ -29,6 +29,15 @@ import { MarkdownView } from "@/components/ai/MarkdownView";
 import { ThinkingTraceView } from "@/components/ai/ThinkingTraceView";
 import { AIModelDropdown } from "@/components/ai/AIModelDropdown";
 import { RuleEditorModal } from "./RuleEditorModal";
+import {
+  createRuleChatGenerationController,
+  type RuleChatGenerationController,
+} from "./ruleChatGeneration";
+import {
+  useRuleChatSessionsStore,
+  type RuleChatMessage,
+  type RuleChatSession,
+} from "@/store/useRuleChatSessionsStore";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -63,52 +72,12 @@ interface AIRulesChatModalProps {
   onClose: () => void;
 }
 
-interface ChatMessage {
-  id: string;
-  sender: "user" | "assistant";
-  text: string;
-  suggestedRules?: Omit<CategorizationRule, "id">[];
-  thinkingTrace?: ThinkingTrace;
-  validationErrorSummary?: string;
-  referencedRuleNames?: string[];
-  referencedRulesPayload?: string;
-}
-
-interface RuleChatSession {
-  id: string;
-  title: string;
-  updatedAt: number;
-  messages: ChatMessage[];
-  addedRuleKeys: string[];
-}
-
-const RULE_CHAT_SESSIONS_KEY = "snapripper_rule_chat_sessions_v1";
+type ChatMessage = RuleChatMessage;
 const WELCOME_MESSAGE: ChatMessage = {
   id: "welcome",
   sender: "assistant",
   text: "描述你想整理的标签主题或域名条件，我将生成新版 **Rule DSL** 规则（支持组合条件、排除项与动作），并实时试算当前快照的命中数量。",
 };
-
-function loadRuleChatSessions(): RuleChatSession[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(RULE_CHAT_SESSIONS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveRuleChatSessions(sessions: RuleChatSession[]) {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(RULE_CHAT_SESSIONS_KEY, JSON.stringify(sessions.slice(0, 20)));
-  } catch {
-    // ignore quota errors
-  }
-}
 
 const ACTION_LABELS: Record<RuleActionType, string> = {
   group: "建组",
@@ -151,7 +120,12 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
     ruleAssistantSaveDisabled: saveDisabled, ruleAssistantOnlyNewHits: onlyNewHits } = uiSettings;
 
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME_MESSAGE]);
-  const [sessions, setSessions] = useState<RuleChatSession[]>(() => loadRuleChatSessions());
+  const sessions = useRuleChatSessionsStore((state) => state.sessions);
+  const sessionsRevision = useRuleChatSessionsStore((state) => state.revision);
+  const hydrateSessions = useRuleChatSessionsStore((state) => state.hydrate);
+  const upsertSession = useRuleChatSessionsStore((state) => state.upsertSession);
+  const updateSession = useRuleChatSessionsStore((state) => state.updateSession);
+  const deleteSession = useRuleChatSessionsStore((state) => state.deleteSession);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [historyMenuOpen, setHistoryMenuOpen] = useState(false);
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
@@ -174,7 +148,13 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
   } | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const abortControllerRef = useRef<AbortController | null>(null);
+  const generationRef = useRef<RuleChatGenerationController | null>(null);
+  const getGeneration = () => {
+    if (!generationRef.current) {
+      generationRef.current = createRuleChatGenerationController();
+    }
+    return generationRef.current;
+  };
 
   const referencedRules = useMemo(
     () => rulesSettings.rules.filter((r) => referencedRuleIds.includes(r.id)),
@@ -212,12 +192,12 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
 
   // Abort any in-flight rule generation if the modal closes
   useEffect(() => {
-    if (!isOpen && abortControllerRef.current) {
-      abortControllerRef.current.abort();
-      abortControllerRef.current = null;
+    if (!isOpen && getGeneration().isGenerating()) {
+      getGeneration().stop();
       setLiveTrace(null);
       setIsGenerating(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
   // Ensure open "合并到" menu always closes when clicking blank space inside or outside the dialog
@@ -237,6 +217,28 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
     return () => window.removeEventListener("pointerdown", handlePointerDown, true);
   }, [mergeMenuRuleId]);
 
+  useEffect(() => {
+    hydrateSessions();
+  }, [hydrateSessions]);
+
+  // A snapshot-data restore replaces the session store; reload the mounted
+  // modal instead of keeping stale local state that would overwrite it.
+  const lastSessionsRevisionRef = useRef(sessionsRevision);
+  useEffect(() => {
+    if (lastSessionsRevisionRef.current === sessionsRevision) return;
+    lastSessionsRevisionRef.current = sessionsRevision;
+    getGeneration().stop();
+    setLiveTrace(null);
+    setIsGenerating(false);
+    setActiveSessionId(null);
+    setMessages([WELCOME_MESSAGE]);
+    setAddedRuleKeys(new Set());
+    setExcluded(new Set());
+    setPreviewRuleId(null);
+    setReferencedRuleIds([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionsRevision]);
+
   // Auto-persist & incrementally update active rule chat session
   useEffect(() => {
     const firstUserMsg = messages.find((m) => m.sender === "user");
@@ -245,33 +247,22 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
     const now = Date.now();
     const fallbackTitle = firstUserMsg.text.trim().slice(0, 28) || "规则生成对话";
     const addedArr = Array.from(addedRuleKeys);
+    const currentSessions = useRuleChatSessionsStore.getState().sessions;
 
-    setSessions((prev) => {
-      let next: RuleChatSession[];
-      if (activeSessionId && prev.some((s) => s.id === activeSessionId)) {
-        next = prev.map((s) =>
-          s.id === activeSessionId
-            ? { ...s, updatedAt: now, messages, addedRuleKeys: addedArr }
-            : s
-        );
-      } else {
-        const newId = activeSessionId || `rcs_${now}`;
-        if (!activeSessionId) setActiveSessionId(newId);
-        next = [
-          {
-            id: newId,
-            title: fallbackTitle,
-            updatedAt: now,
-            messages,
-            addedRuleKeys: addedArr,
-          },
-          ...prev,
-        ].slice(0, 20);
-      }
-      saveRuleChatSessions(next);
-      return next;
-    });
-  }, [messages, addedRuleKeys, activeSessionId]);
+    if (activeSessionId && currentSessions.some((s) => s.id === activeSessionId)) {
+      updateSession(activeSessionId, { updatedAt: now, messages, addedRuleKeys: addedArr });
+    } else {
+      const newId = activeSessionId || `rcs_${now}`;
+      if (!activeSessionId) setActiveSessionId(newId);
+      upsertSession({
+        id: newId,
+        title: fallbackTitle,
+        updatedAt: now,
+        messages,
+        addedRuleKeys: addedArr,
+      });
+    }
+  }, [messages, addedRuleKeys, activeSessionId, updateSession, upsertSession]);
 
   const batch = useMemo(() => [...messages].reverse().find(m => m.suggestedRules !== undefined), [messages]);
   const drafts = useMemo(() => (batch?.suggestedRules || []).map((rule, i) => ({ ...rule, id: `${batch!.id}_${i}` })), [batch]);
@@ -299,10 +290,9 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
   const activeModel = aiConfig.model || providerMeta.model;
 
   const abortCurrentGeneration = () => {
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-      abortControllerRef.current = null;
-    }
+    getGeneration().stop();
+    setLiveTrace(null);
+    setIsGenerating(false);
   };
 
   const handleResetChat = () => {
@@ -336,22 +326,14 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
     const trimmed = nextTitle.trim();
     setEditingSessionId(null);
     if (!trimmed) return;
-    setSessions((prev) => {
-      const next = prev.map((s) => (s.id === sessionId ? { ...s, title: trimmed } : s));
-      saveRuleChatSessions(next);
-      return next;
-    });
+    updateSession(sessionId, { title: trimmed });
   };
 
   const handleDeleteSession = (sessionId: string) => {
     if (activeSessionId === sessionId) {
       abortCurrentGeneration();
     }
-    setSessions((prev) => {
-      const next = prev.filter((s) => s.id !== sessionId);
-      saveRuleChatSessions(next);
-      return next;
-    });
+    deleteSession(sessionId);
     if (activeSessionId === sessionId) {
       handleResetChat();
     }
@@ -407,8 +389,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
     }
     setIsGenerating(true);
 
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
+    const controller = getGeneration().start();
     const turnStartedAt = Date.now();
     const modelCallStartedAt = Date.now();
     let turnPromptTokens = 0;
@@ -654,8 +635,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
       ]);
     } finally {
       window.clearInterval(liveTimer);
-      if (abortControllerRef.current === controller) {
-        abortControllerRef.current = null;
+      if (getGeneration().settle(controller)) {
         setLiveTrace(null);
         setIsGenerating(false);
       }

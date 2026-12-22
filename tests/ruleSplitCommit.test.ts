@@ -9,6 +9,7 @@ import {
   commitRuleMergeDraft,
   commitRuleReorder,
   commitRuleReplace,
+  commitRuleSet,
   commitRuleToggle,
   createEmptyRuleCondition,
   createRuleDraft,
@@ -719,6 +720,93 @@ export function runRuleSplitCommitTests(): boolean {
     });
     useRulesUndoStore.setState({ entry: null });
     assert.equal(commitRuleExcludeDomain("legacy_any", "bad.com"), null);
+    assert.equal(useRulesUndoStore.getState().entry, null);
+
+    // --- COR(10): every rule write validates before entering the undo stack ---
+    const conditionsOf = (count: number, prefix: string): CategorizationRule["conditions"] =>
+      Array.from({ length: count }, (_, i) => ({
+        id: `${prefix}_c${i}`,
+        field: "domain" as const,
+        operator: "contains" as const,
+        value: `${prefix}${i}.test`,
+      }));
+    const fiftyConditions = conditionsOf(50, "full");
+    const fiftyOneConditions = conditionsOf(51, "over");
+
+    // Merging past the 50-condition limit is rejected (no write, no undo entry).
+    resetBase();
+    const fullRule = makeRule("full", { name: "Full", conditions: fiftyConditions });
+    useConfigStore.setState({ rulesSettings: { ...baseSettings, rules: [fullRule] } });
+    useRulesUndoStore.setState({ entry: null });
+    const extraDraft = createRuleDraft(2);
+    extraDraft.conditions = [
+      { id: "extra", field: "title", operator: "contains", value: "Extra" },
+    ];
+    assert.equal(
+      commitRuleMergeDraft("full", extraDraft),
+      null,
+      "合并后超过 50 条条件必须被拒绝"
+    );
+    assert.equal(currentRules()[0].conditions?.length, 50);
+    assert.equal(useRulesUndoStore.getState().entry, null);
+
+    // Editing/adding/duplicating invalid rules is rejected.
+    resetBase();
+    assert.equal(
+      commitRuleReplace(
+        makeRule("alpha", { name: "Alpha", conditions: fiftyOneConditions }),
+        "编辑规则「Alpha」"
+      ),
+      false
+    );
+    assert.equal(commitRuleReplace({ ...alpha, name: "   " }, "编辑规则「Alpha」"), false);
+    assert.deepEqual(currentRules(), baseSettings.rules);
+    assert.equal(useRulesUndoStore.getState().entry, null);
+
+    resetBase();
+    assert.equal(
+      commitRuleAdd(
+        makeRule("too_many", { name: "Too Many", conditions: fiftyOneConditions }),
+        "创建规则「Too Many」"
+      ),
+      null
+    );
+    assert.equal(currentRules().length, 3);
+    assert.equal(useRulesUndoStore.getState().entry, null);
+
+    resetBase();
+    const longNameRule = makeRule("long", { name: "a".repeat(200) });
+    useConfigStore.setState({ rulesSettings: { ...baseSettings, rules: [longNameRule] } });
+    useRulesUndoStore.setState({ entry: null });
+    assert.equal(commitRuleDuplicate(longNameRule), null, "复制后名称超长必须被拒绝");
+    assert.equal(currentRules().length, 1);
+    assert.equal(useRulesUndoStore.getState().entry, null);
+
+    // Excluding a domain cannot push a rule past the 50-condition limit.
+    resetBase();
+    useConfigStore.setState({ rulesSettings: { ...baseSettings, rules: [fullRule] } });
+    useRulesUndoStore.setState({ entry: null });
+    assert.equal(commitRuleExcludeDomain("full", "ads.example.com"), null);
+    assert.equal(currentRules()[0].conditions?.length, 50);
+    assert.equal(useRulesUndoStore.getState().entry, null);
+
+    // Batch commit rejects an invalid ruleset and applies valid ones undoably.
+    resetBase();
+    const invalidRule = makeRule("invalid", { name: "Invalid", conditions: fiftyOneConditions });
+    assert.equal(
+      commitRuleSet([...baseSettings.rules, invalidRule], "批量操作"),
+      false,
+      "包含非法规则的批量写入必须被阻止"
+    );
+    assert.deepEqual(currentRules(), baseSettings.rules);
+    assert.equal(useRulesUndoStore.getState().entry, null);
+
+    assert.equal(commitRuleSet([gamma, alpha, beta], "按命中数排序"), true);
+    assert.deepEqual(currentRules().map((r) => r.id), ["gamma", "alpha", "beta"]);
+    assert.equal(currentLabel(), "按命中数排序");
+    assert.equal(useRulesUndoStore.getState().undo(), true);
+    assert.deepEqual(currentRules().map((r) => r.id), ["alpha", "beta", "gamma"]);
+    assert.equal(commitRuleSet([alpha, beta, gamma], "noop"), false, "无变更不写入撤销记录");
     assert.equal(useRulesUndoStore.getState().entry, null);
   } finally {
     useConfigStore.setState({ rulesSettings: originalSettings });

@@ -479,6 +479,8 @@ export interface AIChatMessage {
   clusterReport?: ClusterCompressionReport;
   appliedSchemeId?: string;
   thinkingTrace?: ThinkingTrace;
+  /** Fingerprint of the snapshot this scheme message was generated from (COR(22)). */
+  snapshotFingerprint?: string;
 }
 
 export interface AIChatSession {
