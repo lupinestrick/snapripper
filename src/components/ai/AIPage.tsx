@@ -77,13 +77,17 @@ import {
   type ArchitectFlowMode,
 } from "@/constants/architectFlow";
 import {
-  inspectTailCluster,
   refineCandidates,
   refineMicroClustersWithAI,
 } from "@/services/aiClusterRefineService";
 import { ClusterSettingsModal } from "@/components/process/ClusterSettingsModal";
 import { MicroClusterInspectorModal } from "@/components/process/MicroClusterInspectorModal";
-import { reconcileClusterOverrides } from "@/services/clusterOverrides";
+import { reconcileClusterOverrides, applyClusterOverrides } from "@/services/clusterOverrides";
+import {
+  getChatScrollTrigger,
+  isBatchSplitResultStale,
+  resolveTailInspectionReport,
+} from "@/services/aiArchitectPageLogic";
 import { AddProviderModal } from "./AddProviderModal";
 import { SchemeCard } from "./SchemeCard";
 import { MarkdownView } from "./MarkdownView";
@@ -410,7 +414,28 @@ export function AIPage() {
     setUISettings,
     setActivePage,
     sidebarCollapsed,
-  } = useConfigStore();
+    exemptPinned,
+    exemptInternalPages,
+  } = useConfigStore(
+    useShallow((s) => ({
+      aiConfig: s.aiConfig,
+      setAIConfig: s.setAIConfig,
+      aiPrompts: s.aiPrompts,
+      aiCallSettings: s.aiCallSettings,
+      setAICallSettings: s.setAICallSettings,
+      aiUsageStats: s.aiUsageStats,
+      recordAIUsage: s.recordAIUsage,
+      aiTaggingConfig: s.aiTaggingConfig,
+      setAITaggingConfig: s.setAITaggingConfig,
+      rulesSettings: s.rulesSettings,
+      uiSettings: s.uiSettings,
+      setUISettings: s.setUISettings,
+      setActivePage: s.setActivePage,
+      sidebarCollapsed: s.sidebarCollapsed,
+      exemptPinned: s.exemptPinned,
+      exemptInternalPages: s.exemptInternalPages,
+    }))
+  );
   const crossPanelMerge = rulesSettings.crossPanelMerge ?? true;
   const createGroupTabs = rulesSettings.createGroupTabs ?? true;
 
@@ -571,13 +596,17 @@ export function AIPage() {
 
   const currentProviderDef = getProviderMeta(aiConfig, aiConfig.provider);
 
+  const chatScrollTrigger = getChatScrollTrigger(aiChatMessages, isGenerating);
+  const lastChatScrollTriggerRef = useRef<string | null>(null);
   useEffect(() => {
+    if (lastChatScrollTriggerRef.current === chatScrollTrigger) return;
+    lastChatScrollTriggerRef.current = chatScrollTrigger;
     if (aiChatMessages.length === 0 && !isGenerating) {
       streamRef.current?.scrollTo({ top: 0 });
       return;
     }
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [aiChatMessages, isGenerating]);
+  }, [chatScrollTrigger, aiChatMessages.length, isGenerating]);
 
   useEffect(() => {
     if (textareaRef.current) {
@@ -644,9 +673,10 @@ export function AIPage() {
       rawSnapshot.panels,
       granularity,
       architectTagSignals.enabled ? architectTagSignals.topicTagsByTab : undefined,
-      clusterPolicy
+      clusterPolicy,
+      { exemptPinned, exemptInternalPages }
     );
-  }, [rawSnapshot, allTabs, granularity, architectTagSignals, clusterPolicy]);
+  }, [rawSnapshot, allTabs, granularity, architectTagSignals, clusterPolicy, exemptPinned, exemptInternalPages]);
 
   // Preserve session-only rename/exclude overrides for clusters whose tab set
   // survives tag batches, coupling or granularity changes; reset on snapshot change.
@@ -680,32 +710,17 @@ export function AIPage() {
   }, [clusterReport, rawSnapshot]);
 
   const effectiveClusterReport = useMemo<ClusterCompressionReport | undefined>(() => {
-    if (!clusterReport) return undefined;
-    const hasOverrides =
-      architectRefineNames.size > 0 ||
-      architectManualNames.size > 0 ||
-      architectExcludedClusterIds.length > 0;
-    if (!hasOverrides) return clusterReport;
-    const excludedSet = new Set(architectExcludedClusterIds);
-    const nextClusters = clusterReport.clusters
-      .filter((c) => !excludedSet.has(c.id))
-      .map((c) => {
-        const overrideName = architectManualNames.get(c.id) ?? architectRefineNames.get(c.id);
-        return overrideName ? { ...c, labelHint: overrideName } : c;
-      });
-    const nextNonExempt = nextClusters.reduce((sum, c) => sum + c.tabCount, 0);
-    return {
-      ...clusterReport,
-      clusters: nextClusters,
-      nonExemptCount: nextNonExempt,
-      compressionRatio: nextNonExempt
-        ? Math.max(0, Number(((1 - nextClusters.length / nextNonExempt) * 100).toFixed(1)))
-        : 0,
-    };
+    return (
+      applyClusterOverrides(clusterReport ?? null, {
+        refineNames: architectRefineNames,
+        manualNames: architectManualNames,
+        excludedClusterIds: architectExcludedClusterIds,
+      }) ?? undefined
+    );
   }, [clusterReport, architectRefineNames, architectManualNames, architectExcludedClusterIds]);
 
   const handleRunArchitectClusterRefine = async (targetReport?: ClusterCompressionReport | null) => {
-    const report = targetReport ?? clusterReport;
+    const report = targetReport ?? effectiveClusterReport ?? clusterReport;
     const includeTail = Boolean(uiSettings.refineIncludeTailClusters);
     if (!report || isRefiningArchitectClusters || !refineCandidates(report, { includeTailClusters: includeTail }).length) {
       return;
@@ -755,22 +770,34 @@ export function AIPage() {
 
   const inspectorTailReport = useMemo(
     () =>
-      tailSelection && clusterReport === tailSelection.parent
-        ? inspectTailCluster(
-            clusterReport,
-            tailSelection.id,
-            allTabs,
-            rawSnapshot?.panels,
-            architectTagSignals.enabled ? architectTagSignals.topicTagsByTab : undefined
-          )
-        : null,
-    [clusterReport, tailSelection, allTabs, rawSnapshot, architectTagSignals]
+      resolveTailInspectionReport({
+        report: clusterReport,
+        tailSelection,
+        overrides: {
+          refineNames: architectRefineNames,
+          manualNames: architectManualNames,
+          excludedClusterIds: architectExcludedClusterIds,
+        },
+        allTabs,
+        panels: rawSnapshot?.panels,
+        topicTagsByTab: architectTagSignals.enabled ? architectTagSignals.topicTagsByTab : undefined,
+      }),
+    [
+      clusterReport,
+      tailSelection,
+      architectRefineNames,
+      architectManualNames,
+      architectExcludedClusterIds,
+      allTabs,
+      rawSnapshot?.panels,
+      architectTagSignals,
+    ]
   );
 
-  const scopedClusterReport = useMemo(
-    () => (clusterReport ? scopeClusterReport(clusterReport, excludedPanelIds, tabById) : undefined),
-    [clusterReport, excludedPanelIds, tabById]
-  );
+  const scopedClusterReport = useMemo(() => {
+    const base = effectiveClusterReport || clusterReport;
+    return base ? scopeClusterReport(base, excludedPanelIds, tabById) : undefined;
+  }, [effectiveClusterReport, clusterReport, excludedPanelIds, tabById]);
 
   const architectRuleSignals = useMemo(
     () =>
@@ -914,7 +941,7 @@ export function AIPage() {
       return;
     }
 
-    const scopedReport = buildScopedReport(clusterReport);
+    const scopedReport = buildScopedReport(effectiveClusterReport || clusterReport);
     const prevRound = activeGrillMsg?.grillRound?.round || 0;
     const nextRound = answerOverride ? prevRound + 1 : 1;
     const userText =
@@ -1025,8 +1052,8 @@ export function AIPage() {
       toast.warning("请先在工作台导入或加载 Sidebery 快照");
       return;
     }
-    const localReport = localClusterReport(buildScopedReport(clusterReport));
-    const localSchemes = getFallbackSchemes(allTabs, localReport, granularity);
+    const localReport = localClusterReport(buildScopedReport(effectiveClusterReport || clusterReport));
+    const localSchemes = getFallbackSchemes(allTabs, localReport, granularity, { exemptPinned, exemptInternalPages });
     addAiChatMessage({
       id: `ai_local_${Date.now()}`,
       sender: "assistant",
@@ -1379,7 +1406,7 @@ export function AIPage() {
       let resolvedSchemes =
         schemes && schemes.length > 0
           ? schemes.map((s) => ({ ...s, granularity: scopedReport.granularity }))
-          : getFallbackSchemes(allTabs, resultReport, resultReport.granularity);
+          : getFallbackSchemes(allTabs, resultReport, resultReport.granularity, { exemptPinned, exemptInternalPages });
 
       let repairNote = "";
       let verifySummary = schemes?.length
@@ -1489,7 +1516,7 @@ export function AIPage() {
       }
       console.warn("AI generation failed, fallback to local cluster schemes:", err);
       const localReport = localClusterReport(scopedReport);
-      const fallbackSchemes = getFallbackSchemes(allTabs, localReport, localReport.granularity);
+      const fallbackSchemes = getFallbackSchemes(allTabs, localReport, localReport.granularity, { exemptPinned, exemptInternalPages });
       const errorReply: AIChatMessage = {
         id: `ai_${Date.now()}`,
         sender: "assistant",
@@ -1657,8 +1684,6 @@ export function AIPage() {
         .sort((a, b) => b.tabCount - a.tabCount)
         .slice(0, 3);
 
-      const allFlatTabs = flattenTabTree(rootNodes);
-      const tabById = new Map(allFlatTabs.map((t) => [String(t.id), t]));
       let aiSplitCount = 0;
 
       for (const clu of largeCandidates) {
@@ -1688,6 +1713,27 @@ export function AIPage() {
             onUsage: (u) => recordAIUsage(u),
           }
         );
+
+        const current = useSnapshotStore.getState();
+        const currentMessages =
+          originSessionId && originSessionId !== current.activeChatSessionId
+            ? current.aiChatSessions.find((s) => s.id === originSessionId)?.messages || []
+            : current.aiChatMessages;
+        if (
+          isBatchSplitResultStale({
+            initialSnapshot: rawSnapshot,
+            currentSnapshot: current.rawSnapshot,
+            originSessionId,
+            currentActiveSessionId: current.activeChatSessionId,
+            currentMessages,
+            msgId,
+            schemeId: workingScheme.id,
+            expectedScheme: workingScheme,
+          })
+        ) {
+          toast.warning("方案或会话已切换，已中止剩余大簇拆分");
+          return;
+        }
 
         if (splitItems.length > 0) {
           const applied = applyClusterSplit(workingScheme, workingReport, clu.id, splitItems);
@@ -1738,6 +1784,8 @@ export function AIPage() {
       const processedCache = applySchemeToSnapshot(rawSnapshot, scheme, {
         crossPanelMerge,
         createGroupTabs,
+        exemptPinned,
+        exemptInternalPages,
         targetMode: scheme.targetMode || "tree",
         clusterReport: messageClusterReport || clusterReport,
         tabTags: architectTagSignals.enabled ? architectTagSignals.topicTagsByTab : undefined,
@@ -2515,6 +2563,13 @@ export function AIPage() {
           )}
 
           {/* Messages Stream */}
+          <div
+            role="log"
+            aria-live="polite"
+            aria-relevant="additions text"
+            aria-busy={isGenerating}
+            style={{ display: "flex", flexDirection: "column", gap: "1.15rem" }}
+          >
           {aiChatMessages.map((msg) => {
             const isUser = msg.sender === "user";
             const isSystem = msg.sender === "system";
@@ -2545,6 +2600,7 @@ export function AIPage() {
               <div
                 key={msg.id}
                 className="sr-msg-in"
+                role={!isUser && msg.text.startsWith("⚠️") ? "alert" : undefined}
                 style={{
                   display: "flex",
                   flexDirection: isUser ? "row-reverse" : "row",
@@ -2908,7 +2964,11 @@ export function AIPage() {
           })}
 
           {isGenerating && activeChatSessionId && (
-            <div style={{ display: "flex", gap: "0.7rem", alignItems: "flex-start" }}>
+            <div
+              role="status"
+              aria-live="polite"
+              style={{ display: "flex", gap: "0.7rem", alignItems: "flex-start" }}
+            >
               <div
                 style={{
                   width: "28px",
@@ -2931,6 +2991,7 @@ export function AIPage() {
               </div>
             </div>
           )}
+          </div>
 
           <div ref={messagesEndRef} />
         </div>
@@ -3409,6 +3470,7 @@ export function AIPage() {
                               variant={isLocked ? "outline" : "subtle"}
                               size="xs"
                               pill
+                              aria-pressed={isLocked}
                               onClick={() => toggleExcludedPanel(p.id)}
                               style={{
                                 gap: "0.25rem",
@@ -3555,11 +3617,11 @@ export function AIPage() {
           }}
           isRefining={isRefiningArchitectClusters}
           refineDisabled={
-            !refineCandidates(clusterReport, {
+            !refineCandidates(effectiveClusterReport || clusterReport, {
               includeTailClusters: Boolean(uiSettings.refineIncludeTailClusters),
             }).length
           }
-          onRunAIRefine={() => void handleRunArchitectClusterRefine(clusterReport)}
+          onRunAIRefine={() => void handleRunArchitectClusterRefine(effectiveClusterReport || clusterReport)}
         />
       )}
 
@@ -3572,6 +3634,8 @@ export function AIPage() {
         isCustomClusterPolicy={isCustomClusterPolicy}
         onGranularityChange={setGranularity}
         onOpenClusterSettings={() => setClusterSettingsModalOpen(true)}
+        clusterReport={effectiveClusterReport || clusterReport}
+        allTabs={allTabs}
       />
 
       <AddProviderModal
