@@ -4,7 +4,7 @@ import React, { useMemo, useState, useEffect } from "react";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore, resolveEffectiveWorkbenchPanelLayout } from "@/store/useConfigStore";
 import { flattenTabTree } from "@/services/snapshotParser";
-import { filterTree } from "@/services/treeOperations";
+import { filterTreeWithMatchCount } from "@/services/treeOperations";
 import { buildWorkbenchRulePredicate } from "@/services/ruleEngine";
 import { SearchFilter } from "./SearchFilter";
 import { TabTreeView } from "./TabTreeView";
@@ -66,10 +66,10 @@ export function WorkbenchView({ isActive = true }: { isActive?: boolean }) {
       (!aiTagFilter || (aiTabTags[String(t.id)] || []).includes(aiTagFilter));
   }, [rulePredicate, aiTagFilter, aiTabTags]);
 
-  const filteredTree = useMemo(
+  const filteredResult = useMemo(
     () =>
       rawSnapshot
-        ? filterTree(rootNodes, searchQuery, {
+        ? filterTreeWithMatchCount(rootNodes, searchQuery, {
             panelId: panelFilter || undefined,
             containerId: containerFilter || undefined,
             showOnlyDuplicates: onlyDuplicates,
@@ -77,24 +77,11 @@ export function WorkbenchView({ isActive = true }: { isActive?: boolean }) {
             showOnlyPinned: onlyPinned,
             tabPredicate: combinedPredicate,
           })
-        : [],
+        : { tree: [], matchCount: 0 },
     [rawSnapshot, rootNodes, searchQuery, panelFilter, containerFilter, onlyDuplicates, onlyPinned, duplicateUrls, combinedPredicate]
   );
-
-  const matchCount = useMemo(() => {
-    if (!rawSnapshot) return 0;
-    const q = searchQuery.trim().toLowerCase();
-    // Ancestors retained only for context are not counted as matching results.
-    return flattenTabTree(filteredTree).filter(
-      (t) =>
-        (!panelFilter || t.panelId === panelFilter) &&
-        (!containerFilter || t.containerId === containerFilter) &&
-        (!onlyPinned || t.pinned) &&
-        (!onlyDuplicates || duplicateUrls.has(t.url)) &&
-        (!combinedPredicate || combinedPredicate(t)) &&
-        (!q || `${t.title} ${t.url}`.toLowerCase().includes(q))
-    ).length;
-  }, [rawSnapshot, filteredTree, panelFilter, containerFilter, onlyPinned, onlyDuplicates, duplicateUrls, combinedPredicate, searchQuery]);
+  const filteredTree = filteredResult.tree;
+  const matchCount = filteredResult.matchCount;
 
   const panelEntries = useMemo(() => {
     if (!rawSnapshot?.panels) return [];

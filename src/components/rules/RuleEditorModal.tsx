@@ -11,11 +11,9 @@ import {
   RuleScope,
   SideberyTab,
 } from "@/types/sidebery";
-import { matchTabWithRule, normalizeRuleToDSL } from "@/services/ruleEngine";
+import { compileRule, isTabEligibleForRules, matchTabWithCompiledRule, normalizeRuleToDSL } from "@/services/ruleEngine";
 import { validateRules, type RuleValidationContext, type RuleValidationIssue } from "@/services/ruleValidation";
 import { toast } from "@/store/useFeedbackStore";
-import { isExemptUrl } from "@/utils/urlHelper";
-import { isGroupTab } from "@/services/snapshotParser";
 import { TARGET_NONE, buildConditionTargetOptions } from "./ruleCommitActions";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -92,13 +90,26 @@ export function RuleEditorModal({
     setMergeTargetId("");
   }, [isOpen, initialRule]);
 
+  // Compile once per matching-relevant draft change; non-matching fields (name, colour) do not rescan.
+  const compiledLiveRule = useMemo(
+    () => (draft ? compileRule(draft, { forceEnabled: true }) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      draft?.conditions,
+      draft?.matchMode,
+      draft?.scope,
+      draft?.targetScopeId,
+      draft?.matchDomain,
+      draft?.matchKeyword,
+    ]
+  );
+
   const liveMatches = useMemo(() => {
-    if (!draft || snapshotTabs.length === 0) return [];
-    const evalRule: CategorizationRule = { ...draft, enabled: true };
+    if (!compiledLiveRule || snapshotTabs.length === 0) return [];
     return snapshotTabs.filter(
-      (t) => !t.pinned && !isExemptUrl(t.url, t.pinned) && !isGroupTab(t) && matchTabWithRule(t, evalRule)
+      (t) => isTabEligibleForRules(t) && matchTabWithCompiledRule(t, compiledLiveRule)
     );
-  }, [draft, snapshotTabs]);
+  }, [compiledLiveRule, snapshotTabs]);
 
   const panelOptions = useMemo<UnifiedSelectOption[]>(
     () => Object.entries(panels || {}).map(([id, p]: [string, any]) => ({ value: id, label: p?.name || id })),

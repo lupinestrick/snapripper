@@ -4,8 +4,12 @@ import {
   buildUnmatchedSnapshotContext,
   buildWorkbenchRulePredicate,
   collectRuleHitDetails,
+  compileRule,
+  compileRules,
   isTabEligibleForRules,
   isTabUnmatchedByRules,
+  matchTabWithCompiledRule,
+  matchTabWithRule,
   previewRulesOnTabs,
 } from "../src/services/ruleEngine";
 import { planDisableZeroHitRules, planRulesSort } from "../src/services/ruleOperations";
@@ -275,6 +279,62 @@ export function runRuleEligibilityTests(): boolean {
   assert.equal(internalApplied.groupsCreated, 1, "关闭内部页豁免后内部页参与建组");
   assert.equal(internalApplied.newNodes.find((n) => n.isGroup)?.children.length, 2);
 
+  // --- allowGroupNodes / treatExistingGroupsAsUnit ---
+  const realGroupTab = makeTab("real-group", "moz-extension://abc/sidebery/group.html#g", { isGroup: true });
+  assert.equal(isTabEligibleForRules(realGroupTab), false, "默认分组标签不参与规则");
+  assert.equal(
+    isTabEligibleForRules(realGroupTab, { allowGroupNodes: true }),
+    true,
+    "allowGroupNodes 开启后分组标签可参与规则（不受合成 moz-extension URL 豁免影响）"
+  );
+  assert.equal(
+    isTabEligibleForRules(makeTab("pinned-group", "moz-extension://abc/sidebery/group.html#p", { isGroup: true, pinned: true }), {
+      allowGroupNodes: true,
+    }),
+    false,
+    "分组标签开启 allowGroupNodes 后仍遵循置顶豁免"
+  );
+  const panelRule = makeRule("panel-all", {
+    matchDomain: undefined,
+    matchMode: "any",
+    conditions: [{ id: "c_panel", field: "panel", operator: "equals", value: "main" }],
+  });
+  const groupPlusNormal = buildTabTree([realGroupTab, makeTab("normal-g", "https://github.com/g")]);
+  const unitSettings: RulesSettings = {
+    rules: [panelRule],
+    defaultMinThreshold: 2,
+    treatExistingGroupsAsUnit: true,
+  };
+  const asUnitApplied = applyRulesToTreeNodes(groupPlusNormal, unitSettings);
+  assert.equal(asUnitApplied.groupsCreated, 0, "作为整体时分组标签不参与规则建组");
+  assert.equal(asUnitApplied.matchedCount, 1, "作为整体时只有普通标签参与规则匹配");
+  const splitApplied = applyRulesToTreeNodes(groupPlusNormal, {
+    ...unitSettings,
+    treatExistingGroupsAsUnit: false,
+  });
+  assert.equal(splitApplied.groupsCreated, 1, "关闭作为整体后分组标签与普通标签一起参与规则建组");
+  assert.equal(splitApplied.matchedCount, 2, "关闭作为整体后分组标签计入规则命中");
+  const splitGroup = splitApplied.newNodes.find((n) => n.id.startsWith("group_rule_"));
+  assert.deepEqual(
+    splitGroup?.children.map((c) => String(c.id)),
+    ["real-group", "normal-g"],
+    "规则建组包含原有分组标签与普通标签"
+  );
+
+  // --- applyRulesToTreeNodes: below-threshold matches keep original order ---
+  const belowOrderApplied = applyRulesToTreeNodes(
+    buildTabTree([
+      makeTab("gh-first", "https://github.com/1"),
+      makeTab("plain-second", "https://plain.test/2"),
+    ]),
+    baseSettings
+  );
+  assert.deepEqual(
+    belowOrderApplied.newNodes.map((n) => String(n.id)),
+    ["gh-first", "plain-second"],
+    "低于阈值的规则命中保持原有相对顺序"
+  );
+
   // --- ruleOperations: eligibility options ---
   const pinnedOnlyRule = makeRule("pinned-only", { matchDomain: "pinned-only.test" });
   const pinnedOnlyTab = makeTab("pinned-only-tab", "https://pinned-only.test/a", { pinned: true });
@@ -313,6 +373,147 @@ export function runRuleEligibilityTests(): boolean {
   assert.equal(pinnedSort.changes[0].tabId, "docs");
   assert.equal(pinnedSort.changes[0].fromRuleId, "narrow");
   assert.equal(pinnedSort.changes[0].toRuleId, "broad");
+
+  // --- compiled rules: behavior matches matchTabWithRule ---
+  const compiledRegexRule = makeRule("compiled-re", {
+    matchDomain: undefined,
+    matchMode: "all",
+    conditions: [
+      { id: "c_re", field: "urlPath", operator: "regex", value: "^/docs" },
+      { id: "c_dom", field: "domain", operator: "equals", value: "github.com" },
+    ],
+  });
+  const compiledRegex = compileRule(compiledRegexRule);
+  const compiledTabs = [
+    makeTab("cdocs", "https://github.com/docs"),
+    makeTab("cissues", "https://github.com/issues"),
+    makeTab("cother", "https://other.test/docs"),
+  ];
+  assert.deepEqual(
+    compiledTabs.map((tab) => matchTabWithCompiledRule(tab, compiledRegex)),
+    compiledTabs.map((tab) => matchTabWithRule(tab, compiledRegexRule)),
+    "matchTabWithCompiledRule 与 matchTabWithRule 行为一致"
+  );
+  assert.deepEqual(
+    compiledTabs.map((tab) => matchTabWithCompiledRule(tab, compiledRegex)),
+    [true, false, false]
+  );
+  const disabledCompiledRule = makeRule("compiled-disabled", {
+    enabled: false,
+    matchDomain: "github.com",
+  });
+  assert.equal(matchTabWithCompiledRule(compiledTabs[0], compileRule(disabledCompiledRule)), false);
+  assert.equal(
+    matchTabWithCompiledRule(compiledTabs[0], compileRule(disabledCompiledRule, { forceEnabled: true })),
+    true,
+    "forceEnabled 编译变体忽略规则停用状态"
+  );
+  const invalidRegexRule = makeRule("compiled-bad-re", {
+    matchDomain: undefined,
+    matchMode: "all",
+    conditions: [{ id: "c_bad", field: "url", operator: "regex", value: "[" }],
+  });
+  assert.equal(matchTabWithCompiledRule(compiledTabs[0], compileRule(invalidRegexRule)), false);
+  assert.equal(matchTabWithRule(compiledTabs[0], invalidRegexRule), false);
+  assert.deepEqual(
+    compileRules([compiledRegexRule, disabledCompiledRule]).map((c) => c.rule.id),
+    ["compiled-re", "compiled-disabled"],
+    "compileRules 保持规则顺序"
+  );
+
+  // --- hot path reuse: regex compiled once per rule, not per tab ---
+  const OriginalRegExp = globalThis.RegExp;
+  let regexConstructions = 0;
+  class CountingRegExp extends OriginalRegExp {
+    constructor(pattern: string | RegExp, flags?: string) {
+      super(pattern, flags);
+      regexConstructions += 1;
+    }
+  }
+  (globalThis as unknown as { RegExp: typeof RegExp }).RegExp = CountingRegExp as unknown as typeof RegExp;
+  try {
+    const manyTabs = Array.from({ length: 300 }, (_, i) =>
+      makeTab(`many-${i}`, `https://github.com/docs/${i}`)
+    );
+    const freshRegexRule = makeRule("fresh-re", {
+      matchDomain: undefined,
+      matchMode: "all",
+      conditions: [
+        { id: "fresh-re-path", field: "urlPath", operator: "regex", value: "^/docs" },
+        { id: "fresh-re-title", field: "title", operator: "regex", value: "^many-\\d+$" },
+      ],
+    });
+    const freshStats = previewRulesOnTabs(manyTabs, [freshRegexRule]);
+    assert.equal(freshStats.get("fresh-re")?.potentialHits, 300);
+    assert.ok(
+      regexConstructions <= 4,
+      `previewRulesOnTabs 不应逐标签重编译正则（构造次数 ${regexConstructions}）`
+    );
+
+    regexConstructions = 0;
+    const freshDetails = collectRuleHitDetails(manyTabs, [freshRegexRule], freshRegexRule);
+    assert.equal(freshDetails.rows.length, 300);
+    assert.ok(
+      regexConstructions <= 4,
+      `collectRuleHitDetails 不应逐标签重编译正则（构造次数 ${regexConstructions}）`
+    );
+
+    regexConstructions = 0;
+    const directRule = makeRule("direct-re", {
+      matchDomain: undefined,
+      matchMode: "all",
+      conditions: [{ id: "direct-re-path", field: "urlPath", operator: "regex", value: "^/docs" }],
+    });
+    for (const tab of manyTabs) {
+      assert.equal(matchTabWithRule(tab, directRule), true);
+    }
+    assert.ok(
+      regexConstructions <= 2,
+      `matchTabWithRule 重复调用复用已编译正则（构造次数 ${regexConstructions}）`
+    );
+
+    regexConstructions = 0;
+    const predicateRule = makeRule("predicate-re", {
+      matchDomain: undefined,
+      matchMode: "all",
+      conditions: [{ id: "predicate-re-path", field: "urlPath", operator: "regex", value: "^/docs" }],
+    });
+    const predicate = buildWorkbenchRulePredicate([predicateRule], { onlyUnmatched: true })!;
+    for (const tab of manyTabs) {
+      assert.equal(predicate(tab), false);
+    }
+    assert.ok(
+      regexConstructions <= 2,
+      `仅未命中筛选不应逐标签重编译正则（构造次数 ${regexConstructions}）`
+    );
+
+    // Rule properties are read during compilation, not once per tab.
+    let rulePropertyReads = 0;
+    const getterRule = makeRule("getter-re", {
+      matchDomain: undefined,
+      matchMode: "all",
+      conditions: [{ id: "getter-re-path", field: "urlPath", operator: "regex", value: "^/docs" }],
+    });
+    Object.defineProperty(getterRule, "matchDomain", {
+      enumerable: true,
+      configurable: true,
+      get() {
+        rulePropertyReads += 1;
+        return "github.com";
+      },
+    });
+    const getterStats = previewRulesOnTabs(
+      Array.from({ length: 300 }, (_, i) => makeTab(`getter-tab-${i}`, `https://github.com/docs/${i}`)),
+      [getterRule]
+    );
+    assert.equal(getterStats.get("getter-re")?.potentialHits, 300);
+    assert.ok(
+      rulePropertyReads <= 2,
+      `规则标准化不应逐标签重复执行（属性读取次数 ${rulePropertyReads}）`
+    );
+  } finally {
+    (globalThis as unknown as { RegExp: typeof RegExp }).RegExp = OriginalRegExp;
+  }
 
   console.log("Rule eligibility engine tests passed.");
   return true;
