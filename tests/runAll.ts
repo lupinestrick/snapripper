@@ -27,6 +27,7 @@ import { runSnapshotStoreTests } from "./snapshotStore.test";
 import { runThemeContrastTests } from "./themeContrast.test";
 import { runDialogLayoutTests } from "./dialogLayout.test";
 import { runA11yTests } from "./a11y.test";
+import { runSettingsFeedbackTests } from "./settingsFeedback.test";
 import { runRuleCoreP2Tests } from "./ruleCoreP2.test";
 import { runStateConfigBackupTests } from "./stateConfigBackup.test";
 import { runRulesUiP2Tests } from "./rulesUiP2.test";
@@ -57,6 +58,7 @@ const p21 = runA11yTests();
 const p22 = runSnapshotDataServiceTests();
 const p23 = runRulesUiP2Tests();
 const p25 = runRuleCoreP2Tests();
+const p27 = runSettingsFeedbackTests();
 
 let p10 = false;
 let p11 = false;
@@ -98,7 +100,7 @@ runAiPromptPolicyTests()
   })
   .then((ok) => {
     p26 = ok;
-    if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13 && p14 && p15 && p16 && p17 && p18 && p19 && p20 && p21 && p22 && p23 && p24 && p25 && p26) {
+    if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13 && p14 && p15 && p16 && p17 && p18 && p19 && p20 && p21 && p22 && p23 && p24 && p25 && p26 && p27) {
       console.log("\n🎉 ALL TESTS PASSED SUCCESSFULLY!");
       process.exit(0);
     } else {
