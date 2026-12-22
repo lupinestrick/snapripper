@@ -272,6 +272,24 @@ export function normalizeClusterPolicy(
   };
 }
 
+/**
+ * Switch clustering granularity while keeping the user's orthogonal
+ * structural-protection switches intact (ADR-0004: explicit coupling and
+ * protection controls never reset implicitly).
+ */
+export function applyGranularityPreset(
+  currentPolicy: Partial<ClusterPolicy> | null | undefined,
+  granularity: ClusterGranularity
+): ClusterPolicy {
+  const current = normalizeClusterPolicy(currentPolicy);
+  const preset = CLUSTER_POLICY_PRESETS[granularity] || CLUSTER_POLICY_PRESETS.balanced;
+  return normalizeClusterPolicy({
+    ...preset,
+    protectGroupSubtrees: current.protectGroupSubtrees,
+    protectTreeSubtrees: current.protectTreeSubtrees,
+  });
+}
+
 export function matchClusterPolicyPreset(
   policy: ClusterPolicy
 ): ClusterGranularity | "custom" {
@@ -281,9 +299,7 @@ export function matchClusterPolicyPreset(
       policy.minClusterSize === preset.minClusterSize &&
       Math.abs(policy.simThreshold - preset.simThreshold) < 0.005 &&
       policy.maxClusters === preset.maxClusters &&
-      policy.pathBucketMode === preset.pathBucketMode &&
-      policy.protectGroupSubtrees === preset.protectGroupSubtrees &&
-      policy.protectTreeSubtrees === preset.protectTreeSubtrees
+      policy.pathBucketMode === preset.pathBucketMode
     ) {
       return presetKey;
     }

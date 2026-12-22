@@ -12,6 +12,7 @@ import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { flattenTabTree } from "@/services/snapshotParser";
 import { buildWorkbenchRulePredicate } from "@/services/ruleEngine";
 import { summarizeTabTags } from "@/services/aiTaggingService";
+import { confirmAction, toast } from "@/store/useFeedbackStore";
 import { X, Filter, RotateCcw } from "lucide-react";
 
 interface WorkbenchFilterModalProps {
@@ -38,6 +39,7 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
     aiTagFilter,
     setAiTagFilter,
     clearAiTabTags,
+    aiTaggingTask,
     duplicateUrls,
     searchQuery,
     setSearchQuery,
@@ -118,6 +120,20 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
     setRuleFilter(null);
     setOnlyUnmatchedByRules(false);
     setAiTagFilter(null);
+  };
+
+  const handleClearAiTags = async () => {
+    if (aiTaggingTask.isRunning) return;
+    const count = Object.keys(aiTabTags || {}).length;
+    const confirmed = await confirmAction({
+      title: "清空 AI 标签",
+      message: `确定要清空全部 ${count} 个标签页的 AI 标签吗？此操作不可撤销。`,
+      confirmLabel: "清空",
+      destructive: true,
+    });
+    if (!confirmed) return;
+    clearAiTabTags();
+    toast.info("已清空 AI 标签");
   };
 
   return (
@@ -209,7 +225,8 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
                       <Button
                         variant="ghost"
                         size="xs"
-                        onClick={clearAiTabTags}
+                        disabled={aiTaggingTask.isRunning}
+                        onClick={handleClearAiTags}
                         style={{
                           fontSize: "0.68rem",
                           color: "var(--accent-text)",

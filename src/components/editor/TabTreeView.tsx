@@ -16,7 +16,13 @@ import { toast } from "@/store/useFeedbackStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
 import { filterTree, buildTreeFilterPredicate, collectAncestorIdsWithMatchingDescendants } from "@/services/treeOperations";
-import { flattenVisibleTree, isRowLevelKeyTarget } from "./treeViewLogic";
+import {
+  flattenVisibleTree,
+  getRowScrollTopToReveal,
+  getTreeKeyNavigation,
+  isRowLevelKeyTarget,
+  resolveActiveRowId,
+} from "./treeViewLogic";
 import { buildWorkbenchRulePredicate } from "@/services/ruleEngine";
 import { extractDomain, getFaviconUrl } from "@/utils/urlHelper";
 import { Button } from "@/components/ui/button";
@@ -32,9 +38,13 @@ const EMPTY_ID_SET: ReadonlySet<string> = new Set<string>();
 
 export interface TabTreeViewProps {
   filteredTree?: TabTreeNode[];
+  forcedExpandedIds?: ReadonlySet<string>;
 }
 
-export function TabTreeView({ filteredTree: providedFilteredTree }: TabTreeViewProps = {}) {
+export function TabTreeView({
+  filteredTree: providedFilteredTree,
+  forcedExpandedIds: providedForcedExpandedIds,
+}: TabTreeViewProps = {}) {
   const density = useConfigStore((state) => state.uiSettings.workbenchDensity || "compact");
   const urlDisplay = useConfigStore((state) => state.uiSettings.workbenchUrlDisplay || "domain");
   const showIndentGuides = useConfigStore((state) => state.uiSettings.workbenchShowIndentGuides ?? true);
@@ -51,6 +61,9 @@ export function TabTreeView({ filteredTree: providedFilteredTree }: TabTreeViewP
   const scrollRafRef = useRef<number | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(FALLBACK_VIEWPORT_HEIGHT);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const pendingFocusIdRef = useRef<string | null>(null);
+  const treeFocusedRef = useRef(false);
 
   const {
     rootNodes,
@@ -132,6 +145,7 @@ export function TabTreeView({ filteredTree: providedFilteredTree }: TabTreeViewP
   );
 
   const forcedExpandedIds = useMemo(() => {
+    if (providedForcedExpandedIds) return providedForcedExpandedIds;
     if (!hasActiveFilters) return EMPTY_ID_SET;
     const matches = buildTreeFilterPredicate(searchQuery, {
       panelId: panelFilter || undefined,
@@ -143,6 +157,7 @@ export function TabTreeView({ filteredTree: providedFilteredTree }: TabTreeViewP
     });
     return collectAncestorIdsWithMatchingDescendants(filteredTree, matches);
   }, [
+    providedForcedExpandedIds,
     hasActiveFilters,
     filteredTree,
     searchQuery,
@@ -160,6 +175,21 @@ export function TabTreeView({ filteredTree: providedFilteredTree }: TabTreeViewP
   );
 
   const rowHeight = density === "comfortable" ? ROW_HEIGHT_COMFORTABLE : ROW_HEIGHT_COMPACT;
+  const resolvedActiveId = useMemo(
+    () => resolveActiveRowId(flatItems, activeId),
+    [flatItems, activeId]
+  );
+
+  const maxScrollTop = Math.max(0, flatItems.length * rowHeight - viewportHeight);
+  const clampedScrollTop = Math.min(scrollTop, maxScrollTop);
+  const startIndex = Math.max(0, Math.floor(clampedScrollTop / rowHeight) - VIRTUAL_OVERSCAN);
+  const endIndex = Math.min(
+    flatItems.length,
+    Math.ceil((clampedScrollTop + viewportHeight) / rowHeight) + VIRTUAL_OVERSCAN
+  );
+  const visibleSlice = flatItems.slice(startIndex, endIndex);
+  const totalHeight = flatItems.length * rowHeight;
+  const activeRowRendered = visibleSlice.some(({ node }) => node.id === resolvedActiveId);
 
   useEffect(() => {
     const el = scrollContainerRef.current;
@@ -192,6 +222,78 @@ export function TabTreeView({ filteredTree: providedFilteredTree }: TabTreeViewP
       setScrollTop(nextTop);
     });
   }, []);
+
+  const revealRowById = useCallback(
+    (id: string) => {
+      const index = flatItems.findIndex((item) => item.node.id === id);
+      if (index === -1) return;
+      const nextTop = getRowScrollTopToReveal(index, rowHeight, clampedScrollTop, viewportHeight);
+      if (nextTop === null) return;
+      setScrollTop(nextTop);
+      const container = scrollContainerRef.current;
+      if (container && typeof container.scrollTo === "function") {
+        container.scrollTo({ top: nextTop });
+      }
+    },
+    [flatItems, rowHeight, clampedScrollTop, viewportHeight]
+  );
+
+  const handleActivateRow = useCallback((id: string) => {
+    setActiveId(id);
+  }, []);
+
+  // A11Y(8): roving tabindex + virtualization focus preservation.
+  // Re-focus the pending navigation target once its row is rendered, and move
+  // focus to the container (aria-activedescendant) when the focused row is
+  // scrolled out of the virtual window.
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container || typeof document === "undefined") return;
+    const rows = Array.from(container.querySelectorAll<HTMLElement>('[role="treeitem"]'));
+    const pending = pendingFocusIdRef.current;
+    if (pending) {
+      const target = rows.find((row) => row.dataset.rowId === pending);
+      if (target) {
+        pendingFocusIdRef.current = null;
+        target.focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (
+      treeFocusedRef.current &&
+      (document.activeElement === document.body || document.activeElement === null)
+    ) {
+      const activeRow = rows.find((row) => row.dataset.rowId === resolvedActiveId);
+      if (activeRow) {
+        activeRow.focus({ preventScroll: true });
+      } else {
+        container.focus({ preventScroll: true });
+      }
+    }
+  }, [resolvedActiveId, startIndex, endIndex, rowHeight, visibleSlice.length]);
+
+  const handleTreeKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      const rowEl = (target.closest?.('[role="treeitem"]') as HTMLElement | null) || null;
+      if (target !== rowEl && target !== e.currentTarget) return;
+      const currentId = rowEl?.dataset.rowId || resolvedActiveId;
+      if (!currentId) return;
+      if (!["ArrowDown", "ArrowUp", "Home", "End", "ArrowLeft", "ArrowRight"].includes(e.key)) return;
+      const action = getTreeKeyNavigation(flatItems, currentId, e.key);
+      if (!action) return;
+      e.preventDefault();
+      if (action.expandId) toggleExpand(action.expandId);
+      if (action.collapseId) toggleExpand(action.collapseId);
+      if (action.nextActiveId) {
+        setActiveId(action.nextActiveId);
+        pendingFocusIdRef.current = action.nextActiveId;
+        revealRowById(action.nextActiveId);
+      }
+    },
+    [flatItems, resolvedActiveId, toggleExpand, revealRowById]
+  );
 
   const handleToggleAiTag = useCallback(
     (tag: string) => {
@@ -280,15 +382,6 @@ export function TabTreeView({ filteredTree: providedFilteredTree }: TabTreeViewP
     );
   }
 
-  const maxScrollTop = Math.max(0, flatItems.length * rowHeight - viewportHeight);
-  const clampedScrollTop = Math.min(scrollTop, maxScrollTop);
-  const startIndex = Math.max(0, Math.floor(clampedScrollTop / rowHeight) - VIRTUAL_OVERSCAN);
-  const endIndex = Math.min(
-    flatItems.length,
-    Math.ceil((clampedScrollTop + viewportHeight) / rowHeight) + VIRTUAL_OVERSCAN
-  );
-  const visibleSlice = flatItems.slice(startIndex, endIndex);
-  const totalHeight = flatItems.length * rowHeight;
   const containers = rawSnapshot?.containers || {};
   const activeTagsMap =
     showAiTags && (aiTaggingEnabled || Object.keys(aiTabTags || {}).length > 0) ? aiTabTags : undefined;
@@ -298,8 +391,22 @@ export function TabTreeView({ filteredTree: providedFilteredTree }: TabTreeViewP
       ref={scrollContainerRef}
       role="tree"
       aria-label="标签树"
+      aria-activedescendant={
+        activeRowRendered && resolvedActiveId ? `tree-row-${resolvedActiveId}` : undefined
+      }
+      tabIndex={activeRowRendered ? -1 : 0}
       data-row-actions={rowActionsMode}
       onScroll={handleScroll}
+      onKeyDown={handleTreeKeyDown}
+      onFocus={() => {
+        treeFocusedRef.current = true;
+      }}
+      onBlur={(e) => {
+        const next = e.relatedTarget as Node | null;
+        if (!next || !e.currentTarget.contains(next)) {
+          treeFocusedRef.current = false;
+        }
+      }}
       style={
         {
           "--tree-row-height": `${rowHeight}px`,
@@ -327,6 +434,8 @@ export function TabTreeView({ filteredTree: providedFilteredTree }: TabTreeViewP
               hasChildren={hasChildren}
               isExpanded={isExpanded}
               isSelected={selectedIds.has(node.id)}
+              isActive={node.id === resolvedActiveId}
+              onActivate={handleActivateRow}
               isRecentlyChanged={lastChangedIds.has(node.id)}
               isDuplicate={duplicateUrls.has(node.tab.url)}
               toggleExpand={toggleExpand}
@@ -354,6 +463,8 @@ interface TreeNodeRowProps {
   hasChildren: boolean;
   isExpanded: boolean;
   isSelected: boolean;
+  isActive: boolean;
+  onActivate: (id: string) => void;
   isRecentlyChanged: boolean;
   isDuplicate: boolean;
   toggleExpand: (id: string) => void;
@@ -375,6 +486,8 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
   hasChildren,
   isExpanded,
   isSelected,
+  isActive,
+  onActivate,
   isRecentlyChanged,
   isDuplicate,
   toggleExpand,
@@ -408,12 +521,15 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
 
   return (
     <div
+      id={`tree-row-${node.id}`}
       role="treeitem"
       aria-selected={isSelected}
       aria-expanded={hasChildren ? isExpanded : undefined}
       aria-level={depth + 1}
-      tabIndex={0}
+      data-row-id={node.id}
+      tabIndex={isActive ? 0 : -1}
       className={`sr-tree-row${isRecentlyChanged && showChangedRowHighlight ? " sr-row-flash" : ""}`}
+      onFocus={() => onActivate(node.id)}
       onClick={(e) => {
         selectTab(node.id, e.ctrlKey || e.metaKey || e.shiftKey);
       }}
@@ -422,10 +538,6 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           selectTab(node.id, e.ctrlKey || e.metaKey || e.shiftKey);
-        } else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && hasChildren) {
-          e.preventDefault();
-          const next = e.key === "ArrowRight";
-          if (next !== isExpanded) toggleExpand(node.id);
         }
       }}
       style={{

@@ -155,6 +155,8 @@ export function filterTree(
 export interface TreeFilterResult {
   tree: TabTreeNode[];
   matchCount: number;
+  /** Ancestor ids with at least one matching descendant (force-expanded in the tree view). */
+  forcedExpandedIds: Set<string>;
 }
 
 /**
@@ -182,8 +184,9 @@ export function collectAncestorIdsWithMatchingDescendants(
 }
 
 /**
- * Filter a tab tree and count self-matching tabs in a single traversal so the
- * workbench filter and match counter share one predicate evaluation per tab.
+ * Filter a tab tree, count self-matching tabs and collect ancestor ids that
+ * must be force-expanded in a single traversal so the workbench filter, match
+ * counter and tree view share one predicate evaluation per tab.
  */
 export function filterTreeWithMatchCount(
   nodes: TabTreeNode[],
@@ -192,27 +195,32 @@ export function filterTreeWithMatchCount(
 ): TreeFilterResult {
   const matches = buildTreeFilterPredicate(query, options);
   let matchCount = 0;
+  const forcedExpandedIds = new Set<string>();
 
-  function filterRecursive(nodeList: TabTreeNode[]): TabTreeNode[] {
+  function filterRecursive(nodeList: TabTreeNode[]): { filtered: TabTreeNode[]; hasMatch: boolean } {
     const filtered: TabTreeNode[] = [];
+    let hasMatchInSubtree = false;
 
     for (const node of nodeList) {
-      const filteredChildren = filterRecursive(node.children);
+      const childResult = filterRecursive(node.children);
       const isSelfMatch = matches(node.tab);
       if (isSelfMatch) matchCount += 1;
+      if (childResult.hasMatch) forcedExpandedIds.add(node.id);
 
-      if (isSelfMatch || filteredChildren.length > 0) {
-        filtered.push({
-          ...node,
-          children: filteredChildren,
-        });
+      if (isSelfMatch || childResult.filtered.length > 0) {
+        const childrenUnchanged =
+          childResult.filtered.length === node.children.length &&
+          childResult.filtered.every((child, index) => child === node.children[index]);
+        filtered.push(childrenUnchanged ? node : { ...node, children: childResult.filtered });
       }
+      if (isSelfMatch || childResult.hasMatch) hasMatchInSubtree = true;
     }
 
-    return filtered;
+    return { filtered, hasMatch: hasMatchInSubtree };
   }
 
-  return { tree: filterRecursive(nodes), matchCount };
+  const result = filterRecursive(nodes);
+  return { tree: result.filtered, matchCount, forcedExpandedIds };
 }
 
 export function getDuplicateUrlSet(tabs: SideberyTab[]): Set<string> {

@@ -1,4 +1,56 @@
-import type { SideberySnapshot } from "@/types/sidebery";
+import type { SideberySnapshot, SideberyPanel, SideberyTab } from "@/types/sidebery";
+import type {
+  ClusterCompressionReport,
+  ClusterGranularity,
+  ClusterPolicy,
+} from "@/types/ai";
+import { clusterSnapshotTabs } from "./tabClusterEngine";
+
+export interface TagGroupingPhase1Input {
+  tabs: SideberyTab[];
+  panels?: Record<string, SideberyPanel>;
+  granularity: ClusterGranularity;
+  couplingEnabled: boolean;
+  topicTagsByTab?: Record<string, string[]>;
+  clusterPolicy?: Partial<ClusterPolicy>;
+}
+
+/**
+ * COR(57): phase 1 of "AI tag grouping" must cluster only the tabs inside the
+ * current process scope, honour the user's clustering policy and inject the
+ * scoped topic-tag priors when coupling is enabled.
+ */
+export function buildTagGroupingPhase1Report(
+  input: TagGroupingPhase1Input
+): ClusterCompressionReport | null {
+  if (!input.couplingEnabled || input.tabs.length === 0) return null;
+  return clusterSnapshotTabs(
+    input.tabs,
+    input.panels,
+    input.granularity,
+    input.topicTagsByTab,
+    input.clusterPolicy
+  );
+}
+
+export interface TagGroupingRefineOptions {
+  topicTagsByTab?: Record<string, string[]>;
+  includeTailClusters: boolean;
+  protectHubDomains: boolean;
+}
+
+/** Shared refine/prior options for tag grouping phase 1 (scope + hub protection). */
+export function buildTagGroupingRefineOptions(input: {
+  topicTagsByTab?: Record<string, string[]>;
+  includeTailClusters?: boolean;
+  protectHubDomains?: boolean;
+}): TagGroupingRefineOptions {
+  return {
+    topicTagsByTab: input.topicTagsByTab,
+    includeTailClusters: Boolean(input.includeTailClusters),
+    protectHubDomains: input.protectHubDomains ?? true,
+  };
+}
 
 export interface RefineSessionFingerprint {
   baseSnapshot: SideberySnapshot;
@@ -34,6 +86,31 @@ export function isRefineSessionValid(
     session.scopeKey === current.scopeKey &&
     session.granularity === current.granularity &&
     session.tabIdsKey === current.tabIdsKey
+  );
+}
+
+/**
+ * COR(59): inspector AI refine results are only applied when the snapshot,
+ * scope, granularity and scoped tab set are unchanged since the request began.
+ */
+export function isInspectorRefineResultCurrent(
+  expected: RefineSessionFingerprint,
+  live: {
+    baseSnapshot: SideberySnapshot | null;
+    scopeKey: string;
+    granularity: string;
+    tabIds: Array<string | number>;
+  }
+): boolean {
+  if (!live.baseSnapshot) return false;
+  return isRefineSessionValid(
+    expected,
+    buildRefineFingerprint({
+      baseSnapshot: live.baseSnapshot,
+      scopeKey: live.scopeKey,
+      granularity: live.granularity,
+      tabIds: live.tabIds,
+    })
   );
 }
 

@@ -1,9 +1,15 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useConfigStore } from "@/store/useConfigStore";
-import { toast } from "@/store/useFeedbackStore";
+import { confirmAction, toast } from "@/store/useFeedbackStore";
 import { fetchAvailableModels } from "@/services/aiService";
+import {
+  classifyModelFetchEndpoint,
+  createLatestRequestGate,
+  type LatestRequestGate,
+} from "@/utils/providerModelFetch";
+import { resolveListboxKeyAction } from "@/utils/listbox";
 import { AI_PROVIDERS, AIProtocolType } from "@/types/ai";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -110,6 +116,13 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
   const [fetchHint, setFetchHint] = useState<string | null>(null);
   const [isModelDropdownOpen, setIsModelDropdownOpen] = useState(false);
   const [isSearchingModel, setIsSearchingModel] = useState(false);
+  const [activeModelIndex, setActiveModelIndex] = useState(-1);
+  const requestGateRef = useRef<LatestRequestGate | null>(null);
+  if (!requestGateRef.current) {
+    requestGateRef.current = createLatestRequestGate();
+  }
+  const modelFieldRef = useRef<HTMLDivElement>(null);
+  const modelInputRef = useRef<HTMLInputElement>(null);
 
   const runFetchModels = useCallback(
     async (
@@ -117,13 +130,17 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
       targetBaseUrl: string,
       targetApiKey: string,
       openDropdownOnSuccess: boolean = false
-    ) => {
+    ): Promise<boolean> => {
       const cleanUrl = targetBaseUrl.trim();
       const cleanKey = targetApiKey.trim();
-      const isLocalhost = cleanUrl.includes("localhost") || cleanUrl.includes("127.0.0.1");
-      if (!/^https?:\/\/.+/i.test(cleanUrl)) return;
-      if (!cleanKey && !isLocalhost) return;
+      const policy = classifyModelFetchEndpoint(cleanUrl, cleanKey);
+      if (!policy.allowed) {
+        setFetchHint(policy.reason || "请输入有效的 API Base URL");
+        return false;
+      }
 
+      const gate = requestGateRef.current!;
+      const token = gate.begin();
       setIsFetchingModels(true);
       setFetchHint(null);
       try {
@@ -134,8 +151,10 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
           apiKey: cleanKey,
           model: "",
         });
+        if (!gate.isLatest(token)) return false;
         setFetchedModels(models);
         writeCachedModelsForUrl(targetType, cleanUrl, models);
+        setActiveModelIndex(-1);
         setFetchHint(
           models.length > 0
             ? `已获取 ${models.length} 个模型（本会话内已缓存），请选择模型`
@@ -145,19 +164,43 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
           setIsSearchingModel(false);
           setIsModelDropdownOpen(true);
         }
+        return true;
       } catch (err: any) {
+        if (!gate.isLatest(token)) return false;
         setFetchHint(err?.message || "获取模型失败");
+        return false;
       } finally {
-        setIsFetchingModels(false);
+        if (gate.isLatest(token)) {
+          setIsFetchingModels(false);
+        }
       }
     },
     []
   );
 
+  const handleManualFetchModels = useCallback(async () => {
+    const cleanUrl = baseUrl.trim();
+    const cleanKey = apiKey.trim();
+    const policy = classifyModelFetchEndpoint(cleanUrl, cleanKey);
+    if (!policy.allowed) {
+      setFetchHint(policy.reason || "请输入有效的 API Base URL");
+      return;
+    }
+    if (policy.requiresConfirmation) {
+      const confirmed = await confirmAction({
+        title: "确认发送 API Key",
+        message: `即将向非官方地址 ${policy.host} 发送 API Key 并获取模型列表，请确认该地址可信。`,
+        confirmLabel: "确认获取",
+        destructive: true,
+      });
+      if (!confirmed) return;
+    }
+    await runFetchModels(type, cleanUrl, cleanKey, true);
+  }, [apiKey, baseUrl, runFetchModels, type]);
+
   useEffect(() => {
     if (!isActive) return;
     const cleanUrl = baseUrl.trim();
-    const cleanKey = apiKey.trim();
     if (!/^https?:\/\/.+/i.test(cleanUrl)) return;
 
     const cached = readCachedModelsForUrl(type, cleanUrl);
@@ -167,15 +210,66 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
       return;
     }
 
-    const isLocalhost = cleanUrl.includes("localhost") || cleanUrl.includes("127.0.0.1");
-    if (!cleanKey && !isLocalhost) {
+    // Auto-fetch only for official provider hosts or local runtimes; any other
+    // endpoint needs an explicit, confirmed "fetch models" click.
+    const policy = classifyModelFetchEndpoint(cleanUrl, apiKey);
+    if (!policy.allowed || policy.requiresConfirmation) {
       return;
     }
     const timer = setTimeout(() => {
-      runFetchModels(type, cleanUrl, cleanKey);
+      void runFetchModels(type, cleanUrl, apiKey);
     }, 650);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      requestGateRef.current?.invalidate();
+      setIsFetchingModels(false);
+    };
   }, [isActive, type, baseUrl, apiKey, runFetchModels]);
+
+  const filteredModels = (() => {
+    const q = isSearchingModel ? model.trim().toLowerCase() : "";
+    return q ? fetchedModels.filter((m) => m.toLowerCase().includes(q)) : fetchedModels;
+  })();
+  const visibleModels = filteredModels.slice(0, 60);
+
+  useEffect(() => {
+    setActiveModelIndex(-1);
+  }, [model, isSearchingModel]);
+
+  const selectModel = (nextModel: string) => {
+    setModel(nextModel);
+    setIsSearchingModel(false);
+    setIsModelDropdownOpen(false);
+    setActiveModelIndex(-1);
+  };
+
+  const closeModelDropdown = () => {
+    setIsModelDropdownOpen(false);
+    setIsSearchingModel(false);
+    setActiveModelIndex(-1);
+  };
+
+  const handleModelKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    const action = resolveListboxKeyAction(e.key, {
+      isOpen: isModelDropdownOpen,
+      count: visibleModels.length,
+      activeIndex: activeModelIndex,
+    });
+    if (action.type === "none") return;
+    e.preventDefault();
+    if (action.type === "open") {
+      setIsSearchingModel(false);
+      setIsModelDropdownOpen(true);
+      setActiveModelIndex(action.index);
+    } else if (action.type === "move") {
+      setActiveModelIndex(action.index);
+    } else if (action.type === "select") {
+      const picked = visibleModels[action.index];
+      if (picked) selectModel(picked);
+    } else if (action.type === "close") {
+      closeModelDropdown();
+    }
+  };
 
   const handleProtocolChange = (nextType: AIProtocolType) => {
     setType(nextType);
@@ -227,10 +321,10 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
       fetchedModels
     );
 
-    // 若添加时尚未拉取到模型列表，则在后台自动补拉并缓存到新供应商槽位
-    if (fetchedModels.length === 0 && /^https?:\/\/.+/i.test(cleanUrl)) {
-      const isLocalhost = cleanUrl.includes("localhost") || cleanUrl.includes("127.0.0.1");
-      if (cleanKey || isLocalhost) {
+    // 若添加时尚未拉取到模型列表，仅在官方/本地端点后台补拉并缓存到新供应商槽位
+    if (fetchedModels.length === 0) {
+      const policy = classifyModelFetchEndpoint(cleanUrl, cleanKey);
+      if (policy.allowed && !policy.requiresConfirmation) {
         fetchAvailableModels({
           provider: newId,
           type,
@@ -266,14 +360,18 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
       <div style={{ padding: "1.1rem", display: "flex", flexDirection: "column", gap: "0.85rem", overflowY: "auto", flex: 1 }}>
         {/* Quick Presets */}
         <div>
-          <label style={{ display: "block", fontSize: "0.72rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>
+          <span
+            id="add-provider-presets-label"
+            style={{ display: "block", fontSize: "0.72rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}
+          >
             常用快捷模板
-          </label>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}>
+          </span>
+          <div role="group" aria-labelledby="add-provider-presets-label" style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}>
             {QUICK_PROVIDER_PRESETS.map((p) => (
               <button
                 key={p.name}
                 type="button"
+                aria-pressed={name === p.name}
                 onClick={() => {
                   setName(p.name);
                   setType(p.type);
@@ -300,10 +398,11 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
         </div>
 
         <div>
-          <label style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.25rem" }}>
+          <label htmlFor="add-provider-name" style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.25rem" }}>
             供应商名称
           </label>
           <Input
+            id="add-provider-name"
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -312,10 +411,13 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
         </div>
 
         <div>
-          <label style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>
+          <span
+            id="add-provider-protocol-label"
+            style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}
+          >
             接口协议
-          </label>
-          <div style={{ display: "flex", gap: "0.35rem" }}>
+          </span>
+          <div role="group" aria-labelledby="add-provider-protocol-label" style={{ display: "flex", gap: "0.35rem" }}>
             {(["openai", "anthropic", "gemini"] as AIProtocolType[]).map((p) => (
               <Button
                 key={p}
@@ -323,6 +425,7 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
                 variant={type === p ? "subtle" : "outline"}
                 size="xs"
                 pill
+                aria-pressed={type === p}
                 onClick={() => handleProtocolChange(p)}
               >
                 {p === "openai" ? "OpenAI" : p === "anthropic" ? "Anthropic" : "Gemini"}
@@ -332,10 +435,11 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
         </div>
 
         <div>
-          <label style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.25rem" }}>
+          <label htmlFor="add-provider-base-url" style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.25rem" }}>
             API Base URL
           </label>
           <Input
+            id="add-provider-base-url"
             type="text"
             value={baseUrl}
             onChange={(e) => setBaseUrl(e.target.value)}
@@ -344,10 +448,11 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
         </div>
 
         <div>
-          <label style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.25rem" }}>
+          <label htmlFor="add-provider-api-key" style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.25rem" }}>
             API Key
           </label>
           <Input
+            id="add-provider-api-key"
             type="password"
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
@@ -355,7 +460,15 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
           />
         </div>
 
-        <div style={{ position: "relative" }}>
+        <div
+          style={{ position: "relative" }}
+          ref={modelFieldRef}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              closeModelDropdown();
+            }
+          }}
+        >
           <div
             style={{
               display: "flex",
@@ -364,12 +477,12 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
               marginBottom: "0.25rem",
             }}
           >
-            <label style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+            <label htmlFor="add-provider-model" style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
               选择模型
             </label>
             <button
               type="button"
-              onClick={() => runFetchModels(type, baseUrl, apiKey, true)}
+              onClick={() => void handleManualFetchModels()}
               disabled={isFetchingModels}
               style={{
                 display: "inline-flex",
@@ -383,24 +496,31 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
                 padding: 0,
               }}
             >
-              {isFetchingModels ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />}
+              {isFetchingModels ? <Loader2 size={11} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={11} aria-hidden="true" />}
               <span>{isFetchingModels ? "获取中..." : "获取模型列表"}</span>
             </button>
           </div>
           <div style={{ position: "relative" }}>
             <Input
+              id="add-provider-model"
+              ref={modelInputRef}
               type="text"
+              role="combobox"
+              aria-expanded={isModelDropdownOpen}
+              aria-controls="add-provider-model-listbox"
+              aria-autocomplete="list"
+              aria-activedescendant={
+                isModelDropdownOpen && activeModelIndex >= 0
+                  ? `add-provider-model-option-${activeModelIndex}`
+                  : undefined
+              }
               value={model}
               onFocus={() => {
                 setIsSearchingModel(false);
+                setActiveModelIndex(-1);
                 if (fetchedModels.length > 0) setIsModelDropdownOpen(true);
               }}
-              onBlur={() =>
-                setTimeout(() => {
-                  setIsModelDropdownOpen(false);
-                  setIsSearchingModel(false);
-                }, 160)
-              }
+              onKeyDown={handleModelKeyDown}
               onChange={(e) => {
                 setModel(e.target.value);
                 setIsSearchingModel(true);
@@ -409,18 +529,22 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
               placeholder={
                 fetchedModels.length > 0
                   ? `点击选择模型（已获取 ${fetchedModels.length} 个），或输入筛选`
-                  : "填写 URL 与 Key 后自动获取可选模型，或手动输入"
+                  : "点击「获取模型列表」后选择，或手动输入模型 ID"
               }
               style={{ paddingRight: "2rem" }}
             />
             {fetchedModels.length > 0 && (
               <button
                 type="button"
-                onMouseDown={(e) => {
-                  e.preventDefault();
+                aria-label="展开/收起模型列表"
+                aria-expanded={isModelDropdownOpen}
+                aria-controls="add-provider-model-listbox"
+                onClick={() => {
                   setIsSearchingModel(false);
+                  setActiveModelIndex(-1);
                   setIsModelDropdownOpen((prev) => !prev);
                 }}
+                onMouseDown={(e) => e.preventDefault()}
                 title="展开/收起模型列表"
                 style={{
                   position: "absolute",
@@ -438,6 +562,7 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
               >
                 <ChevronDown
                   size={14}
+                  aria-hidden="true"
                   style={{
                     transform: isModelDropdownOpen ? "rotate(180deg)" : "rotate(0deg)",
                     transition: "transform 0.15s ease",
@@ -447,59 +572,64 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
             )}
           </div>
           {fetchHint && (
-            <div style={{ fontSize: "0.7rem", color: fetchedModels.length > 0 ? "var(--success, #10b981)" : "var(--text-muted)", marginTop: "0.25rem" }}>
+            <div
+              role="status"
+              style={{ fontSize: "0.7rem", color: fetchedModels.length > 0 ? "var(--success, #10b981)" : "var(--text-muted)", marginTop: "0.25rem" }}
+            >
               {fetchHint}
             </div>
           )}
-          {isModelDropdownOpen && fetchedModels.length > 0 && (() => {
-            const q = isSearchingModel ? model.trim().toLowerCase() : "";
-            const filtered = q
-              ? fetchedModels.filter((m) => m.toLowerCase().includes(q))
-              : fetchedModels;
-            return (
-              <div
-                style={{
-                  position: "absolute",
-                  left: 0,
-                  right: 0,
-                  bottom: "calc(100% + 4px)",
-                  maxHeight: "230px",
-                  overflowY: "auto",
-                  backgroundColor: "var(--bg-card)",
-                  border: "1px solid var(--border-card)",
-                  borderRadius: "0.65rem",
-                  boxShadow: "0 -10px 28px rgba(0,0,0,0.35)",
-                  zIndex: 50,
-                  padding: "0.35rem",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "2px",
-                }}
-              >
-                {filtered.length === 0 ? (
-                  <div style={{ padding: "0.5rem 0.65rem", fontSize: "0.76rem", color: "var(--text-muted)" }}>
-                    无匹配模型
-                  </div>
-                ) : (
-                  filtered.slice(0, 60).map((m) => (
+          {isModelDropdownOpen && fetchedModels.length > 0 && (
+            <div
+              id="add-provider-model-listbox"
+              role="listbox"
+              aria-label="可用模型"
+              style={{
+                position: "absolute",
+                left: 0,
+                right: 0,
+                bottom: "calc(100% + 4px)",
+                maxHeight: "230px",
+                overflowY: "auto",
+                backgroundColor: "var(--bg-card)",
+                border: "1px solid var(--border-card)",
+                borderRadius: "0.65rem",
+                boxShadow: "0 -10px 28px rgba(0,0,0,0.35)",
+                zIndex: 50,
+                padding: "0.35rem",
+                display: "flex",
+                flexDirection: "column",
+                gap: "2px",
+              }}
+            >
+              {visibleModels.length === 0 ? (
+                <div role="presentation" style={{ padding: "0.5rem 0.65rem", fontSize: "0.76rem", color: "var(--text-muted)" }}>
+                  无匹配模型
+                </div>
+              ) : (
+                visibleModels.map((m, index) => {
+                  const isHighlighted = index === activeModelIndex;
+                  const isSelected = m === model;
+                  return (
                     <button
                       key={m}
+                      id={`add-provider-model-option-${index}`}
                       type="button"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        setModel(m);
-                        setIsSearchingModel(false);
-                        setIsModelDropdownOpen(false);
-                      }}
+                      role="option"
+                      aria-selected={isSelected}
+                      tabIndex={-1}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onMouseEnter={() => setActiveModelIndex(index)}
+                      onClick={() => selectModel(m)}
                       style={{
                         width: "100%",
                         display: "block",
                         textAlign: "left",
                         padding: "0.45rem 0.65rem",
                         borderRadius: "0.45rem",
-                        border: "none",
-                        backgroundColor: m === model ? "var(--accent-subtle)" : "transparent",
-                        color: m === model ? "var(--accent-text)" : "var(--text-main)",
+                        border: isHighlighted ? "1px solid var(--accent-border)" : "1px solid transparent",
+                        backgroundColor: isHighlighted || isSelected ? "var(--accent-subtle)" : "transparent",
+                        color: isHighlighted || isSelected ? "var(--accent-text)" : "var(--text-main)",
                         fontSize: "0.8rem",
                         lineHeight: 1.4,
                         fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
@@ -513,11 +643,11 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
                     >
                       {m}
                     </button>
-                  ))
-                )}
-              </div>
-            );
-          })()}
+                  );
+                })
+              )}
+            </div>
+          )}
         </div>
       </div>
 

@@ -43,6 +43,7 @@ export interface MicroClusterInspectorModalProps {
   isRefining: boolean;
   refineDisabled: boolean;
   onRunAIRefine: () => void;
+  onCancelAIRefine?: () => void;
 }
 
 export function MicroClusterInspectorModal({
@@ -64,6 +65,7 @@ export function MicroClusterInspectorModal({
   isRefining,
   refineDisabled,
   onRunAIRefine,
+  onCancelAIRefine,
 }: MicroClusterInspectorModalProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [filterMode, setFilterMode] = useState<ClusterInspectorFilter>("all");
@@ -181,6 +183,7 @@ export function MicroClusterInspectorModal({
                   { value: "fine", label: "精细" },
                 ]}
                 size="sm"
+                disabled={isRefining}
                 ariaLabel="微簇聚拢预设"
               />
               {isCustomClusterPolicy && (
@@ -207,6 +210,17 @@ export function MicroClusterInspectorModal({
                 <Button variant="ghost" size="xs" pill onClick={onResetOverrides}>
                   <RotateCcw size={12} />
                   <span>还原</span>
+                </Button>
+              )}
+              {isRefining && onCancelAIRefine && (
+                <Button
+                  variant="outline"
+                  size="xs"
+                  pill
+                  onClick={onCancelAIRefine}
+                >
+                  <X size={12} aria-hidden="true" />
+                  <span>取消精炼</span>
                 </Button>
               )}
               <Button
@@ -253,6 +267,7 @@ export function MicroClusterInspectorModal({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="搜索簇 ID、名称、域名或标题"
                 placeholder="搜索簇 ID、名称、域名或标题…"
                 style={{
                   border: "none",
@@ -298,6 +313,7 @@ export function MicroClusterInspectorModal({
                   <button
                     key={chip.key}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setFilterMode(chip.key)}
                     style={{
                       padding: "2px 8px",
@@ -431,6 +447,7 @@ export function MicroClusterInspectorModal({
                           <input
                             type="text"
                             autoFocus
+                            aria-label="簇名称"
                             value={editingClusterName}
                             onClick={(e) => e.stopPropagation()}
                             onChange={(e) => setEditingClusterName(e.target.value)}

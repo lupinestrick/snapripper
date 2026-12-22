@@ -599,6 +599,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                     type="text"
                     value={compareSearch}
                     onChange={(e) => setCompareSearch(e.target.value)}
+                    aria-label="过滤变更标签"
                     placeholder="过滤变更标签..."
                     style={{ paddingLeft: "1.8rem", fontSize: "0.76rem", height: "30px" }}
                   />
@@ -612,6 +613,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                   variant={comparePanelFilter === "all" ? "solid" : "outline"}
                   size="xs"
                   pill
+                  aria-pressed={comparePanelFilter === "all"}
                   onClick={() => setComparePanelFilter("all")}
                 >
                   全部变更面板
@@ -625,6 +627,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                       variant={comparePanelFilter === p.panelId ? "solid" : "outline"}
                       size="xs"
                       pill
+                      aria-pressed={comparePanelFilter === p.panelId}
                       onClick={() => setComparePanelFilter(p.panelId)}
                     >
                       <span>{p.panelName}</span>
@@ -856,6 +859,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                         rows={4}
                         value={pasteJsonText}
                         onChange={(e) => setPasteJsonText(e.target.value)}
+                        aria-label="粘贴 Sidebery 快照 JSON 内容"
                         placeholder="在此粘贴 Sidebery 导出的快照 JSON 内容..."
                         style={{
                           padding: "0.5rem 0.65rem",
@@ -1150,6 +1154,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                           variant={scopeMode === "all" ? "subtle" : "outline"}
                           size="xs"
                           pill
+                          aria-pressed={scopeMode === "all"}
                           onClick={() => setScopeMode("all")}
                         >
                           全部面板
@@ -1159,6 +1164,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                           variant={scopeMode === "selected" ? "subtle" : "outline"}
                           size="xs"
                           pill
+                          aria-pressed={scopeMode === "selected"}
                           onClick={() => {
                             setScopeMode("selected");
                             if (selectedPanelIds.length === 0 && health.panelStats.length > 0) {
@@ -1250,13 +1256,15 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
 
                     {/* Filename Input */}
                     <div>
-                      <label style={{ display: "block", fontSize: "0.72rem", color: "var(--text-muted)", marginBottom: "0.25rem" }}>
+                      <label htmlFor="snapshot-export-base-name" style={{ display: "block", fontSize: "0.72rem", color: "var(--text-muted)", marginBottom: "0.25rem" }}>
                         导出文件名称
                       </label>
                       <Input
+                        id="snapshot-export-base-name"
                         type="text"
                         value={exportBaseName}
                         onChange={(e) => setExportBaseName(e.target.value)}
+                        aria-label="导出文件名称"
                         placeholder="sidebery-snapshot-organized"
                         style={{ fontSize: "0.78rem" }}
                       />

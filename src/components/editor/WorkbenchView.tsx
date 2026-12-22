@@ -77,11 +77,21 @@ export function WorkbenchView({ isActive = true }: { isActive?: boolean }) {
             showOnlyPinned: onlyPinned,
             tabPredicate: combinedPredicate,
           })
-        : { tree: [], matchCount: 0 },
+        : { tree: [], matchCount: 0, forcedExpandedIds: new Set<string>() },
     [rawSnapshot, rootNodes, searchQuery, panelFilter, containerFilter, onlyDuplicates, onlyPinned, duplicateUrls, combinedPredicate]
   );
   const filteredTree = filteredResult.tree;
   const matchCount = filteredResult.matchCount;
+  const hasActiveTreeFilters = Boolean(
+    searchQuery.trim() ||
+      panelFilter ||
+      containerFilter ||
+      onlyDuplicates ||
+      onlyPinned ||
+      ruleFilter ||
+      onlyUnmatchedByRules ||
+      aiTagFilter
+  );
 
   const panelEntries = useMemo(() => {
     if (!rawSnapshot?.panels) return [];
@@ -168,6 +178,7 @@ export function WorkbenchView({ isActive = true }: { isActive?: boolean }) {
                   type="button"
                   className="sr-hstrip-item"
                   data-active={!panelFilter ? "true" : "false"}
+                  aria-pressed={!panelFilter}
                   onClick={() => setActivePanelId(null)}
                 >
                   <span>全部</span>
@@ -181,6 +192,7 @@ export function WorkbenchView({ isActive = true }: { isActive?: boolean }) {
                   type="button"
                   className="sr-hstrip-item"
                   data-active={panelFilter === p.id ? "true" : "false"}
+                  aria-pressed={panelFilter === p.id}
                   onClick={() => setActivePanelId(p.id)}
                   title={p.name}
                 >
@@ -252,6 +264,7 @@ export function WorkbenchView({ isActive = true }: { isActive?: boolean }) {
         <div
           style={{
             flex: 1,
+            position: "relative",
             display: "flex",
             flexDirection: "column",
             minWidth: 0,
@@ -259,7 +272,10 @@ export function WorkbenchView({ isActive = true }: { isActive?: boolean }) {
             overflow: "hidden",
           }}
         >
-          <TabTreeView filteredTree={filteredTree} />
+          <TabTreeView
+            filteredTree={filteredTree}
+            forcedExpandedIds={hasActiveTreeFilters ? filteredResult.forcedExpandedIds : undefined}
+          />
           <BatchBar />
         </div>
       </div>
@@ -283,6 +299,7 @@ function PanelRailItem({
   return (
     <button
       type="button"
+      aria-pressed={active}
       onClick={onClick}
       style={{
         display: "flex",

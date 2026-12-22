@@ -8,8 +8,8 @@ import { Dialog } from "@/components/ui/dialog";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import { SwitchRow } from "@/components/ui/switch";
 import {
-  CLUSTER_POLICY_PRESETS,
   DEFAULT_CLUSTER_POLICY,
+  applyGranularityPreset,
   type ClusterCompressionReport,
   type ClusterGranularity,
   type ClusterPathBucketMode,
@@ -187,6 +187,7 @@ export function ClusterSettingsModal(props: ClusterSettingsModalProps) {
     props.onChangeRefineIncludeTailClusters(false);
     props.onChangeRefineProtectHubDomains(true);
     props.onChangeRefineDefaultSyncTags(true);
+    props.onChangeClusterCoupling(true);
   };
 
   return (
@@ -275,7 +276,7 @@ export function ClusterSettingsModal(props: ClusterSettingsModalProps) {
                 extra={
                   <SegmentGroup
                     value={matchedPreset === "custom" ? "balanced" : matchedPreset}
-                    onChange={(preset) => onChangePolicy({ ...CLUSTER_POLICY_PRESETS[preset] })}
+                    onChange={(preset) => onChangePolicy(applyGranularityPreset(policy, preset))}
                     options={PRESET_OPTIONS}
                     size="sm"
                     ariaLabel="聚拢预设"
