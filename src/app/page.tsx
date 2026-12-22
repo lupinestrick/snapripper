@@ -6,6 +6,7 @@ import { useShallow } from "zustand/react/shallow";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { WorkbenchView } from "@/components/editor/WorkbenchView";
 import { FeedbackHost } from "@/components/ui/FeedbackHost";
+import { GlobalTitleTooltip } from "@/components/ui/GlobalTitleTooltip";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
 import { Button } from "@/components/ui/button";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
@@ -359,6 +360,7 @@ export default function WorkbenchPage() {
       {activeMergeReport && <AIMergeReportModal isOpen={Boolean(activeMergeReport)} report={activeMergeReport} onClose={() => setActiveMergeReport(null)} />}
       {isOverviewHopupOpen && <OverviewHopup isOpen={isOverviewHopupOpen} onClose={() => setIsOverviewHopupOpen(false)} />}
       <FeedbackHost />
+      <GlobalTitleTooltip />
     </div>
   );
 }

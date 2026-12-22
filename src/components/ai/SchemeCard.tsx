@@ -6,7 +6,8 @@ import {
   ReorganizationScheme,
   TabMicroCluster,
 } from "@/types/ai";
-import { computeSchemeCoverage, buildSchemeFollowUpChips } from "@/services/aiArchitectEngine";
+import { computeSchemeCoverage, buildSchemeFollowUpChips, generateMoreSchemeTweaks } from "@/services/aiArchitectEngine";
+import { checkAICallLimits } from "@/services/aiService";
 import { scoreScheme } from "@/services/schemeQuality";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +17,7 @@ import { ProgressBar } from "@/components/ui/progress";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
+import { toast } from "@/store/useFeedbackStore";
 import { flattenTabTree } from "@/services/snapshotParser";
 import { indexTabsById, selectTabsByIds } from "@/services/tabLookup";
 import { isSafeOpenProtocol, safeOpenUrl } from "@/utils/urlHelper";
@@ -69,6 +71,8 @@ export const SchemeCard = React.memo(function SchemeCard({
   topicTagsByTab,
 }: SchemeCardProps) {
   const [allTabsClusterId, setAllTabsClusterId] = useState<string | null>(null);
+  const [extraChipsByScheme, setExtraChipsByScheme] = useState<Record<string, Array<{ label: string; prompt: string }>>>({});
+  const [isLoadingMoreChips, setIsLoadingMoreChips] = useState(false);
   const rootNodes = useSnapshotStore((s) => s.rootNodes);
   const flatTabs = useMemo(() => flattenTabTree(rootNodes), [rootNodes]);
   const flatTabById = useMemo(() => indexTabsById(flatTabs), [flatTabs]);
@@ -1216,8 +1220,49 @@ export const SchemeCard = React.memo(function SchemeCard({
       )}
       {/* Quick Follow-up Refine Chips (Option C) */}
       {onQuickRefine && (() => {
-        const followUpChips = buildSchemeFollowUpChips(scheme, clusterReport);
-        if (followUpChips.length === 0) return null;
+        const baseChips = buildSchemeFollowUpChips(scheme, clusterReport);
+        const extraChips = extraChipsByScheme[scheme.id] || [];
+        const followUpChips = [...baseChips, ...extraChips];
+        const handleFetchMoreChips = async () => {
+          if (isLoadingMoreChips) return;
+          const cfg = useConfigStore.getState();
+          const limitCheck = checkAICallLimits(cfg.aiCallSettings, cfg.aiUsageStats);
+          if (!limitCheck.ok) {
+            toast.warning(limitCheck.reason || "已触发 AI 调用限制");
+            return;
+          }
+          setIsLoadingMoreChips(true);
+          try {
+            let usageRecorded = false;
+            const added = await generateMoreSchemeTweaks(
+              { ...cfg.aiConfig, callSettings: cfg.aiCallSettings },
+              scheme,
+              followUpChips.map((c) => c.label),
+              {
+                onUsage: (u) => {
+                  usageRecorded = true;
+                  cfg.recordAIUsage(u);
+                },
+              }
+            );
+            if (!usageRecorded) {
+              cfg.recordAIUsage({ promptTokens: 0, completionTokens: 0 });
+            }
+            if (added.length > 0) {
+              setExtraChipsByScheme((prev) => ({
+                ...prev,
+                [scheme.id]: [...(prev[scheme.id] || []), ...added],
+              }));
+            } else {
+              toast.info("AI 未返回更多新的微调建议");
+            }
+          } catch (err: any) {
+            toast.error(`获取更多建议失败: ${err?.message || "请求异常"}`);
+          } finally {
+            setIsLoadingMoreChips(false);
+          }
+        };
+        if (followUpChips.length === 0 && !isLoadingMoreChips) return null;
         return (
           <div
             style={{
@@ -1246,6 +1291,25 @@ export const SchemeCard = React.memo(function SchemeCard({
                 {chip.label}
               </Button>
             ))}
+            <button
+              type="button"
+              disabled={isLoadingMoreChips}
+              onClick={() => void handleFetchMoreChips()}
+              style={{
+                border: "none",
+                background: "transparent",
+                padding: "0.18rem 0.35rem",
+                fontSize: "0.7rem",
+                color: isLoadingMoreChips ? "var(--text-muted)" : "var(--accent-text)",
+                cursor: isLoadingMoreChips ? "default" : "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "0.25rem",
+              }}
+            >
+              {isLoadingMoreChips && <Loader2 size={11} className="animate-spin" />}
+              <span>{isLoadingMoreChips ? "获取中…" : "获取更多"}</span>
+            </button>
           </div>
         );
       })()}

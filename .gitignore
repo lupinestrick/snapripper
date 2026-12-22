@@ -1,5 +1,6 @@
 node_modules
 .next
+.scratch
 styled-system
 dist
 .env*.local

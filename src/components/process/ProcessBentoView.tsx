@@ -283,6 +283,7 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
           return (
             <div
               key={kpi.label}
+              className={isClusterKpi ? "sr-interactive-card" : undefined}
               role={isClusterKpi ? "button" : undefined}
               tabIndex={isClusterKpi ? 0 : undefined}
               title={isClusterKpi ? "点击查看与调整预聚类微簇" : undefined}
@@ -307,24 +308,7 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
                 gap: "0.2rem",
                 minWidth: 0,
                 cursor: isClusterKpi ? "pointer" : "default",
-                transition: isClusterKpi ? "border-color 0.14s ease, background-color 0.14s ease" : undefined,
               }}
-              onMouseEnter={
-                isClusterKpi
-                  ? (e) => {
-                      e.currentTarget.style.borderColor = "var(--accent-border)";
-                      e.currentTarget.style.backgroundColor = "var(--bg-card)";
-                    }
-                  : undefined
-              }
-              onMouseLeave={
-                isClusterKpi
-                  ? (e) => {
-                      e.currentTarget.style.borderColor = "var(--border-card)";
-                      e.currentTarget.style.backgroundColor = "var(--bg-surface)";
-                    }
-                  : undefined
-              }
             >
               <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{kpi.label}</span>
               <span
@@ -491,6 +475,7 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
           <button
             key={item.key}
             type="button"
+            className="sr-interactive-card"
             disabled={scopeEmpty}
             onClick={item.onClick}
             style={{
@@ -506,15 +491,6 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
               justifyContent: "space-between",
               gap: "0.85rem",
               minWidth: 0,
-              transition: "border-color 0.14s ease, background-color 0.14s ease",
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.borderColor = "var(--accent-border)";
-              e.currentTarget.style.backgroundColor = "var(--bg-card)";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.borderColor = "var(--border-card)";
-              e.currentTarget.style.backgroundColor = "var(--bg-surface)";
             }}
           >
             <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
@@ -551,6 +527,7 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
           <button
             key={item.key}
             type="button"
+            className="sr-interactive-card"
             disabled={item.disabled}
             onClick={item.onClick}
             style={{

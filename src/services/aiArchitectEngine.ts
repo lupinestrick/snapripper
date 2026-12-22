@@ -1631,3 +1631,61 @@ export function buildAIMergeReport(cache: AIProcessedCache): AIMergeReport {
     items,
   };
 }
+
+/**
+ * 轻量 AI 生成更多针对当前方案的快捷微调建议（仅发送方案分类摘要与已有按钮标签）
+ */
+export async function generateMoreSchemeTweaks(
+  config: AIConfig,
+  scheme: ReorganizationScheme,
+  existingLabels: string[],
+  options?: AICallOptions
+): Promise<Array<{ label: string; prompt: string }>> {
+  const catSummary = scheme.categories
+    .map((c) => {
+      const count = Array.isArray(c.clusterIds) ? c.clusterIds.length : 0;
+      return `- ${c.name}（${count} 簇，${c.targetPanelId ? "指定面板" : scheme.targetMode === "panel" ? "独立面板" : "树形分组"}）`;
+    })
+    .join("\n");
+  const excludeNote =
+    existingLabels.length > 0 ? existingLabels.join("、") : "无";
+
+  const systemPrompt = `你是 Sidebery 标签分类方案微调助手。请根据当前方案结构，给出 3~4 个**具体、可执行、互不重复**的快捷微调建议。
+要求：
+1. 不要重复或同义改写已有建议：${excludeNote}
+2. 每个建议的 label 简短清晰（4~8 个中文字），prompt 为可直接发送给 AI 的明确微调指令。
+3. 仅输出一个合法的 \`\`\`json [ ... ] \`\`\` 数组代码块：
+\`\`\`json
+[
+  { "label": "简短按钮名", "prompt": "具体的微调指令" }
+]
+\`\`\``;
+
+  const userMsg = `当前方案「${scheme.name}」的分类如下：\n${catSummary}\n\n请提供 3~4 个新的快捷微调建议。`;
+  const raw = await sendAIConversationRequest(
+    config,
+    systemPrompt,
+    [{ role: "user", content: userMsg }],
+    { ...options, taskKind: "light" }
+  );
+  const parsed = extractAndParseJSON(raw);
+  const list = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(parsed?.suggestions)
+      ? parsed.suggestions
+      : [];
+
+  const seen = new Set(existingLabels.map((l) => l.trim().toLowerCase()));
+  const result: Array<{ label: string; prompt: string }> = [];
+  for (const item of list) {
+    const label = String(item?.label || "").trim();
+    const prompt = String(item?.prompt || "").trim();
+    if (!label || !prompt) continue;
+    const key = label.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push({ label, prompt });
+    if (result.length >= 4) break;
+  }
+  return result;
+}

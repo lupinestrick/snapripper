@@ -2367,6 +2367,7 @@ export function AIPage() {
           display: "flex",
           flexDirection: "column",
           padding: "1.25rem 1rem 1.25rem",
+          paddingBottom: activeGrillMsg?.grillRound ? "19rem" : "5.75rem",
         }}
       >
         <div
@@ -2986,14 +2987,17 @@ export function AIPage() {
         </div>
       </div>
 
-      {/* Docked composer below the scrollable message stream so option cards never cover chat text. */}
+      {/* Floating transparent composer with dynamic bottom padding on the scroll stream so text is never covered. */}
       <div
         style={{
-          flexShrink: 0,
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: 0,
           zIndex: 10,
           padding: "0.65rem 1rem 0.75rem",
-          backgroundColor: "var(--bg-canvas)",
-          borderTop: "1px solid var(--border-subtle)",
+          backgroundColor: "transparent",
+          pointerEvents: "none",
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
@@ -3003,6 +3007,7 @@ export function AIPage() {
           style={{
             maxWidth: "820px",
             width: "100%",
+            pointerEvents: "auto",
             display: "flex",
             flexDirection: "column",
             gap: "0.45rem",
@@ -3294,74 +3299,6 @@ export function AIPage() {
                   </div>
                 </>
               )}
-            </div>
-          )}
-
-          {activeRefineScheme && !isGenerating && (
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "0.4rem",
-                flexWrap: "wrap",
-                padding: "0 0.35rem",
-              }}
-            >
-              <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", marginRight: "0.15rem" }}>
-                微调目标：{activeRefineScheme.scheme.name}
-              </span>
-              {[
-                {
-                  label: "精简大类",
-                  prompt: "请精简当前方案：合并相近的小分类，把顶层分类数量压到更简洁清晰（优先合并 ≤2 个微簇的分类），只输出 1 句改动说明 + 修订后的方案 JSON。",
-                },
-                {
-                  label: "收敛杂项",
-                  prompt: "请收敛当前方案中的过碎杂项分类，将主题不够明确的散页归入相近大类或单一「待确认」分组，保持整体结构整洁。",
-                },
-                {
-                  label: "原地整理",
-                  prompt: "请按更保守的原地整理方式微调当前方案：尽量保留原有面板边界，减少跨面板迁移。",
-                },
-              ].map((chip) => (
-                <button
-                  key={chip.label}
-                  type="button"
-                  onClick={() => {
-                    tweakTarget.current = {
-                      messageId: activeRefineScheme.messageId,
-                      schemeId: activeRefineScheme.scheme.id,
-                    };
-                    setSelectedTweakTarget({
-                      messageId: activeRefineScheme.messageId,
-                      schemeId: activeRefineScheme.scheme.id,
-                    });
-                    handleSendMessage(chip.prompt, `微调：${chip.label}`, activeRefineScheme.scheme);
-                  }}
-                  style={{
-                    border: "1px solid var(--border-subtle)",
-                    backgroundColor: "var(--bg-card)",
-                    color: "var(--text-muted)",
-                    fontSize: "0.69rem",
-                    padding: "2px 9px",
-                    borderRadius: "9999px",
-                    cursor: "pointer",
-                    transition: "all 0.12s ease",
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = "var(--accent-border)";
-                    e.currentTarget.style.color = "var(--accent-text)";
-                    e.currentTarget.style.backgroundColor = "var(--accent-subtle)";
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.borderColor = "var(--border-subtle)";
-                    e.currentTarget.style.color = "var(--text-muted)";
-                    e.currentTarget.style.backgroundColor = "var(--bg-card)";
-                  }}
-                >
-                  {chip.label}
-                </button>
-              ))}
             </div>
           )}
 
