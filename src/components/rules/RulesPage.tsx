@@ -1030,6 +1030,7 @@ export function RulesPage() {
                     type="text"
                     value={ruleSearch}
                     onChange={(e) => setRuleSearch(e.target.value)}
+                    aria-label="搜索规则名称、域名或关键词"
                     placeholder="搜索规则名称、域名或关键词..."
                     style={{ paddingLeft: "1.9rem", fontSize: "0.76rem", height: "30px" }}
                   />

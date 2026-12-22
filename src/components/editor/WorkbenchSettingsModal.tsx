@@ -9,7 +9,7 @@ import { SwitchRow } from "@/components/ui/switch";
 import { ProgressBar } from "@/components/ui/progress";
 import { useConfigStore, WorkbenchPanelLayout } from "@/store/useConfigStore";
 import { useGlobalAiTaggingRunner } from "@/hooks/useGlobalAiTaggingRunner";
-import { toast } from "@/store/useFeedbackStore";
+import { confirmAction, toast } from "@/store/useFeedbackStore";
 import { X, Settings, PanelLeft, PanelTop, ChevronDownSquare, LayoutList, Tag, Loader2, Trash2 } from "lucide-react";
 
 interface WorkbenchSettingsModalProps {
@@ -58,6 +58,20 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
   const showAiTags = uiSettings?.workbenchShowAiTags ?? true;
   const rowActionsMode = uiSettings?.workbenchRowActionsMode || "dynamic";
   const hideEmptyPanels = uiSettings?.hideEmptyPanels ?? false;
+
+  const handleClearAiTabTags = async () => {
+    if (isTagging) return;
+    const count = taggedCount;
+    const confirmed = await confirmAction({
+      title: "清空 AI 标签",
+      message: `确定要清空全部 ${count} 个标签页的 AI 标签吗？此操作不可撤销。`,
+      confirmLabel: "清空",
+      destructive: true,
+    });
+    if (!confirmed) return;
+    clearAiTabTags();
+    toast.info("已清空 AI 标签");
+  };
 
   return (
     <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -121,6 +135,7 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                       <button
                         key={opt.id}
                         type="button"
+                        aria-pressed={active}
                         onClick={() => setUISettings({ workbenchPanelLayout: opt.id })}
                         style={{
                           display: "flex",
@@ -266,7 +281,7 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                     size="xs"
                     pill
                     variant={isTagging ? "subtle" : "solid"}
-                    disabled={!taggingConfig.enabled || !rawSnapshot || allTabs.length === 0}
+                    disabled={(!isTagging && !taggingConfig.enabled) || !rawSnapshot || allTabs.length === 0}
                     onClick={() => handleRunBatchTagging(!isTagging && taggedCount > 0 && untaggedCount > 0)}
                     style={{ fontSize: "0.74rem" }}
                   >
@@ -296,16 +311,14 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                       全量重标
                     </Button>
                   )}
-                  {taggedCount > 0 && !isTagging && (
+                  {taggedCount > 0 && (
                     <Button
                       type="button"
                       size="xs"
                       pill
                       variant="ghost"
-                      onClick={() => {
-                        clearAiTabTags();
-                        toast.info("已清空 AI 标签");
-                      }}
+                      disabled={isTagging}
+                      onClick={handleClearAiTabTags}
                       style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}
                     >
                       <Trash2 size={12} />

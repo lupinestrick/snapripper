@@ -41,6 +41,61 @@ export function runDomainMergeTests(): boolean {
   );
   assert(customDomain === "developer", "Custom pattern extracted capture group correctly");
 
+  // COR(34): common ccSLDs and private suffixes are recognized; unknown
+  // multi-level ccTLD hosts fall back conservatively to the full hostname.
+  assert(
+    extractDomainByMode("https://a.co.in/home", "suffix") === "a.co.in",
+    "co.in keeps the registrable label instead of grouping every .co.in host"
+  );
+  assert(
+    extractDomainByMode("https://b.co.in/home", "suffix") === "b.co.in",
+    "distinct co.in hosts stay in distinct suffix groups"
+  );
+  assert(
+    extractDomainByMode("https://shop.example.com.mx", "suffix") === "example.com.mx",
+    "com.mx multi-part suffix extracted"
+  );
+  assert(
+    extractDomainByMode("https://www.site.com.tr/news", "suffix") === "site.com.tr",
+    "com.tr multi-part suffix extracted"
+  );
+  assert(
+    extractDomainByMode("https://news.bbc.co.za", "suffix") === "bbc.co.za",
+    "co.za multi-part suffix extracted"
+  );
+  assert(
+    extractDomainByMode("https://shop.tiki.com.vn", "suffix") === "tiki.com.vn",
+    "com.vn multi-part suffix extracted"
+  );
+  assert(
+    extractDomainByMode("https://user.github.io/repo", "suffix") === "user.github.io",
+    "private suffix github.io keeps the user subdomain as registrable domain"
+  );
+  assert(
+    extractDomainByMode("https://api.user.github.io/repo", "suffix") === "user.github.io",
+    "private suffix github.io strips deeper subdomains"
+  );
+  assert(
+    extractDomainByMode("https://a.co.in/home", "keyword") === "A",
+    "keyword mode takes the registrable label, not Co"
+  );
+  assert(
+    extractDomainByMode("https://user.github.io/repo", "keyword") === "User",
+    "keyword mode takes the registrable label for private suffixes"
+  );
+  assert(
+    extractDomainByMode("https://a.unknown.zz/home", "suffix") === "a.unknown.zz",
+    "unknown multi-level ccTLD falls back conservatively to full hostname"
+  );
+  assert(
+    extractDomainByMode("https://a.unknown.zz/home", "keyword") === "a.unknown.zz",
+    "unknown multi-level ccTLD keyword fallback is conservative"
+  );
+  assert(
+    extractDomainByMode("https://www.example.de", "suffix") === "example.de",
+    "standard ccTLD two-label host still resolves to registrable domain"
+  );
+
   // 2. applyDomainMergeToTreeNodes
   const mockTabs: TabTreeNode[] = [
     {

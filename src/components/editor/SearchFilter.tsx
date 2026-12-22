@@ -17,6 +17,9 @@ import { WorkbenchFilterModal } from "./WorkbenchFilterModal";
 
 import type { SideberyTab } from "@/types/sidebery";
 
+/** PFM(9): keep keystrokes local and commit the search after a short quiet period. */
+const SEARCH_DEBOUNCE_MS = 140;
+
 export interface SearchFilterProps {
   isActive?: boolean;
   allTabs?: SideberyTab[];
@@ -68,7 +71,25 @@ export function SearchFilter({
   } = useConfigStore();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
+  const [draftSearchQuery, setDraftSearchQuery] = useState(searchQuery);
+  const committedSearchRef = useRef(searchQuery);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (searchQuery !== committedSearchRef.current) {
+      committedSearchRef.current = searchQuery;
+      setDraftSearchQuery(searchQuery);
+    }
+  }, [searchQuery]);
+
+  useEffect(() => {
+    if (draftSearchQuery === searchQuery) return;
+    const timer = setTimeout(() => {
+      committedSearchRef.current = draftSearchQuery;
+      setSearchQuery(draftSearchQuery);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [draftSearchQuery, searchQuery, setSearchQuery]);
 
   useEffect(() => {
     if (!isActive) return;
@@ -239,8 +260,8 @@ export function SearchFilter({
               aria-label="搜索标签标题或网址"
               placeholder="搜索标题或网址…"
               title="聚焦搜索 (Ctrl/Cmd + F)"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              value={draftSearchQuery}
+              onChange={(e) => setDraftSearchQuery(e.target.value)}
               style={{
                 background: "transparent",
                 border: "none",
@@ -250,10 +271,14 @@ export function SearchFilter({
                 width: "100%",
               }}
             />
-            {searchQuery && (
+            {draftSearchQuery && (
               <button
                 type="button"
-                onClick={() => setSearchQuery("")}
+                onClick={() => {
+                  committedSearchRef.current = "";
+                  setDraftSearchQuery("");
+                  setSearchQuery("");
+                }}
                 style={{
                   background: "transparent",
                   border: "none",

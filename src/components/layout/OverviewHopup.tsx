@@ -1,13 +1,15 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { startTransition, useEffect, useMemo, useState } from "react";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
 import { flattenTabTree, isGroupTab } from "@/services/snapshotParser";
-import { isTabEligibleForRules, previewRulesOnTabs } from "@/services/ruleEngine";
-import { clusterSnapshotTabs } from "@/services/tabClusterEngine";
 import { summarizeTabTags } from "@/services/aiTaggingService";
-import { compareSnapshotsBaseline } from "@/services/snapshotDataService";
+import {
+  EMPTY_OVERVIEW_HEAVY,
+  computeOverviewHeavyAnalytics,
+  type OverviewHeavyAnalytics,
+} from "@/services/overviewAnalyticsCache";
 import { extractDomain, isExemptUrl } from "@/utils/urlHelper";
 import { shouldHandleRowKeyActivation } from "@/utils/a11y";
 import { Dialog } from "@/components/ui/dialog";
@@ -56,11 +58,50 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
   const { rulesSettings, setActivePage, exemptPinned, exemptInternalPages } = useConfigStore();
   const rules = rulesSettings?.rules || [];
   const [activeTab, setActiveTab] = useState<OverviewTab>("overview");
+  const [heavyAnalytics, setHeavyAnalytics] = useState<OverviewHeavyAnalytics | null>(null);
+  const [heavyPending, setHeavyPending] = useState(false);
 
-  const analytics = useMemo(() => {
+  const allTabs = useMemo(
+    () => (isOpen && rawSnapshot ? flattenTabTree(rootNodes) : []),
+    [isOpen, rawSnapshot, rootNodes]
+  );
+
+  // PFM(19): 聚类、规则预演与基线 diff 可能很重，延后到首帧之后并缓存结果，避免打开弹窗阻塞主线程
+  useEffect(() => {
+    if (!isOpen || !rawSnapshot) {
+      setHeavyAnalytics(null);
+      setHeavyPending(false);
+      return;
+    }
+    let cancelled = false;
+    setHeavyPending(true);
+    const timer = setTimeout(() => {
+      if (cancelled) return;
+      const next = computeOverviewHeavyAnalytics({
+        rawSnapshot,
+        initialSnapshot,
+        activeWindowId,
+        rootNodes,
+        tabs: flattenTabTree(rootNodes),
+        rules,
+        exemptPinned,
+        exemptInternalPages,
+      });
+      if (cancelled) return;
+      startTransition(() => {
+        setHeavyAnalytics(next);
+        setHeavyPending(false);
+      });
+    }, 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isOpen, rawSnapshot, initialSnapshot, activeWindowId, rootNodes, rules, exemptPinned, exemptInternalPages]);
+
+  const lightAnalytics = useMemo(() => {
     if (!isOpen || !rawSnapshot) return null;
 
-    const allTabs = flattenTabTree(rootNodes);
     const panels = rawSnapshot.panels || {};
     const panelEntriesList = Object.values(panels) as any[];
 
@@ -147,35 +188,6 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
         };
       });
 
-    const clusterReport = clusterSnapshotTabs(allTabs, panels, "balanced");
-
-    const ruleStatsMap = previewRulesOnTabs(allTabs, rules, { exemptPinned, exemptInternalPages });
-    let ruleMatchedTotal = 0;
-    const ruleHits = rules
-      .map((r) => {
-        const st = ruleStatsMap.get(r.id);
-        const hits = st?.effectiveHits || 0;
-        const shadowed = st?.shadowedHits || 0;
-        ruleMatchedTotal += hits;
-        return {
-          id: r.id,
-          name: r.name,
-          color: r.color,
-          enabled: r.enabled,
-          hits,
-          shadowed,
-        };
-      })
-      .filter((r) => r.hits > 0 || r.shadowed > 0)
-      .sort((a, b) => b.hits - a.hits);
-
-    const ruleEligibleCount = allTabs.filter((t) =>
-      isTabEligibleForRules(t, { exemptPinned, exemptInternalPages })
-    ).length;
-    const ruleCoveragePct =
-      ruleEligibleCount > 0 ? Math.min(100, Math.round((ruleMatchedTotal / ruleEligibleCount) * 100)) : 0;
-    const unmatchedRuleCount = Math.max(0, ruleEligibleCount - ruleMatchedTotal);
-
     // Top 5 largest subtrees
     const countDescendants = (node: typeof rootNodes[number]): number => {
       if (!node.children || node.children.length === 0) return 0;
@@ -197,15 +209,6 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
     const taggedTabCount = Object.keys(aiTabTags || {}).length;
     const aiTagSummary = summarizeTabTags(aiTabTags || {});
 
-    // Baseline diff & health score
-    const baselineDiff = compareSnapshotsBaseline(initialSnapshot, rawSnapshot, activeWindowId);
-    const dupRatio = allTabs.length > 0 ? duplicateTabCount / allTabs.length : 0;
-    const unmatchedRatio = ruleEligibleCount > 0 ? unmatchedRuleCount / ruleEligibleCount : 0;
-    const healthScore = Math.max(
-      25,
-      Math.round(100 - dupRatio * 35 - unmatchedRatio * 25 - Math.min(15, emptyPanels.length * 3))
-    );
-
     return {
       totalTabs: allTabs.length,
       panelCount: panelEntriesList.length,
@@ -217,19 +220,31 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
       panelRows,
       topDomains,
       containerRows,
-      clusterReport,
-      ruleMatchedTotal,
-      ruleEligibleCount,
-      ruleCoveragePct,
-      unmatchedRuleCount,
-      ruleHits,
       topSubtrees,
       taggedTabCount,
       aiTagSummary,
-      baselineDiff,
+    };
+  }, [isOpen, rawSnapshot, allTabs, duplicateUrls, aiTabTags]);
+
+  const analytics = useMemo(() => {
+    if (!lightAnalytics) return null;
+    const heavy = heavyAnalytics ?? EMPTY_OVERVIEW_HEAVY;
+    const dupRatio =
+      lightAnalytics.totalTabs > 0 ? lightAnalytics.duplicateTabCount / lightAnalytics.totalTabs : 0;
+    const unmatchedRatio =
+      heavy.ruleEligibleCount > 0 ? heavy.unmatchedRuleCount / heavy.ruleEligibleCount : 0;
+    const healthScore = Math.max(
+      25,
+      Math.round(
+        100 - dupRatio * 35 - unmatchedRatio * 25 - Math.min(15, lightAnalytics.emptyPanels.length * 3)
+      )
+    );
+    return {
+      ...lightAnalytics,
+      ...heavy,
       healthScore,
     };
-  }, [isOpen, rawSnapshot, initialSnapshot, activeWindowId, rootNodes, duplicateUrls, rules, aiTabTags, exemptPinned, exemptInternalPages]);
+  }, [lightAnalytics, heavyAnalytics]);
 
   if (!isOpen) return null;
 
@@ -330,6 +345,11 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
               <Badge variant="subtle" size="sm" style={{ fontSize: "0.68rem" }}>
                 {analytics.totalTabs} 标签 · {analytics.panelCount} 面板
               </Badge>
+              {heavyPending && (
+                <span role="status" style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
+                  正在计算聚类与规则预演…
+                </span>
+              )}
             </div>
 
             <Dialog.CloseTrigger asChild>

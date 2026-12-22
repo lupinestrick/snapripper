@@ -45,40 +45,403 @@ export const DEFAULT_DOMAIN_MERGE_CONFIG: DomainMergeConfig = {
   minThreshold: 2,
 };
 
+/**
+ * Common country-code second-level suffixes (public suffix list subset).
+ * Keep this list explicit: unrecognized multi-level ccTLDs fall back to the
+ * full hostname rather than merging unrelated sites under `co.xx`.
+ */
 const MULTI_PART_TLDS = new Set([
   "com.cn",
   "net.cn",
   "org.cn",
   "edu.cn",
   "gov.cn",
+  "ac.cn",
   "co.jp",
   "ac.jp",
   "ne.jp",
   "go.jp",
+  "or.jp",
   "co.uk",
   "org.uk",
   "me.uk",
   "ltd.uk",
+  "plc.uk",
+  "net.uk",
+  "ac.uk",
+  "gov.uk",
   "com.tw",
   "org.tw",
+  "net.tw",
+  "edu.tw",
+  "gov.tw",
   "idv.tw",
   "com.hk",
   "org.hk",
+  "net.hk",
   "edu.hk",
+  "gov.hk",
+  "idv.hk",
+  "com.mo",
+  "org.mo",
+  "edu.mo",
+  "gov.mo",
   "co.nz",
   "net.nz",
   "org.nz",
+  "govt.nz",
+  "ac.nz",
+  "geek.nz",
+  "gen.nz",
+  "kiwi.nz",
+  "school.nz",
   "co.kr",
   "ne.kr",
   "re.kr",
+  "or.kr",
+  "pe.kr",
+  "go.kr",
+  "ac.kr",
   "com.au",
   "net.au",
   "org.au",
+  "edu.au",
+  "gov.au",
+  "asn.au",
+  "id.au",
   "com.br",
   "net.br",
+  "org.br",
+  "edu.br",
+  "gov.br",
+  "art.br",
+  "blog.br",
   "com.sg",
+  "org.sg",
+  "net.sg",
   "edu.sg",
+  "gov.sg",
+  "per.sg",
+  "co.in",
+  "net.in",
+  "org.in",
+  "firm.in",
+  "gen.in",
+  "ind.in",
+  "ac.in",
+  "edu.in",
+  "gov.in",
+  "res.in",
+  "nic.in",
+  "com.mx",
+  "org.mx",
+  "net.mx",
+  "gob.mx",
+  "edu.mx",
+  "com.tr",
+  "org.tr",
+  "net.tr",
+  "edu.tr",
+  "gov.tr",
+  "gen.tr",
+  "biz.tr",
+  "info.tr",
+  "av.tr",
+  "bbs.tr",
+  "bel.tr",
+  "k12.tr",
+  "co.za",
+  "org.za",
+  "net.za",
+  "gov.za",
+  "ac.za",
+  "edu.za",
+  "web.za",
+  "com.vn",
+  "net.vn",
+  "org.vn",
+  "edu.vn",
+  "gov.vn",
+  "info.vn",
+  "biz.vn",
+  "co.id",
+  "or.id",
+  "ac.id",
+  "go.id",
+  "web.id",
+  "my.id",
+  "biz.id",
+  "sch.id",
+  "co.th",
+  "or.th",
+  "ac.th",
+  "go.th",
+  "in.th",
+  "mi.th",
+  "net.th",
+  "com.ph",
+  "org.ph",
+  "net.ph",
+  "edu.ph",
+  "gov.ph",
+  "com.my",
+  "net.my",
+  "org.my",
+  "edu.my",
+  "gov.my",
+  "com.ar",
+  "org.ar",
+  "net.ar",
+  "edu.ar",
+  "gob.ar",
+  "com.co",
+  "org.co",
+  "net.co",
+  "edu.co",
+  "gov.co",
+  "com.pe",
+  "org.pe",
+  "net.pe",
+  "edu.pe",
+  "gob.pe",
+  "com.uy",
+  "org.uy",
+  "net.uy",
+  "edu.uy",
+  "gub.uy",
+  "com.ve",
+  "org.ve",
+  "net.ve",
+  "edu.ve",
+  "gob.ve",
+  "com.ec",
+  "org.ec",
+  "net.ec",
+  "edu.ec",
+  "gob.ec",
+  "com.gt",
+  "org.gt",
+  "net.gt",
+  "edu.gt",
+  "gob.gt",
+  "com.cr",
+  "co.cr",
+  "or.cr",
+  "ac.cr",
+  "go.cr",
+  "ed.cr",
+  "com.pa",
+  "org.pa",
+  "net.pa",
+  "edu.pa",
+  "gob.pa",
+  "com.do",
+  "org.do",
+  "net.do",
+  "edu.do",
+  "gob.do",
+  "com.pr",
+  "org.pr",
+  "net.pr",
+  "edu.pr",
+  "gov.pr",
+  "com.sv",
+  "org.sv",
+  "edu.sv",
+  "gob.sv",
+  "com.hn",
+  "org.hn",
+  "net.hn",
+  "edu.hn",
+  "gob.hn",
+  "com.ni",
+  "org.ni",
+  "net.ni",
+  "edu.ni",
+  "gob.ni",
+  "co.il",
+  "org.il",
+  "ac.il",
+  "gov.il",
+  "muni.il",
+  "idf.il",
+  "com.ua",
+  "org.ua",
+  "net.ua",
+  "edu.ua",
+  "gov.ua",
+  "in.ua",
+  "kiev.ua",
+  "com.ru",
+  "org.ru",
+  "net.ru",
+  "pp.ru",
+  "com.pl",
+  "org.pl",
+  "net.pl",
+  "edu.pl",
+  "gov.pl",
+  "info.pl",
+  "biz.pl",
+  "co.it",
+  "com.es",
+  "nom.es",
+  "org.es",
+  "gob.es",
+  "edu.es",
+  "com.fr",
+  "asso.fr",
+  "nom.fr",
+  "prd.fr",
+  "tm.fr",
+  "co.at",
+  "or.at",
+  "ac.at",
+  "gv.at",
+  "com.pt",
+  "org.pt",
+  "edu.pt",
+  "gov.pt",
+  "com.eg",
+  "org.eg",
+  "net.eg",
+  "edu.eg",
+  "gov.eg",
+  "com.sa",
+  "org.sa",
+  "net.sa",
+  "edu.sa",
+  "gov.sa",
+  "com.ae",
+  "org.ae",
+  "net.ae",
+  "ac.ae",
+  "gov.ae",
+  "co.ke",
+  "or.ke",
+  "ac.ke",
+  "go.ke",
+  "com.ng",
+  "org.ng",
+  "net.ng",
+  "edu.ng",
+  "gov.ng",
+  "co.zw",
+  "org.zw",
+  "ac.zw",
+  "co.bw",
+  "co.tz",
+  "co.ug",
+  "co.ma",
+  "org.ma",
+  "net.ma",
+  "gov.ma",
+  "com.gh",
+  "com.et",
+  "com.pk",
+  "org.pk",
+  "net.pk",
+  "edu.pk",
+  "gov.pk",
+  "com.bd",
+  "org.bd",
+  "net.bd",
+  "edu.bd",
+  "gov.bd",
+  "com.lk",
+  "org.lk",
+  "net.lk",
+  "edu.lk",
+  "gov.lk",
+  "com.np",
+  "org.np",
+  "com.mm",
+  "com.kh",
+  "com.la",
 ]);
+
+/**
+ * Well-known private suffixes where each subdomain belongs to a different
+ * tenant (github.io, netlify.app, ...). Treated like a multi-part suffix so
+ * `user.github.io` stays its own registrable domain.
+ */
+const PRIVATE_SUFFIXES = new Set([
+  "github.io",
+  "gitlab.io",
+  "bitbucket.io",
+  "pages.dev",
+  "workers.dev",
+  "netlify.app",
+  "vercel.app",
+  "herokuapp.com",
+  "appspot.com",
+  "blogspot.com",
+  "firebaseapp.com",
+  "web.app",
+  "onrender.com",
+  "fly.dev",
+  "surge.sh",
+  "neocities.org",
+  "wordpress.com",
+  "tumblr.com",
+  "azurewebsites.net",
+  "cloudfront.net",
+  "amazonaws.com",
+]);
+
+interface ResolvedHostname {
+  suffix: string;
+  registrable: string;
+  keywordRoot: string;
+  /** True when the suffix is unknown and we keep the full hostname. */
+  conservative: boolean;
+}
+
+function resolveHostname(hostname: string): ResolvedHostname {
+  const parts = hostname.split(".").filter(Boolean);
+  if (parts.length <= 1) {
+    return {
+      suffix: hostname,
+      registrable: hostname,
+      keywordRoot: parts[0] || hostname,
+      conservative: false,
+    };
+  }
+  if (parts.length === 2) {
+    return {
+      suffix: parts[1],
+      registrable: hostname,
+      keywordRoot: parts[0],
+      conservative: false,
+    };
+  }
+
+  const lastTwo = parts.slice(-2).join(".");
+  const lastLabel = parts[parts.length - 1];
+  const knownMultiPart = MULTI_PART_TLDS.has(lastTwo) || PRIVATE_SUFFIXES.has(lastTwo);
+
+  if (!knownMultiPart && lastLabel.length === 2) {
+    // Unknown multi-level ccTLD (e.g. a.unknown.zz): keeping the full hostname
+    // is conservative and prevents unrelated hosts from collapsing into `xx.yy`.
+    return {
+      suffix: hostname,
+      registrable: hostname,
+      keywordRoot: hostname,
+      conservative: true,
+    };
+  }
+
+  const suffixLength = knownMultiPart ? 2 : 1;
+  const suffix = knownMultiPart ? lastTwo : lastLabel;
+  const registrable = parts.slice(-(suffixLength + 1)).join(".");
+  const keywordRoot = parts[parts.length - (suffixLength + 1)] || parts[0];
+  return {
+    suffix,
+    registrable,
+    keywordRoot,
+    conservative: false,
+  };
+}
 
 export function extractDomainByMode(
   rawUrl: string,
@@ -98,26 +461,13 @@ export function extractDomainByMode(
     }
 
     if (mode === "suffix") {
-      const parts = hostname.split(".");
-      if (parts.length <= 2) return hostname;
-      const lastTwo = parts.slice(-2).join(".");
-      if (MULTI_PART_TLDS.has(lastTwo)) {
-        return parts.slice(-3).join(".");
-      }
-      return lastTwo;
+      return resolveHostname(hostname).registrable;
     }
 
     if (mode === "keyword") {
-      const parts = hostname.split(".");
-      let rootPart = parts[0];
-      if (parts.length > 2) {
-        const lastTwo = parts.slice(-2).join(".");
-        if (MULTI_PART_TLDS.has(lastTwo)) {
-          rootPart = parts[parts.length - 3] || parts[0];
-        } else {
-          rootPart = parts[parts.length - 2] || parts[0];
-        }
-      }
+      const resolved = resolveHostname(hostname);
+      if (resolved.conservative) return resolved.keywordRoot;
+      const rootPart = resolved.keywordRoot;
       return rootPart ? rootPart.charAt(0).toUpperCase() + rootPart.slice(1) : hostname;
     }
 

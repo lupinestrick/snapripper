@@ -539,8 +539,14 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
         ))}
       </div>
 
-      {/* Bottom Row: AI Extensions + Quick Pipeline (symmetric, zero orphans) */}
-      <div className="sr-grid-balanced" style={{ gap: "0.75rem" }}>
+      {/* Bottom Row: AI Extensions + Quick Pipeline (adaptive columns, no orphan column) */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
+          gap: "0.75rem",
+        }}
+      >
         {aiCards.map((item) => (
           <button
             key={item.key}

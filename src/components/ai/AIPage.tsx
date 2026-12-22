@@ -66,6 +66,7 @@ import {
   ThinkingTrace,
   CategorySkeletonItem,
   SchemeOutline,
+  applyGranularityPreset,
   matchClusterPolicyPreset,
   normalizeClusterPolicy,
 } from "@/types/ai";
@@ -495,7 +496,7 @@ export function AIPage() {
     matchedClusterPreset === "custom" ? "balanced" : matchedClusterPreset;
   const isCustomClusterPolicy = matchedClusterPreset === "custom";
   const setGranularity = (g: ClusterGranularity) => {
-    setUISettings({ clusterPolicy: { ...CLUSTER_POLICY_PRESETS[g] } });
+    setUISettings({ clusterPolicy: applyGranularityPreset(clusterPolicy, g) });
   };
   const setClusterPolicy = (next: ClusterPolicy) => {
     setUISettings({ clusterPolicy: normalizeClusterPolicy(next) });
