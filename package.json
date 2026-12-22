@@ -7,7 +7,9 @@
     "dev": "next dev",
     "build": "panda codegen && next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "tsx tests/runAll.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@ark-ui/react": "^4.4.0",
@@ -27,6 +29,7 @@
     "@types/node": "^22.13.4",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
+    "tsx": "^4.23.16",
     "typescript": "^5.7.3"
   }
 }
