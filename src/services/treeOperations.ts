@@ -1,6 +1,23 @@
 import { SideberyTab, TabTreeNode, SideberyPanel, SideberyContainer } from "@/types/sidebery";
 import { cleanUrlForAI, isExemptUrl } from "@/utils/urlHelper";
 import { createIdAllocator } from "@/utils/idAllocator";
+import { isGroupTab } from "./snapshotParser";
+
+/** Canonical URL form used by every duplicate-detection entry point. */
+export function normalizeUrlForDedup(url: string | undefined | null): string {
+  return (url || "").replace(/#.*$/, "").trim();
+}
+
+/** Single source of truth for whether a tab may be deduplicated at all. */
+export function isDeduplicableTab(
+  tab: Pick<SideberyTab, "url" | "pinned"> & Partial<Pick<SideberyTab, "isGroup">>
+): boolean {
+  if (tab.pinned) return false;
+  if (tab.isGroup || isGroupTab(tab)) return false;
+  const normalized = normalizeUrlForDedup(tab.url);
+  if (!normalized) return false;
+  return !isExemptUrl(normalized, tab.pinned);
+}
 
 function collectTreeIds(nodes: TabTreeNode[]): string[] {
   const ids: string[] = [];
@@ -91,7 +108,12 @@ export function buildTreeFilterPredicate(
     if (options?.panelId && tab.panelId !== options.panelId) return false;
     if (options?.showOnlyPinned && !tab.pinned) return false;
     if (options?.showOnlyDuplicates && options.duplicateUrls) {
-      if (!options.duplicateUrls.has(tab.url)) return false;
+      if (
+        !isDeduplicableTab(tab) ||
+        !options.duplicateUrls.has(normalizeUrlForDedup(tab.url))
+      ) {
+        return false;
+      }
     }
     if (options?.tabPredicate && !options.tabPredicate(tab)) return false;
 
@@ -196,8 +218,9 @@ export function filterTreeWithMatchCount(
 export function getDuplicateUrlSet(tabs: SideberyTab[]): Set<string> {
   const urlCount = new Map<string, number>();
   for (const tab of tabs) {
-    if (!tab.url || tab.url.startsWith("about:")) continue;
-    urlCount.set(tab.url, (urlCount.get(tab.url) || 0) + 1);
+    if (!isDeduplicableTab(tab)) continue;
+    const normalized = normalizeUrlForDedup(tab.url);
+    urlCount.set(normalized, (urlCount.get(normalized) || 0) + 1);
   }
 
   const duplicates = new Set<string>();
@@ -323,7 +346,6 @@ export function reorganizeTreeIntoCategories(
     options?.allocateHeaderId?.() ??
     (group ? allocateId("group_cat") : allocateId(prefix));
 
-  const preservedNodes: TabTreeNode[] = [];
   const categorizedBuckets = new Map<string, TabTreeNode[]>();
 
   // Category names are used as bucket keys and classificationMap values. Two
@@ -332,19 +354,45 @@ export function reorganizeTreeIntoCategories(
   const uniqueCategoryNames = Array.from(new Set(categoryNames));
   uniqueCategoryNames.forEach((cat) => categorizedBuckets.set(cat, []));
   const uncategorizedBucket: TabTreeNode[] = [];
+  const preserveIds = options?.preserveTabIds;
 
-  for (const node of rootNodes) {
+  const isSelfPreserved = (node: TabTreeNode): boolean =>
+    !!node.isPinned ||
+    (!!node.isExempt && !node.isGroup && !node.isCategoryHeader) ||
+    !!preserveIds?.has(node.id);
+
+  /**
+   * Split a root node around preserveTabIds. A preserved node keeps its whole
+   * subtree; a container with preserved descendants keeps only the branches
+   * that hit preserveTabIds, extracting the rest for normal categorization.
+   */
+  function splitPreserved(node: TabTreeNode): {
+    preserved?: TabTreeNode;
+    extracted: TabTreeNode[];
+  } {
+    if (isSelfPreserved(node)) return { preserved: node, extracted: [] };
+
     const subtreeIds = collectTreeIds([node]);
-    const isPreserved =
-      node.isPinned ||
-      (node.isExempt && !node.isGroup && !node.isCategoryHeader) ||
-      subtreeIds.some((id) => options?.preserveTabIds?.has(id));
+    const hasPreservedDescendant = subtreeIds.some(
+      (id) => id !== node.id && preserveIds?.has(id)
+    );
+    if (!hasPreservedDescendant) return { extracted: [node] };
 
-    if (isPreserved) {
-      preservedNodes.push(node);
-      continue;
+    const preservedChildren: TabTreeNode[] = [];
+    const extracted: TabTreeNode[] = [];
+    for (const child of node.children) {
+      const result = splitPreserved(child);
+      if (result.preserved) preservedChildren.push(result.preserved);
+      extracted.push(...result.extracted);
     }
+    if (preservedChildren.length === 0) return { extracted: [node] };
+    return {
+      preserved: { ...node, children: preservedChildren },
+      extracted,
+    };
+  }
 
+  function classifyNode(node: TabTreeNode): string | null {
     let assignedCategory = classificationMap.get(node.id);
 
     // A group / subtree root may not carry its own classification entry even
@@ -355,7 +403,7 @@ export function reorganizeTreeIntoCategories(
       !assignedCategory &&
       (node.isGroup || node.isCategoryHeader || node.children.length > 0)
     ) {
-      const descendantCategories = subtreeIds
+      const descendantCategories = collectTreeIds([node])
         .filter((id) => id !== node.id)
         .map((id) => classificationMap.get(id))
         .filter((cat): cat is string => Boolean(cat));
@@ -366,13 +414,47 @@ export function reorganizeTreeIntoCategories(
     }
 
     if (assignedCategory && categorizedBuckets.has(assignedCategory)) {
-      categorizedBuckets.get(assignedCategory)!.push(node);
+      return assignedCategory;
+    }
+    return null;
+  }
+
+  type TreeSlot =
+    | { type: "preserved"; node: TabTreeNode }
+    | { type: "category"; key: string }
+    | { type: "uncategorized" };
+
+  const slots: TreeSlot[] = [];
+  const emittedCategories = new Set<string>();
+  let uncategorizedEmitted = false;
+
+  const addToCategory = (node: TabTreeNode, categoryKey: string | null) => {
+    if (categoryKey) {
+      categorizedBuckets.get(categoryKey)!.push(node);
+      if (!emittedCategories.has(categoryKey)) {
+        emittedCategories.add(categoryKey);
+        slots.push({ type: "category", key: categoryKey });
+      }
     } else {
       uncategorizedBucket.push(node);
+      if (!uncategorizedEmitted) {
+        uncategorizedEmitted = true;
+        slots.push({ type: "uncategorized" });
+      }
+    }
+  };
+
+  for (const node of rootNodes) {
+    const split = splitPreserved(node);
+    if (split.preserved) {
+      slots.push({ type: "preserved", node: split.preserved });
+    }
+    for (const extracted of split.extracted) {
+      addToCategory(extracted, classifyNode(extracted));
     }
   }
 
-  const finalTree: TabTreeNode[] = [...preservedNodes];
+  const finalTree: TabTreeNode[] = [];
 
   const buildCategoryHeader = (
     catName: string,
@@ -411,10 +493,10 @@ export function reorganizeTreeIntoCategories(
     };
   };
 
-  for (const key of uniqueCategoryNames) {
+  const emitCategoryHeaders = (key: string) => {
     const catName = options?.categoryLabels?.get(key) ?? key;
     const bucket = categorizedBuckets.get(key) || [];
-    if (bucket.length === 0) continue;
+    if (bucket.length === 0) return;
 
     const meta = options?.categoryMeta?.get(key);
     const group = meta?.createGroup ?? isGroup;
@@ -451,27 +533,36 @@ export function reorganizeTreeIntoCategories(
         );
       }
     }
-  }
+  };
 
-  if (uncategorizedBucket.length > 0) {
-    const headerId = allocateHeader("cat_uncat", false);
-    const uncatPanelId = options?.targetPanelId || uncategorizedBucket[0]?.tab.panelId || "main";
-    finalTree.push({
-      id: headerId,
-      tab: {
+  for (const slot of slots) {
+    if (slot.type === "preserved") {
+      finalTree.push(slot.node);
+    } else if (slot.type === "category") {
+      emitCategoryHeaders(slot.key);
+    } else {
+      const headerId = allocateHeader("cat_uncat", false);
+      const uncatPanelId =
+        options?.targetPanelId || uncategorizedBucket[0]?.tab.panelId || "main";
+      finalTree.push({
         id: headerId,
-        panelId: uncatPanelId,
-        parentId: -1,
-        lvl: 0,
-        title: `📁 [未分类] (${uncategorizedBucket.length})`,
-        url: "about:blank#category=uncategorized",
-        folded: false,
-      },
-      depth: 0,
-      isCategoryHeader: true,
-      categoryName: "未分类",
-      children: uncategorizedBucket,
-    });
+        tab: {
+          id: headerId,
+          panelId: uncatPanelId,
+          parentId: -1,
+          lvl: 0,
+          title: `📁 [未分类] (${uncategorizedBucket.length})`,
+          url: "about:blank#category=uncategorized",
+          folded: false,
+        },
+        depth: 0,
+        isCategoryHeader: true,
+        categoryName: "未分类",
+        children: uncategorizedBucket.map((child) =>
+          reparentSubtree(child, uncatPanelId, headerId, 1)
+        ),
+      });
+    }
   }
 
   return finalTree;
@@ -480,11 +571,20 @@ export function reorganizeTreeIntoCategories(
 export function reorganizeTabsIntoPanels(
   tabs: SideberyTab[],
   classificationMap: Map<string, string>,
-  categories: { id: string; name: string; panelName?: string }[],
+  categories: { id: string; name: string; panelName?: string; color?: string }[],
   existingPanels: Record<string, SideberyPanel> = {}
 ): { tabs: SideberyTab[]; panels: Record<string, SideberyPanel> } {
   const panels: Record<string, SideberyPanel> = { ...existingPanels };
   const catToPanelId = new Map<string, string>();
+
+  // Duplicate category names must resolve to a single panel.
+  const uniqueCategories: typeof categories = [];
+  const seenCategoryNames = new Set<string>();
+  for (const cat of categories) {
+    if (!cat || seenCategoryNames.has(cat.name)) continue;
+    seenCategoryNames.add(cat.name);
+    uniqueCategories.push(cat);
+  }
 
   // Only create target panels for categories that actually receive >= 1 movable tab
   const usedCatNames = new Set<string>();
@@ -494,54 +594,135 @@ export function reorganizeTabsIntoPanels(
     if (catName) usedCatNames.add(catName);
   }
 
-  categories.forEach((cat, index) => {
-    if (!usedCatNames.has(cat.name)) return;
-    const panelId = `panel_cat_${index + 1}`;
-    catToPanelId.set(cat.name, panelId);
-    if (!panels[panelId]) {
+  const findPanelIdByName = (name: string): string | undefined => {
+    for (const [id, panel] of Object.entries(panels)) {
+      if (panel?.name === name) return id;
+    }
+    return undefined;
+  };
+
+  const allocatePanelId = (): string => {
+    let n = 1;
+    while (panels[`panel_cat_${n}`]) n++;
+    return `panel_cat_${n}`;
+  };
+
+  for (const cat of uniqueCategories) {
+    if (!usedCatNames.has(cat.name)) continue;
+    const desiredName = cat.panelName || cat.name;
+    let panelId = findPanelIdByName(desiredName) ?? findPanelIdByName(cat.name);
+    if (!panelId) {
+      panelId = allocatePanelId();
       panels[panelId] = {
         id: panelId,
-        name: cat.panelName || cat.name,
-        color: "toolbar",
+        name: desiredName,
+        color: cat.color || "toolbar",
+      };
+    } else {
+      const existing = panels[panelId];
+      panels[panelId] = {
+        ...existing,
+        name: desiredName,
+        color: cat.color || existing.color || "toolbar",
       };
     }
-  });
+    catToPanelId.set(cat.name, panelId);
+  }
 
-  const finalPanelByTabId = new Map<string, string>();
   const movedTabs = tabs.map((tab) => {
     if (tab.pinned || tab.url?.startsWith("about:")) {
-      finalPanelByTabId.set(String(tab.id), tab.panelId || "main");
       return tab;
     }
     const catName = classificationMap.get(String(tab.id));
     if (catName && catToPanelId.has(catName)) {
       const targetPanelId = catToPanelId.get(catName)!;
-      finalPanelByTabId.set(String(tab.id), targetPanelId);
       return {
         ...tab,
         panelId: targetPanelId,
       };
     }
-    finalPanelByTabId.set(String(tab.id), tab.panelId || "main");
     return tab;
   });
 
-  // Prevent dangling cross-panel parentId links after moving tabs across panels
+  // Prevent dangling cross-panel parentId links after moving tabs across panels.
+  // Then rebuild every node's lvl from the resolved parent chain so descendants
+  // of promoted tabs keep a consistent hierarchy depth.
+  const movedById = new Map<string, SideberyTab>();
+  for (const tab of movedTabs) movedById.set(String(tab.id), tab);
+
+  const resolvedParent = new Map<string, string | null>();
+  for (const tab of movedTabs) {
+    const id = String(tab.id);
+    const rawParent = tab.parentId;
+    if (rawParent === undefined || rawParent === null || rawParent === -1 || rawParent === "-1") {
+      resolvedParent.set(id, null);
+      continue;
+    }
+    const parentKey = String(rawParent);
+    const parentTab = movedById.get(parentKey);
+    const samePanel =
+      !!parentTab &&
+      parentKey !== id &&
+      (parentTab.panelId || "main") === (tab.panelId || "main");
+    resolvedParent.set(id, samePanel ? parentKey : null);
+  }
+
+  // Break any parent cycles introduced by malformed input.
+  const visitState = new Map<string, 1 | 2>();
+  for (const tab of movedTabs) {
+    const start = String(tab.id);
+    if (visitState.get(start) === 2) continue;
+    const path: string[] = [];
+    let cursor: string | null = start;
+    while (cursor && visitState.get(cursor) !== 2) {
+      if (visitState.get(cursor) === 1) {
+        const cycleStart = path.indexOf(cursor);
+        for (let i = cycleStart; i < path.length; i++) {
+          resolvedParent.set(path[i], null);
+        }
+        break;
+      }
+      visitState.set(cursor, 1);
+      path.push(cursor);
+      cursor = resolvedParent.get(cursor) ?? null;
+    }
+    for (const id of path) visitState.set(id, 2);
+  }
+
+  const depthById = new Map<string, number>();
+  const getDepth = (id: string): number => {
+    const cached = depthById.get(id);
+    if (cached !== undefined) return cached;
+    const parentKey = resolvedParent.get(id) ?? null;
+    const depth = parentKey ? getDepth(parentKey) + 1 : 0;
+    depthById.set(id, depth);
+    return depth;
+  };
+
   const updatedTabs = movedTabs.map((tab) => {
-    const curPanel = tab.panelId || "main";
-    if (tab.parentId === undefined || tab.parentId === -1) {
-      return tab.lvl ? { ...tab, lvl: 0 } : tab;
+    const id = String(tab.id);
+    const parentKey = resolvedParent.get(id) ?? null;
+    const nextParentId: number | string = parentKey
+      ? movedById.get(parentKey)!.id
+      : -1;
+    const nextLvl = getDepth(id);
+    if (tab.parentId === nextParentId && (tab.lvl ?? 0) === nextLvl) {
+      return tab;
     }
-    const parentPanel = finalPanelByTabId.get(String(tab.parentId));
-    if (!parentPanel || parentPanel !== curPanel) {
-      return {
-        ...tab,
-        parentId: -1,
-        lvl: 0,
-      };
-    }
-    return tab;
+    return {
+      ...tab,
+      parentId: nextParentId,
+      lvl: nextLvl,
+    };
   });
+
+  // Drop synthetic panels that no longer hold any tab.
+  const usedPanelIds = new Set(updatedTabs.map((tab) => tab.panelId || "main"));
+  for (const panelId of Object.keys(panels)) {
+    if (panelId.startsWith("panel_cat_") && !usedPanelIds.has(panelId)) {
+      delete panels[panelId];
+    }
+  }
 
   return { tabs: updatedTabs, panels };
 }
@@ -591,8 +772,8 @@ function collectDedupWinnerIds(
         visit(node.children, depth + 1);
         continue;
       }
-      const normalized = (node.tab.url || "").replace(/#.*$/, "").trim();
-      if (normalized && !isExemptUrl(normalized, node.tab.pinned)) {
+      const normalized = normalizeUrlForDedup(node.tab.url);
+      if (isDeduplicableTab(node.tab)) {
         const existing = winners.get(normalized);
         if (
           !existing ||
@@ -639,8 +820,8 @@ export function deduplicateTreeNodes(
         continue;
       }
 
-      const normalized = (node.tab.url || "").replace(/#.*$/, "").trim();
-      if (!normalized || isExemptUrl(normalized, node.tab.pinned)) {
+      const normalized = normalizeUrlForDedup(node.tab.url);
+      if (!isDeduplicableTab(node.tab)) {
         filtered.push(node);
         continue;
       }
@@ -650,6 +831,9 @@ export function deduplicateTreeNodes(
         : seenUrls.has(normalized);
       if (isDuplicate) {
         removedCount += 1;
+        // Keep unique descendants by promoting them to the current level.
+        const promotedChildren = processList(node.children);
+        filtered.push(...promotedChildren);
         continue;
       }
 

@@ -1,6 +1,25 @@
 import { SideberyPanel, SideberySnapshot, SideberyTab, TabTreeNode } from "@/types/sidebery";
 import { buildTabTree, flattenTabTree, isGroupTab } from "./snapshotParser";
 import { isExemptUrl } from "@/utils/urlHelper";
+import {
+  isDeduplicableTab,
+  normalizeUrlForDedup,
+} from "./treeOperations";
+
+/** Count UTF-8 bytes of an already-serialized JSON string without creating a Blob. */
+export function estimateSerializedBytes(serializedJson: string): number {
+  if (!serializedJson) return 0;
+  if (typeof TextEncoder !== "undefined") {
+    return new TextEncoder().encode(serializedJson).length;
+  }
+  return serializedJson.length;
+}
+
+/** Estimate compact JSON UTF-8 size without pretty-printing or Blob allocation. */
+export function estimateJsonBytes(value: unknown): number {
+  const json = JSON.stringify(value);
+  return json ? estimateSerializedBytes(json) : 0;
+}
 
 export interface SnapshotPanelStat {
   id: string;
@@ -84,7 +103,7 @@ export function computeSnapshotComposition(
       continue;
     }
 
-    if (tab.url && duplicateUrls.has(tab.url)) {
+    if (tab.url && duplicateUrls.has(normalizeUrlForDedup(tab.url))) {
       duplicateTabCount++;
       continue;
     }
@@ -160,7 +179,7 @@ export function computeSnapshotHealth(
   let groupCount = 0;
   let duplicateTabCount = 0;
   let effectiveTabs = 0;
-  const seenNormalizedUrls = new Set<string>();
+  const seenNormalizedUrls = new Map<string, number>();
 
   for (const tab of windowTabs) {
     const pId = tab.panelId || "main";
@@ -177,14 +196,21 @@ export function computeSnapshotHealth(
       exemptInternalCount++;
     } else {
       effectiveTabs++;
-      const normUrl = (tab.url || "").replace(/#.*$/, "").trim();
-      if (normUrl) {
-        if (seenNormalizedUrls.has(normUrl) || duplicateUrls.has(tab.url)) {
-          duplicateTabCount++;
-        } else {
-          seenNormalizedUrls.add(normUrl);
-        }
+      if (isDeduplicableTab(tab)) {
+        const normUrl = normalizeUrlForDedup(tab.url);
+        seenNormalizedUrls.set(normUrl, (seenNormalizedUrls.get(normUrl) || 0) + 1);
       }
+    }
+  }
+
+  // Same normalization and deduplicable-tab predicate as getDuplicateUrlSet:
+  // every tab whose normalized URL appears more than once (or is known to be
+  // duplicated in the shared set) counts as a duplicate.
+  for (const tab of windowTabs) {
+    if (!isDeduplicableTab(tab)) continue;
+    const normUrl = normalizeUrlForDedup(tab.url);
+    if ((seenNormalizedUrls.get(normUrl) || 0) > 1 || duplicateUrls.has(normUrl)) {
+      duplicateTabCount++;
     }
   }
 
@@ -198,7 +224,7 @@ export function computeSnapshotHealth(
     .sort((a, b) => b.count - a.count);
 
   const emptyPanelCount = panelStats.filter((p) => p.count === 0).length;
-  const estimatedJsonBytes = new Blob([JSON.stringify(snapshot, null, 2)]).size;
+  const estimatedJsonBytes = estimateJsonBytes(snapshot);
 
   return {
     totalTabs,
@@ -324,37 +350,52 @@ export function buildFilteredExportSnapshot(
   }
 ): FilteredExportResult {
   const activeWindowId = options?.activeWindowId || "1";
-  const currentTabs = flattenTabTree(rootNodes);
   const selectedPanels =
     options?.panelIds && options.panelIds.length > 0 ? new Set(options.panelIds) : null;
-
-  let filteredTabs = selectedPanels
-    ? currentTabs.filter((t) => selectedPanels.has(t.panelId || "main"))
-    : currentTabs;
-
+  const dedupUrls = !!options?.dedupUrls;
+  const seenUrls = new Set<string>();
   let removedDuplicateCount = 0;
-  if (options?.dedupUrls) {
-    const seenUrls = new Set<string>();
-    const deduped: SideberyTab[] = [];
-    for (const tab of filteredTabs) {
-      if (isGroupTab(tab) || isExemptUrl(tab.url, tab.pinned)) {
-        deduped.push(tab);
+
+  // Filter on the tree so dropping a parent promotes its children instead of
+  // leaving them behind with a dangling parentId.
+  function filterNodeList(list: TabTreeNode[]): TabTreeNode[] {
+    const result: TabTreeNode[] = [];
+    for (const node of list) {
+      const panelId = node.tab.panelId || "main";
+      if (selectedPanels && !selectedPanels.has(panelId)) {
+        result.push(...filterNodeList(node.children));
         continue;
       }
-      const norm = (tab.url || "").replace(/#.*$/, "").trim();
-      if (!norm) {
-        deduped.push(tab);
-        continue;
+      if (dedupUrls && isDeduplicableTab(node.tab)) {
+        const normalized = normalizeUrlForDedup(node.tab.url);
+        if (seenUrls.has(normalized)) {
+          removedDuplicateCount++;
+          result.push(...filterNodeList(node.children));
+          continue;
+        }
+        seenUrls.add(normalized);
       }
-      if (seenUrls.has(norm)) {
-        removedDuplicateCount++;
-        continue;
-      }
-      seenUrls.add(norm);
-      deduped.push(tab);
+      result.push({
+        ...node,
+        children: filterNodeList(node.children),
+      });
     }
-    filteredTabs = deduped;
+    return result;
   }
+
+  const filteredTree = filterNodeList(rootNodes);
+  const flattenedTabs = flattenTabTree(filteredTree);
+  const remainingIds = new Set(flattenedTabs.map((t) => String(t.id)));
+  const filteredTabs = flattenedTabs.map((tab) => {
+    const parentId = tab.parentId;
+    if (parentId === undefined || parentId === null || parentId === -1 || parentId === "-1") {
+      return tab;
+    }
+    if (!remainingIds.has(String(parentId))) {
+      return { ...tab, parentId: -1, lvl: 0 };
+    }
+    return tab;
+  });
 
   const exportSnapshot: SideberySnapshot = {
     ...baseSnapshot,
