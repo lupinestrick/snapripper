@@ -485,94 +485,45 @@ export function AppSidebar() {
                       const isSessionGenerating = Boolean(generatingAiSessions[session.id]);
                       const isEditing = editingSessionId === session.id;
                       return (
-                        <Button
+                        <div
                           key={session.id}
-                          variant="ghost"
-                          size="xs"
-                          className="sr-sidebar-subitem"
+                          data-session-row={session.id}
                           data-active={isActive ? "true" : "false"}
-                          aria-current={isActive && !isEditing ? "true" : undefined}
-                          aria-pressed={isActive}
-                          aria-label={isEditing ? undefined : session.title}
-                          disabled={isEditing}
-                          onClick={() => {
-                            if (!isEditing) {
-                              selectAiChatSession(session.id);
-                            }
-                          }}
                           style={{
-                            minHeight: 30,
-                            padding: "0.38rem 0.55rem",
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "0.1rem",
                             width: "100%",
-                            justifyContent: "space-between",
-                            textAlign: "left",
-                            cursor: isEditing ? "default" : "pointer",
+                            minHeight: 30,
+                            borderRadius: "0.5rem",
                           }}
                         >
                           {isEditing ? (
-                            <Input
-                              type="text"
-                              autoFocus
-                              value={editingTitleValue}
-                              onClick={(e) => e.stopPropagation()}
-                              onChange={(e) => setEditingTitleValue(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (shouldSubmitOnEnter(e)) {
-                                  renameAiChatSession(session.id, editingTitleValue);
-                                  setEditingSessionId(null);
-                                } else if (e.key === "Escape") {
-                                  setEditingSessionId(null);
-                                }
-                              }}
-                              aria-label="对话名称"
-                              style={{
-                                flex: 1,
-                                minWidth: 0,
-                                padding: "2px 6px",
-                                borderRadius: "4px",
-                                border: "1px solid var(--accent-border)",
-                                backgroundColor: "var(--bg-card)",
-                                fontSize: "0.74rem",
-                              }}
-                            />
-                          ) : (
-                            <span
-                              style={{
-                                flex: 1,
-                                minWidth: 0,
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "0.3rem",
-                              }}
-                              title={session.title}
-                            >
-                              {isSessionGenerating && (
-                                <Loader2
-                                  size={11}
-                                  className="animate-spin"
-                                  style={{ color: "var(--accent)", flexShrink: 0 }}
-                                />
-                              )}
-                              <span
+                            <>
+                              <Input
+                                type="text"
+                                autoFocus
+                                value={editingTitleValue}
+                                onChange={(e) => setEditingTitleValue(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (shouldSubmitOnEnter(e)) {
+                                    renameAiChatSession(session.id, editingTitleValue);
+                                    setEditingSessionId(null);
+                                  } else if (e.key === "Escape") {
+                                    setEditingSessionId(null);
+                                  }
+                                }}
+                                aria-label="对话名称"
                                 style={{
                                   flex: 1,
                                   minWidth: 0,
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
-                                  whiteSpace: "nowrap",
-                                  fontWeight: isActive ? 600 : 400,
+                                  padding: "2px 6px",
+                                  borderRadius: "4px",
+                                  border: "1px solid var(--accent-border)",
+                                  backgroundColor: "var(--bg-card)",
+                                  fontSize: "0.74rem",
                                 }}
-                              >
-                                {session.title}
-                              </span>
-                            </span>
-                          )}
-
-                          <span
-                            style={{ display: "flex", alignItems: "center", gap: "0.1rem", flexShrink: 0 }}
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            {isEditing ? (
+                              />
                               <Button
                                 variant="ghost"
                                 size="xs"
@@ -584,9 +535,64 @@ export function AppSidebar() {
                                 aria-label="保存名称"
                                 style={{ padding: "2px", minHeight: "auto", color: "var(--success)" }}
                               >
-                                <Check size={12} />
+                                <Check size={12} aria-hidden="true" />
                               </Button>
-                            ) : (
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                className="sr-sidebar-subitem"
+                                data-active={isActive ? "true" : "false"}
+                                aria-current={isActive ? "true" : undefined}
+                                aria-pressed={isActive}
+                                aria-label={session.title}
+                                onClick={() => selectAiChatSession(session.id)}
+                                style={{
+                                  flex: 1,
+                                  minWidth: 0,
+                                  minHeight: 30,
+                                  padding: "0.38rem 0.55rem",
+                                  border: "none",
+                                  background: "transparent",
+                                  textAlign: "left",
+                                  cursor: "pointer",
+                                  color: "inherit",
+                                  font: "inherit",
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    flex: 1,
+                                    minWidth: 0,
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: "0.3rem",
+                                  }}
+                                  title={session.title}
+                                >
+                                  {isSessionGenerating && (
+                                    <Loader2
+                                      size={11}
+                                      className="animate-spin"
+                                      style={{ color: "var(--accent)", flexShrink: 0 }}
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                  <span
+                                    style={{
+                                      flex: 1,
+                                      minWidth: 0,
+                                      overflow: "hidden",
+                                      textOverflow: "ellipsis",
+                                      whiteSpace: "nowrap",
+                                      fontWeight: isActive ? 600 : 400,
+                                    }}
+                                  >
+                                    {session.title}
+                                  </span>
+                                </span>
+                              </button>
                               <Button
                                 variant="ghost"
                                 size="xs"
@@ -598,24 +604,24 @@ export function AppSidebar() {
                                 aria-label="编辑名称"
                                 style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)" }}
                               >
-                                <Edit3 size={11} />
+                                <Edit3 size={11} aria-hidden="true" />
                               </Button>
-                            )}
+                            </>
+                          )}
 
-                            <Button
-                              variant="ghost"
-                              size="xs"
-                              onClick={() => {
-                                void confirmAndDeleteAiChatSession(session.id, isSessionGenerating);
-                              }}
-                              title={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
-                              aria-label={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
-                              style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)" }}
-                            >
-                              <Trash2 size={11} />
-                            </Button>
-                          </span>
-                        </Button>
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            onClick={() => {
+                              void confirmAndDeleteAiChatSession(session.id, isSessionGenerating);
+                            }}
+                            title={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
+                            aria-label={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
+                            style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)" }}
+                          >
+                            <Trash2 size={11} aria-hidden="true" />
+                          </Button>
+                        </div>
                       );
                     })
                   )}

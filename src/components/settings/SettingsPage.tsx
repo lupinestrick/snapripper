@@ -13,6 +13,8 @@ import {
 import { clusterSnapshotTabs } from "@/services/tabClusterEngine";
 import type { DedupKeepStrategy } from "@/services/treeOperations";
 import { parseCustomExemptPatterns } from "@/utils/urlHelper";
+import { resolveListboxKeyAction } from "@/utils/listbox";
+import { CLEAR_CACHE_CONFIRM_MESSAGE, CLEAR_CACHE_CONFIRM_TITLE } from "@/constants/settingsDialogs";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
 import {
   CATPPUCCIN_ACCENT_LIST,
@@ -328,12 +330,23 @@ export function SettingsPage() {
 
   const currentPreset = getProviderMeta(aiConfig, aiConfig.provider);
 
-  const [availableModels, setAvailableModels] = useState<string[]>(() => currentPreset.models || []);
   const [isFetchingModels, setIsFetchingModels] = useState(false);
   const [fetchModelsStatus, setFetchModelsStatus] = useState<{ success: boolean; message: string } | null>(null);
   const [modelDropdownOpen, setModelDropdownOpen] = useState(false);
   const [isSearchingModels, setIsSearchingModels] = useState(false);
+  const [modelActiveIndex, setModelActiveIndex] = useState(-1);
   const [addProviderOpen, setAddProviderOpen] = useState(false);
+  const importInputRef = useRef<HTMLInputElement>(null);
+  const modelInputRef = useRef<HTMLInputElement>(null);
+  const skipModelFocusOpenRef = useRef(false);
+  // Derive the dropdown models from the active provider on every render so
+  // adding/deleting a provider (which switches aiConfig.provider directly in
+  // the store) never leaves the previous provider's models behind.
+  const orderedProviderModels = getOrderedModelsForSlot(aiConfig);
+  const modelQuery = isSearchingModels ? (aiConfig.model || "").trim().toLowerCase() : "";
+  const filteredSettingsModels = modelQuery
+    ? orderedProviderModels.filter((m) => m.toLowerCase().includes(modelQuery))
+    : orderedProviderModels;
   const [fullscreenPromptKey, setFullscreenPromptKey] = useState<PromptTemplateKey | null>(null);
   const [newExemptInput, setNewExemptInput] = useState("");
   const exemptPatternList = uiSettings?.customExemptPatterns || [];
@@ -387,6 +400,7 @@ export function SettingsPage() {
     const handleClickOutside = (e: MouseEvent) => {
       if (modelDropdownRef.current && !modelDropdownRef.current.contains(e.target as Node)) {
         setModelDropdownOpen(false);
+        setModelActiveIndex(-1);
       }
     };
     if (modelDropdownOpen) {
@@ -397,6 +411,62 @@ export function SettingsPage() {
     };
   }, [modelDropdownOpen]);
 
+  useEffect(() => {
+    setModelActiveIndex(-1);
+  }, [aiConfig.model, aiConfig.provider, aiConfig.type, isSearchingModels]);
+
+  const closeModelDropdown = () => {
+    setModelDropdownOpen(false);
+    setIsSearchingModels(false);
+    setModelActiveIndex(-1);
+  };
+
+  const selectSettingsModel = (nextModel: string) => {
+    const input = modelInputRef.current;
+    const shouldRefocus = Boolean(input && document.activeElement === input);
+    if (shouldRefocus && input) {
+      // Flush any pending debounced filter text before applying the picked
+      // option so it cannot overwrite the selection after the debounce window.
+      input.blur();
+    }
+    const slot = getAPIKeySlot(aiConfig.provider, aiConfig.type);
+    setAIConfig({
+      model: nextModel,
+      models: {
+        ...(aiConfig.models || {}),
+        [slot]: nextModel,
+      },
+    });
+    closeModelDropdown();
+    if (shouldRefocus && input) {
+      skipModelFocusOpenRef.current = true;
+      input.focus();
+      skipModelFocusOpenRef.current = false;
+    }
+  };
+
+  const handleSettingsModelKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    const action = resolveListboxKeyAction(e.key, {
+      isOpen: modelDropdownOpen,
+      count: filteredSettingsModels.length,
+      activeIndex: modelActiveIndex,
+    });
+    if (action.type === "none") return;
+    e.preventDefault();
+    if (action.type === "open") {
+      setIsSearchingModels(false);
+      setModelDropdownOpen(true);
+      setModelActiveIndex(action.index);
+    } else if (action.type === "move") {
+      setModelActiveIndex(action.index);
+    } else if (action.type === "select") {
+      const picked = filteredSettingsModels[action.index];
+      if (picked) selectSettingsModel(picked);
+    } else if (action.type === "close") {
+      closeModelDropdown();
+    }
+  };
+
   const handleFetchModelsList = async () => {
     setIsFetchingModels(true);
     setFetchModelsStatus(null);
@@ -404,7 +474,6 @@ export function SettingsPage() {
       const currentAIConfig = useConfigStore.getState().aiConfig;
       const models = await fetchAvailableModels(currentAIConfig);
       const slot = getAPIKeySlot(currentAIConfig.provider, currentAIConfig.type);
-      setAvailableModels(models);
       setAIConfig({
         cachedModels: {
           ...(currentAIConfig.cachedModels || {}),
@@ -429,12 +498,11 @@ export function SettingsPage() {
 
   const handleSelectProvider = (key: AIProviderKey) => {
     switchAIProvider(key);
-    const meta = getProviderMeta(aiConfig, key);
-    setAvailableModels(meta.models && meta.models.length > 0 ? meta.models : []);
     setTestResult(null);
     setFetchModelsStatus(null);
     setModelDropdownOpen(false);
     setIsSearchingModels(false);
+    setModelActiveIndex(-1);
   };
 
   const handleTestConnection = async () => {
@@ -477,8 +545,8 @@ export function SettingsPage() {
 
   const handleClearCache = async () => {
     const confirmed = await confirmAction({
-      title: "清除本地缓存",
-      message: "确定要清除导入的标签和编辑记录吗？此操作将重置当前工作台数据并清除本地 Cookie 缓存。",
+      title: CLEAR_CACHE_CONFIRM_TITLE,
+      message: CLEAR_CACHE_CONFIRM_MESSAGE,
       confirmLabel: "确认清除",
       destructive: true,
     });
@@ -1012,6 +1080,7 @@ export function SettingsPage() {
                               <input
                                 ref={customAccentColorInputRef}
                                 type="color"
+                                aria-label="选择自定义强调色"
                                 value={customAccentValue}
                                 onChange={(e) => handleCustomAccentColorChange(e.target.value)}
                                 style={{
@@ -1584,9 +1653,10 @@ export function SettingsPage() {
                   pill
                   onClick={() => setAddProviderOpen(true)}
                   title="添加新的自定义供应商"
+                  aria-label="添加供应商"
                   style={{ borderStyle: "dashed" }}
                 >
-                  <Plus size={13} />
+                  <Plus size={13} aria-hidden="true" />
                 </Button>
               </>
             )}
@@ -1614,6 +1684,7 @@ export function SettingsPage() {
                   <span style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>名称:</span>
                   <DebouncedInput
                     type="text"
+                    aria-label="自定义供应商名称"
                     value={activeCustom.name}
                     onCommit={(value) => updateCustomProvider(activeCustom.id, { name: value })}
                     style={{
@@ -1664,7 +1735,7 @@ export function SettingsPage() {
                 minHeight: "28px",
               }}
             >
-              <label style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+              <label htmlFor="settings-api-base-url" style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
                 API Base URL
               </label>
 
@@ -1756,6 +1827,7 @@ export function SettingsPage() {
               )}
             </div>
             <DebouncedInput
+              id="settings-api-base-url"
               type="text"
               placeholder={
                 aiConfig.provider === "custom"
@@ -1789,7 +1861,7 @@ export function SettingsPage() {
                 minHeight: "28px",
               }}
             >
-              <label style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+              <label htmlFor="settings-model-name" style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
                 模型名称
               </label>
 
@@ -1824,14 +1896,36 @@ export function SettingsPage() {
               </div>
             </div>
 
-            <div style={{ position: "relative" }} ref={modelDropdownRef}>
+            <div
+              style={{ position: "relative" }}
+              ref={modelDropdownRef}
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                  closeModelDropdown();
+                }
+              }}
+            >
               <DebouncedInput
+                id="settings-model-name"
+                ref={modelInputRef}
                 type="text"
+                role="combobox"
+                aria-expanded={modelDropdownOpen}
+                aria-controls="settings-model-listbox"
+                aria-autocomplete="list"
+                aria-activedescendant={
+                  modelDropdownOpen && modelActiveIndex >= 0
+                    ? `settings-model-option-${modelActiveIndex}`
+                    : undefined
+                }
                 placeholder="输入以搜索或直接填写模型标识符"
                 value={aiConfig.model || ""}
                 onFocus={() => {
+                  if (skipModelFocusOpenRef.current) return;
+                  setModelActiveIndex(-1);
                   setModelDropdownOpen(true);
                 }}
+                onKeyDown={handleSettingsModelKeyDown}
                 onCommit={(val) => {
                   const currentAIConfig = useConfigStore.getState().aiConfig;
                   const slot = getAPIKeySlot(currentAIConfig.provider, currentAIConfig.type);
@@ -1860,11 +1954,16 @@ export function SettingsPage() {
               {/* Embedded dropdown button on the right inside the input */}
               <button
                 type="button"
+                aria-label="展开/收起模型列表"
+                aria-expanded={modelDropdownOpen}
+                aria-haspopup="listbox"
+                aria-controls="settings-model-listbox"
                 onClick={() => {
                   setIsSearchingModels(false);
+                  setModelActiveIndex(-1);
                   setModelDropdownOpen((prev) => !prev);
                 }}
-                title={availableModels.length > 0 ? "展开模型列表下拉菜单" : "暂无获取到的模型，可点击右上角「获取模型列表」"}
+                title={orderedProviderModels.length > 0 ? "展开模型列表下拉菜单" : "暂无获取到的模型，可点击右上角「获取模型列表」"}
                 style={{
                   position: "absolute",
                   right: "6px",
@@ -1891,6 +1990,7 @@ export function SettingsPage() {
               >
                 <ChevronDown
                   size={15}
+                  aria-hidden="true"
                   style={{
                     transform: modelDropdownOpen ? "rotate(180deg)" : "rotate(0deg)",
                     transition: "transform 0.15s ease",
@@ -1901,6 +2001,9 @@ export function SettingsPage() {
               {/* Dropdown Menu Popup */}
               {modelDropdownOpen && (
                 <div
+                  id="settings-model-listbox"
+                  role="listbox"
+                  aria-label="可用模型"
                   style={{
                     position: "absolute",
                     top: "calc(100% + 4px)",
@@ -1919,142 +2022,121 @@ export function SettingsPage() {
                     gap: "0.15rem",
                   }}
                 >
-                  {(() => {
-                    const allOrdered = getOrderedModelsForSlot(aiConfig, availableModels);
-                    const query = isSearchingModels ? (aiConfig.model || "").trim().toLowerCase() : "";
-                    const filtered = query
-                      ? allOrdered.filter((m) => m.toLowerCase().includes(query))
-                      : allOrdered;
+                  {orderedProviderModels.length === 0 ? (
+                    <div
+                      role="presentation"
+                      style={{
+                        padding: "0.6rem 0.75rem",
+                        fontSize: "0.78rem",
+                        color: "var(--text-muted)",
+                        textAlign: "center",
+                      }}
+                    >
+                      暂无已获取的模型，请点击右上角「获取模型列表」
+                    </div>
+                  ) : (
+                    <>
+                      <div
+                        role="presentation"
+                        style={{
+                          fontSize: "0.68rem",
+                          fontWeight: 600,
+                          color: "var(--text-muted)",
+                          padding: "0.2rem 0.45rem",
+                          borderBottom: "1px solid var(--border-subtle)",
+                          marginBottom: "0.15rem",
+                          display: "flex",
+                          justifyContent: "space-between",
+                        }}
+                      >
+                        <span>
+                          {modelQuery
+                            ? `搜索 "${aiConfig.model?.trim()}" (${filteredSettingsModels.length})`
+                            : `可用模型 (${filteredSettingsModels.length})`}
+                        </span>
+                      </div>
 
-                    if (allOrdered.length === 0) {
-                      return (
+                      {filteredSettingsModels.length === 0 ? (
                         <div
+                          role="presentation"
                           style={{
-                            padding: "0.6rem 0.75rem",
-                            fontSize: "0.78rem",
+                            padding: "0.55rem 0.65rem",
+                            fontSize: "0.76rem",
                             color: "var(--text-muted)",
                             textAlign: "center",
                           }}
                         >
-                          暂无已获取的模型，请点击右上角「获取模型列表」
+                          无匹配项，当前输入将作为自定义模型使用
                         </div>
-                      );
-                    }
-
-                    return (
-                      <>
-                        <div
-                          style={{
-                            fontSize: "0.68rem",
-                            fontWeight: 600,
-                            color: "var(--text-muted)",
-                            padding: "0.2rem 0.45rem",
-                            borderBottom: "1px solid var(--border-subtle)",
-                            marginBottom: "0.15rem",
-                            display: "flex",
-                            justifyContent: "space-between",
-                          }}
-                        >
-                          <span>
-                            {query
-                              ? `搜索 "${aiConfig.model?.trim()}" (${filtered.length})`
-                              : `可用模型 (${filtered.length})`}
-                          </span>
-                        </div>
-
-                        {filtered.length === 0 ? (
-                          <div
-                            style={{
-                              padding: "0.55rem 0.65rem",
-                              fontSize: "0.76rem",
-                              color: "var(--text-muted)",
-                              textAlign: "center",
-                            }}
-                          >
-                            无匹配项，当前输入将作为自定义模型使用
-                          </div>
-                        ) : (
-                          filtered.map((m) => {
-                            const isSelected = aiConfig.model === m;
-                            const slot = getAPIKeySlot(aiConfig.provider, aiConfig.type);
-                            const isPinned = (aiConfig.pinnedModels?.[slot] || []).includes(m);
-                            return (
-                              <div
-                                key={m}
-                                onClick={() => {
-                                  setAIConfig({
-                                    model: m,
-                                    models: {
-                                      ...(aiConfig.models || {}),
-                                      [slot]: m,
-                                    },
-                                  });
-                                  setIsSearchingModels(false);
-                                  setModelDropdownOpen(false);
-                                }}
-                                style={{
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "space-between",
-                                  padding: "0.35rem 0.55rem",
-                                  borderRadius: "var(--radius-btn, 4px)",
-                                  border: "1px solid",
-                                  borderColor: isSelected ? "var(--accent-border)" : "transparent",
-                                  backgroundColor: isSelected ? "var(--accent-subtle)" : "transparent",
-                                  color: isSelected ? "var(--accent-text)" : "var(--text-main)",
-                                  cursor: "pointer",
-                                  outline: "none",
-                                  transition: "all 0.15s ease",
-                                  textAlign: "left",
-                                  fontSize: "0.78rem",
-                                  fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-                                }}
-                                onMouseEnter={(e) => {
-                                  if (!isSelected) {
-                                    e.currentTarget.style.backgroundColor = "var(--bg-subtle)";
-                                  }
-                                }}
-                                onMouseLeave={(e) => {
-                                  if (!isSelected) {
-                                    e.currentTarget.style.backgroundColor = "transparent";
-                                  }
-                                }}
-                              >
-                                <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", minWidth: 0 }}>
-                                  {isPinned && <Pin size={11} style={{ color: "var(--accent)", flexShrink: 0 }} />}
-                                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                    {m}
-                                  </span>
-                                </div>
-                                <div style={{ display: "flex", alignItems: "center", gap: "0.25rem", flexShrink: 0 }}>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      togglePinnedModel(slot, m);
-                                    }}
-                                    title={isPinned ? "取消置顶" : "置顶模型"}
-                                    style={{
-                                      background: "transparent",
-                                      border: "none",
-                                      color: isPinned ? "var(--accent)" : "var(--text-muted)",
-                                      cursor: "pointer",
-                                      padding: "2px",
-                                      display: "flex",
-                                      alignItems: "center",
-                                    }}
-                                  >
-                                    <Pin size={12} />
-                                  </button>
-                                  {isSelected && <Check size={13} style={{ color: "var(--accent)", flexShrink: 0 }} />}
-                                </div>
+                      ) : (
+                        filteredSettingsModels.map((m, index) => {
+                          const isSelected = aiConfig.model === m;
+                          const isHighlighted = index === modelActiveIndex;
+                          const slot = getAPIKeySlot(aiConfig.provider, aiConfig.type);
+                          const isPinned = (aiConfig.pinnedModels?.[slot] || []).includes(m);
+                          return (
+                            <div
+                              key={m}
+                              id={`settings-model-option-${index}`}
+                              role="option"
+                              aria-selected={isSelected}
+                              onMouseDown={(e) => e.preventDefault()}
+                              onMouseEnter={() => setModelActiveIndex(index)}
+                              onClick={() => selectSettingsModel(m)}
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                padding: "0.35rem 0.55rem",
+                                borderRadius: "var(--radius-btn, 4px)",
+                                border: "1px solid",
+                                borderColor: isSelected || isHighlighted ? "var(--accent-border)" : "transparent",
+                                backgroundColor: isSelected || isHighlighted ? "var(--accent-subtle)" : "transparent",
+                                color: isSelected || isHighlighted ? "var(--accent-text)" : "var(--text-main)",
+                                cursor: "pointer",
+                                outline: "none",
+                                transition: "all 0.15s ease",
+                                textAlign: "left",
+                                fontSize: "0.78rem",
+                                fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                              }}
+                            >
+                              <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", minWidth: 0 }}>
+                                {isPinned && <Pin size={11} aria-hidden="true" style={{ color: "var(--accent)", flexShrink: 0 }} />}
+                                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                  {m}
+                                </span>
                               </div>
-                            );
-                          })
-                        )}
-                      </>
-                    );
-                  })()}
+                              <div style={{ display: "flex", alignItems: "center", gap: "0.25rem", flexShrink: 0 }}>
+                                <button
+                                  type="button"
+                                  tabIndex={-1}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    togglePinnedModel(slot, m);
+                                  }}
+                                  title={isPinned ? "取消置顶" : "置顶模型"}
+                                  aria-label={isPinned ? `取消置顶模型 ${m}` : `置顶模型 ${m}`}
+                                  style={{
+                                    background: "transparent",
+                                    border: "none",
+                                    color: isPinned ? "var(--accent)" : "var(--text-muted)",
+                                    cursor: "pointer",
+                                    padding: "2px",
+                                    display: "flex",
+                                    alignItems: "center",
+                                  }}
+                                >
+                                  <Pin size={12} aria-hidden="true" />
+                                </button>
+                                {isSelected && <Check size={13} aria-hidden="true" style={{ color: "var(--accent)", flexShrink: 0 }} />}
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </>
+                  )}
                 </div>
               )}
             </div>
@@ -2143,10 +2225,11 @@ export function SettingsPage() {
           </div>
 
           <div style={{ gridColumn: "span 2" }}>
-            <label style={{ display: "block", fontSize: "0.8rem", color: "var(--text-muted)", marginBottom: "0.35rem" }}>
+            <label htmlFor="settings-api-key" style={{ display: "block", fontSize: "0.8rem", color: "var(--text-muted)", marginBottom: "0.35rem" }}>
               API Key {aiConfig.provider === "custom" ? "(根据自定义服务选填)" : ""}
             </label>
             <DebouncedInput
+              id="settings-api-key"
               type="password"
               placeholder={
                 aiConfig.provider === "claude" || (aiConfig.provider === "custom" && aiConfig.type === "anthropic")
@@ -2332,6 +2415,7 @@ export function SettingsPage() {
               <div style={{ position: "relative", width: "100%" }}>
                 <DebouncedTextarea
                   key={item.key}
+                  aria-label={item.title}
                   rows={item.rows}
                   value={aiPrompts?.[item.key] ?? item.defaultVal}
                   onCommit={(value) => setAIPrompt(item.key, value)}
@@ -2862,6 +2946,7 @@ export function SettingsPage() {
               <Input
                 type="text"
                 size="sm"
+                aria-label="添加主题标签"
                 value={newVocabInput}
                 onChange={(e) => setNewVocabInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -2951,6 +3036,7 @@ export function SettingsPage() {
                 <Input
                   type="text"
                   size="sm"
+                  aria-label="添加状态标签"
                   value={newStatusTagInput}
                   onChange={(e) => setNewStatusTagInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -3152,6 +3238,7 @@ export function SettingsPage() {
                 <Input
                   type="text"
                   size="sm"
+                  aria-label="添加自定义豁免域名或前缀"
                   value={newExemptInput}
                   onChange={(e) => setNewExemptInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -3242,37 +3329,26 @@ export function SettingsPage() {
           </div>
 
           <div style={{ display: "flex", gap: "0.6rem" }}>
-            <label
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={() => importInputRef.current?.click()}
+              aria-label="导入配置或规则"
               title="支持导入配置备份（snapripper-config）或规则备份（snapripper-rules / 旧版规则文件）"
-              style={{
-                padding: "0.28rem 0.7rem",
-                borderRadius: "var(--radius-btn, 6px)",
-                border: "1px solid var(--btn-outline-border)",
-                backgroundColor: "var(--btn-outline-bg)",
-                color: "var(--text-muted)",
-                fontSize: "0.75rem",
-                fontWeight: 500,
-                cursor: "pointer",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "0.35rem",
-                transition: "all 0.15s ease",
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.backgroundColor = "var(--btn-outline-hover-bg)";
-                e.currentTarget.style.borderColor = "var(--btn-outline-hover-border)";
-                e.currentTarget.style.color = "var(--text-main)";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.backgroundColor = "var(--btn-outline-bg)";
-                e.currentTarget.style.borderColor = "var(--btn-outline-border)";
-                e.currentTarget.style.color = "var(--text-muted)";
-              }}
             >
-              <Upload size={13} />
+              <Upload size={13} aria-hidden="true" />
               <span>导入配置 / 规则</span>
-              <input type="file" accept=".json" onChange={handleImportAll} style={{ display: "none" }} />
-            </label>
+            </Button>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".json"
+              onChange={handleImportAll}
+              style={{ display: "none" }}
+              aria-hidden="true"
+              tabIndex={-1}
+            />
 
             <Button
               onClick={handleExportAll}
@@ -3414,6 +3490,7 @@ export function SettingsPage() {
                   <DebouncedTextarea
                     key={activeFullscreenPrompt.key}
                     autoFocus
+                    aria-label={`编辑${activeFullscreenPrompt.title}`}
                     value={activeFullscreenValue}
                     onCommit={(value) => setAIPrompt(activeFullscreenPrompt.key, value)}
                     placeholder={activeFullscreenPrompt.placeholder}

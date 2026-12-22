@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Collapsible as ArkCollapsible } from "@ark-ui/react/collapsible";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { collapsible as collapsibleRecipe } from "@/../styled-system/recipes";
@@ -38,6 +38,20 @@ export function CollapsibleSection({
   chevronPosition = "right",
 }: CollapsibleSectionProps) {
   const classes = collapsibleRecipe();
+  const [contentOverflowVisible, setContentOverflowVisible] = useState(false);
+
+  // The grid-row collapse animation needs overflow:hidden while closed or
+  // animating, but keeping it afterwards clips absolutely positioned popups
+  // (e.g. model dropdowns). Release overflow once the expand transition ends.
+  useEffect(() => {
+    if (!open) {
+      setContentOverflowVisible(false);
+      return;
+    }
+    const timer = setTimeout(() => setContentOverflowVisible(true), 220);
+    return () => clearTimeout(timer);
+  }, [open]);
+
   const chevron = showChevron ? (
     open ? (
       <ChevronDown size={16} color="var(--text-muted)" />
@@ -100,6 +114,11 @@ export function CollapsibleSection({
       </div>
       <div
         aria-hidden={!open}
+        onTransitionEnd={(e) => {
+          if (open && e.propertyName === "grid-template-rows") {
+            setContentOverflowVisible(true);
+          }
+        }}
         style={{
           display: "grid",
           gridTemplateRows: open ? "1fr" : "0fr",
@@ -110,7 +129,7 @@ export function CollapsibleSection({
           pointerEvents: open ? "auto" : "none",
         }}
       >
-        <div style={{ overflow: "hidden", minHeight: 0 }}>
+        <div style={{ overflow: contentOverflowVisible ? "visible" : "hidden", minHeight: 0 }}>
           <div style={contentStyle}>
             {children}
           </div>
