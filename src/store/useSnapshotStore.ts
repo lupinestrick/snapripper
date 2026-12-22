@@ -1,6 +1,7 @@
 import { create } from "zustand";
-import { persist, createJSONStorage, StateStorage } from "zustand/middleware";
-import { get as idbGet, set as idbSet, del as idbDel } from "idb-keyval";
+import { persist, createJSONStorage } from "zustand/middleware";
+import { createSnapshotPersistStorage } from "./snapshotPersistStorage";
+import { toast } from "./useFeedbackStore";
 import { SideberySnapshot, SideberyTab, TabTreeNode, CategorizationRule } from "@/types/sidebery";
 import {
   ProportionReport,
@@ -24,6 +25,8 @@ import { buildArchitectTagSignals } from "@/services/aiArchitectTagAdapter";
 
 const MAX_PERSISTED_AI_SESSIONS = 12;
 const MAX_ARCHIVED_REASONING_CHARS = 12000;
+/** COR(48): single limit shared by the in-memory and persisted undo/redo stacks. */
+export const MAX_SNAPSHOT_HISTORY_STEPS = 5;
 
 function compactClusterReportForStorage(report?: ClusterCompressionReport): ClusterCompressionReport | undefined {
   if (!report) return undefined;
@@ -328,8 +331,17 @@ interface SnapshotStoreState {
   setAiProcessedCache: (cache: AIProcessedCache | null) => void;
   setAiChatMessages: (messages: AIChatMessage[]) => void;
   addAiChatMessage: (message: AIChatMessage, targetSessionId?: string) => void;
-  updateSchemeInChat: (messageId: string, updatedScheme: import("@/types/ai").ReorganizationScheme, report?: import("@/types/ai").ClusterCompressionReport) => void;
-  updateOutlineInChat: (messageId: string, updatedOutline: import("@/types/ai").SchemeOutline) => void;
+  updateSchemeInChat: (
+    messageId: string,
+    updatedScheme: import("@/types/ai").ReorganizationScheme,
+    report?: import("@/types/ai").ClusterCompressionReport,
+    targetSessionId?: string
+  ) => void;
+  updateOutlineInChat: (
+    messageId: string,
+    updatedOutline: import("@/types/ai").SchemeOutline,
+    targetSessionId?: string
+  ) => void;
   clearAiChatMessages: () => void;
   startNewAiChat: () => void;
   selectAiChatSession: (sessionId: string) => void;
@@ -476,6 +488,13 @@ function selectionFiltersOf(
   };
 }
 
+function pushHistoryEntry(
+  stack: SnapshotHistoryEntry[],
+  entry: SnapshotHistoryEntry
+): SnapshotHistoryEntry[] {
+  return [...stack, entry].slice(-MAX_SNAPSHOT_HISTORY_STEPS);
+}
+
 function normalizeHistoryStack(raw: unknown): SnapshotHistoryEntry[] {
   if (!Array.isArray(raw)) return [];
   const entries: SnapshotHistoryEntry[] = [];
@@ -498,7 +517,7 @@ function normalizeHistoryStack(raw: unknown): SnapshotHistoryEntry[] {
       });
     }
   }
-  return entries;
+  return entries.slice(-MAX_SNAPSHOT_HISTORY_STEPS);
 }
 
 function pruneTagsState(
@@ -545,87 +564,18 @@ function scheduleRowFlashClear(setFn: (partial: Partial<SnapshotStoreState>) => 
 
 const SNAPSHOT_STORAGE_KEY = "snapripper-snapshot-storage";
 
-/**
- * IndexedDB storage adapter for large tab snapshots & undo stacks,
- * with transparent one-time migration from legacy localStorage and error-safe writes.
- */
-const pendingSnapshotWrites = new Map<string, { value: string; timer: ReturnType<typeof setTimeout> }>();
-
-const flushSnapshotWrite = async (name: string, value: string) => {
-  if (typeof indexedDB !== "undefined") {
-    try {
-      await idbSet(name, value);
-      return;
-    } catch (err) {
-      console.warn("[useSnapshotStore] IndexedDB setItem failed:", err);
-      return;
-    }
-  }
-  if (typeof localStorage !== "undefined") {
-    try {
-      localStorage.setItem(name, value);
-    } catch (err) {
-      console.warn("[useSnapshotStore] localStorage setItem failed:", err);
-    }
-  }
-};
-
-const snapshotStorage: StateStorage = {
-  getItem: async (name) => {
-    if (typeof window === "undefined") return null;
-    const pending = pendingSnapshotWrites.get(name);
-    if (pending) return pending.value;
-    if (typeof indexedDB !== "undefined") {
-      try {
-        const val = await idbGet<string>(name);
-        if (val != null) return val;
-      } catch (err) {
-        console.warn("[useSnapshotStore] IndexedDB getItem failed:", err);
-      }
-    }
-    if (typeof localStorage !== "undefined") {
-      try {
-        const legacy = localStorage.getItem(name);
-        if (legacy != null) {
-          if (typeof indexedDB !== "undefined") {
-            await idbSet(name, legacy).catch(() => {});
-            localStorage.removeItem(name);
-          }
-          return legacy;
-        }
-      } catch {}
-    }
-    return null;
-  },
-  setItem: async (name, value) => {
-    if (typeof window === "undefined") return;
-    const prev = pendingSnapshotWrites.get(name);
-    if (prev) clearTimeout(prev.timer);
-    const timer = setTimeout(() => {
-      pendingSnapshotWrites.delete(name);
-      void flushSnapshotWrite(name, value);
-    }, 300);
-    pendingSnapshotWrites.set(name, { value, timer });
-  },
-  removeItem: async (name) => {
-    if (typeof window === "undefined") return;
-    const prev = pendingSnapshotWrites.get(name);
-    if (prev) {
-      clearTimeout(prev.timer);
-      pendingSnapshotWrites.delete(name);
-    }
-    if (typeof indexedDB !== "undefined") {
-      try {
-        await idbDel(name);
-      } catch {}
-    }
-    if (typeof localStorage !== "undefined") {
-      try {
-        localStorage.removeItem(name);
-      } catch {}
+let lastSnapshotPersistErrorAt = 0;
+const snapshotStorage = createSnapshotPersistStorage({
+  onError: (message, error) => {
+    console.error(`[useSnapshotStore] ${message}`, error);
+    const now = Date.now();
+    // Avoid flooding the user when IndexedDB stays unavailable.
+    if (now - lastSnapshotPersistErrorAt > 5000) {
+      lastSnapshotPersistErrorAt = now;
+      toast.error(message);
     }
   },
-};
+});
 
 export const useSnapshotStore = create<SnapshotStoreState>()(
   persist(
@@ -694,6 +644,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
       activeWindowId: primaryWinId,
       activePanelId: null,
       panelFilter: null,
+      containerFilter: null,
       rootNodes: tree,
       duplicateUrls: duplicates,
       lastChangedIds: new Set<string>(),
@@ -756,7 +707,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
       onlyUnmatchedByRules: false,
       ...tagState,
       aiTaggingTask: DEFAULT_AI_TAGGING_TASK,
-      undoStack: [...undoStack, { snapshot: rawSnapshot, aiTabTags, aiTagFilter }],
+      undoStack: pushHistoryEntry(undoStack, { snapshot: rawSnapshot, aiTabTags, aiTagFilter }),
       redoStack: [],
       proportionReport: null,
       aiProcessedCache: null,
@@ -1131,7 +1082,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
     syncSnapshotCookie(get().fileName, tabs.length);
 
     set({
-      undoStack: [...undoStack, { snapshot: rawSnapshot, aiTabTags, aiTagFilter }],
+      undoStack: pushHistoryEntry(undoStack, { snapshot: rawSnapshot, aiTabTags, aiTagFilter }),
       redoStack: [],
       rawSnapshot: newSnapshot,
       rootNodes: tree,
@@ -1163,7 +1114,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
     syncSnapshotCookie(get().fileName, updatedTabs.length);
 
     set({
-      undoStack: [...undoStack, { snapshot: rawSnapshot, aiTabTags, aiTagFilter }],
+      undoStack: pushHistoryEntry(undoStack, { snapshot: rawSnapshot, aiTabTags, aiTagFilter }),
       redoStack: [],
       rawSnapshot: updatedSnapshot,
       rootNodes: updatedNodes,
@@ -1195,7 +1146,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
     const flashedIds = new Set(selectedIds);
 
     set({
-      undoStack: [...undoStack, { snapshot: rawSnapshot, aiTabTags, aiTagFilter }],
+      undoStack: pushHistoryEntry(undoStack, { snapshot: rawSnapshot, aiTabTags, aiTagFilter }),
       redoStack: [],
       rawSnapshot: updatedSnapshot,
       rootNodes: updatedNodes,
@@ -1225,7 +1176,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
     const flashedIds = new Set(selectedIds);
 
     set({
-      undoStack: [...undoStack, { snapshot: rawSnapshot, aiTabTags, aiTagFilter }],
+      undoStack: pushHistoryEntry(undoStack, { snapshot: rawSnapshot, aiTabTags, aiTagFilter }),
       redoStack: [],
       rawSnapshot: updatedSnapshot,
       rootNodes: updatedNodes,
@@ -1322,7 +1273,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
     syncSnapshotCookie(get().fileName, updatedTabs.length);
 
     set({
-      undoStack: [...undoStack, { snapshot: rawSnapshot, aiTabTags, aiTagFilter }],
+      undoStack: pushHistoryEntry(undoStack, { snapshot: rawSnapshot, aiTabTags, aiTagFilter }),
       redoStack: [],
       rawSnapshot: updatedSnapshot,
       rootNodes: updatedNodes,
@@ -1349,7 +1300,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
       rawSnapshot: prevSnapshot,
       rootNodes: tree,
       undoStack: newUndo,
-      redoStack: [...redoStack, { snapshot: rawSnapshot, aiTabTags, aiTagFilter }],
+      redoStack: pushHistoryEntry(redoStack, { snapshot: rawSnapshot, aiTabTags, aiTagFilter }),
       duplicateUrls: getDuplicateUrlSet(tabs),
       selectedIds: new Set<string>(),
       isAIDiffModalOpen: false,
@@ -1373,7 +1324,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
     set({
       rawSnapshot: nextSnapshot,
       rootNodes: tree,
-      undoStack: [...undoStack, { snapshot: rawSnapshot, aiTabTags, aiTagFilter }],
+      undoStack: pushHistoryEntry(undoStack, { snapshot: rawSnapshot, aiTabTags, aiTagFilter }),
       redoStack: newRedo,
       duplicateUrls: getDuplicateUrlSet(tabs),
       selectedIds: new Set<string>(),
@@ -1479,7 +1430,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
     syncSnapshotCookie(get().fileName, updatedTabs.length);
 
     set({
-      undoStack: [...undoStack, { snapshot: rawSnapshot, aiTabTags, aiTagFilter }],
+      undoStack: pushHistoryEntry(undoStack, { snapshot: rawSnapshot, aiTabTags, aiTagFilter }),
       redoStack: [],
       rawSnapshot: updatedSnapshot,
       rootNodes: nextTree,
@@ -1514,7 +1465,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
     syncSnapshotCookie(get().fileName, updatedTabs.length);
 
     set({
-      undoStack: [...undoStack, { snapshot: rawSnapshot, aiTabTags, aiTagFilter }],
+      undoStack: pushHistoryEntry(undoStack, { snapshot: rawSnapshot, aiTabTags, aiTagFilter }),
       redoStack: [],
       rawSnapshot: updatedSnapshot,
       rootNodes: nextTree,
@@ -1608,16 +1559,31 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
         aiChatSessions: nextSessions.slice(0, MAX_PERSISTED_AI_SESSIONS),
       };
     }),
-  updateSchemeInChat: (messageId, updatedScheme, report) =>
+  updateSchemeInChat: (messageId, updatedScheme, report, targetSessionId) =>
     set((state) => {
-      const nextMessages = state.aiChatMessages.map((msg) => {
-        if (msg.id !== messageId || !msg.schemes) return msg;
-        return {
-          ...msg,
-          ...(report ? { schemeReports: { ...msg.schemeReports, [updatedScheme.id]: report } } : {}),
-          schemes: msg.schemes.map((s) => (s.id === updatedScheme.id ? updatedScheme : s)),
-        };
-      });
+      const applyToMessages = (messages: AIChatMessage[]) =>
+        messages.map((msg) => {
+          if (msg.id !== messageId || !msg.schemes) return msg;
+          return {
+            ...msg,
+            ...(report ? { schemeReports: { ...msg.schemeReports, [updatedScheme.id]: report } } : {}),
+            schemes: msg.schemes.map((s) => (s.id === updatedScheme.id ? updatedScheme : s)),
+          };
+        });
+
+      // COR(46): an async split/refine result belongs to the session that
+      // started it. If the user switched sessions meanwhile, update that
+      // session's messages without touching the active view.
+      if (targetSessionId && targetSessionId !== state.activeChatSessionId) {
+        const nextSessions = (state.aiChatSessions || []).map((s) =>
+          s.id === targetSessionId
+            ? { ...s, updatedAt: Date.now(), messages: applyToMessages(s.messages || []) }
+            : s
+        );
+        return { aiChatSessions: nextSessions };
+      }
+
+      const nextMessages = applyToMessages(state.aiChatMessages);
       const nextSessions = state.activeChatSessionId
         ? (state.aiChatSessions || []).map((s) =>
             s.id === state.activeChatSessionId ? { ...s, messages: nextMessages } : s
@@ -1628,11 +1594,21 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
         aiChatSessions: nextSessions,
       };
     }),
-  updateOutlineInChat: (messageId, updatedOutline) =>
+  updateOutlineInChat: (messageId, updatedOutline, targetSessionId) =>
     set((state) => {
-      const nextMessages = state.aiChatMessages.map((msg) =>
-        msg.id === messageId ? { ...msg, outline: updatedOutline } : msg
-      );
+      const applyToMessages = (messages: AIChatMessage[]) =>
+        messages.map((msg) => (msg.id === messageId ? { ...msg, outline: updatedOutline } : msg));
+
+      if (targetSessionId && targetSessionId !== state.activeChatSessionId) {
+        const nextSessions = (state.aiChatSessions || []).map((s) =>
+          s.id === targetSessionId
+            ? { ...s, updatedAt: Date.now(), messages: applyToMessages(s.messages || []) }
+            : s
+        );
+        return { aiChatSessions: nextSessions };
+      }
+
+      const nextMessages = applyToMessages(state.aiChatMessages);
       const nextSessions = state.activeChatSessionId
         ? (state.aiChatSessions || []).map((s) =>
             s.id === state.activeChatSessionId ? { ...s, messages: nextMessages } : s
@@ -1743,14 +1719,13 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
     const classificationMap = new Map<string, string>(Object.entries(aiProcessedCache.classificationMap));
     const categories = aiProcessedCache.categoryNames.map((name, i) => ({ id: `cat_${i}`, name }));
 
-    const { rulesSettings, setRulesSettings } = useConfigStore.getState();
+    // COR(44): preview-only strategy. Never mutate the global crossPanelMerge
+    // config here; the chosen strategy is written back only when applied.
+    const { rulesSettings } = useConfigStore.getState();
     const crossPanelMerge = rulesSettings.crossPanelMerge ?? true;
     const createGroupTabs = rulesSettings.createGroupTabs ?? true;
     const resolvedCrossPanelMerge =
       targetMode === "panel" ? true : (options?.crossPanelMerge ?? crossPanelMerge);
-    if (options?.crossPanelMerge !== undefined && options.crossPanelMerge !== crossPanelMerge) {
-      setRulesSettings({ crossPanelMerge: options.crossPanelMerge });
-    }
 
     // Rebuild the same protection set the original apply used: excluded tabs
     // plus every tab in a locked panel. Without this, switching target mode
@@ -1852,6 +1827,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
         rawFileSize: state.rawFileSize,
         activeWindowId: state.activeWindowId,
         activePanelId: state.activePanelId,
+        panelFilter: state.panelFilter,
         proportionReport: state.proportionReport,
         aiTabTags: state.aiTabTags,
         aiChatMessages: compactMessagesForStorage(state.aiChatMessages),
@@ -1859,8 +1835,8 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
           .slice(0, MAX_PERSISTED_AI_SESSIONS)
           .map((s) => ({ ...s, messages: compactMessagesForStorage(s.messages || []) })),
         activeChatSessionId: state.activeChatSessionId,
-        undoStack: state.undoStack.slice(-5),
-        redoStack: state.redoStack.slice(-5),
+        undoStack: state.undoStack.slice(-MAX_SNAPSHOT_HISTORY_STEPS),
+        redoStack: state.redoStack.slice(-MAX_SNAPSHOT_HISTORY_STEPS),
       }),
       merge: (persistedState: any, currentState: SnapshotStoreState) => {
         if (!persistedState) return currentState;
@@ -1872,10 +1848,26 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
             : buildTabTree(tabs);
         const duplicates = getDuplicateUrlSet(tabs);
         const initialExpanded = new Set<string>(rootNodes.map((n: any) => n.id));
+        // COR(49): keep panelFilter and activePanelId consistent after reload.
+        // Persisted panel ids must still exist in the loaded snapshot.
+        const isValidPanelId = (id: unknown): id is string => {
+          if (typeof id !== "string" || !id) return false;
+          const panels = persistedState.rawSnapshot?.panels;
+          if (panels && typeof panels === "object" && id in panels) return true;
+          return tabs.some((t: any) => (t.panelId || "main") === id);
+        };
+        const resolvedPanelFilter = isValidPanelId(persistedState.panelFilter)
+          ? persistedState.panelFilter
+          : isValidPanelId(persistedState.activePanelId)
+            ? persistedState.activePanelId
+            : null;
         return {
           ...currentState,
           ...persistedState,
           rootNodes,
+          activePanelId: resolvedPanelFilter,
+          panelFilter: resolvedPanelFilter,
+          containerFilter: null,
           initialSnapshot: persistedState.initialSnapshot || persistedState.rawSnapshot || null,
           initialLoadedAt: persistedState.initialLoadedAt || null,
           duplicateUrls: duplicates,

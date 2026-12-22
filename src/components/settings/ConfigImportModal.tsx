@@ -16,6 +16,7 @@ import {
 } from "@/types/backup";
 import {
   applyConfigSections,
+  CONFIG_BACKUP_MAX_FILE_SIZE,
   parseBackupJson,
   previewConfigImport,
 } from "@/services/configBackup";
@@ -49,9 +50,14 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    if (!isOpen) {
+      setShowRulesImport(false);
+      return;
+    }
     setActiveSource(source);
     setIsDragOver(false);
-  }, [source]);
+    setShowRulesImport(false);
+  }, [isOpen, source]);
 
   const parsed = useMemo(() => parseBackupJson(activeSource.raw), [activeSource.raw]);
   const envelope = parsed.kind === "config" ? parsed.envelope : null;
@@ -76,6 +82,10 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
 
   const handleReplaceFile = async (file: File | undefined) => {
     if (!file) return;
+    if (file.size > CONFIG_BACKUP_MAX_FILE_SIZE) {
+      toast.error("文件过大，超过 5MB 上限");
+      return;
+    }
     try {
       const raw = await file.text();
       setActiveSource({ fileName: file.name, raw });
@@ -595,7 +605,7 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
 
       {showRulesImport && (parsed.kind === "legacy-rules" || parsed.kind === "rules") && (
         <RuleImportModal
-          source={{ name: source.fileName, json: source.raw }}
+          source={{ name: activeSource.fileName, json: activeSource.raw }}
           onClose={() => {
             setShowRulesImport(false);
             onClose();

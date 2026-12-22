@@ -61,9 +61,10 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
     applySnapshotUpdate,
     addAiChatMessage,
     setActiveMergeReport,
+    setAiProcessedCache,
   } = useSnapshotStore();
 
-  const { uiSettings, rulesSettings } = useConfigStore();
+  const { uiSettings, rulesSettings, setCrossPanelMerge } = useConfigStore();
   const crossPanelMerge = rulesSettings.crossPanelMerge ?? true;
 
   const [activePanelId, setActivePanelId] = useState<string>("");
@@ -73,9 +74,6 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [expandAllTree, setExpandAllTree] = useState(true);
 
-  const [selectedMode, setSelectedMode] = useState<"tree" | "panel">(
-    aiProcessedCache?.targetMode || "tree"
-  );
   // Explicit 3-way strategy: "keep" (stay in original panels) | "merge" (tree merge into existing panel) | "panel" (new top-level panels)
   const [strategy, setStrategy] = useState<"keep" | "merge" | "panel">(() => {
     if (aiProcessedCache?.targetMode === "panel") return "panel";
@@ -96,7 +94,6 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
   useEffect(() => {
     if (!aiProcessedCache) return;
     const mode = aiProcessedCache.targetMode || "tree";
-    setSelectedMode(mode);
     if (mode === "panel") {
       setStrategy("panel");
       setMergeTargetPanelId("");
@@ -209,13 +206,10 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
     setStrategy(nextStrategy);
     setActivePanelId("");
     if (nextStrategy === "panel") {
-      setSelectedMode("panel");
       updateProcessedTreeTarget("panel", undefined, { crossPanelMerge: true });
     } else if (nextStrategy === "keep") {
-      setSelectedMode("tree");
       updateProcessedTreeTarget("tree", undefined, { crossPanelMerge: false });
     } else {
-      setSelectedMode("tree");
       updateProcessedTreeTarget("tree", mergeTargetPanelId || undefined, { crossPanelMerge: true });
     }
   };
@@ -228,8 +222,14 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
 
   const handleDirectApply = () => {
     if (!aiProcessedCache) return;
+    // COR(44): preview strategy only affects the preview; write it back to the
+    // global config when the user actually applies the scheme.
+    setCrossPanelMerge(strategy !== "keep");
     applySnapshotUpdate(aiProcessedCache.processedSnapshot, "应用 AI 重构方案");
     const report = buildAIMergeReport(aiProcessedCache);
+    // COR(70): the cached scheme has been applied; clear it so it cannot be
+    // re-applied to the already reorganized snapshot.
+    setAiProcessedCache(null);
     addAiChatMessage({
       id: `ai_report_${Date.now()}`,
       sender: "assistant",

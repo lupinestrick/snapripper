@@ -533,6 +533,7 @@ export function AIPage() {
     scheme: ReorganizationScheme;
     report?: ClusterCompressionReport;
     snapshotFingerprint?: string;
+    sessionId?: string;
   } | null>(null);
 
   const tweakTarget = useRef<{ messageId: string; schemeId: string } | null>(null);
@@ -1548,11 +1549,13 @@ export function AIPage() {
   ) => {
     const activeReport = msgReport || clusterReport;
     if (!rawSnapshot || !activeReport) return;
+    // COR(46): remember the session that started this async operation.
+    const originSessionId = useSnapshotStore.getState().activeChatSessionId ?? undefined;
 
     if (cluster.members?.length) {
       try {
         const expanded = expandLocalSummary(scheme, activeReport, cluster.id);
-        updateSchemeInChat(msgId, expanded.scheme, expanded.report);
+        updateSchemeInChat(msgId, expanded.scheme, expanded.report, originSessionId);
         toast.success('已在当前方案展开原始微簇，未调用 AI');
       } catch (error) { toast.error(String(error)); }
       return;
@@ -1595,12 +1598,16 @@ export function AIPage() {
       }
 
       const current = useSnapshotStore.getState();
-      if (current.rawSnapshot !== rawSnapshot || current.aiChatMessages.find(m => m.id === msgId)?.schemes?.find(s => s.id === scheme.id) !== scheme) {
+      const currentMessages =
+        originSessionId && originSessionId !== current.activeChatSessionId
+          ? current.aiChatSessions.find((s) => s.id === originSessionId)?.messages || []
+          : current.aiChatMessages;
+      if (current.rawSnapshot !== rawSnapshot || currentMessages.find(m => m.id === msgId)?.schemes?.find(s => s.id === scheme.id) !== scheme) {
         toast.warning("方案已切换或编辑，未应用过期的拆分结果");
         return;
       }
       const split = applyClusterSplit(scheme, activeReport, cluster.id, splitItems);
-      updateSchemeInChat(msgId, split.scheme, split.report);
+      updateSchemeInChat(msgId, split.scheme, split.report, originSessionId);
       toast.success(`已将「${cluster.labelHint}」拆分为 ${splitItems.length} 个语义子簇`);
     } catch (err: any) {
       toast.error(`AI 拆簇失败: ${err?.message || "请求异常"}`);
@@ -1616,6 +1623,7 @@ export function AIPage() {
   ) => {
     const initialReport = msgReport || clusterReport;
     if (!rawSnapshot || !initialReport || batchSplittingSchemeId) return;
+    const originSessionId = useSnapshotStore.getState().activeChatSessionId ?? undefined;
 
     setBatchSplittingSchemeId(scheme.id);
     try {
@@ -1634,7 +1642,7 @@ export function AIPage() {
         localExpandedCount++;
       }
       if (localExpandedCount > 0) {
-        updateSchemeInChat(msgId, workingScheme, workingReport);
+        updateSchemeInChat(msgId, workingScheme, workingReport, originSessionId);
       }
 
       // 2. 选取最多 3 个非锁定超大微簇（>= 10 页）进行上下文增强型 AI 拆分
@@ -1685,7 +1693,7 @@ export function AIPage() {
           const applied = applyClusterSplit(workingScheme, workingReport, clu.id, splitItems);
           workingScheme = applied.scheme;
           workingReport = applied.report;
-          updateSchemeInChat(msgId, workingScheme, workingReport);
+          updateSchemeInChat(msgId, workingScheme, workingReport, originSessionId);
           aiSplitCount++;
         }
       }
@@ -1811,7 +1819,7 @@ export function AIPage() {
         setUISettings({ aiArchitectCorrections: nextCorrections });
       }
     }
-    updateSchemeInChat(message.id, updated);
+    updateSchemeInChat(message.id, updated, undefined, activeChatSessionId ?? undefined);
   };
 
   // Stable callbacks passed to memoized SchemeTabsGroup/SchemeCard. They delegate to the
@@ -1825,6 +1833,7 @@ export function AIPage() {
         scheme,
         report: reportForScheme(message, scheme.id, clusterReport),
         snapshotFingerprint: message.snapshotFingerprint,
+        sessionId: activeChatSessionId ?? undefined,
       }),
     split: handleSplitCluster,
     batchSplit: handleBatchSplitLargeClusters,
@@ -1839,6 +1848,7 @@ export function AIPage() {
         scheme,
         report: reportForScheme(message, scheme.id, clusterReport),
         snapshotFingerprint: message.snapshotFingerprint,
+        sessionId: activeChatSessionId ?? undefined,
       }),
     split: handleSplitCluster,
     batchSplit: handleBatchSplitLargeClusters,
@@ -2681,10 +2691,14 @@ export function AIPage() {
                                     toast.warning("大纲至少保留 1 个有效分类");
                                     return;
                                   }
-                                  updateOutlineInChat(msg.id, {
-                                    ...editingOutlineDraft,
-                                    categories: cleaned,
-                                  });
+                                  updateOutlineInChat(
+                                    msg.id,
+                                    {
+                                      ...editingOutlineDraft,
+                                      categories: cleaned,
+                                    },
+                                    activeChatSessionId ?? undefined
+                                  );
                                   setEditingOutlineMsgId(null);
                                   setEditingOutlineDraft(null);
                                   toast.success("已更新分类大纲");
@@ -3624,12 +3638,12 @@ export function AIPage() {
         onClose={() => setBlueprintTarget(null)}
         onSave={(updated) => {
           if (blueprintTarget) {
-            updateSchemeInChat(blueprintTarget.messageId, updated);
+            updateSchemeInChat(blueprintTarget.messageId, updated, undefined, blueprintTarget.sessionId);
           }
         }}
         onApply={(updated) => {
           if (blueprintTarget) {
-            updateSchemeInChat(blueprintTarget.messageId, updated);
+            updateSchemeInChat(blueprintTarget.messageId, updated, undefined, blueprintTarget.sessionId);
           }
           handleApplyScheme(updated, blueprintTarget?.report, blueprintTarget?.snapshotFingerprint);
         }}

@@ -312,6 +312,21 @@ export function compareSnapshotsBaseline(
 }
 
 /**
+ * Resolve the panel scope for an export. "all" -> null (no panel filter);
+ * "selected" -> selected ids intersected with the panels that actually exist
+ * in the current snapshot (stale ids from a previous snapshot are dropped).
+ */
+export function resolveExportPanelIds(
+  scopeMode: "all" | "selected",
+  selectedPanelIds: string[],
+  availablePanelIds: string[]
+): string[] | null {
+  if (scopeMode !== "selected") return null;
+  const available = new Set(availablePanelIds);
+  return selectedPanelIds.filter((id) => available.has(id));
+}
+
+/**
  * 根据导出选项（面板过滤、导出前去重）安全生成导出副本，不改动当前工作台状态
  */
 export function buildFilteredExportSnapshot(
@@ -325,8 +340,10 @@ export function buildFilteredExportSnapshot(
 ): FilteredExportResult {
   const activeWindowId = options?.activeWindowId || "1";
   const currentTabs = flattenTabTree(rootNodes);
+  // `null`/undefined means every panel; an explicit empty list means "no panel
+  // selected" and therefore exports nothing.
   const selectedPanels =
-    options?.panelIds && options.panelIds.length > 0 ? new Set(options.panelIds) : null;
+    options?.panelIds != null ? new Set(options.panelIds) : null;
 
   let filteredTabs = selectedPanels
     ? currentTabs.filter((t) => selectedPanels.has(t.panelId || "main"))

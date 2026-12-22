@@ -17,6 +17,30 @@ import { formatBackupTimestamp } from "@/services/configBackup";
 
 export const CREDENTIALS_PBKDF2_ITERATIONS = 210_000;
 export const CREDENTIALS_MAX_FILE_SIZE = 5_000_000;
+export const MIN_CREDENTIAL_BACKUP_PASSWORD_LENGTH = 8;
+
+/**
+ * SEC(7): reject weak backup passwords before deriving a key. A short or
+ * single-class password makes the offline PBKDF2 brute-force trivial, so the
+ * backup would be no better than plaintext.
+ * Returns null when the password is acceptable, or a user-facing error.
+ */
+export function validateCredentialBackupPassword(password: string): string | null {
+  if (!password) return "请输入备份密码";
+  if (password.length < MIN_CREDENTIAL_BACKUP_PASSWORD_LENGTH) {
+    return `备份密码至少需要 ${MIN_CREDENTIAL_BACKUP_PASSWORD_LENGTH} 位字符`;
+  }
+  const classes = [
+    /[a-z]/.test(password),
+    /[A-Z]/.test(password),
+    /\d/.test(password),
+    /[^A-Za-z0-9]/.test(password),
+  ].filter(Boolean).length;
+  if (classes < 2) {
+    return "备份密码过弱：请至少混合使用大小写字母、数字或符号中的两类";
+  }
+  return null;
+}
 
 export interface CredentialPayload {
   apiKey: string;
@@ -227,6 +251,10 @@ export async function encryptCredentials(
 ): Promise<CredentialsBackupEnvelope> {
   if (!password) {
     throw new Error("请输入备份密码");
+  }
+  const passwordError = validateCredentialBackupPassword(password);
+  if (passwordError) {
+    throw new Error(passwordError);
   }
   const normalized = buildCredentialsPayloadFromConfig(payload);
   const slotCount = countCredentialSlots(normalized);

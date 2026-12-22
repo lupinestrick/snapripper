@@ -367,6 +367,223 @@ const configPersistStorage = createDebouncedPersistStorage<ConfigState>(
   400
 );
 
+const isRecordValue = (value: unknown): value is Record<string, any> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * SEC(5): API keys must never be written to localStorage in plaintext. The
+ * live store keeps them in memory for the session; persisted config stores
+ * only non-secret fields.
+ */
+export function stripSecretsForConfigPersistence<
+  T extends { aiConfig?: Pick<AIConfig, "apiKey" | "apiKeys"> },
+>(state: T): T {
+  if (!state?.aiConfig) return state;
+  return {
+    ...state,
+    aiConfig: {
+      ...state.aiConfig,
+      apiKey: "",
+      apiKeys: {},
+    },
+  };
+}
+
+export interface MigratedPersistedAIConfig {
+  provider: AIProviderKey;
+  type: AIProtocolType;
+  apiKey: string;
+  baseURL: string;
+  model: string;
+  customProviders: CustomAIProvider[];
+  apiKeys: Record<string, string>;
+  baseURLs: Record<string, string>;
+  models: Record<string, string>;
+  cachedModels: Record<string, string[]>;
+  pinnedModels: Record<string, string[]>;
+}
+
+/**
+ * Normalize a persisted `aiConfig` blob, migrating legacy built-in provider
+ * slots into the custom-provider list. Extracted as a pure function so the
+ * migration rules can be regression-tested without rehydrating the store.
+ */
+export function migratePersistedAIConfig(
+  persistedAIConfig: Record<string, any> | null | undefined
+): MigratedPersistedAIConfig {
+  const source = isRecordValue(persistedAIConfig) ? persistedAIConfig : {};
+  const provider = typeof source.provider === "string" ? source.provider : "";
+  const type: AIProtocolType =
+    source.type === "anthropic" || source.type === "gemini" ? source.type : "openai";
+  const slot =
+    provider === "custom"
+      ? type === "anthropic"
+        ? "custom_anthropic"
+        : "custom_openai"
+      : provider;
+
+  const mergedApiKeys: Record<string, string> = {
+    ...(isRecordValue(source.apiKeys) ? source.apiKeys : {}),
+  };
+  // 若旧存储中有全局 apiKey 但尚未记录进具体槽位，则进行平滑同步
+  if (typeof source.apiKey === "string" && source.apiKey && !mergedApiKeys[slot]) {
+    mergedApiKeys[slot] = source.apiKey;
+  }
+
+  const mergedBaseURLs: Record<string, string> = {
+    ...(isRecordValue(source.baseURLs) ? source.baseURLs : {}),
+  };
+  // 彻底清除历史缓存中的假域名 api.custome.ai
+  for (const k of Object.keys(mergedBaseURLs)) {
+    if (typeof mergedBaseURLs[k] === "string" && mergedBaseURLs[k].includes("api.custome.ai")) {
+      delete mergedBaseURLs[k];
+    }
+  }
+  if (
+    typeof source.baseURL === "string" &&
+    !source.baseURL.includes("api.custome.ai") &&
+    !mergedBaseURLs[slot]
+  ) {
+    mergedBaseURLs[slot] = source.baseURL;
+  }
+
+  const mergedModels: Record<string, string> = {
+    ...(isRecordValue(source.models) ? source.models : {}),
+  };
+  if (typeof source.model === "string" && source.model && !mergedModels[slot]) {
+    mergedModels[slot] = source.model;
+  }
+
+  // Auto-migrate any legacy built-in providers that already have an API key configured
+  const existingCustom: CustomAIProvider[] = Array.isArray(source.customProviders)
+    ? [...source.customProviders]
+    : [];
+  const existingIds = new Set(existingCustom.map((c) => c.id));
+  const migratedCachedModels: Record<string, string[]> = {
+    ...(isRecordValue(source.cachedModels) ? source.cachedModels : {}),
+  };
+  const migratedPinnedModels: Record<string, string[]> = {
+    ...(isRecordValue(source.pinnedModels) ? source.pinnedModels : {}),
+  };
+  const migratedIdMap = new Map<string, string>();
+
+  // COR(45): legacy provider="custom" with an empty customProviders list used
+  // to resolve to "" and wipe the current configuration. Synthesize a custom
+  // provider entry from the legacy slot/global fields instead.
+  if (provider === "custom" && existingCustom.length === 0) {
+    const legacySlot = getAPIKeySlot("custom", type);
+    const legacyKey = (
+      mergedApiKeys[legacySlot] ||
+      (typeof source.apiKey === "string" ? source.apiKey : "") ||
+      ""
+    ).trim();
+    const legacyBaseUrl =
+      mergedBaseURLs[legacySlot] ||
+      (typeof source.baseURL === "string" &&
+      source.baseURL &&
+      !source.baseURL.includes("api.custome.ai")
+        ? source.baseURL
+        : "") ||
+      (type === "anthropic"
+        ? "https://api.anthropic.com/v1"
+        : "https://api.openai.com/v1");
+    const legacyModel =
+      mergedModels[legacySlot] ||
+      (typeof source.model === "string" && source.model ? source.model : "") ||
+      (type === "anthropic" ? "claude-3-7-sonnet-20250219" : "gpt-4o-mini");
+    existingCustom.push({
+      id: "custom",
+      name: AI_PROVIDERS.custom.name,
+      type,
+      baseUrl: legacyBaseUrl,
+      model: legacyModel,
+    });
+    existingIds.add("custom");
+    if (legacyKey) mergedApiKeys[legacySlot] = legacyKey;
+    mergedBaseURLs[legacySlot] = legacyBaseUrl;
+    mergedModels[legacySlot] = legacyModel;
+  }
+
+  for (const builtinKey of BUILTIN_PROVIDER_KEYS) {
+    const preset = AI_PROVIDERS[builtinKey];
+    if (!preset) continue;
+    const legacyKey = (mergedApiKeys[builtinKey] || "").trim();
+    if (!legacyKey) continue;
+    const match = existingCustom.find(
+      (cp) => cp.id === builtinKey || cp.baseUrl === preset.baseUrl
+    );
+    if (match) {
+      migratedIdMap.set(builtinKey, match.id);
+      // COR(45): when a custom provider already shares the legacy baseUrl,
+      // copy the legacy slot's key/config into the custom slot if it is empty
+      // so switching providers does not lose the API key.
+      const targetSlot = getAPIKeySlot(match.id, match.type);
+      if (!mergedApiKeys[targetSlot]) mergedApiKeys[targetSlot] = legacyKey;
+      if (!mergedBaseURLs[targetSlot] && mergedBaseURLs[builtinKey]) {
+        mergedBaseURLs[targetSlot] = mergedBaseURLs[builtinKey];
+      }
+      if (!mergedModels[targetSlot] && mergedModels[builtinKey]) {
+        mergedModels[targetSlot] = mergedModels[builtinKey];
+      }
+      if (migratedCachedModels[builtinKey] && !migratedCachedModels[targetSlot]) {
+        migratedCachedModels[targetSlot] = migratedCachedModels[builtinKey];
+      }
+      if (migratedPinnedModels[builtinKey] && !migratedPinnedModels[targetSlot]) {
+        migratedPinnedModels[targetSlot] = migratedPinnedModels[builtinKey];
+      }
+      continue;
+    }
+    const migratedId = existingIds.has(builtinKey) ? `migrated_${builtinKey}` : builtinKey;
+    existingIds.add(migratedId);
+    migratedIdMap.set(builtinKey, migratedId);
+    existingCustom.push({
+      id: migratedId,
+      name: preset.name,
+      type: preset.type,
+      baseUrl: mergedBaseURLs[builtinKey] || preset.baseUrl,
+      model: mergedModels[builtinKey] || preset.model,
+    });
+    mergedApiKeys[migratedId] = legacyKey;
+    mergedBaseURLs[migratedId] = mergedBaseURLs[builtinKey] || preset.baseUrl;
+    mergedModels[migratedId] = mergedModels[builtinKey] || preset.model;
+    if (migratedCachedModels[builtinKey] && !migratedCachedModels[migratedId]) {
+      migratedCachedModels[migratedId] = migratedCachedModels[builtinKey];
+    }
+    if (migratedPinnedModels[builtinKey] && !migratedPinnedModels[migratedId]) {
+      migratedPinnedModels[migratedId] = migratedPinnedModels[builtinKey];
+    }
+  }
+
+  const resolvedProvider = migratedIdMap.get(provider)
+    ?? (existingCustom.some((cp) => cp.id === provider) ? provider : existingCustom[0]?.id || "");
+  const resolvedCustom = existingCustom.find((cp) => cp.id === resolvedProvider);
+  const resolvedSlot = resolvedCustom
+    ? getAPIKeySlot(resolvedCustom.id, resolvedCustom.type)
+    : "";
+  const activeApiKey = resolvedSlot ? (mergedApiKeys[resolvedSlot] ?? "") : "";
+  const activeBaseURL = resolvedCustom
+    ? (mergedBaseURLs[resolvedSlot] || resolvedCustom.baseUrl || "")
+    : "";
+  const activeModel = resolvedCustom
+    ? (mergedModels[resolvedSlot] || resolvedCustom.model || "")
+    : "";
+  const activeType: AIProtocolType = resolvedCustom ? resolvedCustom.type : "openai";
+
+  return {
+    provider: resolvedProvider,
+    type: activeType,
+    apiKey: activeApiKey,
+    baseURL: activeBaseURL,
+    model: activeModel,
+    customProviders: existingCustom,
+    apiKeys: mergedApiKeys,
+    baseURLs: mergedBaseURLs,
+    models: mergedModels,
+    cachedModels: migratedCachedModels,
+    pinnedModels: migratedPinnedModels,
+  };
+}
+
 export const useConfigStore = create<ConfigState>()(
   persist(
     (set, get) => ({
@@ -952,101 +1169,10 @@ export const useConfigStore = create<ConfigState>()(
     {
       name: "snapripper_config_storage_v9",
       storage: configPersistStorage,
+      partialize: (state) => stripSecretsForConfigPersistence(state),
       merge: (persistedState: any, currentState: any) => {
         const persistedAIConfig = persistedState?.aiConfig || {};
-        const provider = persistedAIConfig.provider || currentState.aiConfig.provider;
-        const type = persistedAIConfig.type || currentState.aiConfig.type;
-        const slot = provider === "custom"
-          ? (type === "anthropic" ? "custom_anthropic" : "custom_openai")
-          : provider;
-
-        const mergedApiKeys: Record<string, string> = {
-          ...(persistedAIConfig.apiKeys || {}),
-        };
-        // 若旧存储中有全局 apiKey 但尚未记录进具体槽位，则进行平滑同步
-        if (persistedAIConfig.apiKey && !mergedApiKeys[slot]) {
-          mergedApiKeys[slot] = persistedAIConfig.apiKey;
-        }
-
-        const mergedBaseURLs: Record<string, string> = {
-          ...(persistedAIConfig.baseURLs || {}),
-        };
-        // 彻底清除历史缓存中的假域名 api.custome.ai
-        for (const k of Object.keys(mergedBaseURLs)) {
-          if (mergedBaseURLs[k]?.includes("api.custome.ai")) {
-            delete mergedBaseURLs[k];
-          }
-        }
-        if (persistedAIConfig.baseURL && !persistedAIConfig.baseURL.includes("api.custome.ai") && !mergedBaseURLs[slot]) {
-          mergedBaseURLs[slot] = persistedAIConfig.baseURL;
-        }
-
-        const mergedModels: Record<string, string> = {
-          ...(persistedAIConfig.models || {}),
-        };
-        if (persistedAIConfig.model && !mergedModels[slot]) {
-          mergedModels[slot] = persistedAIConfig.model;
-        }
-
-        // Auto-migrate any legacy built-in providers that already have an API key configured
-        const existingCustom: CustomAIProvider[] = Array.isArray(persistedAIConfig.customProviders)
-          ? [...persistedAIConfig.customProviders]
-          : [];
-        const existingIds = new Set(existingCustom.map((c) => c.id));
-        const migratedCachedModels = { ...(persistedAIConfig.cachedModels || {}) };
-        const migratedPinnedModels = { ...(persistedAIConfig.pinnedModels || {}) };
-        const migratedIdMap = new Map<string, string>();
-
-        for (const builtinKey of BUILTIN_PROVIDER_KEYS) {
-          const preset = AI_PROVIDERS[builtinKey];
-          if (!preset) continue;
-          const legacyKey = (mergedApiKeys[builtinKey] || "").trim();
-          if (!legacyKey) continue;
-          const alreadyExists = existingCustom.some(
-            (cp) => cp.id === builtinKey || cp.baseUrl === preset.baseUrl
-          );
-          if (alreadyExists) {
-            const match = existingCustom.find(
-              (cp) => cp.id === builtinKey || cp.baseUrl === preset.baseUrl
-            );
-            if (match) migratedIdMap.set(builtinKey, match.id);
-            continue;
-          }
-          const migratedId = existingIds.has(builtinKey) ? `migrated_${builtinKey}` : builtinKey;
-          existingIds.add(migratedId);
-          migratedIdMap.set(builtinKey, migratedId);
-          existingCustom.push({
-            id: migratedId,
-            name: preset.name,
-            type: preset.type,
-            baseUrl: mergedBaseURLs[builtinKey] || preset.baseUrl,
-            model: mergedModels[builtinKey] || preset.model,
-          });
-          mergedApiKeys[migratedId] = legacyKey;
-          mergedBaseURLs[migratedId] = mergedBaseURLs[builtinKey] || preset.baseUrl;
-          mergedModels[migratedId] = mergedModels[builtinKey] || preset.model;
-          if (migratedCachedModels[builtinKey] && !migratedCachedModels[migratedId]) {
-            migratedCachedModels[migratedId] = migratedCachedModels[builtinKey];
-          }
-          if (migratedPinnedModels[builtinKey] && !migratedPinnedModels[migratedId]) {
-            migratedPinnedModels[migratedId] = migratedPinnedModels[builtinKey];
-          }
-        }
-
-        const resolvedProvider = migratedIdMap.get(provider)
-          ?? (existingCustom.some((cp) => cp.id === provider) ? provider : existingCustom[0]?.id || "");
-        const resolvedCustom = existingCustom.find((cp) => cp.id === resolvedProvider);
-        const resolvedSlot = resolvedCustom
-          ? getAPIKeySlot(resolvedCustom.id, resolvedCustom.type)
-          : "";
-        const activeApiKey = resolvedSlot ? (mergedApiKeys[resolvedSlot] ?? "") : "";
-        const activeBaseURL = resolvedCustom
-          ? (mergedBaseURLs[resolvedSlot] || resolvedCustom.baseUrl || "")
-          : "";
-        const activeModel = resolvedCustom
-          ? (mergedModels[resolvedSlot] || resolvedCustom.model || "")
-          : "";
-        const activeType: AIProtocolType = resolvedCustom ? resolvedCustom.type : "openai";
+        const migratedAIConfig = migratePersistedAIConfig(persistedAIConfig);
 
         const mergedTheme = normalizeAppTheme(persistedState?.theme);
         const mergedFamilyVariants = normalizeThemeFamilyVariants(
@@ -1091,17 +1217,7 @@ export const useConfigStore = create<ConfigState>()(
           aiConfig: {
             ...currentState.aiConfig,
             ...persistedAIConfig,
-            provider: resolvedProvider,
-            type: activeType,
-            apiKey: activeApiKey,
-            baseURL: activeBaseURL,
-            model: activeModel,
-            customProviders: existingCustom,
-            apiKeys: mergedApiKeys,
-            baseURLs: mergedBaseURLs,
-            models: mergedModels,
-            cachedModels: migratedCachedModels,
-            pinnedModels: migratedPinnedModels,
+            ...migratedAIConfig,
           },
           catppuccinAccent: normalizeCatppuccinAccent(
             persistedState?.catppuccinAccent

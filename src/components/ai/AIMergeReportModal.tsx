@@ -352,7 +352,7 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     toast.success("已导出合并报告");
   };
 
@@ -375,7 +375,7 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     toast.success("已导出重构后快照 JSON");
   };
 
