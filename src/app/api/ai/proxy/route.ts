@@ -9,6 +9,58 @@ const BLOCKED_HOSTS = new Set([
   "metadata.goog",
 ]);
 
+// Upper bound for upstream responses (non-streaming body and streaming cumulative bytes).
+const MAX_RESPONSE_BYTES = 10 * 1024 * 1024; // 10 MiB
+const MAX_RESPONSE_LABEL = "10MB";
+const RESPONSE_TOO_LARGE_MESSAGE = `上游响应超过大小上限（${MAX_RESPONSE_LABEL}），已中止请求`;
+
+class ResponseTooLargeError extends Error {
+  constructor() {
+    super(RESPONSE_TOO_LARGE_MESSAGE);
+    this.name = "ResponseTooLargeError";
+  }
+}
+
+function exceedsResponseCapByHeader(res: Response): boolean {
+  const header = res.headers.get("content-length");
+  if (!header) return false;
+  const declared = Number(header);
+  return Number.isFinite(declared) && declared > MAX_RESPONSE_BYTES;
+}
+
+async function readTextWithCap(
+  res: Response,
+  controller: AbortController
+): Promise<string> {
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let totalBytes = 0;
+  let text = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_RESPONSE_BYTES) {
+        controller.abort();
+        void reader.cancel().catch(() => {});
+        throw new ResponseTooLargeError();
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+    return text;
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // Reader already released.
+    }
+  }
+}
+
 function isPrivateOrReservedIPv4(ip: string): boolean {
   const parts = ip.split(".").map(Number);
   if (parts.length !== 4 || parts.some((n) => Number.isNaN(n) || n < 0 || n > 255)) {
@@ -138,9 +190,18 @@ export async function POST(req: NextRequest) {
 
       const contentType = upstreamRes.headers.get("content-type") || "application/json; charset=utf-8";
 
+      if (exceedsResponseCapByHeader(upstreamRes)) {
+        clearTimeout(timeoutId);
+        req.signal.removeEventListener("abort", onClientAbort);
+        controller.abort();
+        void upstreamRes.body?.cancel().catch(() => {});
+        return NextResponse.json({ error: RESPONSE_TOO_LARGE_MESSAGE }, { status: 502 });
+      }
+
       if (wantStream && upstreamRes.ok && upstreamRes.body && contentType.toLowerCase().includes("text/event-stream")) {
         const reader = upstreamRes.body.getReader();
         let activeTimeoutId: ReturnType<typeof setTimeout> | null = timeoutId;
+        let receivedBytes = 0;
         const resetIdleTimeout = () => {
           if (activeTimeoutId) clearTimeout(activeTimeoutId);
           activeTimeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -161,6 +222,14 @@ export async function POST(req: NextRequest) {
               if (done) {
                 cleanupStream();
                 streamController.close();
+                return;
+              }
+              receivedBytes += value.byteLength;
+              if (receivedBytes > MAX_RESPONSE_BYTES) {
+                cleanupStream();
+                controller.abort();
+                void reader.cancel().catch(() => {});
+                streamController.error(new ResponseTooLargeError());
                 return;
               }
               resetIdleTimeout();
@@ -187,13 +256,18 @@ export async function POST(req: NextRequest) {
       }
 
       try {
-        const responseText = await upstreamRes.text();
+        const responseText = await readTextWithCap(upstreamRes, controller);
         return new NextResponse(responseText, {
           status: upstreamRes.status,
           headers: {
             "Content-Type": contentType,
           },
         });
+      } catch (err) {
+        if (err instanceof ResponseTooLargeError) {
+          return NextResponse.json({ error: err.message }, { status: 502 });
+        }
+        throw err;
       } finally {
         clearTimeout(timeoutId);
         req.signal.removeEventListener("abort", onClientAbort);

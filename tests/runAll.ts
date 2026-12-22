@@ -16,6 +16,7 @@ import { runConfigBackupTests } from "./configBackup.test";
 import { runConfigBackupImportTests } from "./configBackupImport.test";
 import { runCredentialBackupTests } from "./credentialBackup.test";
 import { runSnapshotDataBackupTests } from "./snapshotDataBackup.test";
+import { runAiProxyResponseCapTests } from "./aiProxyResponseCap.test";
 
 console.log("==========================================");
 console.log("   SnapRipper Automated Test Suite");
@@ -45,8 +46,9 @@ runAiPromptPolicyTests()
   .then(() => { p12 = runRuleEligibilityTests(); })
   .then(() => { p13 = runRuleSplitCommitTests(); })
   .then(() => runCredentialBackupTests())
-  .then((p10) => {
-  if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13) {
+  .then(async (p10) => {
+  const p14 = await runAiProxyResponseCapTests();
+  if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13 && p14) {
     console.log("\n🎉 ALL TESTS PASSED SUCCESSFULLY!");
     process.exit(0);
   } else {
