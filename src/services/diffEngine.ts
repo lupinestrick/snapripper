@@ -40,6 +40,10 @@ export interface ProcessingOptions {
   enableLocalCluster?: boolean;
   clusterGranularity?: ClusterGranularity;
   clusterPolicy?: Partial<ClusterPolicy>;
+  // Explicit tab-level overrides from the micro-cluster inspector: excluded
+  // tabs stay ungrouped and renamed clusters use the override as group title.
+  excludedClusterTabIds?: string[];
+  clusterLabelByTabId?: Record<string, string>;
   enableAICategorize: boolean;
   aiClassificationMap?: Map<string, string>;
   aiCategoryNames?: string[];
@@ -82,6 +86,9 @@ function applyLocalClusterToTreeNodes(
   const preserveSubtrees = options.preserveSubtrees ?? true;
   const createGroupTab = options.createGroupTabs ?? true;
   const granularity = options.clusterGranularity || "balanced";
+  const excludedClusterTabIds = new Set(
+    (options.excludedClusterTabIds || []).map(String)
+  );
 
   const pinnedOrGrouped: TabTreeNode[] = [];
   const looseNodes: TabTreeNode[] = [];
@@ -105,7 +112,13 @@ function applyLocalClusterToTreeNodes(
     return { newNodes: nodes, groupsCreated: 0 };
   }
 
-  const looseTabs = looseNodes.map((n) => n.tab);
+  const looseTabs = looseNodes
+    .map((n) => n.tab)
+    .filter((t) => !excludedClusterTabIds.has(String(t.id)));
+  if (looseTabs.length < 2) {
+    return { newNodes: nodes, groupsCreated: 0 };
+  }
+
   const report = clusterSnapshotTabs(
     looseTabs,
     undefined,
@@ -173,7 +186,10 @@ function applyLocalClusterToTreeNodes(
       return;
     }
 
-    const baseLabel = clu.labelHint || "cluster";
+    const overrideLabel = clu.tabIds
+      .map((tid) => options.clusterLabelByTabId?.[String(tid)])
+      .find(Boolean);
+    const baseLabel = overrideLabel || clu.labelHint || "cluster";
     const occurrence = (labelOccurrences.get(baseLabel) || 0) + 1;
     labelOccurrences.set(baseLabel, occurrence);
     const displayLabel = occurrence > 1 ? `${baseLabel} (${occurrence})` : baseLabel;
@@ -251,6 +267,7 @@ export function computeSnapshotDiff(
   };
   const effectivePanelIds = getEffectivePanelIds(options);
   const crossPanelMerge = options.crossPanelMerge ?? rulesSettings.crossPanelMerge ?? true;
+  const createGroupTabs = options.createGroupTabs ?? rulesSettings.createGroupTabs ?? true;
   const extensionBaseUrl = snapshot.extensionBaseUrl || "moz-extension://sidebery-placeholder";
   const inScope = (panelId: string) => !effectivePanelIds || effectivePanelIds.has(panelId);
   const bucketTabs = (tabs: SideberyTab[]) => {
@@ -361,7 +378,11 @@ export function computeSnapshotDiff(
       }
     }
     if (options.enableLocalCluster) {
+      const excludedClusterTabIds = new Set(
+        (options.excludedClusterTabIds || []).map(String)
+      );
       const loose = withoutAI.filter(unit => !unit.isGroup && !unit.isCategoryHeader &&
+        !excludedClusterTabIds.has(String(unit.id)) &&
         !((options.preserveSubtrees ?? true) && unit.children.length > 0));
       const byId = new Map(loose.map(unit => [unit.id, unit]));
       const report = clusterSnapshotTabs(
@@ -433,7 +454,11 @@ export function computeSnapshotDiff(
       totalGroupsCreated += result.groupsCreated;
     }
     if (options.enableLocalCluster) {
-      const result = applyLocalClusterToTreeNodes(currentTree, options, extensionBaseUrl);
+      const result = applyLocalClusterToTreeNodes(
+        currentTree,
+        { ...options, createGroupTabs },
+        extensionBaseUrl
+      );
       currentTree = result.newNodes;
       totalGroupsCreated += result.groupsCreated;
     }
@@ -442,7 +467,7 @@ export function computeSnapshotDiff(
         categoryLabels: options.aiCategoryLabels,
         allocateHeaderId: options.aiCategoryLabels ? allocateRefineHeader : undefined,
         crossPanelMerge: false,
-        createGroupTab: options.createGroupTabs ?? rulesSettings.createGroupTabs ?? true,
+        createGroupTab: createGroupTabs,
         extensionBaseUrl,
       });
       totalGroupsCreated += result.filter(node => !aiOwned.includes(node)).length;

@@ -1,12 +1,14 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import { useShallow } from "zustand/react/shallow";
 import {
   useConfigStore,
   DEFAULT_AI_DROPDOWN_SETTINGS,
   DEFAULT_UI_SETTINGS,
   AIChatHistoryLayout,
 } from "@/store/useConfigStore";
+import { DebouncedInput, useDebouncedDraft } from "@/components/ui/debounced-field";
 import { AIProtocolType, CategorySkeletonPreset, ClusterGranularity } from "@/types/ai";
 import {
   getAPIKeySlot,
@@ -88,14 +90,32 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
     uiSettings,
     setUISettings,
     aiTaggingConfig,
-    createGroupTabs,
-    setCreateGroupTabs,
+    rulesSettings,
+    setRulesSettings,
     togglePinnedModel,
     selectAIModel,
     switchAIProvider,
     updateCustomProvider,
     deleteCustomProvider,
-  } = useConfigStore();
+  } = useConfigStore(
+    useShallow((state) => ({
+      aiConfig: state.aiConfig,
+      setAIConfig: state.setAIConfig,
+      aiDropdownSettings: state.aiDropdownSettings,
+      setAIDropdownSettings: state.setAIDropdownSettings,
+      uiSettings: state.uiSettings,
+      setUISettings: state.setUISettings,
+      aiTaggingConfig: state.aiTaggingConfig,
+      rulesSettings: state.rulesSettings,
+      setRulesSettings: state.setRulesSettings,
+      togglePinnedModel: state.togglePinnedModel,
+      selectAIModel: state.selectAIModel,
+      switchAIProvider: state.switchAIProvider,
+      updateCustomProvider: state.updateCustomProvider,
+      deleteCustomProvider: state.deleteCustomProvider,
+    }))
+  );
+  const createGroupTabs = rulesSettings.createGroupTabs ?? true;
 
   const { rawSnapshot, rootNodes, aiTabTags } = useSnapshotStore();
   const [activeTab, setActiveTab] = useState<AIModelSettingsTab>(initialTab);
@@ -133,35 +153,54 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
   const [addProviderOpen, setAddProviderOpen] = useState(false);
   const [isSearchingApiModels, setIsSearchingApiModels] = useState(false);
 
-  if (!isOpen) return null;
-
   const skeletonPresets = uiSettings?.aiArchitectSkeletonPresets || [];
   const activeSkeletonId = uiSettings?.aiArchitectActiveSkeletonId || "";
   const activeSkeletonPreset = skeletonPresets.find((p) => p.id === activeSkeletonId) || null;
-  const skeletonDraftText = resolveSkeletonDraftText(
+  const persistedSkeletonDraftText = resolveSkeletonDraftText(
     uiSettings?.aiArchitectSkeletonDraft,
     activeSkeletonPreset
   );
+  const {
+    draft: skeletonDraftText,
+    setDraft: setSkeletonDraftText,
+    flush: flushSkeletonDraft,
+    reset: resetSkeletonDraft,
+  } = useDebouncedDraft<string>({
+    value: persistedSkeletonDraftText,
+    onCommit: (text) => {
+      // Manual edits detach the draft from the selected preset (it becomes a custom skeleton).
+      setUISettings({ aiArchitectSkeletonDraft: text, aiArchitectActiveSkeletonId: "" });
+    },
+  });
+  useEffect(() => {
+    if (!isOpen) flushSkeletonDraft();
+  }, [isOpen, flushSkeletonDraft]);
+
+  if (!isOpen) return null;
+
   const skeletonCategories = parseSkeletonDraftText(skeletonDraftText);
 
   const handleSkeletonDraftChange = (text: string) => {
-    // Manual edits detach the draft from the selected preset (it becomes a custom skeleton).
-    setUISettings({ aiArchitectSkeletonDraft: text, aiArchitectActiveSkeletonId: "" });
+    setSkeletonDraftText(text);
   };
   const handleSkeletonPresetSelect = (id: string) => {
     if (!id) {
       // Materialize the preset-backed text so switching to 自定义骨架 keeps it.
+      const text = skeletonDraftText;
+      resetSkeletonDraft(text);
       setUISettings({
         aiArchitectActiveSkeletonId: "",
-        aiArchitectSkeletonDraft: skeletonDraftText,
+        aiArchitectSkeletonDraft: text,
       });
       return;
     }
     const preset = skeletonPresets.find((p) => p.id === id);
     if (!preset) return;
+    const text = formatSkeletonDraftText(preset.categories);
+    resetSkeletonDraft(text);
     setUISettings({
       aiArchitectActiveSkeletonId: preset.id,
-      aiArchitectSkeletonDraft: formatSkeletonDraftText(preset.categories),
+      aiArchitectSkeletonDraft: text,
     });
   };
   const handleSkeletonSavePreset = () => {
@@ -172,14 +211,17 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
       name: presetName,
       categories: skeletonCategories,
     };
+    resetSkeletonDraft();
     setUISettings({
       aiArchitectSkeletonPresets: [...skeletonPresets, newPreset],
       aiArchitectActiveSkeletonId: newPreset.id,
+      aiArchitectSkeletonDraft: skeletonDraftText,
     });
     toast.success(`已保存预设「${presetName}」`);
   };
   const handleSkeletonDeletePreset = () => {
     if (!activeSkeletonPreset) return;
+    resetSkeletonDraft();
     setUISettings({
       aiArchitectSkeletonPresets: skeletonPresets.filter((p) => p.id !== activeSkeletonPreset.id),
       aiArchitectActiveSkeletonId: "",
@@ -193,12 +235,15 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
       toast.info("当前快照暂无非主面板或顶级分组可导入");
       return;
     }
+    const text = formatSkeletonDraftText(imported);
+    resetSkeletonDraft(text);
     setUISettings({
-      aiArchitectSkeletonDraft: formatSkeletonDraftText(imported),
+      aiArchitectSkeletonDraft: text,
       aiArchitectActiveSkeletonId: "",
     });
   };
   const handleSkeletonClear = () => {
+    resetSkeletonDraft("");
     setUISettings({ aiArchitectSkeletonDraft: "", aiArchitectActiveSkeletonId: "" });
   };
 
@@ -242,11 +287,13 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
     setIsFetchingModels(true);
     setFetchStatus(null);
     try {
-      const models = await fetchAvailableModels(aiConfig);
+      const currentAIConfig = useConfigStore.getState().aiConfig;
+      const currentSlot = getAPIKeySlot(currentAIConfig.provider, currentAIConfig.type);
+      const models = await fetchAvailableModels(currentAIConfig);
       setAIConfig({
         cachedModels: {
-          ...(aiConfig.cachedModels || {}),
-          [slot]: models,
+          ...(currentAIConfig.cachedModels || {}),
+          [currentSlot]: models,
         },
       });
       setFetchStatus({ success: true, message: `已获取 ${models.length} 个模型` });
@@ -261,7 +308,7 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
     setIsTesting(true);
     setTestResult(null);
     try {
-      const res = await testAIConnection(aiConfig);
+      const res = await testAIConnection(useConfigStore.getState().aiConfig);
       setTestResult(res);
     } catch (err: any) {
       setTestResult({ success: false, message: err.message || "连接失败" });
@@ -708,10 +755,10 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
 
                   {activeCustom && (
                     <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
-                      <Input
+                      <DebouncedInput
                         type="text"
                         value={activeCustom.name}
-                        onChange={(e) => updateCustomProvider(activeCustom.id, { name: e.target.value })}
+                        onCommit={(value) => updateCustomProvider(activeCustom.id, { name: value })}
                         placeholder="供应商名称"
                         style={{ width: "145px", fontSize: "0.76rem" }}
                       />
@@ -737,14 +784,15 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                     <label style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.25rem" }}>
                       Base URL
                     </label>
-                    <Input
+                    <DebouncedInput
                       type="text"
                       value={aiConfig.baseURL || ""}
-                      onChange={(e) => {
-                        const val = e.target.value;
+                      onCommit={(val) => {
+                        const currentAIConfig = useConfigStore.getState().aiConfig;
+                        const currentSlot = getAPIKeySlot(currentAIConfig.provider, currentAIConfig.type);
                         setAIConfig({
                           baseURL: val,
-                          baseURLs: { ...(aiConfig.baseURLs || {}), [slot]: val },
+                          baseURLs: { ...(currentAIConfig.baseURLs || {}), [currentSlot]: val },
                         });
                       }}
                     />
@@ -754,15 +802,16 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                     <label style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.25rem" }}>
                       API Key
                     </label>
-                    <Input
+                    <DebouncedInput
                       type="password"
                       value={aiConfig.apiKey || ""}
                       placeholder="sk-..."
-                      onChange={(e) => {
-                        const val = e.target.value;
+                      onCommit={(val) => {
+                        const currentAIConfig = useConfigStore.getState().aiConfig;
+                        const currentSlot = getAPIKeySlot(currentAIConfig.provider, currentAIConfig.type);
                         setAIConfig({
                           apiKey: val,
-                          apiKeys: { ...(aiConfig.apiKeys || {}), [slot]: val },
+                          apiKeys: { ...(currentAIConfig.apiKeys || {}), [currentSlot]: val },
                         });
                       }}
                     />
@@ -772,15 +821,17 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                     <label style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.25rem" }}>
                       当前模型（输入即搜索过滤）
                     </label>
-                    <Input
+                    <DebouncedInput
                       type="text"
                       value={aiConfig.model || ""}
-                      onChange={(e) => {
-                        const val = e.target.value;
+                      onFocus={() => setIsSearchingApiModels(true)}
+                      onCommit={(val) => {
+                        const currentAIConfig = useConfigStore.getState().aiConfig;
+                        const currentSlot = getAPIKeySlot(currentAIConfig.provider, currentAIConfig.type);
                         setIsSearchingApiModels(true);
                         setAIConfig({
                           model: val,
-                          models: { ...(aiConfig.models || {}), [slot]: val },
+                          models: { ...(currentAIConfig.models || {}), [currentSlot]: val },
                         });
                       }}
                     />
@@ -948,7 +999,7 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                       label="生成 Sidebery 原生折叠组"
                       description="在应用方案时为每个分类自动创建可折叠的原生 Group 标签页"
                       checked={createGroupTabs}
-                      onChange={setCreateGroupTabs}
+                      onChange={(checked) => setRulesSettings({ createGroupTabs: checked })}
                     />
                     <SwitchRow
                       label="联动 AI 标签页打标"
@@ -1014,6 +1065,7 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                       rows={4}
                       value={skeletonDraftText}
                       onChange={(e) => handleSkeletonDraftChange(e.target.value)}
+                      onBlur={flushSkeletonDraft}
                       placeholder="留空自动规划，或每行写一个分类名"
                       aria-label="目标分类骨架"
                       style={{ width: "100%", fontSize: "0.74rem", resize: "vertical" }}

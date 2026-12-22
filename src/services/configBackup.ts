@@ -238,13 +238,13 @@ export function extractConfigSections(source: ConfigBackupSource): ConfigBackupS
     statusTags: [...(source.aiTaggingConfig?.statusTags || DEFAULT_AI_TAGGING_CONFIG.statusTags || [])],
   };
 
-  // Top-level flags are the source of truth (the process/AI pages write them);
-  // mirror the resolved values into the nested rules copy so a single export
-  // never contains two contradictory answers.
+  // rulesSettings is the single source of truth for these rule/process toggles;
+  // mirror the resolved values into the process section (and the nested rules
+  // copy) so a single export never contains two contradictory answers.
   const resolvedCrossPanelMerge =
-    source.crossPanelMerge ?? rules.crossPanelMerge ?? true;
+    rules.crossPanelMerge ?? source.crossPanelMerge ?? true;
   const resolvedCreateGroupTabs =
-    source.createGroupTabs ?? rules.createGroupTabs ?? true;
+    rules.createGroupTabs ?? source.createGroupTabs ?? true;
   const process: ProcessBackupSection = {
     exemptPinned: Boolean(source.exemptPinned),
     exemptInternalPages: Boolean(source.exemptInternalPages),
@@ -1007,8 +1007,10 @@ export function normalizeConfigSections(
       exemptInternalPages: base?.exemptInternalPages ?? true,
       preserveSubtrees: base?.preserveSubtrees ?? true,
       cascadeSelectChildren: base?.cascadeSelectChildren ?? true,
-      crossPanelMerge: base?.crossPanelMerge ?? base?.rulesSettings?.crossPanelMerge ?? true,
-      createGroupTabs: base?.createGroupTabs ?? base?.rulesSettings?.createGroupTabs ?? true,
+      crossPanelMerge:
+        base?.rulesSettings?.crossPanelMerge ?? base?.crossPanelMerge ?? true,
+      createGroupTabs:
+        base?.rulesSettings?.createGroupTabs ?? base?.createGroupTabs ?? true,
     };
     for (const key of Object.keys(next) as (keyof ProcessBackupSection)[]) {
       if (typeof process[key] === "boolean") {
@@ -1198,12 +1200,45 @@ export function applyConfigSections(
     applied.push("tagging");
   }
 
+  // Explicit flags inside the rules section take precedence over the mirrored
+  // process flags (matching the import path where rules are written last);
+  // either way both copies end up with the same value.
+  const incomingRulesRaw = isRecord((incoming as Record<string, unknown>).rules)
+    ? ((incoming as Record<string, unknown>).rules as Record<string, unknown>)
+    : undefined;
+  const explicitRulesCrossPanelMerge =
+    incomingRulesRaw && typeof incomingRulesRaw.crossPanelMerge === "boolean"
+      ? (incomingRulesRaw.crossPanelMerge as boolean)
+      : undefined;
+  const explicitRulesCreateGroupTabs =
+    incomingRulesRaw && typeof incomingRulesRaw.createGroupTabs === "boolean"
+      ? (incomingRulesRaw.createGroupTabs as boolean)
+      : undefined;
+
   if (sections.rules) {
     const merged =
       options.mode === "merge"
         ? prepareRulesImport(current.rulesSettings, sections.rules, "merge").settings
         : sections.rules;
-    patch.rulesSettings = merged;
+    const resolvedCrossPanelMerge =
+      explicitRulesCrossPanelMerge ??
+      sections.process?.crossPanelMerge ??
+      merged.crossPanelMerge ??
+      current.rulesSettings?.crossPanelMerge ??
+      true;
+    const resolvedCreateGroupTabs =
+      explicitRulesCreateGroupTabs ??
+      sections.process?.createGroupTabs ??
+      merged.createGroupTabs ??
+      current.rulesSettings?.createGroupTabs ??
+      true;
+    patch.rulesSettings = {
+      ...merged,
+      crossPanelMerge: resolvedCrossPanelMerge,
+      createGroupTabs: resolvedCreateGroupTabs,
+    };
+    patch.crossPanelMerge = resolvedCrossPanelMerge;
+    patch.createGroupTabs = resolvedCreateGroupTabs;
     applied.push("rules");
   }
 
@@ -1212,15 +1247,19 @@ export function applyConfigSections(
     patch.exemptInternalPages = sections.process.exemptInternalPages;
     patch.preserveSubtrees = sections.process.preserveSubtrees;
     patch.cascadeSelectChildren = sections.process.cascadeSelectChildren;
-    patch.crossPanelMerge = sections.process.crossPanelMerge;
-    patch.createGroupTabs = sections.process.createGroupTabs;
-    // Keep the duplicated rules-settings copy in sync: the rule engine reads
-    // the nested values while the process/AI pages write the top-level ones.
+    const resolvedCrossPanelMerge =
+      explicitRulesCrossPanelMerge ?? sections.process.crossPanelMerge;
+    const resolvedCreateGroupTabs =
+      explicitRulesCreateGroupTabs ?? sections.process.createGroupTabs;
+    patch.crossPanelMerge = resolvedCrossPanelMerge;
+    patch.createGroupTabs = resolvedCreateGroupTabs;
+    // Keep the nested rules-settings copy in sync so the Rule Engine and Diff
+    // always read the same flags the UI shows.
     const baseRules = patch.rulesSettings ?? current.rulesSettings;
     patch.rulesSettings = {
       ...baseRules,
-      crossPanelMerge: sections.process.crossPanelMerge,
-      createGroupTabs: sections.process.createGroupTabs,
+      crossPanelMerge: resolvedCrossPanelMerge,
+      createGroupTabs: resolvedCreateGroupTabs,
     };
     applied.push("process");
   }
