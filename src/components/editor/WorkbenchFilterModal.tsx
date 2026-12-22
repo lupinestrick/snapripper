@@ -49,13 +49,36 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
 
   const allTabs = useMemo(() => flattenTabTree(rootNodes), [rootNodes]);
 
+  const scopedTabs = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return allTabs.filter((tab) => {
+      if (panelFilter && tab.panelId !== panelFilter) return false;
+      if (containerFilter && tab.containerId !== containerFilter) return false;
+      if (q) {
+        const hay = `${tab.title || ""} ${tab.url || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [allTabs, panelFilter, containerFilter, searchQuery]);
+
   const unmatchedCount = useMemo(() => {
     const predicate = buildWorkbenchRulePredicate(rulesSettings.rules, {
       onlyUnmatched: true,
       eligibility: { exemptPinned, exemptInternalPages },
     });
-    return predicate ? allTabs.filter(predicate).length : 0;
-  }, [allTabs, rulesSettings.rules, exemptPinned, exemptInternalPages]);
+    return predicate ? scopedTabs.filter(predicate).length : 0;
+  }, [scopedTabs, rulesSettings.rules, exemptPinned, exemptInternalPages]);
+
+  const duplicateTabCount = useMemo(
+    () =>
+      scopedTabs.filter((t) => {
+        if (t.pinned) return false;
+        const norm = (t.url || "").replace(/#.*$/, "").trim();
+        return duplicateUrls.has(norm) || duplicateUrls.has(t.url);
+      }).length,
+    [scopedTabs, duplicateUrls]
+  );
 
   const containerOptions = useMemo(
     () =>
@@ -145,13 +168,14 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
             style={{
               maxWidth: "440px",
               width: "92vw",
+              maxHeight: "85vh",
               backgroundColor: "var(--bg-card)",
               border: "1px solid var(--border-card)",
               borderRadius: "1rem",
               color: "var(--text-main)",
               display: "flex",
               flexDirection: "column",
-              overflow: "visible",
+              overflow: "hidden",
               boxShadow: "0 20px 40px rgba(0,0,0,0.45)",
             }}
           >
@@ -199,7 +223,7 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
             </div>
 
             {/* Body */}
-            <div style={{ padding: "1.1rem", display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+            <div style={{ padding: "1.1rem", display: "flex", flexDirection: "column", gap: "0.85rem", overflowY: "auto", flex: 1, minHeight: 0 }}>
               {/* Rule Filter */}
               <UnifiedSelect
                 label="按规则筛选"
@@ -302,7 +326,7 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
                 <SwitchRow
                   variant="inline"
                   fontSize="0.78rem"
-                  label={`仅显示重复 URL (${duplicateUrls.size})`}
+                  label={`仅显示重复 URL (${duplicateTabCount} 页 / ${duplicateUrls.size} 组)`}
                   checked={onlyDuplicates}
                   onChange={setOnlyDuplicates}
                 />

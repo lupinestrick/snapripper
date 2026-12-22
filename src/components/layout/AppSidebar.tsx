@@ -369,10 +369,11 @@ export function AppSidebar() {
                     flex: 1,
                     minHeight: 0,
                     overflowY: "auto",
+                    scrollbarWidth: "thin",
                     display: "flex",
                     flexDirection: "column",
                     gap: "0.2rem",
-                    padding: "0.15rem 0.1rem",
+                    padding: "0.15rem 0.25rem 0.15rem 0.1rem",
                   }}
                 >
                   {!rawSnapshot || panelEntries.length === 0 ? (
@@ -467,10 +468,11 @@ export function AppSidebar() {
                     flex: 1,
                     minHeight: 0,
                     overflowY: "auto",
+                    scrollbarWidth: "thin",
                     display: "flex",
                     flexDirection: "column",
                     gap: "0.2rem",
-                    padding: "0.15rem 0.1rem",
+                    padding: "0.15rem 0.25rem 0.15rem 0.1rem",
                   }}
                 >
                   {!aiChatSessions || aiChatSessions.length === 0 ? (
@@ -487,14 +489,17 @@ export function AppSidebar() {
                       return (
                         <div
                           key={session.id}
+                          className="sr-sidebar-subitem sr-session-row"
                           data-session-row={session.id}
                           data-active={isActive ? "true" : "false"}
+                          data-editing={isEditing ? "true" : "false"}
                           style={{
                             display: "flex",
                             alignItems: "center",
-                            gap: "0.1rem",
+                            gap: "0.15rem",
                             width: "100%",
                             minHeight: 30,
+                            padding: "0.15rem 0.35rem 0.15rem 0.45rem",
                             borderRadius: "0.5rem",
                           }}
                         >
@@ -551,14 +556,17 @@ export function AppSidebar() {
                                 style={{
                                   flex: 1,
                                   minWidth: 0,
-                                  minHeight: 30,
-                                  padding: "0.38rem 0.55rem",
+                                  minHeight: 26,
+                                  padding: "0.2rem 0.15rem",
                                   border: "none",
                                   background: "transparent",
                                   textAlign: "left",
                                   cursor: "pointer",
                                   color: "inherit",
                                   font: "inherit",
+                                  display: "flex",
+                                  alignItems: "center",
+                                  borderRadius: "0.35rem",
                                 }}
                               >
                                 <span
@@ -593,34 +601,35 @@ export function AppSidebar() {
                                   </span>
                                 </span>
                               </button>
-                              <Button
-                                variant="ghost"
-                                size="xs"
-                                onClick={() => {
-                                  setEditingSessionId(session.id);
-                                  setEditingTitleValue(session.title);
-                                }}
-                                title="编辑名称"
-                                aria-label="编辑名称"
-                                style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)" }}
-                              >
-                                <Edit3 size={11} aria-hidden="true" />
-                              </Button>
+                              <div className="sr-session-actions">
+                                <Button
+                                  variant="ghost"
+                                  size="xs"
+                                  onClick={() => {
+                                    setEditingSessionId(session.id);
+                                    setEditingTitleValue(session.title);
+                                  }}
+                                  title="编辑名称"
+                                  aria-label="编辑名称"
+                                  style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)" }}
+                                >
+                                  <Edit3 size={11} aria-hidden="true" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="xs"
+                                  onClick={() => {
+                                    void confirmAndDeleteAiChatSession(session.id, isSessionGenerating);
+                                  }}
+                                  title={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
+                                  aria-label={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
+                                  style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)" }}
+                                >
+                                  <Trash2 size={11} aria-hidden="true" />
+                                </Button>
+                              </div>
                             </>
                           )}
-
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            onClick={() => {
-                              void confirmAndDeleteAiChatSession(session.id, isSessionGenerating);
-                            }}
-                            title={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
-                            aria-label={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
-                            style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)" }}
-                          >
-                            <Trash2 size={11} aria-hidden="true" />
-                          </Button>
                         </div>
                       );
                     })

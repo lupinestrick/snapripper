@@ -400,6 +400,25 @@ export function runThemeContrastTests(): boolean {
     );
   }, "destructive confirm button uses the --danger-fg token");
 
+  check(() => {
+    const softFamilies = ["everforest-", "nord-", "catppuccin-"];
+    const offenders: string[] = [];
+    for (const [themeId, vars] of themeBlocks.entries()) {
+      if (!softFamilies.some((prefix) => themeId.startsWith(prefix))) continue;
+      for (const token of ["--accent-fg", "--danger-fg"] as const) {
+        const val = (vars[token] || "").trim().toLowerCase();
+        if (/^#(?:fff|ffffff|000|000000)$/.test(val)) {
+          offenders.push(`${themeId} ${token}: ${val}`);
+        }
+      }
+    }
+    assert.deepEqual(
+      offenders,
+      [],
+      `soft palettes should not use pure black/white foreground tokens:\n${offenders.join("\n")}`
+    );
+  }, "everforest, nord, and catppuccin palettes avoid pure #fff/#000 foreground tokens");
+
   console.log(`Theme Contrast Tests Completed: ${passed} passed, ${failed} failed.\n`);
   return failed === 0;
 }

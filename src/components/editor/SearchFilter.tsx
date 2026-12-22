@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
-import { Search, X, ChevronsUpDown, ChevronsDownUp, Settings, Undo2, Filter } from "lucide-react";
+import { Search, X, ChevronsUpDown, ChevronsDownUp, Settings, Undo2, Redo2, Filter } from "lucide-react";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
 import { flattenTabTree } from "@/services/snapshotParser";
@@ -59,6 +59,8 @@ export function SearchFilter({
     selectedIds,
     undoStack,
     undo,
+    redoStack,
+    redo,
   } = useSnapshotStore();
 
   const {
@@ -112,14 +114,20 @@ export function SearchFilter({
         return;
       }
 
-      if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
+      if (mod && !e.altKey && (e.key.toLowerCase() === "z" || e.key.toLowerCase() === "y")) {
         if (hasOpenDialog) return;
         const active = document.activeElement as HTMLElement | null;
         const tag = active?.tagName;
         if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || active?.isContentEditable) {
           return;
         }
-        if (undoStack.length > 0) {
+        const isRedoKey = e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey);
+        if (isRedoKey) {
+          if (redoStack.length > 0) {
+            e.preventDefault();
+            redo();
+          }
+        } else if (undoStack.length > 0) {
           e.preventDefault();
           undo();
         }
@@ -127,7 +135,7 @@ export function SearchFilter({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isActive, selectedIds.size, clearSelection, undoStack.length, undo]);
+  }, [isActive, selectedIds.size, clearSelection, undoStack.length, undo, redoStack.length, redo]);
 
   const panelLayout = uiSettings?.workbenchPanelLayout || "sidebar";
   const allTabs = React.useMemo(
@@ -577,6 +585,21 @@ export function SearchFilter({
               >
                 <Undo2 size={12} />
                 <span>撤销</span>
+              </Button>
+            </Tooltip>
+          )}
+
+          {redoStack.length > 0 && (
+            <Tooltip content={`重做上一步撤销 (${redoStack.length})`}>
+              <Button
+                size="xs"
+                pill
+                variant="outline"
+                onClick={redo}
+                style={{ fontSize: "0.72rem" }}
+              >
+                <Redo2 size={12} />
+                <span>重做</span>
               </Button>
             </Tooltip>
           )}

@@ -5,6 +5,7 @@ import { useConfigStore } from "@/store/useConfigStore";
 import { PanelDiffResult, TabTreeNode, SideberyTab } from "@/types/sidebery";
 import { ClusterGranularity } from "@/types/ai";
 import { Dialog } from "@/components/ui/dialog";
+import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -175,7 +176,7 @@ export function DiffHopupModal({
   return (
     <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <Dialog.Backdrop style={{ zIndex: 110 }} />
-      <Dialog.Positioner style={{ zIndex: 120 }}>
+      <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 120 }}>
         <Dialog.Content
           style={{
             width: "94vw",

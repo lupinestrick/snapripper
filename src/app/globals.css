@@ -762,13 +762,13 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
 
   /* Accents (Park UI Crimson Light) */
   --accent: #e93d82;
-  --accent-solid: #e93d82;
-  --accent-hover: #df3478;
+  --accent-solid: #c92569;
+  --accent-hover: #a91c57;
   --accent-subtle: #ffe9f0;
   --accent-subtle-hover: #fedce7;
   --accent-border: #eaacc3;
   --accent-text: #cb1d63;
-  --accent-fg: #000000;
+  --accent-fg: #ffffff;
 
   /* System Feedback */
   --danger: #bb3b3f;
@@ -816,18 +816,18 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
 
   /* Accents (Park UI Crimson Dark) */
   --accent: #e93d82;
-  --accent-solid: #e93d82;
-  --accent-hover: #ee518a;
+  --accent-solid: #c92569;
+  --accent-hover: #a91c57;
   --accent-subtle: rgba(233, 61, 130, 0.15);
   --accent-subtle-hover: rgba(233, 61, 130, 0.25);
   --accent-border: rgba(233, 61, 130, 0.4);
   --accent-text: #ff92ad;
-  --accent-fg: #000000;
+  --accent-fg: #ffffff;
 
   /* System Feedback */
   --danger: #ea6f72;
   --danger-hover: #f2555a;
-  --danger-fg: #000000;
+  --danger-fg: #111111;
   --success: #3aa873;
   --warning: #f59e0b;
   --accent-secondary: #e2a03f;
@@ -870,25 +870,25 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
 
   /* Accents (Official Nord Frost: nord10 / nord9) */
   --accent: #5e81ac;
-  --accent-solid: #5e81ac;
-  --accent-hover: #81a1c1;
+  --accent-solid: #45678f;
+  --accent-hover: #3a577a;
   --accent-subtle: rgba(94, 129, 172, 0.14);
   --accent-subtle-hover: rgba(94, 129, 172, 0.22);
   --accent-border: rgba(94, 129, 172, 0.36);
-  --accent-text: #5e81ac;
-  --accent-fg: #000000;
+  --accent-text: #45678f;
+  --accent-fg: #eceff4;
 
   /* System Feedback (High-contrast accessible on light) */
   --danger: #a43d45;
   --danger-hover: #b03a44;
-  --danger-fg: #ffffff;
+  --danger-fg: #eceff4;
   --success: #266c49;
   --warning: #845716;
   --accent-secondary: #b46d58;
 
   /* Buttons */
   --radius-btn: 6px;
-  --btn-outline-bg: #ffffff;
+  --btn-outline-bg: #eceff4;
   --btn-outline-hover-bg: #eef3f8;
   --btn-outline-border: #ced8e5;
   --btn-outline-hover-border: #5e81ac;
@@ -923,18 +923,18 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
 
   /* Accents (Everforest Green) */
   --accent: #8da101;
-  --accent-solid: #8da101;
-  --accent-hover: #798c01;
+  --accent-solid: #667400;
+  --accent-hover: #535f00;
   --accent-subtle: rgba(141, 161, 1, 0.13);
   --accent-subtle-hover: rgba(141, 161, 1, 0.22);
   --accent-border: rgba(141, 161, 1, 0.36);
   --accent-text: #5d6c01;
-  --accent-fg: #000000;
+  --accent-fg: #fffbef;
 
   /* System Feedback */
   --danger: #b04340;
   --danger-hover: #c5403c;
-  --danger-fg: #ffffff;
+  --danger-fg: #fffbef;
   --success: #616e01;
   --warning: #8f5d10;
   --accent-secondary: #c57d26;
@@ -976,18 +976,18 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
 
   /* Accents (Everforest Moss Green) */
   --accent: #7f9412;
-  --accent-solid: #7b8f12;
-  --accent-hover: #697b0e;
+  --accent-solid: #61710d;
+  --accent-hover: #515e0a;
   --accent-subtle: rgba(123, 143, 18, 0.13);
   --accent-subtle-hover: rgba(123, 143, 18, 0.22);
   --accent-border: rgba(123, 143, 18, 0.36);
   --accent-text: #556608;
-  --accent-fg: #000000;
+  --accent-fg: #fdf9ec;
 
   /* System Feedback */
   --danger: #ae423f;
   --danger-hover: #c5403c;
-  --danger-fg: #ffffff;
+  --danger-fg: #fdf9ec;
   --success: #566f17;
   --warning: #8d5c10;
   --accent-secondary: #c57d26;
@@ -1029,18 +1029,18 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
 
   /* Accents (Everforest Green) */
   --accent: #8da101;
-  --accent-solid: #8da101;
-  --accent-hover: #798c01;
+  --accent-solid: #667400;
+  --accent-hover: #535f00;
   --accent-subtle: rgba(141, 161, 1, 0.13);
   --accent-subtle-hover: rgba(141, 161, 1, 0.22);
   --accent-border: rgba(141, 161, 1, 0.36);
   --accent-text: #5d6c01;
-  --accent-fg: #000000;
+  --accent-fg: #f8f5e4;
 
   /* System Feedback */
   --danger: #a53f3c;
   --danger-hover: #c5403c;
-  --danger-fg: #ffffff;
+  --danger-fg: #f8f5e4;
   --success: #5b6701;
   --warning: #86570f;
   --accent-secondary: #c57d26;
@@ -1092,7 +1092,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   /* System Feedback */
   --danger: #ec9fa0;
   --danger-hover: #ed9496;
-  --danger-fg: #000000;
+  --danger-fg: #1e2326;
   --success: #a7c080;
   --warning: #dbbc7f;
   --accent-secondary: #e69875;
@@ -1144,7 +1144,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   /* System Feedback */
   --danger: #efadae;
   --danger-hover: #ed9496;
-  --danger-fg: #000000;
+  --danger-fg: #232a2e;
   --success: #b0c78d;
   --warning: #dbbc7f;
   --accent-secondary: #e69875;
@@ -1196,7 +1196,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   /* System Feedback */
   --danger: #f2bcbd;
   --danger-hover: #ed9496;
-  --danger-fg: #000000;
+  --danger-fg: #293136;
   --success: #bed1a2;
   --warning: #e0c692;
   --accent-secondary: #e69875;
@@ -1249,7 +1249,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   /* System Feedback (Official Nord Aurora: nord11 / nord14 / nord13) */
   --danger: #e4bdc0;
   --danger-hover: #ecc7ca;
-  --danger-fg: #000000;
+  --danger-fg: #2e3440;
   --success: #b9cda7;
   --warning: #ebcb8b;
   --accent-secondary: #d08770;
@@ -1315,18 +1315,18 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --accent-subtle-hover: rgba(136, 57, 239, 0.2);
   --accent-border: rgba(136, 57, 239, 0.36);
   --accent-text: #6d22d1;
-  --accent-fg: #ffffff;
+  --accent-fg: #eff1f5;
 
   /* System Feedback */
   --danger: #bd0e33;
   --danger-hover: #b80c31;
-  --danger-fg: #ffffff;
+  --danger-fg: #eff1f5;
   --success: #2d6f1e;
   --warning: #895712;
   --accent-secondary: #d96b38;
 
   /* Buttons */
-  --btn-outline-bg: #ffffff;
+  --btn-outline-bg: #eff1f5;
   --btn-outline-hover-bg: #e6e9ef;
   --btn-outline-border: #bcc0cc;
   --btn-outline-hover-border: #8839ef;
@@ -1390,7 +1390,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   /* System Feedback */
   --danger: #ec9b9d;
   --danger-hover: #ea999c;
-  --danger-fg: #000000;
+  --danger-fg: #232634;
   --success: #a6d189;
   --warning: #e5c890;
   --accent-secondary: #ef9f76;
@@ -1460,7 +1460,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   /* System Feedback */
   --danger: #ed8796;
   --danger-hover: #ee99a0;
-  --danger-fg: #000000;
+  --danger-fg: #181926;
   --success: #a6da95;
   --warning: #eed49f;
   --accent-secondary: #f5a97f;
@@ -1531,7 +1531,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   /* System Feedback */
   --danger: #f38ba8;
   --danger-hover: #eba0ac;
-  --danger-fg: #000000;
+  --danger-fg: #11111b;
   --success: #a6e3a1;
   --warning: #f9e2af;
   --accent-secondary: #fab387;
@@ -1613,7 +1613,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
  *       blocks or subtle backgrounds (they keep the theme's Frost default).
  * ========================================================================== */
 :root[data-theme="park-light"] {
-  --acc-crimson: #e93d82;
+  --acc-crimson: #c92569;
   --acc-blue: #0090ff;
   --acc-purple: #8e4ec6;
   --acc-green: #30a46c;
@@ -1624,7 +1624,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
 }
 
 :root[data-theme="park-dark"] {
-  --acc-crimson: #e93d82;
+  --acc-crimson: #c92569;
   --acc-blue: #3e63dd;
   --acc-purple: #9e6ade;
   --acc-green: #30a46c;
@@ -1638,11 +1638,11 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --acc-frost-7: #8fbcbb;
   --acc-frost-8: #88c0d0;
   --acc-frost-9: #81a1c1;
-  --acc-frost-10: #5e81ac;
+  --acc-frost-10: #45678f;
   --acc-frost-7-fg: #2e3440;
   --acc-frost-8-fg: #2e3440;
   --acc-frost-9-fg: #2e3440;
-  --acc-frost-10-fg: #000000;
+  --acc-frost-10-fg: #eceff4;
   --acc-aurora-red: #bf616a;
   --acc-aurora-orange: #d08770;
   --acc-aurora-yellow: #ebcb8b;
@@ -1651,14 +1651,14 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
 }
 
 /* Park presets (full scope) — foregrounds picked by measured contrast (WCAG AA) */
-:root[data-theme="park-light"][data-accent="crimson"] { --theme-accent: var(--acc-crimson); --theme-accent-fg: #000000; }
+:root[data-theme="park-light"][data-accent="crimson"] { --theme-accent: #c92569; --theme-accent-fg: #ffffff; }
 :root[data-theme="park-light"][data-accent="blue"] { --theme-accent: var(--acc-blue); --theme-accent-fg: #000000; }
 :root[data-theme="park-light"][data-accent="purple"] { --theme-accent: var(--acc-purple); --theme-accent-fg: #ffffff; }
 :root[data-theme="park-light"][data-accent="green"] { --theme-accent: var(--acc-green); --theme-accent-fg: #000000; }
 :root[data-theme="park-light"][data-accent="teal"] { --theme-accent: var(--acc-teal); --theme-accent-fg: #000000; }
 :root[data-theme="park-light"][data-accent="pink"] { --theme-accent: var(--acc-pink); --theme-accent-fg: #000000; }
 :root[data-theme="park-light"][data-accent="mono"] { --theme-accent: var(--acc-mono); --theme-accent-fg: var(--acc-mono-fg); }
-:root[data-theme="park-dark"][data-accent="crimson"] { --theme-accent: var(--acc-crimson); --theme-accent-fg: #000000; }
+:root[data-theme="park-dark"][data-accent="crimson"] { --theme-accent: #c92569; --theme-accent-fg: #ffffff; }
 :root[data-theme="park-dark"][data-accent="blue"] { --theme-accent: var(--acc-blue); --theme-accent-fg: #ffffff; }
 :root[data-theme="park-dark"][data-accent="purple"] { --theme-accent: var(--acc-purple); --theme-accent-fg: #000000; }
 :root[data-theme="park-dark"][data-accent="green"] { --theme-accent: var(--acc-green); --theme-accent-fg: #000000; }
@@ -2101,6 +2101,11 @@ input, button, select, textarea {
   color: var(--text-main) !important;
 }
 
+.sr-nav-btn:focus-visible {
+  outline: 2px solid var(--border-focus) !important;
+  outline-offset: -1px !important;
+}
+
 .sr-nav-btn .sr-nav-icon {
   transition: transform var(--motion-dur-micro) var(--motion-ease-out);
 }
@@ -2142,6 +2147,21 @@ input, button, select, textarea {
   background-color: var(--accent-subtle);
   color: var(--accent-text);
   font-weight: 600;
+}
+
+.sr-session-row .sr-session-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1rem;
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity var(--motion-dur-micro, 120ms) ease;
+}
+
+.sr-session-row:hover .sr-session-actions,
+.sr-session-row:focus-within .sr-session-actions,
+.sr-session-row[data-editing="true"] .sr-session-actions {
+  opacity: 1;
 }
 
 /* Container-query symmetric grid system: eliminates 3+1 / 2+1 orphan rows */
@@ -2424,11 +2444,14 @@ input, button, select, textarea {
 @media (prefers-reduced-motion: reduce) {
   .sr-btn, .sr-nav-btn, .sr-nav-indicator, .sr-nav-icon,
   .sr-row-actions, .sr-panel-load-segment, .sr-panel-load-legend,
-  .sr-dialog-positioner, .sr-dialog-content, .sr-direction-card, .sr-skeleton-chip { transition: none !important; }
+  .sr-dialog-positioner, .sr-dialog-content, .sr-direction-card, .sr-skeleton-chip,
+  .sr-switch [data-part="thumb"], .sr-tabs [data-part="indicator"],
+  .sr-segment-group [data-part="indicator"] { transition: none !important; }
   .sr-dialog-backdrop[data-state="open"],
   .sr-dialog-backdrop[data-state="closed"],
   .sr-dialog-content[data-state="open"],
   .sr-dialog-content[data-state="closed"],
+  .sr-progress [data-part="range"][data-state="indeterminate"],
   .sr-tab-panel-in,
   .sr-drawer-backdrop,
   .sr-drawer-panel,
@@ -2478,6 +2501,16 @@ input, button, select, textarea {
   --motion-drawer-fade-opacity: 0;
   --motion-drawer-left-x: 0%;
   --motion-drawer-left-opacity: 0;
+}
+
+[data-motion-mode="reduced"] .sr-switch [data-part="thumb"],
+[data-motion-mode="reduced"] .sr-tabs [data-part="indicator"],
+[data-motion-mode="reduced"] .sr-segment-group [data-part="indicator"] {
+  transition-duration: 0ms !important;
+}
+
+[data-motion-mode="reduced"] .sr-progress [data-part="range"][data-state="indeterminate"] {
+  animation: none !important;
 }
 
 [data-motion-mode="reduced"] .sr-nav-btn:hover .sr-nav-icon,

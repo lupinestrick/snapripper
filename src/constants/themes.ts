@@ -565,7 +565,7 @@ export const NORD_ACCENT_OPTIONS: NordAccentOption[] = [
   { name: "frost-7", label: "Frost 7", hex: "#8fbcbb", fg: "#2e3440", group: "frost" },
   { name: "frost-8", label: "Frost 8", hex: "#88c0d0", fg: "#2e3440", group: "frost" },
   { name: "frost-9", label: "Frost 9", hex: "#81a1c1", fg: "#2e3440", group: "frost" },
-  { name: "frost-10", label: "Frost 10", hex: "#5e81ac", fg: "#000000", group: "frost" },
+  { name: "frost-10", label: "Frost 10", hex: "#45678f", fg: "#eceff4", group: "frost" },
   { name: "aurora-red", label: "Aurora Red", hex: "#bf616a", fg: "#eceff4", group: "aurora" },
   { name: "aurora-orange", label: "Aurora Orange", hex: "#d08770", fg: "#2e3440", group: "aurora" },
   { name: "aurora-yellow", label: "Aurora Yellow", hex: "#ebcb8b", fg: "#2e3440", group: "aurora" },

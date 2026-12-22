@@ -57,7 +57,11 @@ export function BatchBar() {
   }, [rootNodes, selectedIds]);
 
   const handleConfirmGroup = () => {
-    groupSelectedTabs(groupTitle);
+    const groupedCount = groupSelectedTabs(groupTitle);
+    if (groupedCount <= 0) {
+      toast.warning("没有可创建分组的标签页（置顶标签不可分组）");
+      return;
+    }
     setGroupOpen(false);
     setGroupTitle("新建分组");
     toast.success("已创建分组");

@@ -309,7 +309,7 @@ interface SnapshotStoreState {
   deleteSelected: () => void;
   markSelectedPinned: (pinned: boolean) => void;
   moveSelectedToPanel: (targetPanelId: string) => void;
-  groupSelectedTabs: (groupTitle?: string) => void;
+  groupSelectedTabs: (groupTitle?: string) => number;
   applySnapshotUpdate: (
     newSnapshot: SideberySnapshot,
     actionLabel?: string,
@@ -1227,7 +1227,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
 
   groupSelectedTabs: (groupTitle) => {
     const { rootNodes, selectedIds, rawSnapshot, activeWindowId, undoStack, aiTabTags, aiTagFilter } = get();
-    if (selectedIds.size === 0 || !rawSnapshot) return;
+    if (selectedIds.size === 0 || !rawSnapshot) return 0;
 
     const currentTabs = flattenTabTree(rootNodes);
     const selectedSet = new Set<string>(selectedIds);
@@ -1241,7 +1241,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
       }
     });
 
-    if (selectedTabs.length === 0) return;
+    if (selectedTabs.length === 0) return 0;
 
     const panelCounts = new Map<string, number>();
     selectedTabs.forEach((t) => {
@@ -1320,6 +1320,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
       aiTaggingTask: DEFAULT_AI_TAGGING_TASK,
     });
     scheduleRowFlashClear(set);
+    return selectedTabs.length;
   },
 
   undo: () => {

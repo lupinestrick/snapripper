@@ -155,48 +155,58 @@ export const Dialog = {
         else if (ref) (ref as React.MutableRefObject<HTMLDivElement | null>).current = node;
       };
 
-      // Smoothly animate Dialog height changes for auto-height modals (skip when caller passes an explicit height)
-      useLayoutEffect(() => {
-        const el = internalRef.current;
-        if (!el || style?.height !== undefined) return;
-        if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-          return;
-        }
-        if (isAnimatingRef.current) return;
-
-        const prevHeight = lastHeightRef.current;
-        const nextHeight = el.offsetHeight;
-
-        if (prevHeight !== null && prevHeight > 0 && Math.abs(nextHeight - prevHeight) > 2) {
-          isAnimatingRef.current = true;
-          if (timerRef.current) window.clearTimeout(timerRef.current);
-
-          el.style.transition = "none";
-          el.style.height = `${prevHeight}px`;
-          void el.offsetHeight;
-
-          el.style.transition = "height 230ms cubic-bezier(0.22, 1, 0.36, 1)";
-          el.style.height = `${nextHeight}px`;
-
-          const cleanup = () => {
-            if (!internalRef.current) return;
-            internalRef.current.style.height = "";
-            internalRef.current.style.transition = "";
-            isAnimatingRef.current = false;
-            lastHeightRef.current = internalRef.current.offsetHeight;
-          };
-
-          timerRef.current = window.setTimeout(cleanup, 250);
-        } else {
-          lastHeightRef.current = nextHeight;
-        }
-      });
-
+      // Smoothly animate Dialog height changes via ResizeObserver (skip reduced/off motion modes and explicit heights)
       useEffect(() => {
+        const el = internalRef.current;
+        if (!el || style?.height !== undefined || typeof ResizeObserver === "undefined") return;
+
+        const isReducedMotion = () => {
+          if (typeof window === "undefined") return true;
+          const mode = document.documentElement?.dataset?.motionMode;
+          if (mode === "reduced" || mode === "off") return true;
+          return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+        };
+
+        lastHeightRef.current = el.getBoundingClientRect().height;
+
+        const ro = new ResizeObserver((entries) => {
+          const entry = entries[0];
+          if (!entry || isAnimatingRef.current || isReducedMotion()) {
+            if (entry) lastHeightRef.current = entry.contentRect.height;
+            return;
+          }
+          const prevHeight = lastHeightRef.current;
+          const nextHeight = entry.borderBoxSize?.[0]?.blockSize ?? el.getBoundingClientRect().height;
+          if (prevHeight !== null && prevHeight > 0 && Math.abs(nextHeight - prevHeight) > 2) {
+            isAnimatingRef.current = true;
+            if (timerRef.current) window.clearTimeout(timerRef.current);
+
+            el.style.transition = "none";
+            el.style.height = `${prevHeight}px`;
+            requestAnimationFrame(() => {
+              if (!internalRef.current) return;
+              internalRef.current.style.transition = "height 230ms cubic-bezier(0.22, 1, 0.36, 1)";
+              internalRef.current.style.height = `${nextHeight}px`;
+            });
+
+            timerRef.current = window.setTimeout(() => {
+              if (!internalRef.current) return;
+              internalRef.current.style.height = "";
+              internalRef.current.style.transition = "";
+              isAnimatingRef.current = false;
+              lastHeightRef.current = internalRef.current.getBoundingClientRect().height;
+            }, 250);
+          } else {
+            lastHeightRef.current = nextHeight;
+          }
+        });
+
+        ro.observe(el);
         return () => {
+          ro.disconnect();
           if (timerRef.current) window.clearTimeout(timerRef.current);
         };
-      }, []);
+      }, [style?.height]);
 
       return (
         <ArkDialog.Content

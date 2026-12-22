@@ -300,6 +300,7 @@ function PanelRailItem({
     <button
       type="button"
       aria-pressed={active}
+      title={label}
       onClick={onClick}
       style={{
         display: "flex",

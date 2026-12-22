@@ -242,6 +242,25 @@ export function TabTreeView({
     setActiveId(id);
   }, []);
 
+  const lastSelectedAnchorRef = useRef<string | null>(null);
+  const handleSelectRow = useCallback(
+    (id: string, isMulti = false, isRange = false) => {
+      if (isRange && lastSelectedAnchorRef.current) {
+        const startIdx = flatItems.findIndex((r) => r.node.id === lastSelectedAnchorRef.current);
+        const endIdx = flatItems.findIndex((r) => r.node.id === id);
+        if (startIdx !== -1 && endIdx !== -1) {
+          const [lo, hi] = startIdx <= endIdx ? [startIdx, endIdx] : [endIdx, startIdx];
+          const rangeIds = new Set<string>(flatItems.slice(lo, hi + 1).map((r) => r.node.id));
+          useSnapshotStore.setState({ selectedIds: rangeIds });
+          return;
+        }
+      }
+      lastSelectedAnchorRef.current = id;
+      selectTab(id, isMulti, isRange);
+    },
+    [flatItems, selectTab]
+  );
+
   // A11Y(8): roving tabindex + virtualization focus preservation.
   // Re-focus the pending navigation target once its row is rendered, and move
   // focus to the container (aria-activedescendant) when the focused row is
@@ -439,7 +458,7 @@ export function TabTreeView({
               isRecentlyChanged={lastChangedIds.has(node.id)}
               isDuplicate={duplicateUrls.has(node.tab.url)}
               toggleExpand={toggleExpand}
-              selectTab={selectTab}
+              selectTab={handleSelectRow}
               container={node.tab.containerId ? containers[node.tab.containerId] : null}
               tags={activeTagsMap ? activeTagsMap[String(node.tab.id)] : undefined}
               activeAiTag={aiTagFilter}
@@ -468,7 +487,7 @@ interface TreeNodeRowProps {
   isRecentlyChanged: boolean;
   isDuplicate: boolean;
   toggleExpand: (id: string) => void;
-  selectTab: (id: string, isMulti?: boolean) => void;
+  selectTab: (id: string, isMulti?: boolean, isRange?: boolean) => void;
   container: { name?: string; color?: string } | null;
   tags?: string[];
   activeAiTag?: string | null;
@@ -531,13 +550,13 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
       className={`sr-tree-row${isRecentlyChanged && showChangedRowHighlight ? " sr-row-flash" : ""}`}
       onFocus={() => onActivate(node.id)}
       onClick={(e) => {
-        selectTab(node.id, e.ctrlKey || e.metaKey || e.shiftKey);
+        selectTab(node.id, e.ctrlKey || e.metaKey, e.shiftKey);
       }}
       onKeyDown={(e) => {
         if (!isRowLevelKeyTarget(e.target, e.currentTarget)) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          selectTab(node.id, e.ctrlKey || e.metaKey || e.shiftKey);
+          selectTab(node.id, e.ctrlKey || e.metaKey, e.shiftKey);
         }
       }}
       style={{
@@ -638,6 +657,7 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
       <span
         style={{
           flex: 1,
+          minWidth: "90px",
           whiteSpace: "nowrap",
           overflow: "hidden",
           textOverflow: "ellipsis",
@@ -696,34 +716,57 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
 
         {tags &&
           !isGroupNode &&
-          tags.map((tag) => {
-            const isTagActive = activeAiTag === tag;
+          (() => {
+            const visibleTags = tags.slice(0, 2);
+            const overflowTags = tags.slice(2);
             return (
-              <button
-                key={tag}
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggleAiTag(tag);
-                }}
-                title={isTagActive ? `点击取消筛选 #${tag}` : `点击按 #${tag} 筛选`}
-                style={{
-                  fontSize: "var(--font-caption)",
-                  padding: "0.08rem 0.4rem",
-                  borderRadius: "9999px",
-                  border: "1px solid",
-                  borderColor: isTagActive ? "var(--accent-border)" : "var(--border-subtle)",
-                  backgroundColor: isTagActive ? "var(--accent-subtle)" : "var(--bg-subtle)",
-                  color: isTagActive ? "var(--accent-text)" : "var(--text-muted)",
-                  fontWeight: isTagActive ? 600 : 400,
-                  cursor: "pointer",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                #{tag}
-              </button>
+              <>
+                {visibleTags.map((tag) => {
+                  const isTagActive = activeAiTag === tag;
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleAiTag(tag);
+                      }}
+                      title={isTagActive ? `点击取消筛选 #${tag}` : `点击按 #${tag} 筛选`}
+                      style={{
+                        fontSize: "var(--font-caption)",
+                        padding: "0.08rem 0.4rem",
+                        borderRadius: "9999px",
+                        border: "1px solid",
+                        borderColor: isTagActive ? "var(--accent-border)" : "var(--border-subtle)",
+                        backgroundColor: isTagActive ? "var(--accent-subtle)" : "var(--bg-subtle)",
+                        color: isTagActive ? "var(--accent-text)" : "var(--text-muted)",
+                        fontWeight: isTagActive ? 600 : 400,
+                        cursor: "pointer",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      #{tag}
+                    </button>
+                  );
+                })}
+                {overflowTags.length > 0 && (
+                  <span
+                    title={overflowTags.map((t) => `#${t}`).join(" · ")}
+                    style={{
+                      fontSize: "var(--font-caption)",
+                      padding: "0.08rem 0.35rem",
+                      borderRadius: "9999px",
+                      backgroundColor: "var(--bg-subtle)",
+                      color: "var(--text-muted)",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    +{overflowTags.length}
+                  </span>
+                )}
+              </>
             );
-          })}
+          })()}
 
         {container && (
           <span

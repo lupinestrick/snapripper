@@ -6,6 +6,7 @@ import { useConfigStore } from "@/store/useConfigStore";
 import { toast } from "@/store/useFeedbackStore";
 import { buildAIMergeReport } from "@/services/aiArchitectEngine";
 import { Dialog } from "@/components/ui/dialog";
+import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -265,7 +266,7 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
       onOpenChange={(open) => !open && onClose()}
     >
       <Dialog.Backdrop style={{ zIndex: 110 }} />
-      <Dialog.Positioner style={{ zIndex: 120 }}>
+      <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 120 }}>
         {aiProcessedCache && (
         <Dialog.Content
           style={{

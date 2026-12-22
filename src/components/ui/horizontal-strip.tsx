@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react";
 
 export interface HorizontalStripProps {
@@ -28,9 +28,18 @@ export function HorizontalStrip({
   style,
 }: HorizontalStripProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const scrollerId = useId();
   const [expanded, setExpanded] = useState(false);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const getScrollBehavior = (): ScrollBehavior => {
+    if (typeof window === "undefined") return "auto";
+    const mode = document.documentElement?.dataset?.motionMode;
+    if (mode === "reduced" || mode === "off") return "auto";
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return "auto";
+    return "smooth";
+  };
 
   const updateScrollState = useCallback(() => {
     const el = scrollerRef.current;
@@ -61,12 +70,12 @@ export function HorizontalStrip({
     if (!el) return;
     const activeEl = el.querySelector<HTMLElement>('[data-active="true"]');
     if (activeEl) {
-      activeEl.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+      activeEl.scrollIntoView({ behavior: getScrollBehavior(), block: "nearest", inline: "nearest" });
     }
   }, [activeKey, expanded]);
 
   const scrollByAmount = (delta: number) => {
-    scrollerRef.current?.scrollBy({ left: delta, behavior: "smooth" });
+    scrollerRef.current?.scrollBy({ left: delta, behavior: getScrollBehavior() });
   };
 
   const hasOverflow = canScrollLeft || canScrollRight;
@@ -79,6 +88,7 @@ export function HorizontalStrip({
 
   return (
     <div
+      role="region"
       aria-label={ariaLabel}
       data-expanded={expanded ? "true" : "false"}
       className="sr-hstrip"
@@ -119,6 +129,7 @@ export function HorizontalStrip({
       )}
 
       <div
+        id={scrollerId}
         ref={scrollerRef}
         onScroll={updateScrollState}
         className="sr-hstrip-scroller"
@@ -148,6 +159,8 @@ export function HorizontalStrip({
       {expandable && (hasOverflow || expanded) && (
         <button
           type="button"
+          aria-expanded={expanded}
+          aria-controls={scrollerId}
           onClick={() => setExpanded((prev) => !prev)}
           title={expanded ? "收起为单行滚动" : "展开查看全部"}
           style={{

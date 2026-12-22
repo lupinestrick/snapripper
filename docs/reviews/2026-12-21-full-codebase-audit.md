@@ -496,11 +496,12 @@
 - 影响: 切到 AI 聚拢后点一键预设仍静默执行本地聚类，模式提示与行为不一致，弹窗高亮错位。
 - 建议: 预设统一走 runPipeline 或传入 clusterMode；切换 clusterMode 同步清理/更新 activePresetId。
 
-### [P3] [COR(80)] “建为分组”在没有任何标签可分组时仍提示成功
+### [P3] [COR(80)] [已修复] “建为分组”在没有任何标签可分组时仍提示成功
 - 位置: src/components/editor/BatchBar.tsx:52
 - 现状: handleConfirmGroup 无条件 `toast.success("已创建分组")` 并清空输入；groupSelectedTabs（useSnapshotStore.ts:972-978）跳过 pinned 标签，全部置顶时直接 return。
 - 影响: 选中项全为置顶标签时实际未创建分组却提示成功，用户误以为操作完成。
 - 建议: groupSelectedTabs 返回实际分组数量/boolean，BatchBar 按结果提示成功或警告，无有效项时保持弹层。
+- 关闭说明: `groupSelectedTabs` 改为返回实际分组标签数（无选中、无快照或全部置顶时返回 0）；BatchBar 按返回值提示成功，返回 0 时 toast.warning 并保持弹层、不清空输入。
 
 ### [P3] [COR(81)] 清除本地缓存未清理规则助手对话 localStorage
 - 位置: src/store/useSnapshotStore.ts:1511
@@ -574,11 +575,12 @@
 - 影响: 任务 A 被 loadSnapshot abort 后，用户立即启动任务 B，A 的 finally 若晚于 B 启动会把 B 的 isRunning/进度清空，允许并发启动 C；当前 abort 传播较快，竞态窗口较窄。
 - 建议: finally 仅在 `aiTaggingSnapshotEpoch === runEpoch` 且 `activeAiTaggingController === controller` 时重置任务状态。
 
-### [P3] [COR(93)] 筛选弹窗的统计口径与当前视图不一致：未命中数按全量树、重复 URL 按集合数
+### [P3] [COR(93)] [已修复] 筛选弹窗的统计口径与当前视图不一致：未命中数按全量树、重复 URL 按集合数
 - 位置: src/components/editor/WorkbenchFilterModal.tsx:49
 - 现状: `unmatchedCount` 对 `flattenTabTree(rootNodes)` 全量过滤（49-55 行），未套用面板/容器/搜索等当前筛选；重复 URL 开关直接显示 `duplicateUrls.size`（287 行），是去重后的 URL 数量而非重复标签数，且与 WorkbenchView 的过滤口径不同。
 - 影响: 用户看到的“仅显示规则未命中 (N)”和“仅显示重复 URL (N)”与实际切换后可见的行数不一致，容易误判清理规模。
 - 建议: 从 WorkbenchView 已计算的 scoped/filtered tabs 派生这两个计数，重复项改用标签数（排除 pinned/exempt 的口径与 diff 一致）；或至少把“N 个 URL / M 个标签”拆开显示。
+- 关闭说明: 统计已改为基于当前面板/容器/搜索筛选后的 `scopedTabs` 计算；重复标签开关同时展示实际重复页数与去重 URL 组数（`M 页 / N 组`）。
 
 ## 安全
 
@@ -785,11 +787,12 @@
 - 影响: 流式生成期间顶层每 200ms 重渲染并重复计时逻辑；历史 `MarkdownView`/`ThinkingTraceView` 已 memo，故主要浪费在顶层与草案区，CPU 占用增加。
 - 建议: 把 liveTrace 计时与渲染拆到独立子组件订阅，或去掉父级 200ms 定时器、仅依赖 `ThinkingTraceView` 内部计时并降低步进更新频率（500ms–1s）。
 
-### [P3] [PFM(25)] Dialog.Content 每次渲染都同步读取 offsetHeight 并驱动高度动画
+### [P3] [PFM(25)] [已修复] Dialog.Content 每次渲染都同步读取 offsetHeight 并驱动高度动画
 - 位置: src/components/ui/dialog.tsx:158
 - 现状: `useLayoutEffect`（158-192）无依赖数组，每次重渲染执行 `el.offsetHeight`（167）强制同步布局并可能重启 `height 230ms` 过渡；161 行只检查 `prefers-reduced-motion`，未读取 page.tsx:80 设置的 `data-motion-mode`。`RuleEditorModal.tsx:189-203`、`RulesSettingsHopup.tsx:67-80`、`WorkbenchFilterModal.tsx:127-139` 等自动高度弹窗输入时会真实触发。
 - 影响: 自动高度弹窗内每按一键触发一次强制同步布局，放大输入延迟；"动效：精简"模式下 JS 仍按完整 230ms 逻辑运行。
 - 建议: 改用 `ResizeObserver` 监听内容高度或依赖具体内容/children 的 effect；同时检查 `document.documentElement.dataset.motionMode`，在 reduced/off 时跳过动画与布局读取。
+- 关闭说明: 已改为 `ResizeObserver`（`useEffect([style?.height])`）并在 `data-motion-mode="reduced"|"off"` 或 `prefers-reduced-motion: reduce` 时直接跳过动画，避免每次渲染触发同步布局回流。
 
 ### [P3] [PFM(26)] extractDomainByMode 的 custom 模式每次调用重新编译 RegExp，被聚类标签调用两次
 - 位置: src/services/domainMergeEngine.ts:100
@@ -872,11 +875,12 @@
 - 影响: 用户搜索簇内第 5 条之后的任意标签标题会搜不到，误判该标签不在任何簇中，从而重复处理或错误排除簇。
 - 建议: 通过 `tabById` 遍历 `clu.tabIds` 的 `title`/`url` 进行匹配（可预先构建小写索引），或把 placeholder 收窄为“搜索簇 ID、名称、域名或样例标题”。
 
-### [P3] [UX(11)] Shift 点击未实现区间选择，且工作台只有撤销入口没有重做入口
+### [P3] [UX(11)] [已修复] Shift 点击未实现区间选择，且工作台只有撤销入口没有重做入口
 - 位置: src/components/editor/TabTreeView.tsx:407
 - 现状: 第 407 行 `selectTab(node.id, e.ctrlKey || e.metaKey || e.shiftKey)` 把 Shift 当作与 Ctrl 相同的单行切换，store 的 `selectTab` 虽声明 `isRange` 参数（src/store/useSnapshotStore.ts:256），实现（606-627）完全未使用 `isRange`，也没有锚点记录。store 已实现 `redo`/`redoStack`（1079-1098），但组件层无任何 `redo` 引用；src/components/editor/SearchFilter.tsx:94-105 只处理 `Ctrl/Cmd+Z` 撤销（要求 `!e.shiftKey`），553-566 仅提供撤销按钮。
 - 影响: 用户无法像常规列表那样 Shift 连续选择一段标签；撤销后没有重做按钮或 `Ctrl+Shift+Z`/`Ctrl+Y` 快捷键，误撤销只能靠再次执行操作弥补。
 - 建议: 记录上次点击锚点，在 Shift 点击时按可见 `flatItems` 计算区间选择并实现 `isRange` 分支；在 SearchFilter 中增加重做按钮与 `Ctrl+Shift+Z`/`Ctrl+Y` 快捷键处理。
+- 关闭说明: `TabTreeView` 记录上次点击锚点并在 Shift 点击/按键时按 `flatItems` 选中连续区间；`SearchFilter` 新增「重做」按钮与 `Ctrl/Cmd+Shift+Z`、`Ctrl/Cmd+Y` 快捷键。
 
 ## UI 布局与视觉
 
@@ -922,17 +926,19 @@
 - 影响: 小屏/分屏下条件值几乎无法输入和核对，编辑体验明显劣化。
 - 建议: 复用 RuleInspectorBody 的窄屏断点，在窄视口把条件行切成两行（字段/操作符一行，值+删除一行），或改用 `flex-wrap` 加最小宽度约束。
 
-### [P3] [UI(8)] 筛选弹窗没有 maxHeight 与内部滚动，小高度窗口下内容被裁切
+### [P3] [UI(8)] [已修复] 筛选弹窗没有 maxHeight 与内部滚动，小高度窗口下内容被裁切
 - 位置: src/components/editor/WorkbenchFilterModal.tsx:137
 - 现状: `Dialog.Content` 内联 `display: "flex"`、`flexDirection: "column"`、`overflow: "visible"`，未设置 `maxHeight`；body（185 行）也没有 `overflowY: "auto"`；`dialog.tsx` 的 Positioner 为固定居中且无滚动规则。内容包含 3 个 UnifiedSelect、3 个 SwitchRow 加头尾，高度约 450-500px。同目录 WorkbenchSettingsModal.tsx:71/78/111 已采用 `maxHeight: "85vh"` + body `overflowY: "auto"`。
 - 影响: 移动横屏、小分屏等低高度窗口下，底部开关和"完成"按钮超出视口且无法滚动，用户无法完成筛选设置。
 - 建议: 对齐 WorkbenchSettingsModal：Content 设置 `maxHeight: "85vh"` 与 `overflow: "hidden"`，body 设置 `overflowY: "auto"`，头部和底部固定。
+- 关闭说明: `WorkbenchFilterModal` 已对齐 `WorkbenchSettingsModal`，`Dialog.Content` 设 `maxHeight: "85vh"` 与 `overflow: "hidden"`，body 设 `overflowY: "auto"`。
 
-### [P3] [UI(9)] 行尾元数据全部 flexShrink:0，窄宽度下标题被挤压至不可读；竖向面板名无悬停提示
+### [P3] [UI(9)] [已修复] 行尾元数据全部 flexShrink:0，窄宽度下标题被挤压至不可读；竖向面板名无悬停提示
 - 位置: src/components/editor/TabTreeView.tsx:540
 - 现状: 行尾元数据容器为 `flexShrink: 0`，内部包含重复徽标、置顶、最多 2-3 个 AI 标签胶囊、容器徽标、域名徽标和行尾按钮；标题 span（514-538 行）只有 `flex: 1` + `overflow: hidden`，可被压缩到接近 0 宽度，行本身无横向裁切。WorkbenchView.tsx:297-339 的 `PanelRailItem` 对长面板名使用 ellipsis 但未设置 `title`（横向条 198 行有 `title={p.name}`）。
 - 影响: 窄面板或长标签场景下标题被挤没、右侧内容溢出；竖向面板栏悬停也无法看到完整名称。
 - 建议: 限制行内标签展示数量并提供 `+N` 折叠，按容器宽度隐藏低优先级徽标（容器/域名），给标题设置 `minWidth`；为 `PanelRailItem` 按钮补 `title={label}`。
+- 关闭说明: 标题 span 增加 `minWidth: "90px"`；行内 AI 标签最多显示 2 个，其余折叠为带 `title` 提示的 `+N` 胶囊；`PanelRailItem` 补充 `title={label}`。
 
 ### [P3] [UI(10)] 规则页 URL 测试区固定两列最小宽度，窄屏/窄容器横向溢出
 - 位置: src/components/rules/RulesPage.tsx:979
@@ -1058,17 +1064,19 @@
 - 影响: button/input 嵌套属非法 HTML，聚焦与屏幕阅读器语义混乱；重命名输入框与外层行操作互相干扰。（点击输入框冒泡已由 485 行 `stopPropagation` 与 466-470 的 `if (!isEditing)` 缓解。）
 - 建议: 外层改为 `<div>` 承载行点击并补 `role`/`tabIndex` 与键盘处理，内部 Input 与操作按钮独立渲染；补 `aria-current`/`aria-pressed`。可参照 `AIPage.tsx:1776-1823` 的 div 行实现。
 
-### [P3] [A11Y(18)] 减少动态效果覆盖不完整：`prefers-reduced-motion` 遗漏进度条、加载与指示器动画
+### [P3] [A11Y(18)] [已修复] 减少动态效果覆盖不完整：`prefers-reduced-motion` 遗漏进度条、加载与指示器动画
 - 位置: src/app/globals.css:2397
 - 现状: `@media (prefers-reduced-motion: reduce)`（2397-2423）未覆盖 `.sr-progress [data-part="range"][data-state="indeterminate"]` 的无限动画（350-352）、`.animate-spin`（1961-1962）、`.sr-switch` thumb 过渡（423）、`.sr-tabs`/`.sr-segment-group` 指示器过渡（489-491、520-522），`collapsible.tsx:108-109` 的内联网格过渡也不在其中；`data-motion-mode="reduced"` 下 `dialog.tsx:161` 的 230ms 高度动画与 160/180ms 过渡仍完整播放。
 - 影响: 开启系统“减少动态效果”或在设置中选择 reduced 后，进度条仍持续滑动、加载图标仍旋转、弹窗高度仍平滑变化，可能引发眩晕或不适。（`data-motion-mode="off"` 已由 2461-2468 的全局 `!important` 压成瞬时，且有意保留 `.animate-spin` 作为加载指示，非本项缺口。）
 - 建议: 在媒体查询与 reduced 模式中补齐 `.sr-progress`、`.animate-spin` 之外的相关过渡（按产品意图决定加载图标）、`.sr-switch`/`.sr-tabs`/`.sr-segment-group` 指示器及 collapsible 过渡；`dialog.tsx` 读取 `data-motion-mode`，在 reduced 时跳过高度动画或把时长降为 0。
+- 关闭说明: 已在 `@media (prefers-reduced-motion: reduce)` 与 `[data-motion-mode="reduced"]` 中补齐 `.sr-progress`、`.sr-switch` thumb、`.sr-tabs`/`.sr-segment-group` 指示器；`dialog.tsx` 同步读取 `data-motion-mode` 并在 reduced/off 时跳过高度动画（按产品意图保留 `.animate-spin` 加载指示）。
 
-### [P3] [A11Y(19)] HorizontalStrip 的 `aria-label` 落在无 role 的 div 上，展开按钮缺 `aria-expanded` 且平滑滚动无视减少动效
+### [P3] [A11Y(19)] [已修复] HorizontalStrip 的 `aria-label` 落在无 role 的 div 上，展开按钮缺 `aria-expanded` 且平滑滚动无视减少动效
 - 位置: src/components/ui/horizontal-strip.tsx:81
 - 现状: `<div aria-label={ariaLabel} data-expanded={...} className="sr-hstrip">`（81-86）没有 `role`，普通 div 上的 `aria-label` 不会作为区域名称暴露；展开按钮只有 `title`（148-173），缺 `aria-expanded`/`aria-controls`；`scrollIntoView({ behavior: "smooth" })` 与 `scrollBy({ left: delta, behavior: "smooth" })`（64、69）写死 smooth。
 - 影响: 读屏不会播报区域名称，也感知不到展开状态；减少动效用户在横向滚动时仍看到平滑动画。
 - 建议: 给容器加 `role="region"`（或 `role="group"`）与 `aria-label`；展开按钮补 `aria-expanded={expanded}` 与 `aria-controls`；滚动前检测 `prefers-reduced-motion`/`data-motion-mode`，为真时用 `behavior: "auto"`。
+- 关闭说明: 容器补充 `role="region"`；展开按钮补充 `aria-expanded={expanded}` 与 `aria-controls={scrollerId}`（`useId()`）；`scrollIntoView`/`scrollBy` 统一尊重 `prefers-reduced-motion` 与 `data-motion-mode`，为 reduced/off 时使用 `"auto"`。
 
 ## 架构与更优解
 
