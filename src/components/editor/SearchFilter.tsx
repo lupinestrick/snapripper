@@ -5,7 +5,7 @@ import { Search, X, ChevronsUpDown, ChevronsDownUp, Settings, Undo2, Filter } fr
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
 import { flattenTabTree } from "@/services/snapshotParser";
-import { filterTree } from "@/services/treeOperations";
+import { filterTreeWithMatchCount } from "@/services/treeOperations";
 import { buildWorkbenchRulePredicate } from "@/services/ruleEngine";
 import { Button } from "@/components/ui/button";
 import { UnifiedSelect } from "@/components/ui/select";
@@ -167,24 +167,14 @@ export function SearchFilter({
 
   const computedMatchCount = React.useMemo(() => {
     if (providedMatchCount !== undefined) return providedMatchCount;
-    const tree = filterTree(rootNodes, searchQuery, {
+    return filterTreeWithMatchCount(rootNodes, searchQuery, {
       panelId: panelFilter || undefined,
       containerId: containerFilter || undefined,
       showOnlyDuplicates: onlyDuplicates,
       showOnlyPinned: onlyPinned,
       duplicateUrls,
       tabPredicate: combinedPredicate,
-    });
-    // Ancestors retained only for context are not counted as matching results.
-    return flattenTabTree(tree).filter(
-      (t) =>
-        (!panelFilter || t.panelId === panelFilter) &&
-        (!containerFilter || t.containerId === containerFilter) &&
-        (!onlyPinned || t.pinned) &&
-        (!onlyDuplicates || duplicateUrls.has(t.url)) &&
-        (!combinedPredicate || combinedPredicate(t)) &&
-        (!searchQuery.trim() || `${t.title} ${t.url}`.toLowerCase().includes(searchQuery.trim().toLowerCase()))
-    ).length;
+    }).matchCount;
   }, [providedMatchCount, rootNodes, searchQuery, panelFilter, containerFilter, onlyDuplicates, onlyPinned, duplicateUrls, combinedPredicate]);
   const matchCount = computedMatchCount;
   const clearFilters = () => {

@@ -130,6 +130,45 @@ export function filterTree(
   return filterRecursive(nodes);
 }
 
+export interface TreeFilterResult {
+  tree: TabTreeNode[];
+  matchCount: number;
+}
+
+/**
+ * Filter a tab tree and count self-matching tabs in a single traversal so the
+ * workbench filter and match counter share one predicate evaluation per tab.
+ */
+export function filterTreeWithMatchCount(
+  nodes: TabTreeNode[],
+  query: string,
+  options?: TreeFilterOptions
+): TreeFilterResult {
+  const matches = buildTreeFilterPredicate(query, options);
+  let matchCount = 0;
+
+  function filterRecursive(nodeList: TabTreeNode[]): TabTreeNode[] {
+    const filtered: TabTreeNode[] = [];
+
+    for (const node of nodeList) {
+      const filteredChildren = filterRecursive(node.children);
+      const isSelfMatch = matches(node.tab);
+      if (isSelfMatch) matchCount += 1;
+
+      if (isSelfMatch || filteredChildren.length > 0) {
+        filtered.push({
+          ...node,
+          children: filteredChildren,
+        });
+      }
+    }
+
+    return filtered;
+  }
+
+  return { tree: filterRecursive(nodes), matchCount };
+}
+
 export function getDuplicateUrlSet(tabs: SideberyTab[]): Set<string> {
   const urlCount = new Map<string, number>();
   for (const tab of tabs) {
