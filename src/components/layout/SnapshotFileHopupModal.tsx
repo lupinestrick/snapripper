@@ -297,7 +297,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
     const done = resetToInitialSnapshot();
     if (done) {
       setViewMode("io");
-      toast.success("已还原至最初导入原件");
+      toast.success("已还原至最初导入原件（AI 标签已按原快照剪枝保留）");
     }
   };
 

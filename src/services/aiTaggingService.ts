@@ -295,6 +295,12 @@ export interface TaggingBatchParseResult {
   tags: Record<string, string[]>;
   /** Every valid tabId the model actually returned (even with empty tags). */
   coveredTabIds: Set<string>;
+  /**
+   * Covered tabIds for which the model explicitly returned no usable tags
+   * (e.g. `tags: []`). Callers use this to clear stale tags instead of
+   * treating the page as untouched.
+   */
+  emptyTabIds: Set<string>;
   /** Valid tabIds explicitly marked uncertain / lowConfidence by the model (when provided). */
   uncertainTabIds: Set<string>;
 }
@@ -331,6 +337,7 @@ export function parseTaggingBatchResponseDetailed(
   const vocabSet = new Set(vocab);
   const tags: Record<string, string[]> = {};
   const coveredTabIds = new Set<string>();
+  const emptyTabIds = new Set<string>();
   const uncertainTabIds = new Set<string>();
 
   for (const item of items) {
@@ -369,10 +376,12 @@ export function parseTaggingBatchResponseDetailed(
 
     if (cleanedTags.length > 0) {
       tags[tabId] = cleanedTags;
+    } else {
+      emptyTabIds.add(tabId);
     }
   }
 
-  return { tags, coveredTabIds, uncertainTabIds };
+  return { tags, coveredTabIds, emptyTabIds, uncertainTabIds };
 }
 
 /**
@@ -681,6 +690,9 @@ export async function runBatchTabTagging(
         for (const id of parsedBatch.coveredTabIds) {
           if (!parsedBatch.tags[id]?.length) {
             emptyTaggedPool.add(id);
+            // Explicit empty result: keep an empty entry so callers clear any
+            // stale tags previously stored for this tab.
+            mergedTags[id] = [];
           }
         }
         for (const id of parsedBatch.uncertainTabIds) {
@@ -792,7 +804,7 @@ export async function runBatchTabTagging(
           });
           verifiedTabsCount += parsedVerify.coveredTabIds.size;
 
-          for (const [tid, newTopicOrMixedTags] of Object.entries(parsedVerify.tags)) {
+          const applyVerifiedTags = (tid: string, newTopicOrMixedTags: string[]) => {
             const prevTags = combinedSnapshotTags[tid] || [];
             const prevStatus = prevTags.filter((t) => statusTagSet.has(String(t || "").trim()));
             const nextStatusIncluded = new Set(newTopicOrMixedTags);
@@ -819,6 +831,15 @@ export async function runBatchTabTagging(
                 }
               }
             }
+          };
+
+          for (const [tid, newTopicOrMixedTags] of Object.entries(parsedVerify.tags)) {
+            applyVerifiedTags(tid, newTopicOrMixedTags);
+          }
+          // Explicit empty verification result clears previous topic tags
+          // (status tags are preserved by applyVerifiedTags).
+          for (const tid of parsedVerify.emptyTabIds) {
+            applyVerifiedTags(tid, []);
           }
         } catch (err: any) {
           if (err?.name === "AbortError" || options?.signal?.aborted) throw err;

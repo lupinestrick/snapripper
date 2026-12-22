@@ -45,6 +45,17 @@ export function BatchBar() {
   const panels = rawSnapshot?.panels ? (Object.values(rawSnapshot.panels) as any[]) : [];
   const taggingCfg = aiTaggingConfig || DEFAULT_AI_TAGGING_CONFIG;
 
+  // Only tabs that still exist in the current tree are actionable, so stale or
+  // hidden selection ids never drive batch actions or the selection count.
+  const validSelectedIds = React.useMemo(() => {
+    const ids = new Set<string>();
+    for (const t of flattenTabTree(rootNodes)) {
+      const id = String(t.id);
+      if (selectedIds.has(id)) ids.add(id);
+    }
+    return ids;
+  }, [rootNodes, selectedIds]);
+
   const handleConfirmGroup = () => {
     groupSelectedTabs(groupTitle);
     setGroupOpen(false);
@@ -55,7 +66,7 @@ export function BatchBar() {
   const handleTagSelected = async () => {
     if (isTagging || !rawSnapshot) return;
     const allTabs = flattenTabTree(rootNodes);
-    const targetTabs = allTabs.filter((t) => selectedIds.has(String(t.id)));
+    const targetTabs = allTabs.filter((t) => validSelectedIds.has(String(t.id)));
     if (targetTabs.length === 0) return;
 
     const limitCheck = checkAICallLimits(aiCallSettings, aiUsageStats);
@@ -87,7 +98,7 @@ export function BatchBar() {
     }
   };
 
-  if (selectedIds.size === 0) return null;
+  if (validSelectedIds.size === 0) return null;
 
   return (
     <div
@@ -109,7 +120,7 @@ export function BatchBar() {
       }}
     >
       <div style={{ fontSize: "0.76rem", fontWeight: 600, color: "var(--accent)", padding: "0 0.25rem" }}>
-         {selectedIds.size} 
+         {validSelectedIds.size}
       </div>
 
       <div style={{ height: "1rem", width: "1px", backgroundColor: "var(--border-subtle)" }} />
@@ -233,7 +244,7 @@ export function BatchBar() {
         pill
         onClick={() => {
           const allTabs = flattenTabTree(rootNodes);
-          const picked = allTabs.filter((t) => selectedIds.has(String(t.id)));
+          const picked = allTabs.filter((t) => validSelectedIds.has(String(t.id)));
           const draft = buildDraftRuleFromTabs(picked);
           setPendingDraftRule(draft);
           setActivePage("rules");
