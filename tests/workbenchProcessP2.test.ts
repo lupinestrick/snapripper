@@ -410,6 +410,40 @@ export function runWorkbenchProcessP2Tests(): boolean {
     assert.match(filterModal, /disabled=\{[^}]*aiTaggingTask\.isRunning/, "clear tags button is disabled during tagging");
   }, "clear AI tags confirms and is disabled during tagging; abort stays clickable after disabling tagging");
 
+  check(() => {
+    const settingsPage = readSource("src/components/settings/SettingsPage.tsx");
+    const clearStart = settingsPage.indexOf("const handleClearSettingsAiTabTags");
+    assert.ok(clearStart >= 0, "SettingsPage defines a clear-tags confirmation handler");
+    const clearBlock = settingsPage.slice(clearStart, clearStart + 700);
+    assert.match(clearBlock, /if \(settingsIsTagging\) return;/, "clear AI tags handler guards against running tagging");
+    assert.match(clearBlock, /confirmAction\(/, "SettingsPage clear AI tags asks for confirmation");
+    assert.match(clearBlock, /destructive:\s*true/, "SettingsPage clear AI tags confirmation is destructive");
+    assert.match(clearBlock, /settingsTaggedCount/, "SettingsPage clear confirmation mentions the tagged-tab count");
+    assert.match(clearBlock, /此操作不可撤销/, "SettingsPage clear confirmation explains irreversibility");
+    assert.match(clearBlock, /clearSettingsAiTabTags\(\)/, "confirmed clear empties AI tags");
+
+    const clearButtonStart = settingsPage.indexOf("清空打标");
+    const clearButtonBlock = settingsPage.slice(Math.max(0, clearButtonStart - 500), clearButtonStart);
+    assert.match(clearButtonBlock, /onClick=\{handleClearSettingsAiTabTags\}/, "clear button uses the confirmation handler");
+    assert.match(clearButtonBlock, /disabled=\{settingsIsTagging\}/, "clear tags is disabled while tagging is running");
+    assert.doesNotMatch(
+      settingsPage,
+      /onClick=\{\(\) => \{\s*clearSettingsAiTabTags\(\)/,
+      "clear tags is no longer invoked immediately"
+    );
+
+    assert.match(
+      settingsPage,
+      /disabled=\{\(!settingsIsTagging && !taggingConfig\.enabled\) \|\| !taggingSnapshot \|\| taggingAllTabs\.length === 0\}/,
+      "settings tagging toggle button stays clickable for abort while tagging is running"
+    );
+    assert.match(
+      settingsPage,
+      /title=\{!settingsIsTagging && !taggingConfig\.enabled \? "请先在右上角开启 AI 标签页打标" : undefined\}/,
+      "settings tagging button tooltip only prompts to enable when not tagging"
+    );
+  }, "SettingsPage clear AI tags confirms and is disabled during tagging; abort stays clickable after disabling tagging");
+
   /* ------------------------------------------------------------------ */
   /* PFM(9): debounced search + single-pass filter/match/expand          */
   /* ------------------------------------------------------------------ */
