@@ -41,10 +41,6 @@ export function DiffSettingsModal({
     setCascadeSelectChildren,
     rulesSettings,
     setRulesSettings,
-    crossPanelMerge,
-    setCrossPanelMerge,
-    createGroupTabs,
-    setCreateGroupTabs,
   } = useConfigStore();
 
   // Local draft states
@@ -65,10 +61,10 @@ export function DiffSettingsModal({
     rulesSettings.treatExistingGroupsAsUnit ?? true
   );
   const [localCrossPanelMerge, setLocalCrossPanelMerge] = useState(
-    rulesSettings.crossPanelMerge ?? crossPanelMerge ?? true
+    rulesSettings.crossPanelMerge ?? true
   );
   const [localCreateGroupTabs, setLocalCreateGroupTabs] = useState(
-    rulesSettings.createGroupTabs ?? createGroupTabs ?? true
+    rulesSettings.createGroupTabs ?? true
   );
 
   const handleTogglePanelSelect = (pId: string) => {
@@ -96,8 +92,6 @@ export function DiffSettingsModal({
       crossPanelMerge: localCrossPanelMerge,
       createGroupTabs: localCreateGroupTabs,
     });
-    setCrossPanelMerge(localCrossPanelMerge);
-    setCreateGroupTabs(localCreateGroupTabs);
 
     onSave?.();
     onClose();

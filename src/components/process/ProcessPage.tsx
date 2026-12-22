@@ -121,9 +121,7 @@ export function ProcessPage() {
     exemptPinned,
     exemptInternalPages,
     preserveSubtrees,
-    crossPanelMerge,
     setCrossPanelMerge,
-    createGroupTabs,
     setCreateGroupTabs,
     setActivePage,
     uiSettings, setUISettings,
@@ -134,6 +132,8 @@ export function ProcessPage() {
     aiUsageStats,
     recordAIUsage,
   } = useConfigStore();
+  const crossPanelMerge = rulesSettings.crossPanelMerge ?? true;
+  const createGroupTabs = rulesSettings.createGroupTabs ?? true;
   const isRunningTagGroup = aiTaggingTask.isRunning;
 
   const [diffModalOpen, setDiffModalOpen] = useState(false);
@@ -386,8 +386,8 @@ export function ProcessPage() {
         exemptPinned: currentConfig.exemptPinned,
         exemptInternalPages: currentConfig.exemptInternalPages,
         preserveSubtrees: currentConfig.preserveSubtrees,
-        crossPanelMerge: currentConfig.crossPanelMerge,
-        createGroupTabs: currentConfig.createGroupTabs,
+        crossPanelMerge: currentConfig.rulesSettings.crossPanelMerge ?? true,
+        createGroupTabs: currentConfig.rulesSettings.createGroupTabs ?? true,
         dedupKeepStrategy: currentConfig.uiSettings?.dedupKeepStrategy ?? "first",
         autoCleanEmptyGroups: currentConfig.uiSettings?.autoCleanEmptyGroups ?? false,
       },
@@ -496,8 +496,8 @@ export function ProcessPage() {
           exemptPinned: currentConfig.exemptPinned,
           exemptInternalPages: currentConfig.exemptInternalPages,
           preserveSubtrees: currentConfig.preserveSubtrees,
-          crossPanelMerge: currentConfig.crossPanelMerge,
-          createGroupTabs: currentConfig.createGroupTabs,
+          crossPanelMerge: currentConfig.rulesSettings.crossPanelMerge ?? true,
+          createGroupTabs: currentConfig.rulesSettings.createGroupTabs ?? true,
           dedupKeepStrategy: currentConfig.uiSettings?.dedupKeepStrategy ?? "first",
           autoCleanEmptyGroups: currentConfig.uiSettings?.autoCleanEmptyGroups ?? false,
         },
@@ -768,8 +768,8 @@ export function ProcessPage() {
         exemptPinned: currentConfig.exemptPinned,
         exemptInternalPages: currentConfig.exemptInternalPages,
         preserveSubtrees: currentConfig.preserveSubtrees,
-        crossPanelMerge: currentConfig.crossPanelMerge,
-        createGroupTabs: currentConfig.createGroupTabs,
+        crossPanelMerge: currentConfig.rulesSettings.crossPanelMerge ?? true,
+        createGroupTabs: currentConfig.rulesSettings.createGroupTabs ?? true,
         dedupKeepStrategy: currentConfig.uiSettings?.dedupKeepStrategy ?? "first",
         autoCleanEmptyGroups: currentConfig.uiSettings?.autoCleanEmptyGroups ?? false,
       },
