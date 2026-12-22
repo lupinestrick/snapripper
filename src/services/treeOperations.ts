@@ -177,14 +177,15 @@ export function batchDeleteNodes(
 export function batchUpdatePanel(
   nodes: TabTreeNode[],
   idsToUpdate: Set<string>,
-  targetPanelId: string
+  targetPanelId: string,
+  inherited = false
 ): TabTreeNode[] {
   return nodes.map((node) => {
-    const isTarget = idsToUpdate.has(node.id);
+    const shouldMove = inherited || idsToUpdate.has(node.id);
     return {
       ...node,
-      tab: isTarget ? { ...node.tab, panelId: targetPanelId } : node.tab,
-      children: batchUpdatePanel(node.children, idsToUpdate, targetPanelId),
+      tab: shouldMove ? { ...node.tab, panelId: targetPanelId } : node.tab,
+      children: batchUpdatePanel(node.children, idsToUpdate, targetPanelId, shouldMove),
     };
   });
 }

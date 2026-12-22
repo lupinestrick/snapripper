@@ -412,9 +412,32 @@ const SNAPSHOT_STORAGE_KEY = "snapripper-snapshot-storage";
  * IndexedDB storage adapter for large tab snapshots & undo stacks,
  * with transparent one-time migration from legacy localStorage and error-safe writes.
  */
+const pendingSnapshotWrites = new Map<string, { value: string; timer: ReturnType<typeof setTimeout> }>();
+
+const flushSnapshotWrite = async (name: string, value: string) => {
+  if (typeof indexedDB !== "undefined") {
+    try {
+      await idbSet(name, value);
+      return;
+    } catch (err) {
+      console.warn("[useSnapshotStore] IndexedDB setItem failed:", err);
+      return;
+    }
+  }
+  if (typeof localStorage !== "undefined") {
+    try {
+      localStorage.setItem(name, value);
+    } catch (err) {
+      console.warn("[useSnapshotStore] localStorage setItem failed:", err);
+    }
+  }
+};
+
 const snapshotStorage: StateStorage = {
   getItem: async (name) => {
     if (typeof window === "undefined") return null;
+    const pending = pendingSnapshotWrites.get(name);
+    if (pending) return pending.value;
     if (typeof indexedDB !== "undefined") {
       try {
         const val = await idbGet<string>(name);
@@ -439,25 +462,21 @@ const snapshotStorage: StateStorage = {
   },
   setItem: async (name, value) => {
     if (typeof window === "undefined") return;
-    if (typeof indexedDB !== "undefined") {
-      try {
-        await idbSet(name, value);
-        return;
-      } catch (err) {
-        console.warn("[useSnapshotStore] IndexedDB setItem failed:", err);
-        return;
-      }
-    }
-    if (typeof localStorage !== "undefined") {
-      try {
-        localStorage.setItem(name, value);
-      } catch (err) {
-        console.warn("[useSnapshotStore] localStorage setItem failed:", err);
-      }
-    }
+    const prev = pendingSnapshotWrites.get(name);
+    if (prev) clearTimeout(prev.timer);
+    const timer = setTimeout(() => {
+      pendingSnapshotWrites.delete(name);
+      void flushSnapshotWrite(name, value);
+    }, 300);
+    pendingSnapshotWrites.set(name, { value, timer });
   },
   removeItem: async (name) => {
     if (typeof window === "undefined") return;
+    const prev = pendingSnapshotWrites.get(name);
+    if (prev) {
+      clearTimeout(prev.timer);
+      pendingSnapshotWrites.delete(name);
+    }
     if (typeof indexedDB !== "undefined") {
       try {
         await idbDel(name);

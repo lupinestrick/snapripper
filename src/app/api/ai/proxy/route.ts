@@ -1,9 +1,85 @@
 import { NextRequest, NextResponse } from "next/server";
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
 
 const BLOCKED_HOSTS = new Set([
+  "localhost",
   "169.254.169.254",
   "metadata.google.internal",
+  "metadata.goog",
 ]);
+
+function isPrivateOrReservedIPv4(ip: string): boolean {
+  const parts = ip.split(".").map(Number);
+  if (parts.length !== 4 || parts.some((n) => Number.isNaN(n) || n < 0 || n > 255)) {
+    return true;
+  }
+  const [a, b] = parts;
+  if (a === 0 || a === 10 || a === 127) return true; // unspecified, private, loopback
+  if (a === 169 && b === 254) return true; // link-local / cloud metadata
+  if (a === 172 && b >= 16 && b <= 31) return true; // RFC1918
+  if (a === 192 && b === 168) return true; // RFC1918
+  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+  if (a >= 224) return true; // multicast / reserved
+  return false;
+}
+
+function isPrivateOrReservedIP(rawIp: string): boolean {
+  const ip = rawIp.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  const version = isIP(ip);
+  if (version === 4) return isPrivateOrReservedIPv4(ip);
+  if (version === 6) {
+    if (ip === "::" || ip === "::1") return true;
+    if (ip.startsWith("fc") || ip.startsWith("fd")) return true; // ULA
+    if (ip.startsWith("fe8") || ip.startsWith("fe9") || ip.startsWith("fea") || ip.startsWith("feb")) return true; // link-local
+    if (ip.startsWith("::ffff:")) {
+      const mapped = ip.slice("::ffff:".length);
+      if (isIP(mapped) === 4) return isPrivateOrReservedIPv4(mapped);
+    }
+    return false;
+  }
+  return true;
+}
+
+async function isBlockedTargetUrl(rawUrl: string): Promise<{ blocked: boolean; reason?: string }> {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return { blocked: true, reason: "目标 URL 格式无效" };
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    return { blocked: true, reason: "仅允许 http/https 协议" };
+  }
+  const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    !hostname ||
+    BLOCKED_HOSTS.has(hostname) ||
+    hostname.endsWith(".localhost") ||
+    hostname.endsWith(".local") ||
+    hostname.endsWith(".internal")
+  ) {
+    return { blocked: true, reason: "禁止通过代理访问本地或保留地址" };
+  }
+  if (isIP(hostname) !== 0) {
+    if (isPrivateOrReservedIP(hostname)) {
+      return { blocked: true, reason: "禁止通过代理访问内网、回环或元数据地址" };
+    }
+    return { blocked: false };
+  }
+  try {
+    const records = await lookup(hostname, { all: true, verbatim: true });
+    if (records.length === 0) {
+      return { blocked: true, reason: "无法解析目标域名" };
+    }
+    if (records.some((r) => isPrivateOrReservedIP(r.address))) {
+      return { blocked: true, reason: "目标域名解析到内网或保留地址，已拒绝访问" };
+    }
+  } catch {
+    return { blocked: true, reason: "目标域名解析失败" };
+  }
+  return { blocked: false };
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -23,15 +99,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let parsedUrl: URL;
-    try {
-      parsedUrl = new URL(targetUrl);
-    } catch {
-      return NextResponse.json({ error: "目标 URL 格式无效" }, { status: 400 });
-    }
-
-    if (BLOCKED_HOSTS.has(parsedUrl.hostname.toLowerCase())) {
-      return NextResponse.json({ error: "禁止访问保留元数据地址" }, { status: 403 });
+    const urlCheck = await isBlockedTargetUrl(targetUrl);
+    if (urlCheck.blocked) {
+      return NextResponse.json({ error: urlCheck.reason || "禁止访问目标地址" }, { status: 403 });
     }
 
     const cleanHeaders: Record<string, string> = {};
@@ -55,14 +125,59 @@ export async function POST(req: NextRequest) {
         method,
         headers: cleanHeaders,
         body: method === "GET" || method === "HEAD" ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+        redirect: "manual",
         signal: controller.signal,
       });
+
+      if (upstreamRes.status >= 300 && upstreamRes.status < 400) {
+        return NextResponse.json(
+          { error: "代理不支持跟随上游重定向，请直接填写最终 API 端点地址" },
+          { status: 403 }
+        );
+      }
 
       const contentType = upstreamRes.headers.get("content-type") || "application/json; charset=utf-8";
 
       if (wantStream && upstreamRes.ok && upstreamRes.body && contentType.toLowerCase().includes("text/event-stream")) {
-        clearTimeout(timeoutId);
-        return new NextResponse(upstreamRes.body, {
+        const reader = upstreamRes.body.getReader();
+        let activeTimeoutId: ReturnType<typeof setTimeout> | null = timeoutId;
+        const resetIdleTimeout = () => {
+          if (activeTimeoutId) clearTimeout(activeTimeoutId);
+          activeTimeoutId = setTimeout(() => controller.abort(), timeoutMs);
+        };
+        const cleanupStream = () => {
+          if (activeTimeoutId) {
+            clearTimeout(activeTimeoutId);
+            activeTimeoutId = null;
+          }
+          req.signal.removeEventListener("abort", onClientAbort);
+        };
+        resetIdleTimeout();
+
+        const passthrough = new ReadableStream<Uint8Array>({
+          async pull(streamController) {
+            try {
+              const { done, value } = await reader.read();
+              if (done) {
+                cleanupStream();
+                streamController.close();
+                return;
+              }
+              resetIdleTimeout();
+              streamController.enqueue(value);
+            } catch (err) {
+              cleanupStream();
+              streamController.error(err);
+            }
+          },
+          cancel() {
+            cleanupStream();
+            controller.abort();
+            void reader.cancel().catch(() => {});
+          },
+        });
+
+        return new NextResponse(passthrough, {
           status: upstreamRes.status,
           headers: {
             "Content-Type": "text/event-stream; charset=utf-8",
@@ -71,17 +186,22 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      const responseText = await upstreamRes.text();
-
-      return new NextResponse(responseText, {
-        status: upstreamRes.status,
-        headers: {
-          "Content-Type": contentType,
-        },
-      });
-    } finally {
+      try {
+        const responseText = await upstreamRes.text();
+        return new NextResponse(responseText, {
+          status: upstreamRes.status,
+          headers: {
+            "Content-Type": contentType,
+          },
+        });
+      } finally {
+        clearTimeout(timeoutId);
+        req.signal.removeEventListener("abort", onClientAbort);
+      }
+    } catch (innerErr) {
       clearTimeout(timeoutId);
       req.signal.removeEventListener("abort", onClientAbort);
+      throw innerErr;
     }
   } catch (err: any) {
     const isTimeout = err?.name === "AbortError";

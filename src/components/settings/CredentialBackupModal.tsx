@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import { useConfigStore } from "@/store/useConfigStore";
+import { getAPIKeySlot } from "@/services/aiService";
 import { toast } from "@/store/useFeedbackStore";
 import { formatDisplayTime } from "@/utils/timeFormat";
 import {
@@ -241,10 +242,12 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
         preview.payload,
         importMode
       );
+      const activeSlot = getAPIKeySlot(current.provider, current.type);
+      const syncedApiKey = merged.apiKeys?.[activeSlot] ?? merged.apiKey;
       useConfigStore.setState({
         aiConfig: {
           ...current,
-          apiKey: merged.apiKey,
+          apiKey: syncedApiKey,
           apiKeys: merged.apiKeys,
         },
       });

@@ -4,6 +4,7 @@ import {
   buildTreeFilterPredicate,
   getDuplicateUrlSet,
   batchDeleteNodes,
+  batchUpdatePanel,
   reorganizeTreeIntoCategories,
   deduplicateTreeNodes,
   pruneEmptyGroups,
@@ -329,6 +330,17 @@ export function runTreeOperationsTests() {
   assert(
     pruned.removedGroupsCount === 1 && pruned.newNodes.length === 1 && pruned.newNodes[0].id === "3002",
     "pruneEmptyGroups drops empty isGroup nodes and preserves leaf tabs"
+  );
+
+  const panelMoveFixture = buildTabTree([
+    { id: 4001, title: "Parent", url: "https://example.com/parent", panelId: "main", parentId: -1, lvl: 0 },
+    { id: 4002, title: "Child", url: "https://example.com/child", panelId: "main", parentId: 4001, lvl: 1 },
+    { id: 4003, title: "Grandchild", url: "https://example.com/gc", panelId: "main", parentId: 4002, lvl: 2 },
+  ]);
+  const movedTabs = flattenTabTree(batchUpdatePanel(panelMoveFixture, new Set(["4001"]), "work"));
+  assert(
+    movedTabs.every((t) => t.panelId === "work"),
+    "batchUpdatePanel propagates targetPanelId to all descendants"
   );
 
   console.log(`Tree Operations Tests Completed: ${passed} passed, ${failed} failed.\n`);

@@ -858,7 +858,6 @@ export async function sendAIConversationRequest(
       }
 
       if (wantsStream && res.body && res.headers.get("content-type")?.toLowerCase().includes("text/event-stream")) {
-        clearTimeout(timeoutId);
         return await consumeSSEStream(res, "anthropic", options);
       }
 
@@ -890,8 +889,7 @@ export async function sendAIConversationRequest(
       const endpoint = normalizeGeminiEndpoint(
         baseUrl,
         model,
-        wantsStream ? "streamGenerateContent" : "generateContent",
-        apiKey
+        wantsStream ? "streamGenerateContent" : "generateContent"
       );
       currentEndpoint = endpoint;
       const headers: Record<string, string> = {
@@ -970,7 +968,6 @@ export async function sendAIConversationRequest(
       }
 
       if (wantsStream && res.body && res.headers.get("content-type")?.toLowerCase().includes("text/event-stream")) {
-        clearTimeout(timeoutId);
         return await consumeSSEStream(res, "gemini", options);
       }
 
@@ -1139,7 +1136,6 @@ export async function sendAIConversationRequest(
     }
 
     if (effectiveWantsStream && res.body && res.headers.get("content-type")?.toLowerCase().includes("text/event-stream")) {
-      clearTimeout(timeoutId);
       try {
         return await consumeSSEStream(res, "openai", options);
       } catch (streamErr: any) {
@@ -1317,7 +1313,7 @@ export async function fetchAvailableModels(config: AIConfig): Promise<string[]> 
 
     // 2. Google Gemini Protocol
     if (protocol === "gemini") {
-      const endpoint = normalizeGeminiEndpoint(rawBaseUrl, "", "models", apiKey);
+      const endpoint = normalizeGeminiEndpoint(rawBaseUrl, "", "models");
       const headers: Record<string, string> = {};
       if (apiKey) headers["x-goog-api-key"] = apiKey;
 

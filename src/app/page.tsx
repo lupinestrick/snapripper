@@ -11,7 +11,7 @@ import { AIDiffModal } from "@/components/ai/AIDiffModal";
 import { AIMergeReportModal } from "@/components/ai/AIMergeReportModal";
 import { OverviewHopup } from "@/components/layout/OverviewHopup";
 import { FeedbackHost } from "@/components/ui/FeedbackHost";
-import { toast } from "@/store/useFeedbackStore";
+import { confirmAction, toast } from "@/store/useFeedbackStore";
 import { Button } from "@/components/ui/button";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore, type AppPage } from "@/store/useConfigStore";
@@ -21,6 +21,8 @@ import { Loader2 } from "lucide-react";
 export default function WorkbenchPage() {
   const {
     rawSnapshot,
+    initialSnapshot,
+    undoStack,
     loadSnapshot,
     isAIDiffModalOpen,
     setIsAIDiffModalOpen,
@@ -120,16 +122,37 @@ export default function WorkbenchPage() {
     if (!isFileDrag(e)) return;
     e.preventDefault();
     setIsDragOver(false);
+    if (isAIDiffModalOpen || document.querySelector('[role="dialog"][data-state="open"]')) {
+      toast.warning("请先关闭当前弹窗后再拖拽导入新快照");
+      return;
+    }
     const file = e.dataTransfer.files?.[0];
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onerror = () => {
+      toast.error("读取文件失败，请重试");
+    };
+    reader.onload = async (event) => {
+      const content = String(event.target?.result || "");
+      if (!content.trim()) {
+        toast.warning("请提供有效的 JSON 快照文件");
+        return;
+      }
+      if (rawSnapshot && (undoStack.length > 0 || rawSnapshot !== initialSnapshot)) {
+        const ok = await confirmAction({
+          title: "覆盖当前快照确认",
+          message: "当前工作台存在未保存或未导出的修改，导入新快照将覆盖当前状态并重置撤销记录。确定继续吗？",
+          confirmLabel: "确认导入",
+          destructive: true,
+        });
+        if (!ok) return;
+      }
       try {
-        const content = event.target?.result as string;
         loadSnapshot(content, file.name);
+        toast.success(`已载入快照「${file.name}」`);
       } catch (err: any) {
-        toast.error(err.message || "读取文件失败");
+        toast.error(err?.message || "解析快照失败");
       }
     };
     reader.readAsText(file);

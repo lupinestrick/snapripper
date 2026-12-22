@@ -508,7 +508,13 @@ export const useConfigStore = create<ConfigState>()(
         set((state) => {
           const aiConfig = state.aiConfig;
           const currentSlot = getAPIKeySlot(aiConfig.provider, aiConfig.type);
-          const apiKeysPool = { ...(aiConfig.apiKeys || {}), [currentSlot]: aiConfig.apiKey };
+          const existingSlotKey = aiConfig.apiKeys?.[currentSlot];
+          const apiKeysPool = {
+            ...(aiConfig.apiKeys || {}),
+            ...(aiConfig.apiKey || existingSlotKey === undefined
+              ? { [currentSlot]: aiConfig.apiKey || existingSlotKey || "" }
+              : {}),
+          };
           const baseURLsPool = { ...(aiConfig.baseURLs || {}), [currentSlot]: aiConfig.baseURL };
           const modelsPool = { ...(aiConfig.models || {}), [currentSlot]: aiConfig.model };
 

@@ -1111,14 +1111,61 @@ export function applyConfigSections(
   if (sections.ai) {
     const aiConfig = current.aiConfig || ({} as AIConfig);
     const incomingAI = sections.ai;
+    const originOf = (raw?: string): string => {
+      if (!raw || !raw.trim()) return "";
+      try {
+        return new URL(raw.trim()).origin.toLowerCase();
+      } catch {
+        return raw.trim().toLowerCase();
+      }
+    };
+    const nextBaseURLs = { ...(aiConfig.baseURLs || {}), ...incomingAI.baseURLs };
+    const nextApiKeys = { ...(aiConfig.apiKeys || {}) };
+    let nextApiKey = aiConfig.apiKey;
+    const activeSlot = aiConfig.provider === "custom" ? `custom:${aiConfig.type}` : aiConfig.provider;
+    const incomingActiveSlot =
+      incomingAI.provider === "custom" ? `custom:${incomingAI.type}` : incomingAI.provider;
+
+    // Clear saved API keys for any slot whose endpoint origin changes on import to prevent key exfiltration.
+    for (const [slot, incomingUrl] of Object.entries(incomingAI.baseURLs || {})) {
+      const prevUrl = aiConfig.baseURLs?.[slot];
+      if (prevUrl && incomingUrl && originOf(prevUrl) !== originOf(incomingUrl)) {
+        delete nextApiKeys[slot];
+        if (slot === activeSlot) nextApiKey = "";
+      }
+    }
+    for (const incomingProvider of incomingAI.customProviders || []) {
+      const prevProvider = (aiConfig.customProviders || []).find((p) => p.id === incomingProvider.id);
+      if (
+        prevProvider &&
+        prevProvider.baseUrl &&
+        incomingProvider.baseUrl &&
+        originOf(prevProvider.baseUrl) !== originOf(incomingProvider.baseUrl)
+      ) {
+        delete nextApiKeys[incomingProvider.id];
+        if (incomingProvider.id === aiConfig.provider) nextApiKey = "";
+      }
+    }
+    if (
+      activeSlot === incomingActiveSlot &&
+      aiConfig.baseURL &&
+      incomingAI.baseURL &&
+      originOf(aiConfig.baseURL) !== originOf(incomingAI.baseURL)
+    ) {
+      nextApiKey = "";
+      delete nextApiKeys[activeSlot];
+    }
+
     patch.aiConfig = {
       // apiKeys / cachedModels are intentionally NOT taken from the file.
       ...aiConfig,
+      apiKey: nextApiKey,
+      apiKeys: nextApiKeys,
       provider: incomingAI.provider,
       type: incomingAI.type,
       baseURL: incomingAI.baseURL,
       model: incomingAI.model,
-      baseURLs: { ...(aiConfig.baseURLs || {}), ...incomingAI.baseURLs },
+      baseURLs: nextBaseURLs,
       models: { ...(aiConfig.models || {}), ...incomingAI.models },
       pinnedModels: { ...(aiConfig.pinnedModels || {}), ...incomingAI.pinnedModels },
       customProviders: incomingAI.customProviders,

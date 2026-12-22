@@ -612,6 +612,11 @@ export function ProcessPage() {
 
   const handleRunAITagGrouping = async () => {
     if (!rawSnapshot || isRunningTagGroup || isRefiningClusters) return;
+    const originSnapshot = rawSnapshot;
+    const originScopeKey = currentScopeKey();
+    const isStaleRun = () =>
+      useSnapshotStore.getState().rawSnapshot !== originSnapshot ||
+      currentScopeKey() !== originScopeKey;
     const allTabs = flattenTabTree(rootNodes);
     let tagsMap = aiTabTags || {};
     if (Object.keys(tagsMap).length === 0) {
@@ -628,7 +633,7 @@ export function ProcessPage() {
 
         const fullClusterReport =
           couplingEnabled && allTabs.length > 0
-            ? clusterSnapshotTabs(allTabs, rawSnapshot.panels, clusterGranularity)
+            ? clusterSnapshotTabs(allTabs, originSnapshot.panels, clusterGranularity)
             : null;
         if (fullClusterReport && refineCandidates(fullClusterReport).length > 0) {
           setIsRefiningClusters(true);
@@ -647,6 +652,10 @@ export function ProcessPage() {
             );
             if (!usageRecorded) {
               recordAIUsage({ promptTokens: 0, completionTokens: 0 });
+            }
+            if (isStaleRun()) {
+              toast.warning("快照或处理范围已变化，已放弃本次 AI 打标建组结果");
+              return;
             }
             const priors = extractRefinePriors(fullClusterReport, plan, [], undefined, {
               existingTabTags: tagsMap,
@@ -669,6 +678,11 @@ export function ProcessPage() {
           }
         }
 
+        if (isStaleRun()) {
+          toast.warning("快照或处理范围已变化，已放弃本次 AI 打标建组结果");
+          return;
+        }
+
         const remainingEligible = countUntaggedEligibleTabs(allTabs, aiTaggingConfig, tagsMap);
         if (remainingEligible > 0 || Object.keys(tagsMap).length === 0) {
           const res = await startGlobalAiTagging({
@@ -683,6 +697,10 @@ export function ProcessPage() {
             clusterHintsByTabId,
             onUsage: (u) => recordAIUsage(u),
           });
+          if (isStaleRun()) {
+            toast.warning("快照或处理范围已变化，已放弃本次 AI 打标建组结果");
+            return;
+          }
           if (!res && directWriteCount === 0) return;
           tagsMap = useSnapshotStore.getState().aiTabTags || res?.tabTags || tagsMap;
           if (res && (res.failedBatches > 0 || res.uncoveredTabs > 0)) {
@@ -727,9 +745,14 @@ export function ProcessPage() {
           ? "all"
           : currentConfig.processScope;
 
+    if (isStaleRun()) {
+      toast.warning("快照或处理范围已变化，已放弃本次 AI 打标建组结果");
+      return;
+    }
+
     setRefineSession(null);
     const result = computeSnapshotDiff(
-      rawSnapshot,
+      originSnapshot,
       {
         enableDedup: false,
         enableRules: false,

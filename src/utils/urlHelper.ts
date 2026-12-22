@@ -101,9 +101,10 @@ export function cleanUrlForAI(url: string): string {
   }
 }
 
-export function getFaviconUrl(url: string, customFavIcon?: string): string {
-  if (customFavIcon && customFavIcon.startsWith("http")) return customFavIcon;
-  const domain = extractDomain(url);
-  if (domain === "unknown" || domain.startsWith("about:")) return "";
-  return `https://www.google.com/s2/favicons?domain=${domain}&sz=32`;
+export function getFaviconUrl(_url: string, customFavIcon?: string): string {
+  // Never leak browsing domains to third-party favicon services; only use snapshot-embedded icons.
+  if (customFavIcon && (customFavIcon.startsWith("http") || customFavIcon.startsWith("data:"))) {
+    return customFavIcon;
+  }
+  return "";
 }
