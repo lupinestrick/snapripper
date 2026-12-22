@@ -6,6 +6,7 @@ import { useConfigStore } from "@/store/useConfigStore";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
+import { getToastAriaProps } from "@/utils/feedbackA11y";
 import { CheckCircle2, AlertTriangle, AlertCircle, Info, X } from "lucide-react";
 
 const TOAST_ICON: Record<ToastType, React.ReactNode> = {
@@ -53,6 +54,7 @@ export function FeedbackHost() {
           {toasts.map((t) => (
             <div
               key={t.id}
+              {...getToastAriaProps(t.type)}
               className="sr-toast-in"
               style={{
                 pointerEvents: "auto",
@@ -71,7 +73,9 @@ export function FeedbackHost() {
               }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", minWidth: 0 }}>
-                {TOAST_ICON[t.type]}
+                <span aria-hidden="true" style={{ display: "inline-flex", flexShrink: 0 }}>
+                  {TOAST_ICON[t.type]}
+                </span>
                 <span style={{ wordBreak: "break-word" }}>{t.message}</span>
               </div>
               <Button
@@ -141,9 +145,17 @@ export function FeedbackHost() {
                 </Button>
               </div>
 
-              <div style={{ padding: "1rem 1.1rem", fontSize: "0.82rem", lineHeight: 1.55, color: "var(--text-muted)" }}>
+              <Dialog.Description
+                style={{
+                  padding: "1rem 1.1rem",
+                  fontSize: "0.82rem",
+                  lineHeight: 1.55,
+                  color: "var(--text-muted)",
+                  margin: 0,
+                }}
+              >
                 {pendingConfirm.message}
-              </div>
+              </Dialog.Description>
 
               <div
                 style={{
