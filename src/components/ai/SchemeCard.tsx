@@ -17,6 +17,8 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
 import { flattenTabTree } from "@/services/snapshotParser";
+import { indexTabsById, selectTabsByIds } from "@/services/tabLookup";
+import { isSafeOpenProtocol, safeOpenUrl } from "@/utils/urlHelper";
 import { buildDraftRuleFromTabs } from "@/services/ruleEngine";
 import {
   Sparkles,
@@ -68,6 +70,8 @@ export const SchemeCard = React.memo(function SchemeCard({
 }: SchemeCardProps) {
   const [allTabsClusterId, setAllTabsClusterId] = useState<string | null>(null);
   const rootNodes = useSnapshotStore((s) => s.rootNodes);
+  const flatTabs = useMemo(() => flattenTabTree(rootNodes), [rootNodes]);
+  const flatTabById = useMemo(() => indexTabsById(flatTabs), [flatTabs]);
   const closingClusterRef = useRef<string | null>(null);
   const [activeClusterInfo, setActiveClusterInfo] = useState<{
     clusterId: string;
@@ -968,10 +972,7 @@ export const SchemeCard = React.memo(function SchemeCard({
 
               {/* Scrollable Tab Preview List */}
               {(() => {
-                const tabIdSet = new Set(activeCluster.tabIds.map(String));
-                const realTabs = flattenTabTree(rootNodes).filter((t) =>
-                  tabIdSet.has(String(t.id))
-                );
+                const realTabs = selectTabsByIds(flatTabById, activeCluster.tabIds);
                 const previewItems =
                   realTabs.length > 0
                     ? realTabs.map((t) => ({
@@ -1067,8 +1068,7 @@ export const SchemeCard = React.memo(function SchemeCard({
                   variant="outline"
                   pill
                   onClick={() => {
-                    const tabIdSet = new Set(activeCluster.tabIds.map(String));
-                    const cluTabs = flattenTabTree(rootNodes).filter((t) => tabIdSet.has(String(t.id)));
+                    const cluTabs = selectTabsByIds(flatTabById, activeCluster.tabIds);
                     const draft = buildDraftRuleFromTabs(cluTabs, activeCluster.labelHint);
                     useSnapshotStore.getState().setPendingDraftRule(draft);
                     setActiveClusterInfo(null);
@@ -1308,8 +1308,7 @@ export const SchemeCard = React.memo(function SchemeCard({
                   <ul>{modalCluster.members.map(c => <li key={c.id}>{c.labelHint} · {c.tabCount} 页 · {c.sourcePanelNames.join(" / ")}</li>)}</ul>
                 </details>}
                 {(() => {
-                  const tabIdSet = new Set(modalCluster.tabIds);
-                  const matchedTabs = flattenTabTree(rootNodes).filter((t) => tabIdSet.has(String(t.id)));
+                  const matchedTabs = selectTabsByIds(flatTabById, modalCluster.tabIds);
                   if (matchedTabs.length === 0) {
                     return (
                       <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", textAlign: "center", padding: "1.5rem 0" }}>
@@ -1362,8 +1361,13 @@ export const SchemeCard = React.memo(function SchemeCard({
                           <Button
                             size="xs"
                             variant="ghost"
-                            onClick={() => window.open(tab.url, "_blank", "noopener,noreferrer")}
-                            title="在浏览器中打开此页面"
+                            disabled={!isSafeOpenProtocol(tab.url)}
+                            onClick={() => safeOpenUrl(tab.url)}
+                            title={
+                              isSafeOpenProtocol(tab.url)
+                                ? "在浏览器中打开此页面"
+                                : "非 http(s) 链接不可打开"
+                            }
                             style={{ fontSize: "0.68rem", padding: "0.1rem 0.45rem", height: "22px" }}
                           >
                             <ExternalLink size={11} />

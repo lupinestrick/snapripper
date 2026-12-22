@@ -103,6 +103,28 @@ export function cleanUrlForAI(url: string): string {
   }
 }
 
+export function isSafeOpenProtocol(url: string): boolean {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Central safe opener for snapshot tab URLs: only http(s) URLs reach
+ * window.open; javascript:, data:, file:, about: and malformed URLs are ignored.
+ */
+export function safeOpenUrl(url: string, target = "_blank"): boolean {
+  if (!isSafeOpenProtocol(url)) return false;
+  const win = (globalThis as { window?: { open?: typeof window.open } }).window;
+  if (!win || typeof win.open !== "function") return false;
+  win.open(url, target, "noopener,noreferrer");
+  return true;
+}
+
 export function getFaviconUrl(_url: string, customFavIcon?: string): string {
   // Never leak browsing domains to third-party favicon services; only use snapshot-embedded icons.
   if (customFavIcon && (customFavIcon.startsWith("http") || customFavIcon.startsWith("data:"))) {

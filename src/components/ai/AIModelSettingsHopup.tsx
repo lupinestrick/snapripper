@@ -9,7 +9,8 @@ import {
   AIChatHistoryLayout,
 } from "@/store/useConfigStore";
 import { DebouncedInput, useDebouncedDraft } from "@/components/ui/debounced-field";
-import { AIProtocolType, CategorySkeletonPreset, ClusterGranularity } from "@/types/ai";
+import { AIProtocolType, CategorySkeletonPreset, ClusterCompressionReport, ClusterGranularity } from "@/types/ai";
+import type { SideberyTab } from "@/types/sidebery";
 import {
   getAPIKeySlot,
   fetchAvailableModels,
@@ -22,7 +23,7 @@ import { confirmAction, toast } from "@/store/useFeedbackStore";
 import { shouldSubmitOnEnter } from "@/utils/imeSubmit";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { flattenTabTree } from "@/services/snapshotParser";
-import { clusterSnapshotTabs } from "@/services/tabClusterEngine";
+import { resolveSnapshotLoadStats } from "@/services/aiArchitectPageLogic";
 import { buildArchitectTagSignals } from "@/services/aiArchitectTagAdapter";
 import { architectFlowModePatch, resolveArchitectFlowMode } from "@/constants/architectFlow";
 import {
@@ -68,6 +69,8 @@ interface AIModelSettingsHopupProps {
   isCustomClusterPolicy?: boolean;
   onGranularityChange: (granularity: ClusterGranularity) => void;
   onOpenClusterSettings?: () => void;
+  clusterReport?: ClusterCompressionReport;
+  allTabs?: SideberyTab[];
 }
 
 const GRANULARITY_OPTIONS = [
@@ -82,7 +85,12 @@ const CATEGORY_BUDGET_OPTIONS = [
   { value: "detailed" as const, label: "细致拆分 (7~12)" },
 ];
 
-export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown", granularity, isCustomClusterPolicy, onGranularityChange, onOpenClusterSettings }: AIModelSettingsHopupProps) {
+export function AIModelSettingsHopup({ isOpen, ...props }: AIModelSettingsHopupProps) {
+  if (!isOpen) return null;
+  return <AIModelSettingsHopupContent isOpen={isOpen} {...props} />;
+}
+
+function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown", granularity, isCustomClusterPolicy, onGranularityChange, onOpenClusterSettings, clusterReport, allTabs }: AIModelSettingsHopupProps) {
   const {
     aiConfig,
     setAIConfig,
@@ -98,6 +106,8 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
     switchAIProvider,
     updateCustomProvider,
     deleteCustomProvider,
+    exemptPinned,
+    exemptInternalPages,
   } = useConfigStore(
     useShallow((state) => ({
       aiConfig: state.aiConfig,
@@ -114,11 +124,15 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
       switchAIProvider: state.switchAIProvider,
       updateCustomProvider: state.updateCustomProvider,
       deleteCustomProvider: state.deleteCustomProvider,
+      exemptPinned: state.exemptPinned,
+      exemptInternalPages: state.exemptInternalPages,
     }))
   );
   const createGroupTabs = rulesSettings.createGroupTabs ?? true;
 
-  const { rawSnapshot, rootNodes, aiTabTags } = useSnapshotStore();
+  const rawSnapshot = useSnapshotStore((s) => s.rawSnapshot);
+  const rootNodes = useSnapshotStore((s) => s.rootNodes);
+  const aiTabTags = useSnapshotStore((s) => s.aiTabTags);
   const [activeTab, setActiveTab] = useState<AIModelSettingsTab>(initialTab);
   const [onlyConfiguredProviders, setOnlyConfiguredProviders] = useState(false);
 
@@ -126,19 +140,20 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
     if (!isOpen || !rawSnapshot) {
       return { taggedTabCount: 0, rawTaggedTabCount: 0, filteredStatusTagCount: 0 };
     }
-    const tabs = flattenTabTree(rootNodes);
+    const tabs = allTabs ?? flattenTabTree(rootNodes);
     return buildArchitectTagSignals(tabs, aiTabTags, aiTaggingConfig, { enabled: true });
-  }, [isOpen, rawSnapshot, rootNodes, aiTabTags, aiTaggingConfig]);
+  }, [isOpen, rawSnapshot, rootNodes, aiTabTags, aiTaggingConfig, allTabs]);
   const taggedCount = tagSignals.taggedTabCount;
   const snapshotLoadStats = useMemo(() => {
     if (!isOpen || activeTab !== "limits" || !rawSnapshot) return null;
-    const allTabs = flattenTabTree(rootNodes);
-    const report = clusterSnapshotTabs(allTabs, rawSnapshot.panels, granularity);
-    return {
-      tabCount: allTabs.length,
-      clusterCount: report.clusters.length,
-    };
-  }, [isOpen, activeTab, rawSnapshot, rootNodes, granularity]);
+    return resolveSnapshotLoadStats({
+      clusterReport,
+      allTabs: allTabs ?? flattenTabTree(rootNodes),
+      rawSnapshot,
+      granularity,
+      eligibility: { exemptPinned, exemptInternalPages },
+    });
+  }, [isOpen, activeTab, rawSnapshot, rootNodes, granularity, clusterReport, allTabs, exemptPinned, exemptInternalPages]);
 
   useEffect(() => {
     if (isOpen) {
@@ -573,6 +588,7 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                       <Input
                         type="text"
                         value={customPinInput}
+                        aria-label="自定义置顶模型名称"
                         onChange={(e) => setCustomPinInput(e.target.value)}
                         onKeyDown={(e) => {
                           if (shouldSubmitOnEnter(e)) {
@@ -761,6 +777,7 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                         value={activeCustom.name}
                         onCommit={(value) => updateCustomProvider(activeCustom.id, { name: value })}
                         placeholder="供应商名称"
+                        aria-label="供应商名称"
                         style={{ width: "145px", fontSize: "0.76rem" }}
                       />
                       <div style={{ display: "flex", gap: "0.25rem" }}>
@@ -782,11 +799,13 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                   )}
 
                   <div>
-                    <label style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.25rem" }}>
+                    <label htmlFor="ai-settings-base-url" style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.25rem" }}>
                       Base URL
                     </label>
                     <DebouncedInput
+                      id="ai-settings-base-url"
                       type="text"
+                      aria-label="Base URL"
                       value={aiConfig.baseURL || ""}
                       onCommit={(val) => {
                         const currentAIConfig = useConfigStore.getState().aiConfig;
@@ -800,11 +819,13 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                   </div>
 
                   <div>
-                    <label style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.25rem" }}>
+                    <label htmlFor="ai-settings-api-key" style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.25rem" }}>
                       API Key
                     </label>
                     <DebouncedInput
+                      id="ai-settings-api-key"
                       type="password"
+                      aria-label="API Key"
                       value={aiConfig.apiKey || ""}
                       placeholder="sk-..."
                       onCommit={(val) => {
@@ -819,11 +840,13 @@ export function AIModelSettingsHopup({ isOpen, onClose, initialTab = "dropdown",
                   </div>
 
                   <div>
-                    <label style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.25rem" }}>
+                    <label htmlFor="ai-settings-model" style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.25rem" }}>
                       当前模型（输入即搜索过滤）
                     </label>
                     <DebouncedInput
+                      id="ai-settings-model"
                       type="text"
+                      aria-label="当前模型"
                       value={aiConfig.model || ""}
                       onFocus={() => setIsSearchingApiModels(true)}
                       onCommit={(val) => {

@@ -46,7 +46,12 @@ const PALETTE = [
   "#f97316",
 ];
 
-export function BlueprintCanvasModal({
+export function BlueprintCanvasModal({ isOpen, ...props }: BlueprintCanvasModalProps) {
+  if (!isOpen) return null;
+  return <BlueprintCanvasModalContent isOpen={isOpen} {...props} />;
+}
+
+function BlueprintCanvasModalContent({
   isOpen,
   scheme,
   clusterReport,
@@ -908,6 +913,8 @@ export function BlueprintCanvasModal({
                           draggable
                           onDragStart={(e) => {
                             e.stopPropagation();
+                            e.dataTransfer.effectAllowed = "move";
+                            e.dataTransfer.setData("text/plain", c.id);
                             setDraggingClusterId(c.id);
                           }}
                           onDragEnd={() => {

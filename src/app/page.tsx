@@ -1,15 +1,10 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import dynamic from "next/dynamic";
+import { useShallow } from "zustand/react/shallow";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { WorkbenchView } from "@/components/editor/WorkbenchView";
-import { ProcessPage } from "@/components/process/ProcessPage";
-import { RulesPage } from "@/components/rules/RulesPage";
-import { AIPage } from "@/components/ai/AIPage";
-import { SettingsPage } from "@/components/settings/SettingsPage";
-import { AIDiffModal } from "@/components/ai/AIDiffModal";
-import { AIMergeReportModal } from "@/components/ai/AIMergeReportModal";
-import { OverviewHopup } from "@/components/layout/OverviewHopup";
 import { FeedbackHost } from "@/components/ui/FeedbackHost";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
 import { Button } from "@/components/ui/button";
@@ -18,6 +13,49 @@ import { useConfigStore, type AppPage } from "@/store/useConfigStore";
 import { isLightTheme, normalizeAppTheme, resolveThemeAccent, getContrastFg } from "@/constants/themes";
 import { resolveDialogStyleMode } from "@/constants/dialogLayout";
 import { Loader2 } from "lucide-react";
+
+const PageLoading = () => (
+  <div
+    style={{
+      flex: 1,
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      color: "var(--text-muted)",
+    }}
+  >
+    <Loader2 size={18} className="animate-spin" />
+  </div>
+);
+
+const ProcessPage = dynamic(
+  () => import("@/components/process/ProcessPage").then((m) => m.ProcessPage),
+  { ssr: false, loading: () => <PageLoading /> }
+);
+const RulesPage = dynamic(
+  () => import("@/components/rules/RulesPage").then((m) => m.RulesPage),
+  { ssr: false, loading: () => <PageLoading /> }
+);
+const AIPage = dynamic(
+  () => import("@/components/ai/AIPage").then((m) => m.AIPage),
+  { ssr: false, loading: () => <PageLoading /> }
+);
+const SettingsPage = dynamic(
+  () => import("@/components/settings/SettingsPage").then((m) => m.SettingsPage),
+  { ssr: false, loading: () => <PageLoading /> }
+);
+const AIDiffModal = dynamic(
+  () => import("@/components/ai/AIDiffModal").then((m) => m.AIDiffModal),
+  { ssr: false, loading: () => null }
+);
+const AIMergeReportModal = dynamic(
+  () => import("@/components/ai/AIMergeReportModal").then((m) => m.AIMergeReportModal),
+  { ssr: false, loading: () => null }
+);
+const OverviewHopup = dynamic(
+  () => import("@/components/layout/OverviewHopup").then((m) => m.OverviewHopup),
+  { ssr: false, loading: () => null }
+);
 
 export default function WorkbenchPage() {
   const {
@@ -31,7 +69,20 @@ export default function WorkbenchPage() {
     setActiveMergeReport,
     isOverviewHopupOpen,
     setIsOverviewHopupOpen,
-  } = useSnapshotStore();
+  } = useSnapshotStore(
+    useShallow((s) => ({
+      rawSnapshot: s.rawSnapshot,
+      initialSnapshot: s.initialSnapshot,
+      undoStack: s.undoStack,
+      loadSnapshot: s.loadSnapshot,
+      isAIDiffModalOpen: s.isAIDiffModalOpen,
+      setIsAIDiffModalOpen: s.setIsAIDiffModalOpen,
+      activeMergeReport: s.activeMergeReport,
+      setActiveMergeReport: s.setActiveMergeReport,
+      isOverviewHopupOpen: s.isOverviewHopupOpen,
+      setIsOverviewHopupOpen: s.setIsOverviewHopupOpen,
+    }))
+  );
   const {
     activePage,
     theme,
@@ -41,10 +92,22 @@ export default function WorkbenchPage() {
     nordFrostAccent,
     nordAuroraAccent,
     uiSettings,
-  } = useConfigStore();
+  } = useConfigStore(
+    useShallow((s) => ({
+      activePage: s.activePage,
+      theme: s.theme,
+      catppuccinAccent: s.catppuccinAccent,
+      parkAccent: s.parkAccent,
+      parkCustomAccent: s.parkCustomAccent,
+      nordFrostAccent: s.nordFrostAccent,
+      nordAuroraAccent: s.nordAuroraAccent,
+      uiSettings: s.uiSettings,
+    }))
+  );
 
   const [isDragOver, setIsDragOver] = useState(false);
   const [workbenchMounted, setWorkbenchMounted] = useState(activePage === "workbench");
+  const [aiMounted, setAiMounted] = useState(activePage === "ai");
   const PAGE_ORDER: Record<AppPage, number> = {
     workbench: 0,
     process: 1,
@@ -64,6 +127,12 @@ export default function WorkbenchPage() {
       setWorkbenchMounted(true);
     }
   }, [activePage, workbenchMounted]);
+
+  useEffect(() => {
+    if (activePage === "ai" && !aiMounted) {
+      setAiMounted(true);
+    }
+  }, [activePage, aiMounted]);
 
   // Sync theme with HTML document element
   useEffect(() => {
@@ -247,7 +316,23 @@ export default function WorkbenchPage() {
             </div>
           )}
 
-          {activePage !== "workbench" && (
+          {aiMounted && (
+            <div
+              className={activePage === "ai" ? "sr-page-enter" : undefined}
+              data-nav-direction={navDirectionRef.current}
+              style={{
+                flex: 1,
+                minHeight: 0,
+                display: activePage === "ai" ? "flex" : "none",
+                flexDirection: "column",
+                overflow: "hidden",
+              }}
+            >
+              <AIPage />
+            </div>
+          )}
+
+          {activePage !== "workbench" && activePage !== "ai" && (
             <div
               key={activePage}
               className="sr-page-enter"
@@ -264,21 +349,15 @@ export default function WorkbenchPage() {
 
               {activePage === "rules" && <RulesPage />}
 
-              {activePage === "ai" && <AIPage />}
-
               {activePage === "settings" && <SettingsPage />}
             </div>
           )}
         </main>
       </div>
 
-      <AIDiffModal isOpen={isAIDiffModalOpen} onClose={() => setIsAIDiffModalOpen(false)} />
-      <AIMergeReportModal
-        isOpen={Boolean(activeMergeReport)}
-        report={activeMergeReport}
-        onClose={() => setActiveMergeReport(null)}
-      />
-      <OverviewHopup isOpen={isOverviewHopupOpen} onClose={() => setIsOverviewHopupOpen(false)} />
+      {isAIDiffModalOpen && <AIDiffModal isOpen={isAIDiffModalOpen} onClose={() => setIsAIDiffModalOpen(false)} />}
+      {activeMergeReport && <AIMergeReportModal isOpen={Boolean(activeMergeReport)} report={activeMergeReport} onClose={() => setActiveMergeReport(null)} />}
+      {isOverviewHopupOpen && <OverviewHopup isOpen={isOverviewHopupOpen} onClose={() => setIsOverviewHopupOpen(false)} />}
       <FeedbackHost />
     </div>
   );

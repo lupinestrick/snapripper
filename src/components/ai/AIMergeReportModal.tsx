@@ -1,11 +1,18 @@
 "use client";
 
 import React, { useState, useMemo, useEffect } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { AIMergeReport, AIMergeReportItem } from "@/types/ai";
 import { CategorizationRule } from "@/types/sidebery";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
 import { serializeSnapshot } from "@/services/snapshotParser";
+import {
+  MERGE_REPORT_FLAT_PAGE_SIZE,
+  MERGE_REPORT_GROUP_PAGE_SIZE,
+  buildMergeReportMarkdown,
+  getMergeReportPagination,
+} from "@/services/mergeReportView";
 import { toast } from "@/store/useFeedbackStore";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -50,8 +57,28 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
     setOnlyDuplicates,
     setRuleFilter,
     setOnlyUnmatchedByRules,
-  } = useSnapshotStore();
-  const { setActivePage, addRule } = useConfigStore();
+  } = useSnapshotStore(
+    useShallow((s) => ({
+      rawSnapshot: s.rawSnapshot,
+      fileName: s.fileName,
+      undoStack: s.undoStack,
+      undo: s.undo,
+      applySnapshotUpdate: s.applySnapshotUpdate,
+      setActiveMergeReport: s.setActiveMergeReport,
+      setActivePanelId: s.setActivePanelId,
+      setSearchQuery: s.setSearchQuery,
+      setContainerFilter: s.setContainerFilter,
+      setOnlyDuplicates: s.setOnlyDuplicates,
+      setRuleFilter: s.setRuleFilter,
+      setOnlyUnmatchedByRules: s.setOnlyUnmatchedByRules,
+    }))
+  );
+  const { setActivePage, addRule } = useConfigStore(
+    useShallow((s) => ({
+      setActivePage: s.setActivePage,
+      addRule: s.addRule,
+    }))
+  );
 
   const [query, setQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
@@ -59,12 +86,16 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
   const [onlyMoved, setOnlyMoved] = useState(false);
   const [viewMode, setViewMode] = useState<"grouped" | "flat">("grouped");
   const [expandedCats, setExpandedCats] = useState<Set<string>>(new Set());
+  const [groupedVisible, setGroupedVisible] = useState<Record<string, number>>({});
+  const [flatVisible, setFlatVisible] = useState(MERGE_REPORT_FLAT_PAGE_SIZE);
 
   useEffect(() => {
     if (!report) return;
     setSelectedCategory(null);
     setSelectedFlow(null);
     setQuery("");
+    setGroupedVisible({});
+    setFlatVisible(MERGE_REPORT_FLAT_PAGE_SIZE);
     setExpandedCats(
       new Set(
         report.categories
@@ -310,29 +341,15 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
     toast.success(`已沉淀为本地规则「${categoryName}」（含 ${topDomains.length} 个高频域名）`);
   };
 
+  const flatPagination = getMergeReportPagination(
+    filteredItems.length,
+    flatVisible,
+    MERGE_REPORT_FLAT_PAGE_SIZE
+  );
+
   const buildMarkdownReport = () => {
     if (!report) return "";
-    const lines: string[] = [
-      `# AI 架构合并变更报告`,
-      `- 时间：${new Date(report.timestamp).toLocaleString()}`,
-      `- 总标签：${report.totalTabs} ｜ 已归类：${report.categorizedCount} ｜ 跨面板迁移：${report.movedAcrossPanelsCount} ｜ 保持原位：${report.unchangedCount}`,
-      ``,
-      `## 分类去向汇总`,
-      ...report.categories.map(
-        (c) =>
-          `- **${c.categoryName}** → 面板「${c.targetPanelName}」：${c.tabCount} 个标签（跨面板 ${c.movedAcrossPanelsCount}）`
-      ),
-      ``,
-      `## 迁移明细（前 100 条）`,
-      ...report.items
-        .filter((it) => it.fromPanelId !== it.toPanelId || it.toCategoryName !== "保持原位")
-        .slice(0, 100)
-        .map(
-          (it) =>
-            `- [${it.title}](${it.url}) ：\`${it.fromPanelName}\` → \`${it.toPanelName} / ${it.toCategoryName}\``
-        ),
-    ];
-    return lines.join("\n");
+    return buildMergeReportMarkdown(report);
   };
 
   const handleCopyMarkdown = () => {
@@ -638,6 +655,7 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
                   <Input
                     type="text"
                     value={query}
+                    aria-label="搜索合并报告标签"
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="搜索标签标题、域名或目标分类..."
                     style={{ paddingLeft: "2rem", fontSize: "0.78rem" }}
@@ -702,6 +720,11 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
                   <div style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
                     {groupedSections.map(({ key, cat, items }) => {
                       const isExpanded = expandedCats.has(key) || Boolean(query.trim());
+                      const pagination = getMergeReportPagination(
+                        items.length,
+                        groupedVisible[key] ?? MERGE_REPORT_GROUP_PAGE_SIZE,
+                        MERGE_REPORT_GROUP_PAGE_SIZE
+                      );
                       return (
                         <div
                           key={key}
@@ -778,7 +801,37 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
 
                           {isExpanded && (
                             <div style={{ borderTop: "1px solid var(--border-subtle)" }}>
-                              {items.slice(0, 80).map((it, idx) => renderItemRow(it, idx))}
+                              {items.slice(0, pagination.visibleCount).map((it, idx) => renderItemRow(it, idx))}
+                              <div
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  gap: "0.5rem",
+                                  padding: "0.45rem 0.75rem",
+                                  borderTop: "1px solid var(--border-subtle)",
+                                  fontSize: "0.7rem",
+                                  color: "var(--text-muted)",
+                                }}
+                              >
+                                <span>{pagination.summary}</span>
+                                {pagination.hasMore && (
+                                  <Button
+                                    variant="outline"
+                                    size="xs"
+                                    pill
+                                    onClick={() =>
+                                      setGroupedVisible((prev) => ({
+                                        ...prev,
+                                        [key]: pagination.visibleCount + MERGE_REPORT_GROUP_PAGE_SIZE,
+                                      }))
+                                    }
+                                    style={{ fontSize: "0.68rem" }}
+                                  >
+                                    加载更多
+                                  </Button>
+                                )}
+                              </div>
                             </div>
                           )}
                         </div>
@@ -801,7 +854,34 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
                       没有匹配的标签记录
                     </div>
                   ) : (
-                    filteredItems.slice(0, 120).map((item, idx) => renderItemRow(item, idx))
+                    <>
+                      {filteredItems.slice(0, flatPagination.visibleCount).map((item, idx) => renderItemRow(item, idx))}
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "0.5rem",
+                          padding: "0.45rem 0.75rem",
+                          borderTop: "1px solid var(--border-subtle)",
+                          fontSize: "0.7rem",
+                          color: "var(--text-muted)",
+                        }}
+                      >
+                        <span>{flatPagination.summary}</span>
+                        {flatPagination.hasMore && (
+                          <Button
+                            variant="outline"
+                            size="xs"
+                            pill
+                            onClick={() => setFlatVisible(flatPagination.visibleCount + MERGE_REPORT_FLAT_PAGE_SIZE)}
+                            style={{ fontSize: "0.68rem" }}
+                          >
+                            加载更多
+                          </Button>
+                        )}
+                      </div>
+                    </>
                   )}
                 </div>
               )}
