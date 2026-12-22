@@ -17,6 +17,8 @@ import { runConfigBackupImportTests } from "./configBackupImport.test";
 import { runCredentialBackupTests } from "./credentialBackup.test";
 import { runSnapshotDataBackupTests } from "./snapshotDataBackup.test";
 import { runAiProxyResponseCapTests } from "./aiProxyResponseCap.test";
+import { runConfigStoreSettingsTests } from "./configStoreSettings.test";
+import { runProcessPageTests } from "./processPage.test";
 
 console.log("==========================================");
 console.log("   SnapRipper Automated Test Suite");
@@ -29,6 +31,7 @@ const p4 = runAIRestructureTests();
 const p5 = runDiffEngineTests();
 runClusterRefineTests();
 runClusterIntegrityTests();
+runProcessPageTests();
 runSchemeQualityTests();
 runAiArchitectIntentTests();
 const p6 = runAiTaggingTests();
@@ -36,9 +39,11 @@ const p7 = runConfigBackupTests();
 const p8 = runConfigBackupImportTests();
 const p9 = runSnapshotDataBackupTests();
 
+let p10 = false;
 let p11 = false;
 let p12 = false;
 let p13 = false;
+let p14 = false;
 runAiPromptPolicyTests()
   .then(() => runAiTaggingVerificationLoopTest())
   .then((ok) => { p11 = ok; })
@@ -46,9 +51,14 @@ runAiPromptPolicyTests()
   .then(() => { p12 = runRuleEligibilityTests(); })
   .then(() => { p13 = runRuleSplitCommitTests(); })
   .then(() => runCredentialBackupTests())
-  .then(async (p10) => {
-  const p14 = await runAiProxyResponseCapTests();
-  if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13 && p14) {
+  .then((ok) => { p10 = ok; })
+  .then(() => runConfigStoreSettingsTests())
+  .then((ok) => {
+  p14 = ok;
+  return runAiProxyResponseCapTests();
+  })
+  .then((p15) => {
+  if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13 && p14 && p15) {
     console.log("\n🎉 ALL TESTS PASSED SUCCESSFULLY!");
     process.exit(0);
   } else {
