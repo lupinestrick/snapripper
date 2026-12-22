@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { useConfigStore, DEFAULT_AI_TAGGING_CONFIG, DEFAULT_AI_STATUS_TAGS, DEFAULT_UI_SETTINGS, DEFAULT_AI_CALL_SETTINGS, DEFAULT_AI_USAGE_STATS } from "@/store/useConfigStore";
+import { useConfigStore, DEFAULT_AI_TAGGING_CONFIG, DEFAULT_AI_STATUS_TAGS, DEFAULT_UI_SETTINGS, DEFAULT_AI_CALL_SETTINGS, getTodayAIUsage } from "@/store/useConfigStore";
 import { DebouncedInput, DebouncedTextarea } from "@/components/ui/debounced-field";
 import { AICallLimitsPanel } from "@/components/ai/AICallLimitsPanel";
 import {
@@ -34,7 +34,12 @@ import {
   normalizeParkCustomAccent,
   parseParkCustomAccent,
 } from "@/constants/themes";
-import { useSnapshotStore } from "@/store/useSnapshotStore";
+import { useSnapshotStore, clearPersistedSnapshotStorage } from "@/store/useSnapshotStore";
+import {
+  normalizeDataPersistenceSettings,
+  shouldClearDurableSnapshot,
+  type DataPersistenceMode,
+} from "@/store/snapshotPersistencePolicy";
 import {
   testAIConnection,
   fetchAvailableModels,
@@ -567,6 +572,24 @@ export function SettingsPage() {
     if (confirmed) {
       clearAllCache();
       toast.success("已成功清除缓存");
+    }
+  };
+
+  const dataPersistence = normalizeDataPersistenceSettings({
+    mode: uiSettings?.dataPersistenceMode,
+    retentionDays: uiSettings?.dataRetentionDays,
+  });
+  const updateDataPersistence = (patch: {
+    mode?: DataPersistenceMode;
+    retentionDays?: number;
+  }) => {
+    const next = normalizeDataPersistenceSettings({ ...dataPersistence, ...patch });
+    setUISettings({
+      dataPersistenceMode: next.mode,
+      dataRetentionDays: next.retentionDays,
+    });
+    if (shouldClearDurableSnapshot(dataPersistence, next)) {
+      void clearPersistedSnapshotStorage();
     }
   };
 
@@ -2493,7 +2516,7 @@ export function SettingsPage() {
             <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>调用参数与安全限流</h2>
             {!isCallLimitsExpanded && (() => {
               const callCfg = aiCallSettings || DEFAULT_AI_CALL_SETTINGS;
-              const usage = aiUsageStats || DEFAULT_AI_USAGE_STATS;
+              const usage = getTodayAIUsage(aiUsageStats);
               const tokensToday = (usage.promptTokensToday || 0) + (usage.completionTokensToday || 0);
               const presetLabel =
                 callCfg.preset === "eco"
@@ -3324,6 +3347,39 @@ export function SettingsPage() {
             <Trash2 size={13} />
             <span>清除缓存</span>
           </Button>
+        </div>
+
+        <div style={{ marginTop: "0.75rem", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+          <p style={{ margin: 0, fontSize: "0.72rem", color: "var(--text-muted)", lineHeight: 1.5 }}>
+            快照、AI 标签、AI 对话与撤销记录以明文保存在本机浏览器（IndexedDB / localStorage），不会上传服务器；规则助手对话保存在 localStorage。可改为仅本次会话保存或设置自动过期。
+          </p>
+          <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", alignItems: "flex-end" }}>
+            <UnifiedSelect
+              label="持久化方式"
+              ariaLabel="快照与 AI 对话持久化方式"
+              value={dataPersistence.mode}
+              onChange={(val) => updateDataPersistence({ mode: val as DataPersistenceMode })}
+              options={[
+                { value: "persistent", label: "持久保存（IndexedDB）" },
+                { value: "session-only", label: "仅本次会话（关闭浏览器即清除）" },
+              ]}
+              stackVertical
+            />
+            <UnifiedSelect
+              label="自动过期"
+              ariaLabel="快照自动过期时间"
+              value={String(dataPersistence.retentionDays)}
+              onChange={(val) => updateDataPersistence({ retentionDays: Number(val) })}
+              options={[
+                { value: "0", label: "永不自动清除" },
+                { value: "1", label: "1 天后" },
+                { value: "7", label: "7 天后" },
+                { value: "30", label: "30 天后" },
+              ]}
+              stackVertical
+              disabled={dataPersistence.mode === "session-only"}
+            />
+          </div>
         </div>
       </Card.Root>
 

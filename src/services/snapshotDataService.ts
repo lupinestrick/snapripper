@@ -282,16 +282,16 @@ export function compareSnapshotsBaseline(
   for (const panelId of panelIdSet) {
     const beforeTabs = initialTabs.filter((t) => (t.panelId || "main") === panelId);
     const afterTabs = currentTabs.filter((t) => (t.panelId || "main") === panelId);
-    const beforeIds = new Set(beforeTabs.map((t) => t.id));
-    const afterIds = new Set(afterTabs.map((t) => t.id));
+    const beforeIds = new Set(beforeTabs.map((t) => String(t.id)));
+    const afterIds = new Set(afterTabs.map((t) => String(t.id)));
 
-    const removedTabs = beforeTabs.filter((t) => !afterIds.has(t.id));
+    const removedTabs = beforeTabs.filter((t) => !afterIds.has(String(t.id)));
     const movedInTabs = afterTabs.filter(
-      (t) => !beforeIds.has(t.id) && !isGroupTab(t)
+      (t) => !beforeIds.has(String(t.id)) && !isGroupTab(t)
     );
     const afterTree = buildTabTree(afterTabs);
     const newGroups = afterTree.filter(
-      (n) => (n.isGroup || isGroupTab(n.tab)) && !beforeIds.has(n.tab.id)
+      (n) => (n.isGroup || isGroupTab(n.tab)) && !beforeIds.has(String(n.tab.id))
     );
 
     const changeCount = removedTabs.length + movedInTabs.length + newGroups.length;
@@ -314,11 +314,21 @@ export function compareSnapshotsBaseline(
   panelDiffs.sort((a, b) => b.changeCount - a.changeCount || b.afterCount - a.afterCount);
 
   const countChanged = initialTabs.length !== currentTabs.length;
+  // COR(75): compare ids as strings and include parentId so re-parenting a tab
+  // under another same-level parent is detected as a change.
+  const normalizeParentId = (tab: SideberyTab): string =>
+    String(tab.parentId ?? -1);
   const orderOrHierarchyChanged =
     !countChanged &&
     initialTabs.some((t, idx) => {
       const cur = currentTabs[idx];
-      return !cur || cur.id !== t.id || (cur.panelId || "main") !== (t.panelId || "main") || (cur.lvl || 0) !== (t.lvl || 0);
+      return (
+        !cur ||
+        String(cur.id) !== String(t.id) ||
+        (cur.panelId || "main") !== (t.panelId || "main") ||
+        (cur.lvl || 0) !== (t.lvl || 0) ||
+        normalizeParentId(cur) !== normalizeParentId(t)
+      );
     });
 
   return {

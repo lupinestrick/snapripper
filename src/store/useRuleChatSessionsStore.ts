@@ -1,6 +1,9 @@
 import { create } from "zustand";
 import type { CategorizationRule } from "@/types/sidebery";
 import type { ThinkingTrace } from "@/types/ai";
+import { RULE_CHAT_SESSIONS_STORAGE_KEY } from "@/constants/storageKeys";
+
+export { RULE_CHAT_SESSIONS_STORAGE_KEY };
 
 export interface RuleChatMessage {
   id: string;
@@ -21,13 +24,12 @@ export interface RuleChatSession {
   addedRuleKeys: string[];
 }
 
-/** Single source of truth for the rule-assistant chat localStorage key. */
-export const RULE_CHAT_SESSIONS_STORAGE_KEY = "snapripper_rule_chat_sessions_v1";
 export const MAX_RULE_CHAT_SESSIONS = 20;
 
 export interface RuleChatStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
+  removeItem?(key: string): void;
 }
 
 function resolveStorage(storage?: RuleChatStorage | null): RuleChatStorage | null {
@@ -72,6 +74,21 @@ export function writeRuleChatSessions(
   }
 }
 
+/**
+ * Remove the persisted rule-assistant chat sessions from localStorage.
+ * Returns true when the key was actually removed.
+ */
+export function removeRuleChatSessions(storage?: RuleChatStorage | null): boolean {
+  const target = resolveStorage(storage);
+  if (!target || typeof target.removeItem !== "function") return false;
+  try {
+    target.removeItem(RULE_CHAT_SESSIONS_STORAGE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 interface RuleChatSessionsState {
   sessions: RuleChatSession[];
   /** Bumped when sessions are replaced externally (snapshot-data restore). */
@@ -79,6 +96,7 @@ interface RuleChatSessionsState {
   hydrated: boolean;
   hydrate: (storage?: RuleChatStorage | null) => void;
   replaceSessions: (sessions: RuleChatSession[], storage?: RuleChatStorage | null) => boolean;
+  clearSessions: (storage?: RuleChatStorage | null) => boolean;
   upsertSession: (session: RuleChatSession, storage?: RuleChatStorage | null) => void;
   updateSession: (
     id: string,
@@ -104,6 +122,14 @@ export const useRuleChatSessionsStore = create<RuleChatSessionsState>((set, get)
       hydrated: true,
     }));
     return writeRuleChatSessions(next, storage);
+  },
+  clearSessions: (storage) => {
+    set((state) => ({
+      sessions: [],
+      revision: state.revision + 1,
+      hydrated: true,
+    }));
+    return removeRuleChatSessions(storage);
   },
   upsertSession: (session, storage) => {
     const next = [
