@@ -52,6 +52,7 @@ export interface ProcessBentoViewProps {
   onChangeClusterGranularity: (g: ClusterGranularity) => void;
   refineCount: number;
   refineUnavailable: boolean;
+  scopeEmpty?: boolean;
   isRefiningClusters: boolean;
   onOpenClusterSettings: (tab: "local" | "ai") => void;
   onOpenClusterInspector: () => void;
@@ -181,7 +182,8 @@ function getTagBadgeText(p: ProcessBentoViewProps): string {
 
 export function ProcessBentoView(p: ProcessBentoViewProps) {
   const isAI = p.clusterMode === "ai";
-  const clusterDisabled = isAI && p.refineUnavailable;
+  const scopeEmpty = Boolean(p.scopeEmpty);
+  const clusterDisabled = scopeEmpty || (isAI && p.refineUnavailable);
 
   const cleanupCards = [
     {
@@ -226,7 +228,7 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
       metric: p.hasAICache ? `${p.aiCacheCategoryCount} 分类缓存` : "无缓存",
       tone: (p.hasAICache ? "success" : "neutral") as "success" | "neutral",
       icon: <Bot size={16} />,
-      disabled: false,
+      disabled: p.hasAICache && scopeEmpty,
       onClick: p.hasAICache ? p.onRunAIMap : p.onGoToArchitect,
     },
     ...(p.aiTaggingEnabled
@@ -240,7 +242,7 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
             metric: getTagBadgeText(p),
             tone: (p.aiTaggedPageCount > 0 ? "accent" : "neutral") as "accent" | "neutral",
             icon: <Tag size={16} />,
-            disabled: !p.hasSnapshot || p.isRunningTagGroup || p.isRefiningClusters,
+            disabled: scopeEmpty || !p.hasSnapshot || p.isRunningTagGroup || p.isRefiningClusters,
             onClick: p.onRunTagGroup,
           },
         ]
@@ -489,6 +491,7 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
           <button
             key={item.key}
             type="button"
+            disabled={scopeEmpty}
             onClick={item.onClick}
             style={{
               padding: "1rem 1.1rem",
@@ -496,7 +499,8 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
               border: "1px solid var(--border-card)",
               backgroundColor: "var(--bg-surface)",
               textAlign: "left",
-              cursor: "pointer",
+              cursor: scopeEmpty ? "not-allowed" : "pointer",
+              opacity: scopeEmpty ? 0.6 : 1,
               display: "flex",
               flexDirection: "column",
               justifyContent: "space-between",
@@ -601,7 +605,14 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
             {p.presets.map((preset) => (
-              <Button key={preset.id} variant="outline" size="xs" pill onClick={() => p.onRunPreset(preset)}>
+              <Button
+                key={preset.id}
+                variant="outline"
+                size="xs"
+                pill
+                disabled={scopeEmpty}
+                onClick={() => p.onRunPreset(preset)}
+              >
                 <Play size={10} />
                 <span>{preset.title}</span>
               </Button>

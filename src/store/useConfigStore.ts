@@ -9,6 +9,8 @@ import { DomainMergeConfig, DEFAULT_DOMAIN_MERGE_CONFIG } from "@/services/domai
 import { AIPromptsConfig, DEFAULT_AI_PROMPTS } from "@/constants/aiPrompts";
 import type { DedupKeepStrategy } from "@/services/treeOperations";
 import { setCustomExemptPatterns } from "@/utils/urlHelper";
+import { createDebouncedPersistStorage } from "./debouncedPersistStorage";
+import type { ConfigBackupSource } from "@/types/backup";
 
 import {
   AppTheme,
@@ -351,12 +353,19 @@ interface ConfigState {
   setProcessScope: (scope: ProcessScope) => void;
   setSelectedProcessPanelIds: (panelIds: string[]) => void;
   setDomainMergeConfig: (config: Partial<DomainMergeConfig>) => void;
+  /** Apply a normalized config-import patch while keeping derived state in sync. */
+  applyConfigPatch: (patch: Partial<ConfigBackupSource>) => void;
   setAIPrompt: (key: keyof AIPromptsConfig, prompt: string) => void;
   resetAIPrompt: (key: keyof AIPromptsConfig) => void;
   resetAllAIPrompts: () => void;
   setAITaggingConfig: (config: Partial<AITaggingConfig>) => void;
   resetAITaggingConfig: () => void;
 }
+
+const configPersistStorage = createDebouncedPersistStorage<ConfigState>(
+  () => (typeof window !== "undefined" ? window.localStorage : undefined),
+  400
+);
 
 export const useConfigStore = create<ConfigState>()(
   persist(
@@ -753,9 +762,18 @@ export const useConfigStore = create<ConfigState>()(
         })),
 
       setRulesSettings: (settings) =>
-        set((state) => ({
-          rulesSettings: { ...state.rulesSettings, ...settings },
-        })),
+        set((state) => {
+          const nextRules = { ...state.rulesSettings, ...settings };
+          return {
+            rulesSettings: nextRules,
+            ...(typeof nextRules.crossPanelMerge === "boolean"
+              ? { crossPanelMerge: nextRules.crossPanelMerge }
+              : {}),
+            ...(typeof nextRules.createGroupTabs === "boolean"
+              ? { createGroupTabs: nextRules.createGroupTabs }
+              : {}),
+          };
+        }),
 
       addRule: (newRuleData) =>
         set((state) => {
@@ -822,7 +840,15 @@ export const useConfigStore = create<ConfigState>()(
         const parsed = parseRulesImport(jsonString, context);
         if (!parsed.valid || !parsed.settings) return false;
         const plan = prepareRulesImport(get().rulesSettings, parsed.settings, mode);
-        set({ rulesSettings: plan.settings });
+        set({
+          rulesSettings: plan.settings,
+          ...(typeof plan.settings.crossPanelMerge === "boolean"
+            ? { crossPanelMerge: plan.settings.crossPanelMerge }
+            : {}),
+          ...(typeof plan.settings.createGroupTabs === "boolean"
+            ? { createGroupTabs: plan.settings.createGroupTabs }
+            : {}),
+        });
         return true;
       },
       exportRulesJSON: () => {
@@ -838,8 +864,16 @@ export const useConfigStore = create<ConfigState>()(
           aiThresholds: { ...state.aiThresholds, ...thresholds },
         })),
       setAiGenerateRulesFirst: (val) => set({ aiGenerateRulesFirst: val }),
-      setCrossPanelMerge: (val) => set({ crossPanelMerge: val }),
-      setCreateGroupTabs: (val) => set({ createGroupTabs: val }),
+      setCrossPanelMerge: (val) =>
+        set((state) => ({
+          crossPanelMerge: val,
+          rulesSettings: { ...state.rulesSettings, crossPanelMerge: val },
+        })),
+      setCreateGroupTabs: (val) =>
+        set((state) => ({
+          createGroupTabs: val,
+          rulesSettings: { ...state.rulesSettings, createGroupTabs: val },
+        })),
 
       setProcessScope: (processScope) => set({ processScope }),
       setSelectedProcessPanelIds: (selectedProcessPanelIds) => set({ selectedProcessPanelIds }),
@@ -847,6 +881,43 @@ export const useConfigStore = create<ConfigState>()(
         set((state) => ({
           domainMergeConfig: { ...state.domainMergeConfig, ...config },
         })),
+      applyConfigPatch: (patch) =>
+        set((state) => {
+          const touchesRuleFlags =
+            patch.rulesSettings !== undefined ||
+            patch.crossPanelMerge !== undefined ||
+            patch.createGroupTabs !== undefined;
+          const nextRules = patch.rulesSettings ?? state.rulesSettings;
+          const nextCrossPanelMerge =
+            typeof nextRules.crossPanelMerge === "boolean"
+              ? nextRules.crossPanelMerge
+              : typeof patch.crossPanelMerge === "boolean"
+                ? patch.crossPanelMerge
+                : state.crossPanelMerge;
+          const nextCreateGroupTabs =
+            typeof nextRules.createGroupTabs === "boolean"
+              ? nextRules.createGroupTabs
+              : typeof patch.createGroupTabs === "boolean"
+                ? patch.createGroupTabs
+                : state.createGroupTabs;
+          if (patch.uiSettings !== undefined) {
+            setCustomExemptPatterns(patch.uiSettings.customExemptPatterns);
+          }
+          return {
+            ...patch,
+            ...(touchesRuleFlags
+              ? {
+                  rulesSettings: {
+                    ...nextRules,
+                    crossPanelMerge: nextCrossPanelMerge,
+                    createGroupTabs: nextCreateGroupTabs,
+                  },
+                  crossPanelMerge: nextCrossPanelMerge,
+                  createGroupTabs: nextCreateGroupTabs,
+                }
+              : {}),
+          } as Partial<ConfigState>;
+        }),
       setAIPrompt: (key, prompt) =>
         set((state) => ({
           aiPrompts: {
@@ -880,6 +951,7 @@ export const useConfigStore = create<ConfigState>()(
     }),
     {
       name: "snapripper_config_storage_v9",
+      storage: configPersistStorage,
       merge: (persistedState: any, currentState: any) => {
         const persistedAIConfig = persistedState?.aiConfig || {};
         const provider = persistedAIConfig.provider || currentState.aiConfig.provider;
@@ -982,6 +1054,25 @@ export const useConfigStore = create<ConfigState>()(
           mergedTheme
         );
 
+        // rulesSettings is the single source of truth for the rule/process
+        // toggles; normalize legacy top-level copies to match on hydration.
+        const mergedRulesSettings: RulesSettings = {
+          ...(currentState.rulesSettings || DEFAULT_RULES_SETTINGS),
+          ...(persistedState?.rulesSettings || {}),
+        };
+        const normalizedCrossPanelMerge =
+          typeof mergedRulesSettings.crossPanelMerge === "boolean"
+            ? mergedRulesSettings.crossPanelMerge
+            : typeof persistedState?.crossPanelMerge === "boolean"
+              ? persistedState.crossPanelMerge
+              : true;
+        const normalizedCreateGroupTabs =
+          typeof mergedRulesSettings.createGroupTabs === "boolean"
+            ? mergedRulesSettings.createGroupTabs
+            : typeof persistedState?.createGroupTabs === "boolean"
+              ? persistedState.createGroupTabs
+              : true;
+
         return {
           ...currentState,
           ...persistedState,
@@ -990,6 +1081,13 @@ export const useConfigStore = create<ConfigState>()(
           sidebarCollapsed: false,
           isMobileViewport: false,
           mobileDrawerOpen: false,
+          rulesSettings: {
+            ...mergedRulesSettings,
+            crossPanelMerge: normalizedCrossPanelMerge,
+            createGroupTabs: normalizedCreateGroupTabs,
+          },
+          crossPanelMerge: normalizedCrossPanelMerge,
+          createGroupTabs: normalizedCreateGroupTabs,
           aiConfig: {
             ...currentState.aiConfig,
             ...persistedAIConfig,
@@ -1065,3 +1163,42 @@ export const useConfigStore = create<ConfigState>()(
     }
   )
 );
+
+/**
+ * Keep derived/cached config state in sync for every write path, including
+ * direct `setState` calls from config import and the rules undo store:
+ * - `uiSettings.customExemptPatterns` feeds the shared urlHelper cache used by
+ *   Rule Engine, Process, AI and Diff exemption checks.
+ * - `rulesSettings.crossPanelMerge` / `createGroupTabs` are canonical; the
+ *   legacy top-level mirrors follow them (and vice versa for old callers).
+ */
+useConfigStore.subscribe((state, prevState) => {
+  if (state.uiSettings?.customExemptPatterns !== prevState.uiSettings?.customExemptPatterns) {
+    setCustomExemptPatterns(state.uiSettings?.customExemptPatterns);
+  }
+
+  const rulesChanged = state.rulesSettings !== prevState.rulesSettings;
+  if (!rulesChanged) return;
+
+  // rulesSettings is canonical; mirror its flags into the legacy top-level
+  // fields for direct writes (undo store, import, legacy callers).
+  const patch: Partial<ConfigState> = {};
+  const nextCross =
+    typeof state.rulesSettings?.crossPanelMerge === "boolean"
+      ? state.rulesSettings.crossPanelMerge
+      : true;
+  const nextGroup =
+    typeof state.rulesSettings?.createGroupTabs === "boolean"
+      ? state.rulesSettings.createGroupTabs
+      : true;
+  if (nextCross !== state.crossPanelMerge) {
+    patch.crossPanelMerge = nextCross;
+  }
+  if (nextGroup !== state.createGroupTabs) {
+    patch.createGroupTabs = nextGroup;
+  }
+
+  if (Object.keys(patch).length > 0) {
+    useConfigStore.setState(patch);
+  }
+});

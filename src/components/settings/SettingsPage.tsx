@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { useConfigStore, DEFAULT_AI_TAGGING_CONFIG, DEFAULT_AI_STATUS_TAGS, DEFAULT_UI_SETTINGS, DEFAULT_AI_CALL_SETTINGS, DEFAULT_AI_USAGE_STATS } from "@/store/useConfigStore";
+import { DebouncedInput, DebouncedTextarea } from "@/components/ui/debounced-field";
 import { AICallLimitsPanel } from "@/components/ai/AICallLimitsPanel";
 import {
   normalizeTagVocabulary,
@@ -49,7 +51,7 @@ import { CredentialBackupModal } from "@/components/settings/CredentialBackupMod
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input, Textarea } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { UnifiedSelect } from "@/components/ui/select";
 import { SwitchRow } from "@/components/ui/switch";
 import { SegmentGroup } from "@/components/ui/segment-group";
@@ -216,7 +218,51 @@ export function SettingsPage() {
     resetAITaggingConfig,
     aiCallSettings,
     aiUsageStats,
-  } = useConfigStore();
+  } = useConfigStore(
+    useShallow((state) => ({
+      theme: state.theme,
+      setTheme: state.setTheme,
+      themeFamilyVariants: state.themeFamilyVariants,
+      selectThemeFamily: state.selectThemeFamily,
+      catppuccinAccent: state.catppuccinAccent,
+      setCatppuccinAccent: state.setCatppuccinAccent,
+      parkAccent: state.parkAccent,
+      setParkAccent: state.setParkAccent,
+      parkCustomAccent: state.parkCustomAccent,
+      setParkCustomAccent: state.setParkCustomAccent,
+      nordFrostAccent: state.nordFrostAccent,
+      setNordFrostAccent: state.setNordFrostAccent,
+      nordAuroraAccent: state.nordAuroraAccent,
+      setNordAuroraAccent: state.setNordAuroraAccent,
+      aiConfig: state.aiConfig,
+      setAIConfig: state.setAIConfig,
+      togglePinnedModel: state.togglePinnedModel,
+      selectAIModel: state.selectAIModel,
+      switchAIProvider: state.switchAIProvider,
+      updateCustomProvider: state.updateCustomProvider,
+      deleteCustomProvider: state.deleteCustomProvider,
+      aiPrompts: state.aiPrompts,
+      uiSettings: state.uiSettings,
+      setUISettings: state.setUISettings,
+      setAIPrompt: state.setAIPrompt,
+      resetAIPrompt: state.resetAIPrompt,
+      exemptPinned: state.exemptPinned,
+      setExemptPinned: state.setExemptPinned,
+      exemptInternalPages: state.exemptInternalPages,
+      setExemptInternalPages: state.setExemptInternalPages,
+      preserveSubtrees: state.preserveSubtrees,
+      setPreserveSubtrees: state.setPreserveSubtrees,
+      cascadeSelectChildren: state.cascadeSelectChildren,
+      setCascadeSelectChildren: state.setCascadeSelectChildren,
+      rulesSettings: state.rulesSettings,
+      setRulesSettings: state.setRulesSettings,
+      aiTaggingConfig: state.aiTaggingConfig,
+      setAITaggingConfig: state.setAITaggingConfig,
+      resetAITaggingConfig: state.resetAITaggingConfig,
+      aiCallSettings: state.aiCallSettings,
+      aiUsageStats: state.aiUsageStats,
+    }))
+  );
 
   const taggingConfig = aiTaggingConfig || DEFAULT_AI_TAGGING_CONFIG;
   const statusTagList = Array.isArray(taggingConfig.statusTags)
@@ -251,24 +297,25 @@ export function SettingsPage() {
   const [saveSuccess, setSaveSuccess] = useState(false);
 
   const handleSaveAIConfig = () => {
-    const slot = getAPIKeySlot(aiConfig.provider, aiConfig.type);
+    const currentAIConfig = useConfigStore.getState().aiConfig;
+    const slot = getAPIKeySlot(currentAIConfig.provider, currentAIConfig.type);
     const updatedApiKeys = {
-      ...(aiConfig.apiKeys || {}),
-      [slot]: aiConfig.apiKey,
+      ...(currentAIConfig.apiKeys || {}),
+      [slot]: currentAIConfig.apiKey,
     };
     const updatedBaseURLs = {
-      ...(aiConfig.baseURLs || {}),
-      [slot]: aiConfig.baseURL,
+      ...(currentAIConfig.baseURLs || {}),
+      [slot]: currentAIConfig.baseURL,
     };
     const updatedModels = {
-      ...(aiConfig.models || {}),
-      [slot]: aiConfig.model,
+      ...(currentAIConfig.models || {}),
+      [slot]: currentAIConfig.model,
     };
     setAIConfig({
-      ...aiConfig,
-      apiKey: aiConfig.apiKey,
-      baseURL: aiConfig.baseURL,
-      model: aiConfig.model,
+      ...currentAIConfig,
+      apiKey: currentAIConfig.apiKey,
+      baseURL: currentAIConfig.baseURL,
+      model: currentAIConfig.model,
       apiKeys: updatedApiKeys,
       baseURLs: updatedBaseURLs,
       models: updatedModels,
@@ -354,12 +401,13 @@ export function SettingsPage() {
     setIsFetchingModels(true);
     setFetchModelsStatus(null);
     try {
-      const models = await fetchAvailableModels(aiConfig);
-      const slot = getAPIKeySlot(aiConfig.provider, aiConfig.type);
+      const currentAIConfig = useConfigStore.getState().aiConfig;
+      const models = await fetchAvailableModels(currentAIConfig);
+      const slot = getAPIKeySlot(currentAIConfig.provider, currentAIConfig.type);
       setAvailableModels(models);
       setAIConfig({
         cachedModels: {
-          ...(aiConfig.cachedModels || {}),
+          ...(currentAIConfig.cachedModels || {}),
           [slot]: models,
         },
       });
@@ -393,7 +441,7 @@ export function SettingsPage() {
     setIsTesting(true);
     setTestResult(null);
     try {
-      const res = await testAIConnection(aiConfig);
+      const res = await testAIConnection(useConfigStore.getState().aiConfig);
       setTestResult(res);
     } catch (err: any) {
       setTestResult({ success: false, message: err.message || "连接失败" });
@@ -1558,10 +1606,10 @@ export function SettingsPage() {
               >
                 <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
                   <span style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>名称:</span>
-                  <input
+                  <DebouncedInput
                     type="text"
                     value={activeCustom.name}
-                    onChange={(e) => updateCustomProvider(activeCustom.id, { name: e.target.value })}
+                    onCommit={(value) => updateCustomProvider(activeCustom.id, { name: value })}
                     style={{
                       padding: "0.25rem 0.5rem",
                       borderRadius: "4px",
@@ -1701,7 +1749,7 @@ export function SettingsPage() {
                 </div>
               )}
             </div>
-            <Input
+            <DebouncedInput
               type="text"
               placeholder={
                 aiConfig.provider === "custom"
@@ -1711,13 +1759,13 @@ export function SettingsPage() {
                   : "API Base URL"
               }
               value={aiConfig.baseURL || ""}
-              onChange={(e) => {
-                const val = e.target.value;
-                const slot = getAPIKeySlot(aiConfig.provider, aiConfig.type);
+              onCommit={(val) => {
+                const currentAIConfig = useConfigStore.getState().aiConfig;
+                const slot = getAPIKeySlot(currentAIConfig.provider, currentAIConfig.type);
                 setAIConfig({
                   baseURL: val,
                   baseURLs: {
-                    ...(aiConfig.baseURLs || {}),
+                    ...(currentAIConfig.baseURLs || {}),
                     [slot]: val,
                   },
                 });
@@ -1771,20 +1819,20 @@ export function SettingsPage() {
             </div>
 
             <div style={{ position: "relative" }} ref={modelDropdownRef}>
-              <input
+              <DebouncedInput
                 type="text"
                 placeholder="输入以搜索或直接填写模型标识符"
                 value={aiConfig.model || ""}
                 onFocus={() => {
                   setModelDropdownOpen(true);
                 }}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  const slot = getAPIKeySlot(aiConfig.provider, aiConfig.type);
+                onCommit={(val) => {
+                  const currentAIConfig = useConfigStore.getState().aiConfig;
+                  const slot = getAPIKeySlot(currentAIConfig.provider, currentAIConfig.type);
                   setAIConfig({
                     model: val,
                     models: {
-                      ...(aiConfig.models || {}),
+                      ...(currentAIConfig.models || {}),
                       [slot]: val,
                     },
                   });
@@ -2092,7 +2140,7 @@ export function SettingsPage() {
             <label style={{ display: "block", fontSize: "0.8rem", color: "var(--text-muted)", marginBottom: "0.35rem" }}>
               API Key {aiConfig.provider === "custom" ? "(根据自定义服务选填)" : ""}
             </label>
-            <Input
+            <DebouncedInput
               type="password"
               placeholder={
                 aiConfig.provider === "claude" || (aiConfig.provider === "custom" && aiConfig.type === "anthropic")
@@ -2100,13 +2148,13 @@ export function SettingsPage() {
                   : "sk-..."
               }
               value={aiConfig.apiKey || ""}
-              onChange={(e) => {
-                const val = e.target.value;
-                const slot = getAPIKeySlot(aiConfig.provider, aiConfig.type);
+              onCommit={(val) => {
+                const currentAIConfig = useConfigStore.getState().aiConfig;
+                const slot = getAPIKeySlot(currentAIConfig.provider, currentAIConfig.type);
                 setAIConfig({
                   apiKey: val,
                   apiKeys: {
-                    ...(aiConfig.apiKeys || {}),
+                    ...(currentAIConfig.apiKeys || {}),
                     [slot]: val,
                   },
                 });
@@ -2276,10 +2324,11 @@ export function SettingsPage() {
               </div>
 
               <div style={{ position: "relative", width: "100%" }}>
-                <Textarea
+                <DebouncedTextarea
+                  key={item.key}
                   rows={item.rows}
                   value={aiPrompts?.[item.key] ?? item.defaultVal}
-                  onChange={(e) => setAIPrompt(item.key, e.target.value)}
+                  onCommit={(value) => setAIPrompt(item.key, value)}
                   placeholder={item.placeholder}
                   style={{
                     display: "block",
@@ -3356,10 +3405,11 @@ export function SettingsPage() {
                     boxShadow: "var(--shadow-inset)",
                   }}
                 >
-                  <Textarea
+                  <DebouncedTextarea
+                    key={activeFullscreenPrompt.key}
                     autoFocus
                     value={activeFullscreenValue}
-                    onChange={(e) => setAIPrompt(activeFullscreenPrompt.key, e.target.value)}
+                    onCommit={(value) => setAIPrompt(activeFullscreenPrompt.key, value)}
                     placeholder={activeFullscreenPrompt.placeholder}
                     style={{
                       flex: 1,

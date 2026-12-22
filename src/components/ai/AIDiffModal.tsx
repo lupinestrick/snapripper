@@ -62,7 +62,8 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
     setActiveMergeReport,
   } = useSnapshotStore();
 
-  const { uiSettings, crossPanelMerge } = useConfigStore();
+  const { uiSettings, rulesSettings } = useConfigStore();
+  const crossPanelMerge = rulesSettings.crossPanelMerge ?? true;
 
   const [activePanelId, setActivePanelId] = useState<string>("");
   const [viewMode, setViewMode] = useState<"changes" | "tree">("changes");

@@ -136,6 +136,30 @@ export interface TreeFilterResult {
 }
 
 /**
+ * Collect the ids of nodes that have at least one matching descendant.
+ * Callers use this to force-expand the ancestor chain of search/filter hits so
+ * the visible rows always contain every counted match, regardless of the
+ * user's collapsed state.
+ */
+export function collectAncestorIdsWithMatchingDescendants(
+  nodes: TabTreeNode[],
+  matches: (tab: SideberyTab) => boolean
+): Set<string> {
+  const ancestors = new Set<string>();
+  const walk = (list: TabTreeNode[]): boolean => {
+    let hasMatchInSubtree = false;
+    for (const node of list) {
+      const childHasMatch = walk(node.children || []);
+      if (childHasMatch) ancestors.add(node.id);
+      if (matches(node.tab) || childHasMatch) hasMatchInSubtree = true;
+    }
+    return hasMatchInSubtree;
+  };
+  walk(nodes);
+  return ancestors;
+}
+
+/**
  * Filter a tab tree and count self-matching tabs in a single traversal so the
  * workbench filter and match counter share one predicate evaluation per tab.
  */
