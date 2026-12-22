@@ -4,6 +4,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import type { RulesSettings, SideberyTab } from "@/types/sidebery";
 import type { planDisableZeroHitRules, planRulesSort } from "@/services/ruleOperations";
+import { summarizeRuleSortChanges } from "./ruleBatchReview";
 import { X } from "lucide-react";
 
 export type PendingRuleChange = {
@@ -18,6 +19,8 @@ export function RuleBatchReviewModal({ review, onClose, onConfirm }: {
   onConfirm: () => void;
 }) {
   if (!review) return null;
+  const sortSummary =
+    review.kind === "sort" ? summarizeRuleSortChanges(review.plan.changes) : null;
   return (
     <Dialog.Root open onOpenChange={open => !open && onClose()}>
       <Dialog.Backdrop style={{ zIndex: 140 }} />
@@ -39,12 +42,36 @@ export function RuleBatchReviewModal({ review, onClose, onConfirm }: {
               <Dialog.Description>排序后，{review.plan.changes.length} 个普通非豁免标签的优先命中归属将发生变化。</Dialog.Description>
               <p style={{ color: "var(--text-muted)", margin: 0 }}>这里只比较条件归属，不代表实际移动数量；子树保护、成组阈值与最终变更仍以处理中心 Diff 为准。</p>
               <div style={{ overflowWrap: "anywhere" }}><strong>新顺序：</strong>{review.plan.rules.map(rule => rule.name).join(" → ")}</div>
-              {review.plan.changes.length > 0 && <ul style={{ margin: 0, paddingLeft: "1.2rem" }}>
-                {review.plan.changes.map((change, i) => <li key={`${change.tabId}_${i}`} style={{ padding: "0.35rem 0" }}>
-                  <div style={{ overflowWrap: "anywhere" }}>{change.title}</div>
-                  <div style={{ color: "var(--text-muted)" }}>{change.fromRuleName} → {change.toRuleName}</div>
-                </li>)}
-              </ul>}
+              {sortSummary && sortSummary.transitions.length > 0 && (
+                <div>
+                  <div style={{ fontWeight: 600, marginBottom: "0.25rem" }}>归属变化汇总</div>
+                  <ul style={{ margin: 0, paddingLeft: "1.2rem" }}>
+                    {sortSummary.transitions.map((transition) => (
+                      <li key={`${transition.fromRuleName}_${transition.toRuleName}`} style={{ padding: "0.1rem 0", color: "var(--text-muted)" }}>
+                        {transition.fromRuleName} → {transition.toRuleName}：{transition.count} 个标签
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {sortSummary && sortSummary.visible.length > 0 && (
+                <div>
+                  <div style={{ fontWeight: 600, marginBottom: "0.25rem" }}>
+                    变化明细（展示前 {sortSummary.visible.length} 条 / 共 {sortSummary.total} 条）
+                  </div>
+                  <ul style={{ margin: 0, paddingLeft: "1.2rem" }}>
+                    {sortSummary.visible.map((change, i) => <li key={`${change.tabId}_${i}`} style={{ padding: "0.35rem 0" }}>
+                      <div style={{ overflowWrap: "anywhere" }}>{change.title}</div>
+                      <div style={{ color: "var(--text-muted)" }}>{change.fromRuleName} → {change.toRuleName}</div>
+                    </li>)}
+                  </ul>
+                  {sortSummary.hiddenCount > 0 && (
+                    <p style={{ color: "var(--text-muted)", margin: "0.35rem 0 0" }}>
+                      另有 {sortSummary.hiddenCount} 个标签归属将变化（共 {sortSummary.total} 个）。
+                    </p>
+                  )}
+                </div>
+              )}
             </>}
           </div>
           <footer style={{ padding: "0.8rem 1.1rem", borderTop: "1px solid var(--border-subtle)", display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>

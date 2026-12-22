@@ -10,9 +10,11 @@ import {
   buildFilteredExportSnapshot,
   compareSnapshotsBaseline,
   computeSnapshotHealth,
+  estimateSerializedBytes,
   formatTabsAsBookmarksHtml,
   formatTabsAsMarkdown,
   formatTabsAsPlainUrls,
+  resolveExportPanelIds,
 } from "@/services/snapshotDataService";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -71,7 +73,8 @@ function downloadTextFile(content: string, filename: string, mimeType: string) {
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  // COR(68): Firefox/Safari may not have started the download yet; revoke later.
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupModalProps) {
@@ -123,10 +126,14 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
       setPasteMode(false);
       setIsDragOver(false);
       setExportBaseName(defaultExportBase);
+      setScopeMode("all");
+      setSelectedPanelIds([]);
+      setDedupOnExport(false);
+      setCompactJson(false);
       setComparePanelFilter("all");
       setCompareSearch("");
     }
-  }, [isOpen, defaultExportBase]);
+  }, [isOpen, defaultExportBase, rawSnapshot]);
 
   const health = useMemo(
     () =>
@@ -153,31 +160,38 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
   const resetSnapshotTimeOnExport = Boolean(uiSettings?.resetSnapshotTimeOnExport);
 
   const exportPreview = useMemo(() => {
-    if (!isOpen || !rawSnapshot) return null;
-    const panelFilter = scopeMode === "selected" ? selectedPanelIds : null;
+    if (!isOpen || !rawSnapshot || viewMode !== "io") return null;
+    // COR(69): stale panel ids from a previous snapshot must not survive.
+    const panelFilter = resolveExportPanelIds(
+      scopeMode,
+      selectedPanelIds,
+      health.panelStats.map((p) => p.id)
+    );
     const res = buildFilteredExportSnapshot(rawSnapshot, rootNodes, {
       activeWindowId,
       panelIds: panelFilter,
       dedupUrls: dedupOnExport,
     });
-    const jsonString = serializeSnapshot(res.snapshot, compactJson, {
+    // Size preview uses compact serialization only; the pretty JSON string is
+    // produced on demand when downloading, so toggling compactJson stays cheap.
+    const compactPreview = serializeSnapshot(res.snapshot, true, {
       resetId: resetSnapshotIdOnExport,
       resetTime: resetSnapshotTimeOnExport,
     });
     return {
       ...res,
-      jsonString,
-      byteSize: new Blob([jsonString]).size,
+      byteSize: estimateSerializedBytes(compactPreview),
     };
   }, [
     isOpen,
     rawSnapshot,
     rootNodes,
     activeWindowId,
+    health.panelStats,
+    viewMode,
     scopeMode,
     selectedPanelIds,
     dedupOnExport,
-    compactJson,
     resetSnapshotIdOnExport,
     resetSnapshotTimeOnExport,
   ]);
@@ -268,8 +282,9 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
       toast.error(result.error || "恢复快照数据失败");
       return;
     }
-    if (result.warnings.length > 0) {
-      toast.warning(result.warnings.join("；"));
+    const allWarnings = [...(parsed.warnings || []), ...result.warnings];
+    if (allWarnings.length > 0) {
+      toast.warning(allWarnings.join("；"));
     }
     toast.success(`已载入快照数据包「${sourceName}」`);
   };
@@ -343,7 +358,11 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
 
   const handleDownloadJson = () => {
     if (!exportPreview) return;
-    downloadTextFile(exportPreview.jsonString, `${cleanBaseName}.json`, "application/json");
+    const jsonString = serializeSnapshot(exportPreview.snapshot, compactJson, {
+      resetId: resetSnapshotIdOnExport,
+      resetTime: resetSnapshotTimeOnExport,
+    });
+    downloadTextFile(jsonString, `${cleanBaseName}.json`, "application/json");
     toast.success(`已导出 ${cleanBaseName}.json`);
   };
 

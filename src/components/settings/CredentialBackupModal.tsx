@@ -14,11 +14,13 @@ import {
   buildCredentialsBackupFilename,
   buildCredentialsPayloadFromConfig,
   countCredentialSlots,
+  CREDENTIALS_MAX_FILE_SIZE,
   decryptCredentials,
   encryptCredentials,
   mergeCredentialsIntoConfig,
   parseCredentialBackupJson,
   serializeCredentialsBackup,
+  validateCredentialBackupPassword,
   type CredentialImportMode,
   type CredentialPayload,
 } from "@/services/credentialBackup";
@@ -87,15 +89,19 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
   const uiSettings = useConfigStore((state) => state.uiSettings);
   const setUISettings = useConfigStore((state) => state.setUISettings);
 
+  const exportPasswordError = useMemo(
+    () => (exportPassword ? validateCredentialBackupPassword(exportPassword) : null),
+    [exportPassword]
+  );
+
   const exportPasswordStrength = useMemo(() => {
     const pw = exportPassword;
     if (!pw) return null;
-    if (pw.length < 6) return { label: "偏弱（建议 ≥ 6 位）", color: "var(--danger)" };
     const classes = [/[a-z]/.test(pw), /[A-Z]/.test(pw), /\d/.test(pw), /[^A-Za-z0-9]/.test(pw)].filter(Boolean).length;
+    if (exportPasswordError) return { label: "偏弱", color: "var(--danger)" };
     if (pw.length >= 10 && classes >= 3) return { label: "强", color: "var(--success, var(--accent-text))" };
-    if (pw.length >= 8 && classes >= 2) return { label: "中等", color: "var(--accent-text)" };
-    return { label: "一般", color: "var(--text-muted)" };
-  }, [exportPassword]);
+    return { label: "中等", color: "var(--accent-text)" };
+  }, [exportPassword, exportPasswordError]);
 
   const previewSlotsDiff = useMemo(() => {
     if (!preview) return [] as Array<{ id: string; label: string; status: "new" | "overwrite" | "skip" }>;
@@ -129,7 +135,7 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
   }, [isOpen]);
 
   const passwordsMatch = exportPassword.length > 0 && exportPassword === exportConfirm;
-  const canExport = passwordsMatch && !exportBusy && liveSlotCount > 0;
+  const canExport = passwordsMatch && !exportPasswordError && !exportBusy && liveSlotCount > 0;
 
   const resetSensitiveState = () => {
     setExportPassword("");
@@ -164,6 +170,11 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
       toast.warning("两次输入的密码不一致");
       return;
     }
+    const passwordError = validateCredentialBackupPassword(exportPassword);
+    if (passwordError) {
+      toast.warning(passwordError);
+      return;
+    }
     setExportBusy(true);
     try {
       const payload = buildCredentialsPayloadFromConfig(useConfigStore.getState().aiConfig);
@@ -184,6 +195,10 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
     setImportFileName(file.name);
     setPreview(null);
     setPendingEnvelope(null);
+    if (file.size > CREDENTIALS_MAX_FILE_SIZE) {
+      toast.error("凭据备份文件过大，超过 5MB 上限");
+      return;
+    }
     setImportBusy(true);
     try {
       const text = await file.text();

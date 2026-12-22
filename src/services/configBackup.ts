@@ -145,6 +145,8 @@ const OFFICIAL_AI_HOSTS = new Set([
 ]);
 
 const MAX_BACKUP_TEXT_LENGTH = 5_000_000;
+/** Shared 5MB guard for config/rules backup files (checked before file.text()). */
+export const CONFIG_BACKUP_MAX_FILE_SIZE = MAX_BACKUP_TEXT_LENGTH;
 const MAX_RULES = 2_000;
 const MAX_CUSTOM_PROVIDERS = 50;
 const MAX_VOCABULARY = 500;

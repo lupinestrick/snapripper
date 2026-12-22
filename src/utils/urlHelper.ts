@@ -93,9 +93,11 @@ export function cleanUrlForAI(url: string): string {
       "from",
     ];
     trackingParams.forEach((param) => parsed.searchParams.delete(param));
-    
+
     const cleanPath = parsed.pathname.length > 50 ? parsed.pathname.substring(0, 50) + "..." : parsed.pathname;
-    return `${parsed.hostname.replace(/^www\./, "")}${cleanPath === "/" ? "" : cleanPath}`;
+    const remainingQuery = parsed.searchParams.toString();
+    const querySuffix = remainingQuery ? `?${remainingQuery}` : "";
+    return `${parsed.hostname.replace(/^www\./, "")}${cleanPath === "/" ? "" : cleanPath}${querySuffix}`;
   } catch {
     return url.substring(0, 60);
   }

@@ -30,7 +30,13 @@ import { ThinkingTraceView } from "@/components/ai/ThinkingTraceView";
 import { AIModelDropdown } from "@/components/ai/AIModelDropdown";
 import { RuleEditorModal } from "./RuleEditorModal";
 import {
+  applyRuleDraftPlan,
+  planRuleDraftApply,
+  type RuleDraftApplyPlan,
+} from "./ruleCommitActions";
+import {
   createRuleChatGenerationController,
+  shouldComputeRuleChatSnapshotContext,
   type RuleChatGenerationController,
 } from "./ruleChatGeneration";
 import {
@@ -146,6 +152,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
     key: string;
     rule: Omit<CategorizationRule, "id">;
   } | null>(null);
+  const [pendingApply, setPendingApply] = useState<RuleDraftApplyPlan | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const generationRef = useRef<RuleChatGenerationController | null>(null);
@@ -168,23 +175,32 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
   };
 
   const allTabs = useMemo(
-    () => (rawSnapshot ? flattenTabTree(rootNodes) : []),
-    [rawSnapshot, rootNodes]
+    () => (isOpen && rawSnapshot ? flattenTabTree(rootNodes) : []),
+    [isOpen, rawSnapshot, rootNodes]
   );
 
   const snapshotContext = useMemo(() => {
-    if (!rawSnapshot || allTabs.length === 0) return null;
+    if (
+      !shouldComputeRuleChatSnapshotContext({
+        isOpen,
+        hasSnapshot: Boolean(rawSnapshot),
+        tabCount: allTabs.length,
+      })
+    ) {
+      return null;
+    }
+    const snapshot = rawSnapshot!;
     const tabs = currentOnly ? allTabs.filter(t => (t.panelId || "main") === activePanelId) : allTabs;
     if (!tabs.length) return null;
     const containerIds = new Set(tabs.map(t => t.containerId));
     return buildUnmatchedSnapshotContext(
       tabs,
       rulesSettings.rules,
-      currentOnly ? Object.fromEntries(Object.entries(rawSnapshot.panels || {}).filter(([id]) => id === activePanelId)) : rawSnapshot.panels,
-      currentOnly ? Object.fromEntries(Object.entries(rawSnapshot.containers || {}).filter(([id]) => containerIds.has(id))) : rawSnapshot.containers,
+      currentOnly ? Object.fromEntries(Object.entries(snapshot.panels || {}).filter(([id]) => id === activePanelId)) : snapshot.panels,
+      currentOnly ? Object.fromEntries(Object.entries(snapshot.containers || {}).filter(([id]) => containerIds.has(id))) : snapshot.containers,
       { exemptPinned, exemptInternalPages }
     );
-  }, [rawSnapshot, allTabs, rulesSettings.rules, activePanelId, currentOnly, exemptPinned, exemptInternalPages]);
+  }, [isOpen, rawSnapshot, allTabs, rulesSettings.rules, activePanelId, currentOnly, exemptPinned, exemptInternalPages]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -272,6 +288,10 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
     [isOpen, rawSnapshot, selected, allTabs, rulesSettings.rules, saveDisabled, exemptPinned, exemptInternalPages]);
   const visibleDrafts = onlyNewHits && rawSnapshot ? drafts.filter(rule => (stats?.get(rule.id)?.effectiveHits || 0) > 0) : drafts;
   const hiddenSelected = selected.length - visibleDrafts.filter(rule => !excluded.has(rule.id) && !addedRuleKeys.has(rule.id)).length;
+
+  useEffect(() => {
+    setPendingApply(null);
+  }, [selected]);
 
   const incrementalSummary = useMemo(() => {
     const existingNames = new Set(rulesSettings.rules.map((r) => r.name.trim().toLowerCase()));
@@ -642,51 +662,41 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
     }
   };
 
+  const applySelectedPlan = (plan: RuleDraftApplyPlan) => {
+    const currentSettings = useConfigStore.getState().rulesSettings;
+    const mergedRules = applyRuleDraftPlan(currentSettings.rules, plan, { saveDisabled });
+    const validation = validateRules(mergedRules, { ...getRuleValidationContext(useSnapshotStore.getState().rawSnapshot), requireIds: true });
+    if (!validation.valid) { toast.warning(validation.issues.find(issue => issue.severity === "error")?.message || "规则校验失败"); return; }
+    const overwrittenCount = plan.overwrites.length;
+    const addedCount = plan.additions.length;
+    useRulesUndoStore.getState().applyChange(
+      { ...currentSettings, rules: validation.rules },
+      overwrittenCount > 0 ? "AI 增量更新规则" : "AI 添加规则"
+    );
+    const appliedKeys = [
+      ...plan.overwrites.map((overwrite) => overwrite.draft.id),
+      ...plan.additions.map((addition) => addition.id),
+    ];
+    setAddedRuleKeys(prev => new Set([...prev, ...appliedKeys]));
+    setPendingApply(null);
+    if (overwrittenCount > 0 && addedCount > 0) {
+      toast.success(`已增量应用：新增 ${addedCount} 条，更新 ${overwrittenCount} 条规则`);
+    } else if (overwrittenCount > 0) {
+      toast.success(`已增量更新 ${overwrittenCount} 条已有规则`);
+    } else {
+      toast.success(`已添加 ${addedCount} 条新规则`);
+    }
+  };
+
   const addSelected = () => {
     if (!selected.length) return;
     const currentSettings = useConfigStore.getState().rulesSettings;
-    const existing = [...currentSettings.rules];
-    const indexByName = new Map<string, number>();
-    existing.forEach((r, idx) => indexByName.set(r.name.trim().toLowerCase(), idx));
-
-    const additions: CategorizationRule[] = [];
-    let updatedCount = 0;
-
-    selected.forEach((rule) => {
-      const key = rule.name.trim().toLowerCase();
-      const matchIdx = indexByName.get(key);
-      if (matchIdx !== undefined) {
-        const prevRule = existing[matchIdx];
-        existing[matchIdx] = {
-          ...rule,
-          id: prevRule.id,
-          enabled: saveDisabled ? false : rule.enabled,
-        };
-        updatedCount++;
-      } else {
-        additions.push({
-          ...rule,
-          enabled: saveDisabled ? false : rule.enabled,
-          id: `rule_${globalThis.crypto?.randomUUID?.() || `${Date.now()}_${Math.random().toString(36).slice(2)}`}`,
-        });
-      }
-    });
-
-    const mergedRules = [...existing, ...additions];
-    const validation = validateRules(mergedRules, { ...getRuleValidationContext(useSnapshotStore.getState().rawSnapshot), requireIds: true });
-    if (!validation.valid) { toast.warning(validation.issues.find(issue => issue.severity === "error")?.message || "规则校验失败"); return; }
-    useRulesUndoStore.getState().applyChange(
-      { ...currentSettings, rules: validation.rules },
-      updatedCount > 0 ? "AI 增量更新规则" : "AI 添加规则"
-    );
-    setAddedRuleKeys(prev => new Set([...prev, ...selected.map(rule => rule.id)]));
-    if (updatedCount > 0 && additions.length > 0) {
-      toast.success(`已增量应用：新增 ${additions.length} 条，更新 ${updatedCount} 条规则`);
-    } else if (updatedCount > 0) {
-      toast.success(`已增量更新 ${updatedCount} 条已有规则`);
-    } else {
-      toast.success(`已添加 ${additions.length} 条新规则`);
+    const plan = planRuleDraftApply(currentSettings.rules, selected);
+    if (plan.overwrites.length > 0) {
+      setPendingApply(plan);
+      return;
     }
+    applySelectedPlan(plan);
   };
 
   const handleMergeDraftIntoRule = (
@@ -1485,6 +1495,54 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                 gap: "0.4rem",
               }}
             >
+              {pendingApply && pendingApply.overwrites.length > 0 && (
+                <div
+                  role="alertdialog"
+                  aria-label="确认覆盖同名规则"
+                  style={{
+                    pointerEvents: "auto",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "0.4rem",
+                    padding: "0.55rem 0.75rem",
+                    borderRadius: "0.75rem",
+                    backgroundColor: "var(--bg-surface)",
+                    border: "1px solid var(--warning-border, var(--border-card))",
+                    fontSize: "0.72rem",
+                    color: "var(--text-main)",
+                    boxShadow: "0 2px 10px rgba(0, 0, 0, 0.08)",
+                  }}
+                >
+                  <div style={{ fontWeight: 600 }}>以下同名规则将被覆盖，请确认字段差异：</div>
+                  <div style={{ maxHeight: 150, overflowY: "auto", display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+                    {pendingApply.overwrites.map((overwrite) => (
+                      <div key={overwrite.draft.id} style={{ display: "flex", flexDirection: "column", gap: "0.15rem" }}>
+                        <strong style={{ color: "var(--warning)" }}>{overwrite.ruleName}</strong>
+                        {overwrite.diffs.length === 0 ? (
+                          <span style={{ color: "var(--text-muted)" }}>无字段差异</span>
+                        ) : (
+                          <ul style={{ margin: 0, paddingLeft: "1.1rem", color: "var(--text-muted)" }}>
+                            {overwrite.diffs.map((diff) => (
+                              <li key={diff.field}>
+                                {diff.label}：{diff.before || "（空）"} → {diff.after || "（空）"}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.4rem" }}>
+                    <Button variant="outline" size="xs" pill onClick={() => setPendingApply(null)}>
+                      取消
+                    </Button>
+                    <Button variant="solid" size="xs" pill onClick={() => applySelectedPlan(pendingApply)}>
+                      确认覆盖
+                    </Button>
+                  </div>
+                </div>
+              )}
+
               {(drafts.length > 0 || hiddenSelected > 0) && (
                 <div
                   style={{

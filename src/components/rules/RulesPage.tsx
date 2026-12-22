@@ -25,6 +25,8 @@ import { RuleHitHopup, type RuleHitFilter } from "./RuleHitHopup";
 import { RuleBatchReviewModal } from "./RuleBatchReviewModal";
 import { useRuleBatchActions } from "./useRuleBatchActions";
 import {
+  TARGET_NONE,
+  buildRuleTesterInput,
   cleanRuleForCommit,
   commitRuleAdd,
   commitRuleDelete,
@@ -35,6 +37,7 @@ import {
   commitRuleReplace,
   commitRuleToggle,
   createRuleDraft,
+  getRuleTesterContainerHint,
   isRuleDraftEmpty,
   normalizeRuleDraft,
 } from "./ruleCommitActions";
@@ -43,6 +46,7 @@ import { buildRulesBackupEnvelope, buildRulesBackupFilename, parseBackupJson, se
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { UnifiedSelect } from "@/components/ui/select";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import { SwitchRow } from "@/components/ui/switch";
@@ -430,9 +434,12 @@ export function RulesPage() {
   const [isTesterOpen, setIsTesterOpen] = useState(false);
   const [testUrl, setTestUrl] = useState("");
   const [testTitle, setTestTitle] = useState("");
+  const [testPanelId, setTestPanelId] = useState("");
+  const [testContainerId, setTestContainerId] = useState("");
   const [draggedRuleIdx, setDraggedRuleIdx] = useState<number | null>(null);
   const [dragOverRuleIdx, setDragOverRuleIdx] = useState<number | null>(null);
   const [dragReadyIdx, setDragReadyIdx] = useState<number | null>(null);
+  const draggedRuleIdxRef = useRef<number | null>(null);
   const [editorState, setEditorState] = useState<{
     isOpen: boolean;
     isNew: boolean;
@@ -548,21 +555,32 @@ export function RulesPage() {
     [setRuleFilter, setActivePage]
   );
 
-  const handleDropRuleAt = useCallback(
-    (targetIdx: number) => {
-      if (draggedRuleIdx !== null && draggedRuleIdx !== targetIdx) {
-        if (!commitRuleReorder(draggedRuleIdx, targetIdx)) {
-          toast.warning("未调整优先级");
-        }
+  const handleDragStartRule = useCallback((idx: number) => {
+    draggedRuleIdxRef.current = idx;
+    setDraggedRuleIdx(idx);
+    setDragOverRuleIdx(null);
+  }, []);
+
+  const handleDragOverRuleIdx = useCallback((idx: number) => {
+    if (draggedRuleIdxRef.current === null) return;
+    setDragOverRuleIdx((prev) => (prev === idx ? prev : idx));
+  }, []);
+
+  const handleDropRuleAt = useCallback((targetIdx: number) => {
+    const fromIdx = draggedRuleIdxRef.current;
+    if (fromIdx !== null && fromIdx !== targetIdx) {
+      if (!commitRuleReorder(fromIdx, targetIdx)) {
+        toast.warning("未调整优先级");
       }
-      setDraggedRuleIdx(null);
-      setDragOverRuleIdx(null);
-      setDragReadyIdx(null);
-    },
-    [draggedRuleIdx]
-  );
+    }
+    draggedRuleIdxRef.current = null;
+    setDraggedRuleIdx(null);
+    setDragOverRuleIdx(null);
+    setDragReadyIdx(null);
+  }, []);
 
   const handleDragEnd = useCallback(() => {
+    draggedRuleIdxRef.current = null;
     setDraggedRuleIdx(null);
     setDragOverRuleIdx(null);
     setDragReadyIdx(null);
@@ -829,10 +847,34 @@ export function RulesPage() {
       });
   }, [rulesSettings.rules, hideDisabled, onlyWithHits, allTabs.length, previewStats, ruleSearch, ruleFilterMode]);
 
+  const testPanelOptions = useMemo(
+    () => Object.entries(panels || {}).map(([id, panel]) => ({ value: id, label: panel?.name || id })),
+    [panels]
+  );
+  const testContainerOptions = useMemo(
+    () => Object.entries(containers || {}).map(([id, container]) => ({ value: id, label: container?.name || id })),
+    [containers]
+  );
+  const effectiveTestPanelId =
+    testPanelId || (panels?.main ? "main" : testPanelOptions[0]?.value || "");
+  const testerInput = useMemo(
+    () =>
+      buildRuleTesterInput({
+        url: testUrl,
+        title: testTitle,
+        panelId: effectiveTestPanelId,
+        containerId: testContainerId,
+      }),
+    [testUrl, testTitle, effectiveTestPanelId, testContainerId]
+  );
   const ruleTestResult = useMemo(() => {
     if (!isTesterOpen || (!testUrl.trim() && !testTitle.trim())) return null;
-    return testTabAgainstRules({ url: testUrl, title: testTitle }, rulesSettings.rules);
-  }, [isTesterOpen, testUrl, testTitle, rulesSettings.rules]);
+    return testTabAgainstRules(testerInput, rulesSettings.rules);
+  }, [isTesterOpen, testerInput, testUrl, testTitle, rulesSettings.rules]);
+  const testerContainerHint = useMemo(
+    () => (isTesterOpen ? getRuleTesterContainerHint(testContainerId, rulesSettings.rules) : null),
+    [isTesterOpen, testContainerId, rulesSettings.rules]
+  );
 
   return (
     <div
@@ -1039,6 +1081,7 @@ export function RulesPage() {
                       value={testUrl}
                       onChange={(e) => setTestUrl(e.target.value)}
                       placeholder="粘贴测试 URL，例如 https://github.com/vercel/next.js/issues"
+                      aria-label="测试 URL"
                       style={{ fontSize: "0.75rem", height: "30px" }}
                     />
                     <Input
@@ -1046,9 +1089,38 @@ export function RulesPage() {
                       value={testTitle}
                       onChange={(e) => setTestTitle(e.target.value)}
                       placeholder="可选：测试标题"
+                      aria-label="测试标题"
                       style={{ fontSize: "0.75rem", height: "30px" }}
                     />
                   </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "0.5rem" }}>
+                    <UnifiedSelect
+                      value={effectiveTestPanelId || TARGET_NONE}
+                      onChange={(val) => setTestPanelId(val === TARGET_NONE ? "" : val)}
+                      options={
+                        testPanelOptions.length > 0
+                          ? testPanelOptions
+                          : [{ value: TARGET_NONE, label: "未指定面板" }]
+                      }
+                      ariaLabel="测试面板"
+                      controlWidth="100%"
+                    />
+                    <UnifiedSelect
+                      value={testContainerId || TARGET_NONE}
+                      onChange={(val) => setTestContainerId(val === TARGET_NONE ? "" : val)}
+                      options={[
+                        { value: TARGET_NONE, label: "未指定容器" },
+                        ...testContainerOptions,
+                      ]}
+                      ariaLabel="测试容器"
+                      controlWidth="100%"
+                    />
+                  </div>
+                  {testerContainerHint && (
+                    <div role="status" style={{ fontSize: "0.72rem", color: "var(--warning)" }}>
+                      {testerContainerHint}
+                    </div>
+                  )}
                   {ruleTestResult && (
                     <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.4rem", fontSize: "0.73rem" }}>
                       {ruleTestResult.winningRule ? (
@@ -1107,10 +1179,8 @@ export function RulesPage() {
                 onJumpToWorkbench={handleJumpToWorkbench}
                 onMoveByKeyboard={handleGridMoveByKeyboard}
                 onDragReadyChange={setDragReadyIdx}
-                onDragStartIdx={setDraggedRuleIdx}
-                onDragOverIdx={(idx) => {
-                  if (draggedRuleIdx !== null) setDragOverRuleIdx(idx);
-                }}
+                onDragStartIdx={handleDragStartRule}
+                onDragOverIdx={handleDragOverRuleIdx}
                 onDropIdx={handleDropRuleAt}
                 onDragEnd={handleDragEnd}
               />

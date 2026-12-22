@@ -3,6 +3,7 @@
 import type {
   CategorizationRule,
   RuleCondition,
+  RuleConditionOperator,
   RulesSettings,
 } from "@/types/sidebery";
 import { mergeRuleConditions, normalizeRuleToDSL } from "@/services/ruleEngine";
@@ -179,7 +180,11 @@ export function getRuleFieldErrors(
     const rel = issue.path.slice("rules[0].".length);
     return pathPrefixes.some(
       (prefix) =>
-        rel === prefix || rel.startsWith(`${prefix}.`) || rel.startsWith(`${prefix}[`)
+        rel === prefix ||
+        rel.startsWith(`${prefix}.`) ||
+        rel.startsWith(`${prefix}[`) ||
+        // Array-level errors (e.g. condition count limit) block edits within that array.
+        (prefix.startsWith(`${rel}[`) && rel.length > 0)
     );
   });
 }
@@ -356,12 +361,15 @@ export function commitRuleExcludeDomain(
   const base = cleanRuleForCommit(target);
   if (base.matchMode !== "all") return null;
   const existing = base.conditions || [];
-  const alreadyExcluded = existing.some(
-    (cond) =>
-      cond.field === "domain" &&
-      (cond.operator === "notContains" || cond.operator === "notEquals") &&
-      (cond.value || "").trim().toLowerCase() === domainValue.toLowerCase()
-  );
+  const targetDomain = domainValue.toLowerCase();
+  const alreadyExcluded = existing.some((cond) => {
+    if (cond.field !== "domain") return false;
+    const value = (cond.value || "").trim().toLowerCase();
+    if (!value) return false;
+    if (cond.operator === "notContains") return targetDomain.includes(value);
+    if (cond.operator === "notEquals") return targetDomain === value;
+    return false;
+  });
   if (alreadyExcluded) return null;
   const updated: CategorizationRule = {
     ...base,
@@ -399,4 +407,318 @@ export function commitRuleSet(
     rules: nextRules,
   };
   return useRulesUndoStore.getState().applyChange(next, label);
+}
+
+/* ------------------------------------------------------------------ */
+/* COR(54): validate condition operator changes before committing      */
+/* ------------------------------------------------------------------ */
+
+export interface ConditionOperatorChangeResult {
+  nextRule: CategorizationRule | null;
+  error: string | null;
+}
+
+/**
+ * Validate an operator switch (notably switching to `regex`) against the full
+ * condition before it is committed. Returns a cleaned rule on success, or an
+ * error message when the existing condition value becomes invalid.
+ */
+export function prepareConditionOperatorChange(
+  rule: CategorizationRule,
+  index: number,
+  operator: RuleConditionOperator,
+  context: RuleValidationContext = {}
+): ConditionOperatorChangeResult {
+  const normalized = normalizeRuleToDSL(rule);
+  const conditions = normalized.conditions || [];
+  const current = conditions[index];
+  if (!current) return { nextRule: null, error: "条件不存在" };
+  if (current.operator === operator) return { nextRule: null, error: null };
+  const nextConditions = conditions.map((condition, i) =>
+    i === index ? { ...condition, operator } : condition
+  );
+  const candidate: CategorizationRule = { ...normalized, conditions: nextConditions };
+  const errors = getRuleFieldErrors(candidate, context, [`conditions[${index}]`]);
+  if (errors.length > 0) return { nextRule: null, error: errors[0].message };
+  return { nextRule: cleanRuleForCommit(candidate), error: null };
+}
+
+/* ------------------------------------------------------------------ */
+/* COR(55): rule editor dirty check                                    */
+/* ------------------------------------------------------------------ */
+
+function canonicalRuleShape(
+  rule: CategorizationRule | Omit<CategorizationRule, "id">
+): string {
+  const normalized = normalizeRuleToDSL(rule as CategorizationRule);
+  const conditions = (normalized.conditions || [])
+    .filter((condition) => (condition.value || "").trim().length > 0)
+    .map((condition) => ({
+      field: condition.field,
+      operator: condition.operator,
+      value: condition.value,
+    }));
+  const action = normalized.action || { type: "group" as const, createGroup: true };
+  const actionType = action.type || "group";
+  return JSON.stringify({
+    name: normalized.name ?? "",
+    enabled: normalized.enabled ?? true,
+    scope: normalized.scope ?? "all",
+    targetScopeId: normalized.targetScopeId ?? "",
+    matchMode: normalized.matchMode ?? "all",
+    conditions,
+    action: {
+      type: actionType,
+      targetPanelId: action.targetPanelId ?? "",
+      targetPanelName: action.targetPanelName ?? "",
+      createGroup: action.createGroup ?? (actionType === "group" || actionType === "groupAndMove"),
+    },
+    minThreshold: normalized.minThreshold ?? 2,
+    color: normalized.color ?? "#3b82f6",
+  });
+}
+
+/**
+ * True when the draft differs from the rule the editor opened with. Empty
+ * conditions are ignored so the auto-added blank condition of a fresh rule
+ * does not mark it dirty.
+ */
+export function isRuleEditorDirty(
+  initialRule: CategorizationRule | Omit<CategorizationRule, "id"> | null,
+  draft: CategorizationRule | null
+): boolean {
+  if (!initialRule || !draft) return false;
+  return canonicalRuleShape(initialRule) !== canonicalRuleShape(draft);
+}
+
+/* ------------------------------------------------------------------ */
+/* COR(56): AI draft same-name apply plan + field diffs                */
+/* ------------------------------------------------------------------ */
+
+export interface RuleDraftFieldDiff {
+  field: string;
+  label: string;
+  before: string;
+  after: string;
+}
+
+export interface RuleDraftOverwrite {
+  draft: CategorizationRule;
+  existingRule: CategorizationRule;
+  ruleName: string;
+  diffs: RuleDraftFieldDiff[];
+}
+
+export interface RuleDraftApplyPlan {
+  additions: CategorizationRule[];
+  overwrites: RuleDraftOverwrite[];
+}
+
+const RULE_FIELD_LABELS: Record<string, string> = {
+  domain: "域名",
+  urlPath: "路径",
+  title: "标题",
+  url: "完整 URL",
+  panel: "来源面板",
+  container: "所属容器",
+};
+
+const RULE_OPERATOR_LABELS: Record<string, string> = {
+  contains: "包含",
+  equals: "等于",
+  startsWith: "开头为",
+  regex: "正则",
+  notContains: "不包含",
+  notEquals: "不等于",
+  notStartsWith: "不以...开头",
+};
+
+const RULE_SCOPE_LABELS: Record<string, string> = {
+  all: "全局范围",
+  panel: "限定面板",
+  container: "限定容器",
+};
+
+function formatConditionsForDiff(rule: CategorizationRule): string {
+  const conditions = (rule.conditions || []).filter((c) => (c.value || "").trim().length > 0);
+  if (conditions.length === 0) return "（无条件）";
+  return conditions
+    .map(
+      (c) =>
+        `${RULE_FIELD_LABELS[c.field] || c.field} ${
+          RULE_OPERATOR_LABELS[c.operator] || c.operator
+        } ${c.value}`
+    )
+    .join("；");
+}
+
+function formatActionForDiff(rule: CategorizationRule): string {
+  const action = rule.action || { type: "group", createGroup: true };
+  switch (action.type) {
+    case "moveToPanel":
+      return `仅移至面板：${action.targetPanelName || action.targetPanelId || "未指定"}`;
+    case "groupAndMove":
+      return `建组并移至面板：${action.targetPanelName || action.targetPanelId || "未指定"}`;
+    case "exempt":
+      return "跳过保护（不归类）";
+    case "group":
+    default:
+      return "自动建组";
+  }
+}
+
+function diffRules(existing: CategorizationRule, draft: CategorizationRule): RuleDraftFieldDiff[] {
+  const before = normalizeRuleToDSL(existing);
+  const after = normalizeRuleToDSL(draft);
+  const diffs: RuleDraftFieldDiff[] = [];
+  const push = (field: string, label: string, beforeValue: string, afterValue: string) => {
+    if (beforeValue !== afterValue) {
+      diffs.push({ field, label, before: beforeValue, after: afterValue });
+    }
+  };
+  push("name", "名称", before.name ?? "", after.name ?? "");
+  push(
+    "enabled",
+    "启用状态",
+    before.enabled ? "启用" : "停用",
+    after.enabled ? "启用" : "停用"
+  );
+  push(
+    "scope",
+    "作用域",
+    RULE_SCOPE_LABELS[before.scope || "all"] || before.scope || "all",
+    RULE_SCOPE_LABELS[after.scope || "all"] || after.scope || "all"
+  );
+  push("targetScopeId", "目标作用域", before.targetScopeId || "", after.targetScopeId || "");
+  push(
+    "matchMode",
+    "条件组合",
+    before.matchMode === "any" ? "任一 (OR)" : "全部 (AND)",
+    after.matchMode === "any" ? "任一 (OR)" : "全部 (AND)"
+  );
+  push(
+    "conditions",
+    "匹配条件",
+    formatConditionsForDiff(before),
+    formatConditionsForDiff(after)
+  );
+  push("action", "执行动作", formatActionForDiff(before), formatActionForDiff(after));
+  push(
+    "minThreshold",
+    "成组阈值",
+    String(before.minThreshold ?? 2),
+    String(after.minThreshold ?? 2)
+  );
+  push("color", "颜色", before.color || "#3b82f6", after.color || "#3b82f6");
+  return diffs;
+}
+
+/**
+ * Split selected AI drafts into new rules and same-name overwrites. Overwrites
+ * carry field-level diffs so the UI can ask for confirmation instead of
+ * silently replacing a hand-maintained rule.
+ */
+export function planRuleDraftApply(
+  existingRules: readonly CategorizationRule[],
+  drafts: readonly CategorizationRule[]
+): RuleDraftApplyPlan {
+  const existingByName = new Map<string, CategorizationRule>();
+  for (const rule of existingRules) {
+    const key = (rule.name || "").trim().toLowerCase();
+    if (key && !existingByName.has(key)) existingByName.set(key, rule);
+  }
+  const additions: CategorizationRule[] = [];
+  const overwrites: RuleDraftOverwrite[] = [];
+  for (const draft of drafts) {
+    const key = (draft.name || "").trim().toLowerCase();
+    const existing = key ? existingByName.get(key) : undefined;
+    if (existing) {
+      overwrites.push({
+        draft,
+        existingRule: existing,
+        ruleName: existing.name || draft.name || existing.id,
+        diffs: diffRules(existing, draft),
+      });
+    } else {
+      additions.push(draft);
+    }
+  }
+  return { additions, overwrites };
+}
+
+/** Materialize an apply plan into the next rule list, preserving overwritten ids. */
+export function applyRuleDraftPlan(
+  existingRules: readonly CategorizationRule[],
+  plan: RuleDraftApplyPlan,
+  options: { saveDisabled?: boolean } = {}
+): CategorizationRule[] {
+  const draftByExistingId = new Map<string, CategorizationRule>();
+  for (const overwrite of plan.overwrites) {
+    draftByExistingId.set(overwrite.existingRule.id, overwrite.draft);
+  }
+  const updated = existingRules.map((rule) => {
+    const draft = draftByExistingId.get(rule.id);
+    if (!draft) return rule;
+    return {
+      ...draft,
+      id: rule.id,
+      enabled: options.saveDisabled ? false : draft.enabled,
+    };
+  });
+  const additions = plan.additions.map((draft) => ({
+    ...draft,
+    id: createRuleId("rule"),
+    enabled: options.saveDisabled ? false : draft.enabled,
+  }));
+  return [...updated, ...additions];
+}
+
+/* ------------------------------------------------------------------ */
+/* UX(2): single-rule tester input helpers                             */
+/* ------------------------------------------------------------------ */
+
+export const UNSPECIFIED_CONTAINER_HINT = "未指定容器：限定容器作用域与容器条件不会命中";
+
+export interface RuleTesterFields {
+  url?: string;
+  title?: string;
+  panelId?: string;
+  containerId?: string;
+}
+
+/** Build the synthetic tab input for `testTabAgainstRules`, omitting blank scopes. */
+export function buildRuleTesterInput(fields: RuleTesterFields): {
+  url: string;
+  title: string;
+  panelId?: string;
+  containerId?: string;
+} {
+  const url = (fields.url || "").trim();
+  const title = (fields.title || "").trim();
+  const panelId = (fields.panelId || "").trim();
+  const containerId = (fields.containerId || "").trim();
+  return {
+    url,
+    title,
+    ...(panelId ? { panelId } : {}),
+    ...(containerId ? { containerId } : {}),
+  };
+}
+
+/** True when any rule depends on the tab's container (scope or condition). */
+export function rulesUseContainerInput(rules: readonly CategorizationRule[]): boolean {
+  return rules.some((rawRule) => {
+    const rule = normalizeRuleToDSL(rawRule);
+    if (rule.scope === "container" && rule.targetScopeId) return true;
+    return (rule.conditions || []).some((condition) => condition.field === "container");
+  });
+}
+
+/** Explain that container-scoped rules cannot match when no container was chosen. */
+export function getRuleTesterContainerHint(
+  containerId: string | undefined,
+  rules: readonly CategorizationRule[]
+): string | null {
+  if ((containerId || "").trim()) return null;
+  return rulesUseContainerInput(rules) ? UNSPECIFIED_CONTAINER_HINT : null;
 }

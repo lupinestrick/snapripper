@@ -2,6 +2,7 @@ import {
   AIConfig,
   AICallSettings,
   AICallTaskKind,
+  AIReasoningEffort,
   AIUsageStats,
   CategoryProportion,
   ProportionReport,
@@ -401,7 +402,15 @@ async function consumeSSEStream(
   let fullReasoning = "";
   let inThinkTag = false;
   let tagCarry = "";
-  let usageReported = false;
+  let hasUsage = false;
+  const pendingUsage = { promptTokens: 0, completionTokens: 0 };
+  const recordUsage = (prompt: unknown, completion: unknown) => {
+    const p = Number(prompt) || 0;
+    const c = Number(completion) || 0;
+    if (p > pendingUsage.promptTokens) pendingUsage.promptTokens = p;
+    if (c > pendingUsage.completionTokens) pendingUsage.completionTokens = c;
+    hasUsage = true;
+  };
 
   const pushReasoning = (chunk: string) => {
     if (!chunk) return;
@@ -473,17 +482,9 @@ async function consumeSSEStream(
 
     if (protocol === "anthropic") {
       if (data.type === "message_start" && data.message?.usage) {
-        usageReported = true;
-        options?.onUsage?.({
-          promptTokens: Number(data.message.usage.input_tokens) || 0,
-          completionTokens: Number(data.message.usage.output_tokens) || 0,
-        });
+        recordUsage(data.message.usage.input_tokens, data.message.usage.output_tokens);
       } else if (data.type === "message_delta" && data.usage) {
-        usageReported = true;
-        options?.onUsage?.({
-          promptTokens: Number(data.usage.input_tokens) || 0,
-          completionTokens: Number(data.usage.output_tokens) || 0,
-        });
+        recordUsage(data.usage.input_tokens, data.usage.output_tokens);
       } else if (data.type === "content_block_delta" && data.delta) {
         if (data.delta.type === "thinking_delta" && typeof data.delta.thinking === "string") {
           pushReasoning(data.delta.thinking);
@@ -496,11 +497,10 @@ async function consumeSSEStream(
 
     if (protocol === "gemini") {
       if (data.usageMetadata) {
-        usageReported = true;
-        options?.onUsage?.({
-          promptTokens: Number(data.usageMetadata.promptTokenCount) || 0,
-          completionTokens: Number(data.usageMetadata.candidatesTokenCount) || 0,
-        });
+        recordUsage(
+          data.usageMetadata.promptTokenCount,
+          data.usageMetadata.candidatesTokenCount
+        );
       }
       const parts = data.candidates?.[0]?.content?.parts;
       if (Array.isArray(parts)) {
@@ -514,12 +514,8 @@ async function consumeSSEStream(
     }
 
     // OpenAI compatible
-    if (data.usage && !usageReported) {
-      usageReported = true;
-      options?.onUsage?.({
-        promptTokens: Number(data.usage.prompt_tokens) || 0,
-        completionTokens: Number(data.usage.completion_tokens) || 0,
-      });
+    if (data.usage) {
+      recordUsage(data.usage.prompt_tokens, data.usage.completion_tokens);
     }
     const delta = data.choices?.[0]?.delta;
     if (!delta) return;
@@ -557,6 +553,12 @@ async function consumeSSEStream(
     else pushContent(tagCarry);
   }
 
+  if (hasUsage) {
+    options?.onUsage?.({
+      promptTokens: pendingUsage.promptTokens,
+      completionTokens: pendingUsage.completionTokens,
+    });
+  }
   if (fullReasoning.trim()) {
     options?.onReasoning?.(fullReasoning.trim());
   }
@@ -627,6 +629,24 @@ export function resolveCallSettings(
   };
 }
 
+export function resolveReasoningEffortForRequest(
+  effort: AIReasoningEffort | undefined,
+  isReasoningModel: boolean
+): string | undefined {
+  if (effort === "off") return "none";
+  if (effort === "low" || effort === "medium" || effort === "high") return effort;
+  return isReasoningModel ? "low" : undefined;
+}
+
+export function resolveRetryReasoningEffort(
+  effort: AIReasoningEffort | undefined,
+  isReasoningModel: boolean
+): string | undefined {
+  if (effort === "off") return "none";
+  if (effort === "low" || effort === "medium" || effort === "high") return "low";
+  return isReasoningModel ? "low" : undefined;
+}
+
 function isReasoningBudgetError(errText: string): boolean {
   const lower = errText.toLowerCase();
   return (
@@ -692,13 +712,85 @@ export function checkAICallLimits(
   return { ok: true };
 }
 
-function estimateApproxTokens(text: string): number {
-  if (!text) return 0;
-  return Math.ceil(text.length / 2.5);
+const CJK_TOKEN_WEIGHT = 1;
+const LATIN_TOKEN_WEIGHT = 0.3;
+export const SYSTEM_PROMPT_BUDGET_RATIO = 0.3;
+export const LAST_INPUT_BUDGET_RATIO = 0.5;
+export const MAX_SYSTEM_PROMPT_TOKENS = 8192;
+export const MAX_LAST_INPUT_TOKENS = 16384;
+
+function isCjkCodePoint(code: number): boolean {
+  return (
+    (code >= 0x3400 && code <= 0x4dbf) || // CJK Extension A
+    (code >= 0x4e00 && code <= 0x9fff) || // CJK Unified Ideographs
+    (code >= 0xf900 && code <= 0xfaff) || // CJK Compatibility Ideographs
+    (code >= 0x3040 && code <= 0x30ff) || // Hiragana / Katakana
+    (code >= 0xac00 && code <= 0xd7af) || // Hangul Syllables
+    (code >= 0x3000 && code <= 0x303f) || // CJK Symbols and Punctuation
+    (code >= 0xff00 && code <= 0xffef) // Fullwidth Forms
+  );
 }
 
 /**
- * 按最大保留轮数与上下文 Token 上限裁剪对话历史，始终保留最后一条当前用户输入
+ * 按字符类别估算 Token 数：CJK 字符约 1 token/字，拉丁/数字约 0.3 token/字符。
+ */
+export function estimateApproxTokens(text: string): number {
+  if (!text) return 0;
+  let cjk = 0;
+  let other = 0;
+  for (const ch of text) {
+    const code = ch.codePointAt(0) || 0;
+    if (isCjkCodePoint(code)) cjk++;
+    else other++;
+  }
+  return Math.ceil(cjk * CJK_TOKEN_WEIGHT + other * LATIN_TOKEN_WEIGHT);
+}
+
+export function getSystemPromptTokenBudget(maxContextTokens?: number): number {
+  if (!maxContextTokens || maxContextTokens <= 0) return MAX_SYSTEM_PROMPT_TOKENS;
+  return Math.max(
+    512,
+    Math.min(MAX_SYSTEM_PROMPT_TOKENS, Math.floor(maxContextTokens * SYSTEM_PROMPT_BUDGET_RATIO))
+  );
+}
+
+export function getLastInputTokenBudget(maxContextTokens?: number): number {
+  if (!maxContextTokens || maxContextTokens <= 0) return MAX_LAST_INPUT_TOKENS;
+  return Math.max(
+    1024,
+    Math.min(MAX_LAST_INPUT_TOKENS, Math.floor(maxContextTokens * LAST_INPUT_BUDGET_RATIO))
+  );
+}
+
+function truncateTextToTokenBudget(text: string, budget: number, marker: string): string {
+  if (!text || estimateApproxTokens(text) <= budget) return text;
+  if (budget <= 0) return "";
+  const markerTokens = estimateApproxTokens(marker);
+  const target = budget - markerTokens;
+  if (target <= 0) return "";
+  const chars = Array.from(text);
+  let lo = 0;
+  let hi = chars.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (estimateApproxTokens(chars.slice(0, mid).join("")) <= target) lo = mid;
+    else hi = mid - 1;
+  }
+  return chars.slice(0, lo).join("") + marker;
+}
+
+/**
+ * 将系统提示裁剪到明确预算（默认 min(8192, 30% 上下文窗口)）以内
+ */
+export function fitSystemPromptToBudget(systemPrompt: string, maxContextTokens?: number): string {
+  if (!systemPrompt) return systemPrompt;
+  const budget = getSystemPromptTokenBudget(maxContextTokens);
+  return truncateTextToTokenBudget(systemPrompt, budget, "\n…[系统提示过长，已截断]");
+}
+
+/**
+ * 按最大保留轮数与上下文 Token 上限裁剪对话历史，始终保留最后一条当前用户输入；
+ * 系统提示与最后一条输入各有独立预算与硬上限。
  */
 export function truncateChatTurns(
   turns: AIChatTurn[],
@@ -706,22 +798,42 @@ export function truncateChatTurns(
   maxContextTokens?: number,
   systemPrompt?: string
 ): AIChatTurn[] {
-  if (turns.length <= 1) return turns;
+  if (turns.length === 0) return turns;
+  const lastInputBudget = getLastInputTokenBudget(maxContextTokens);
+  const capLastInput = (list: AIChatTurn[]): AIChatTurn[] => {
+    if (list.length === 0) return list;
+    const last = list[list.length - 1];
+    const capped = truncateTextToTokenBudget(
+      last.content,
+      lastInputBudget,
+      "\n…[输入过长已截断]"
+    );
+    if (capped === last.content) return list;
+    return [...list.slice(0, -1), { ...last, content: capped }];
+  };
+
   if (maxHistoryTurns <= 0) {
-    return [turns[turns.length - 1]];
+    return capLastInput([turns[turns.length - 1]]);
   }
   // 每轮约 2 条消息（user + assistant），始终保留末尾当前轮
   const maxMessages = maxHistoryTurns * 2 + 1;
   let sliced = turns.length <= maxMessages ? [...turns] : turns.slice(turns.length - maxMessages);
 
   if (maxContextTokens && maxContextTokens > 0) {
-    const sysTokens = estimateApproxTokens(systemPrompt || "");
-    const budget = Math.max(2048, maxContextTokens - sysTokens);
-    const totalTokens = () =>
-      sliced.reduce((sum, t) => sum + estimateApproxTokens(t.content), 0);
-    while (sliced.length > 1 && totalTokens() > budget) {
-      sliced.shift();
+    sliced = capLastInput(sliced);
+    const sysBudget = getSystemPromptTokenBudget(maxContextTokens);
+    const sysTokens = Math.min(estimateApproxTokens(systemPrompt || ""), sysBudget);
+    const lastTokens = estimateApproxTokens(sliced[sliced.length - 1].content);
+    const historyBudget = Math.max(0, maxContextTokens - sysTokens - lastTokens);
+    let historyTokens = sliced
+      .slice(0, -1)
+      .reduce((sum, t) => sum + estimateApproxTokens(t.content), 0);
+    while (sliced.length > 1 && historyTokens > historyBudget) {
+      const removed = sliced.shift()!;
+      historyTokens -= estimateApproxTokens(removed.content);
     }
+  } else {
+    sliced = capLastInput(sliced);
   }
 
   // 确保首条是 user，符合 Anthropic / Gemini 对话规范
@@ -737,15 +849,19 @@ export async function sendAIConversationRequest(
   messages: AIChatTurn[],
   options?: AICallOptions
 ): Promise<string> {
-  const effectiveSystemPrompt = systemPrompt.includes(AI_EVIDENCE_POLICY)
-    ? systemPrompt
-    : `${systemPrompt}\n\n【公共证据边界】\n${AI_EVIDENCE_POLICY}`;
   const providerMeta = getProviderMeta(config, config.provider);
   const protocol = config.type || providerMeta.type || "openai";
   const apiKey = resolveAPIKey(config);
   const model = resolveModel(config);
   const baseUrl = resolveBaseURL(config);
   const callCfg = resolveCallSettings(config, options?.taskKind ?? "heavy");
+  const rawSystemPrompt = systemPrompt.includes(AI_EVIDENCE_POLICY)
+    ? systemPrompt
+    : `${systemPrompt}\n\n【公共证据边界】\n${AI_EVIDENCE_POLICY}`;
+  const effectiveSystemPrompt = fitSystemPromptToBudget(
+    rawSystemPrompt,
+    callCfg.maxContextTokens
+  );
   const normalizedTurns = normalizeMultiTurnMessages(messages);
   const turns = truncateChatTurns(
     normalizedTurns,
@@ -1038,8 +1154,10 @@ export async function sendAIConversationRequest(
       requestBody.max_tokens = callCfg.maxTokens;
     }
     if (callCfg.reasoningEffort && callCfg.reasoningEffort !== "auto") {
-      requestBody.reasoning_effort =
-        callCfg.reasoningEffort === "off" ? "none" : callCfg.reasoningEffort;
+      requestBody.reasoning_effort = resolveReasoningEffortForRequest(
+        callCfg.reasoningEffort,
+        isReasoningModel
+      );
     }
 
     let res = await fetchWithRateLimitRetry(endpoint, {
@@ -1078,12 +1196,13 @@ export async function sendAIConversationRequest(
       const firstErrText = await res.text().catch(() => "");
       const errLower = firstErrText.toLowerCase();
       if (isReasoningBudgetError(firstErrText)) {
+        const retryEffort = resolveRetryReasoningEffort(callCfg.reasoningEffort, isReasoningModel);
         const retryBody: Record<string, any> = {
           model,
           messages: openAiMessages,
           ...(effectiveWantsStream ? { stream: true } : {}),
           ...(requestBody.temperature !== undefined ? { temperature: requestBody.temperature } : {}),
-          ...(callCfg.reasoningEffort !== "auto" || isReasoningModel ? { reasoning_effort: "low" } : {}),
+          ...(retryEffort ? { reasoning_effort: retryEffort } : {}),
         };
         res = await smartFetch(endpoint, {
           method: "POST",
@@ -1423,25 +1542,92 @@ export async function fetchAvailableModels(config: AIConfig): Promise<string[]> 
  * 5. 去除省略号 ...
  */
 export function repairJSONString(str: string): string {
-  let s = str.trim();
+  const s = str.trim();
+  let out = "";
+  let inString = false;
+  let curlyString = false;
+  let i = 0;
 
-  // 替换全角/弯引号
-  s = s.replace(/[\u201C\u201D]/g, '"').replace(/[\u2018\u2019]/g, "'");
+  const isWhitespace = (ch: string) => ch === " " || ch === "\t" || ch === "\n" || ch === "\r";
+  const skipComment = (start: number): number => {
+    if (s[start] === "/" && s[start + 1] === "/") {
+      let j = start + 2;
+      while (j < s.length && s[j] !== "\n" && s[j] !== "\r") j++;
+      return j;
+    }
+    if (s[start] === "/" && s[start + 1] === "*") {
+      let j = start + 2;
+      while (j < s.length && !(s[j] === "*" && s[j + 1] === "/")) j++;
+      return Math.min(s.length, j + 2);
+    }
+    return -1;
+  };
 
-  // 移除整行或末尾的 JS 单行注释 (避免误伤 http:// 或 https://)
-  s = s.replace(/(^|\n|\r)\s*\/\/[^\r\n]*/g, "$1");
-  s = s.replace(/([0-9a-zA-Z"'\],\}])\s*\/\/(?!\/)[^\r\n]*/g, "$1");
+  while (i < s.length) {
+    const ch = s[i];
 
-  // 移除多行注释 /* ... */
-  s = s.replace(/\/\*[\s\S]*?\*\//g, "");
+    if (inString) {
+      out += ch;
+      if (ch === "\\" && i + 1 < s.length) {
+        out += s[i + 1];
+        i += 2;
+        continue;
+      }
+      if (ch === '"' || (curlyString && ch === "\u201D")) {
+        inString = false;
+        curlyString = false;
+      }
+      i++;
+      continue;
+    }
 
-  // 移除对象或数组末尾多余逗号
-  s = s.replace(/,+(\s*[\]\}])/g, "$1");
+    // 字符串外：弯双引号统一为合法引号并进入字符串状态
+    if (ch === '"') {
+      inString = true;
+      curlyString = false;
+      out += ch;
+      i++;
+      continue;
+    }
+    if (ch === "\u201C" || ch === "\u201D") {
+      inString = true;
+      curlyString = true;
+      out += '"';
+      i++;
+      continue;
+    }
 
-  // 移除多余省略号 ...
-  s = s.replace(/\.{3,}/g, "");
+    // 字符串外：单行/多行注释
+    if (ch === "/" && (s[i + 1] === "/" || s[i + 1] === "*")) {
+      i = skipComment(i);
+      continue;
+    }
 
-  return s;
+    // 字符串外：对象/数组末尾多余逗号（允许逗号与右括号之间夹有注释/空白）
+    if (ch === ",") {
+      let j = i + 1;
+      while (j < s.length) {
+        if (isWhitespace(s[j])) {
+          j++;
+          continue;
+        }
+        if (s[j] === "/" && (s[j + 1] === "/" || s[j + 1] === "*")) {
+          j = skipComment(j);
+          continue;
+        }
+        break;
+      }
+      if (s[j] === "]" || s[j] === "}") {
+        i++;
+        continue;
+      }
+    }
+
+    out += ch;
+    i++;
+  }
+
+  return out;
 }
 
 /**

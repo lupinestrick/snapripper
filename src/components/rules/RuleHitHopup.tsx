@@ -8,7 +8,10 @@ import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import {
+  RULE_HIT_DETAILS_RENDER_LIMIT,
   collectRuleHitDetails,
+  getVisibleRuleHitRows,
+  isDomainExcludedByRule,
   normalizeRuleToDSL,
   type RuleEligibilityOptions,
   type RuleHitRow,
@@ -79,17 +82,6 @@ function getTabDomain(url: string): string {
   }
 }
 
-function isDomainExcluded(rule: CategorizationRule, domain: string): boolean {
-  const target = domain.trim().toLowerCase();
-  if (!target) return false;
-  return (rule.conditions || []).some(
-    (condition) =>
-      condition.field === "domain" &&
-      (condition.operator === "notContains" || condition.operator === "notEquals") &&
-      (condition.value || "").trim().toLowerCase() === target
-  );
-}
-
 function renderStatusBadge(row: RuleHitRow): React.ReactNode {
   if (row.status === "effective") {
     return (
@@ -147,6 +139,7 @@ export function RuleHitHopup({
 }: RuleHitHopupProps): React.ReactElement | null {
   const [filter, setFilter] = useState<RuleHitFilter>(initialFilter);
   const [search, setSearch] = useState("");
+  const [visibleCount, setVisibleCount] = useState(RULE_HIT_DETAILS_RENDER_LIMIT);
 
   // 切换规则或外部预选筛选变化时，重置本地筛选与搜索
   useEffect(() => {
@@ -184,6 +177,25 @@ export function RuleHitHopup({
       );
     });
   }, [details.rows, activeFilter, query]);
+
+  useEffect(() => {
+    setVisibleCount(RULE_HIT_DETAILS_RENDER_LIMIT);
+  }, [rule.id, initialFilter, activeFilter, query]);
+
+  const visibleRows = useMemo(
+    () => getVisibleRuleHitRows(filteredRows, visibleCount),
+    [filteredRows, visibleCount]
+  );
+
+  const excludedDomains = useMemo(() => {
+    const set = new Set<string>();
+    if (isDraft) return set;
+    for (const row of details.rows) {
+      const domain = row.domain ?? getTabDomain(row.tab.url);
+      if (domain && isDomainExcludedByRule(normalizedRule, domain)) set.add(domain);
+    }
+    return set;
+  }, [details.rows, isDraft, normalizedRule]);
 
   const isOrRule = normalizedRule.matchMode === "any";
 
@@ -342,12 +354,13 @@ export function RuleHitHopup({
                   : "没有符合筛选或搜索条件的标签页"}
               </div>
             ) : (
-              filteredRows.map((row, idx) => {
+              <>
+                {visibleRows.map((row, idx) => {
                 const tab = row.tab;
-                const domain = getTabDomain(tab.url);
+                const domain = row.domain ?? getTabDomain(tab.url);
                 const panelLabel =
                   panelNameMap.get(tab.panelId) || panels?.[tab.panelId]?.name || tab.panelId || "默认";
-                const excluded = !isDraft && domain ? isDomainExcluded(normalizedRule, domain) : false;
+                const excluded = !isDraft && domain ? excludedDomains.has(domain) : false;
 
                 return (
                   <div
@@ -486,7 +499,20 @@ export function RuleHitHopup({
                     </div>
                   </div>
                 );
-              })
+              })}
+                {filteredRows.length > visibleRows.length && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setVisibleCount((count) => count + RULE_HIT_DETAILS_RENDER_LIMIT)
+                    }
+                  >
+                    显示更多（还有 {filteredRows.length - visibleRows.length} 条）
+                  </Button>
+                )}
+              </>
             )}
           </div>
 
