@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ThinkingTrace, ThinkingTraceStep } from "@/types/ai";
 import { MarkdownView } from "./MarkdownView";
+import { isNearScrollBottom, isThinkingTimerActive } from "@/utils/thinkingTraceFollow";
 import { Badge } from "@/components/ui/badge";
 import { AlertCircle, ChevronDown, Clock, Cpu, Layers, Loader2, ShieldCheck, Sparkles } from "lucide-react";
 
@@ -36,6 +37,8 @@ export const ThinkingTraceView = React.memo(function ThinkingTraceView({
   const [expanded, setExpanded] = useState(isLive);
   const [liveElapsedMs, setLiveElapsedMs] = useState(trace.durationMs || 0);
   const reasoningScrollRef = useRef<HTMLDivElement | null>(null);
+  const followLiveRef = useRef(true);
+  const liveStartedAtRef = useRef<number>(Date.now());
 
   useEffect(() => {
     if (isLive) setExpanded(true);
@@ -46,20 +49,31 @@ export const ThinkingTraceView = React.memo(function ThinkingTraceView({
       setLiveElapsedMs(trace.durationMs || 0);
       return;
     }
-    const baseMs = trace.durationMs || 0;
-    const startedAt = Date.now();
-    setLiveElapsedMs(baseMs);
-    const id = window.setInterval(() => {
-      setLiveElapsedMs(baseMs + (Date.now() - startedAt));
-    }, 500);
-    return () => window.clearInterval(id);
+    liveStartedAtRef.current = Date.now();
+    setLiveElapsedMs(trace.durationMs || 0);
   }, [isLive, trace.durationMs]);
 
   useEffect(() => {
-    if (isLive && reasoningScrollRef.current) {
-      reasoningScrollRef.current.scrollTop = reasoningScrollRef.current.scrollHeight;
+    if (!isThinkingTimerActive(isLive, expanded)) return;
+    const baseMs = trace.durationMs || 0;
+    const update = () => setLiveElapsedMs(baseMs + (Date.now() - liveStartedAtRef.current));
+    update();
+    const id = window.setInterval(update, 500);
+    return () => window.clearInterval(id);
+  }, [isLive, expanded, trace.durationMs]);
+
+  useEffect(() => {
+    const el = reasoningScrollRef.current;
+    if (isLive && el && followLiveRef.current) {
+      el.scrollTop = el.scrollHeight;
     }
-  }, [isLive, trace.reasoning]);
+  }, [isLive, trace.reasoning, expanded]);
+
+  const handleReasoningScroll = () => {
+    const el = reasoningScrollRef.current;
+    if (!el) return;
+    followLiveRef.current = isNearScrollBottom(el);
+  };
 
   const totalTokens = (trace.promptTokens || 0) + (trace.completionTokens || 0);
   const durationLabel = formatDuration(isLive ? liveElapsedMs : trace.durationMs);
@@ -221,6 +235,7 @@ export const ThinkingTraceView = React.memo(function ThinkingTraceView({
                   {step.stage === "model" && trace.reasoning && (
                     <div
                       ref={reasoningScrollRef}
+                      onScroll={handleReasoningScroll}
                       style={{
                         marginTop: "0.45rem",
                         padding: "0.55rem 0.75rem",

@@ -166,6 +166,18 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
   const [fetchStatus, setFetchStatus] = useState<{ success: boolean; message: string } | null>(null);
   const [isTesting, setIsTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
+  const testAbortRef = useRef<AbortController | null>(null);
+  const activeProviderSlot = getAPIKeySlot(aiConfig.provider, aiConfig.type);
+  useEffect(() => {
+    return () => {
+      const controller = testAbortRef.current;
+      if (!controller) return;
+      controller.abort();
+      testAbortRef.current = null;
+      setIsTesting(false);
+      setTestResult(null);
+    };
+  }, [activeProviderSlot]);
   const [addProviderOpen, setAddProviderOpen] = useState(false);
   const [isSearchingApiModels, setIsSearchingApiModels] = useState(false);
 
@@ -321,15 +333,25 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
   };
 
   const handleTestConnection = async () => {
+    testAbortRef.current?.abort();
+    const controller = new AbortController();
+    testAbortRef.current = controller;
     setIsTesting(true);
     setTestResult(null);
     try {
-      const res = await testAIConnection(useConfigStore.getState().aiConfig);
-      setTestResult(res);
+      const res = await testAIConnection(useConfigStore.getState().aiConfig, {
+        signal: controller.signal,
+      });
+      if (testAbortRef.current === controller) setTestResult(res);
     } catch (err: any) {
-      setTestResult({ success: false, message: err.message || "连接失败" });
+      if (testAbortRef.current === controller) {
+        setTestResult({ success: false, message: err.message || "连接失败" });
+      }
     } finally {
-      setIsTesting(false);
+      if (testAbortRef.current === controller) {
+        testAbortRef.current = null;
+        setIsTesting(false);
+      }
     }
   };
 

@@ -13,9 +13,7 @@ import { useGlobalAiTaggingRunner } from "@/hooks/useGlobalAiTaggingRunner";
 import { useShallow } from "zustand/react/shallow";
 import { toast } from "@/store/useFeedbackStore";
 import { flattenTabTree } from "@/services/snapshotParser";
-import { getDuplicateUrlSet } from "@/services/treeOperations";
 import { clusterSnapshotTabs, localClusterReport, scopeClusterReport } from "@/services/tabClusterEngine";
-import { computeSnapshotComposition } from "@/services/snapshotDataService";
 import { buildArchitectTagSignals, getTopicTagsForTab } from "@/services/aiArchitectTagAdapter";
 import { buildArchitectRuleSignals } from "@/services/aiArchitectRuleAdapter";
 import {
@@ -87,6 +85,7 @@ import { reconcileClusterOverrides, applyClusterOverrides } from "@/services/clu
 import {
   getChatScrollTrigger,
   isBatchSplitResultStale,
+  resolveLaunchpadScope,
   resolveTailInspectionReport,
 } from "@/services/aiArchitectPageLogic";
 import { AddProviderModal } from "./AddProviderModal";
@@ -817,35 +816,24 @@ export function AIPage() {
   );
 
   // Launchpad facts: scoped to the panels the user has not locked out in the composer.
-  const launchpadScope = useMemo(() => {
-    const baseReport = effectiveClusterReport || clusterReport;
-    const report = baseReport ? scopeClusterReport(baseReport, excludedPanelIds, tabById) : undefined;
-    const excludedSet = new Set(excludedPanelIds);
-    // Only pages the report still covers count: locked panels and inspector-excluded clusters are both out.
-    const coveredIds = new Set<string>();
-    for (const cluster of report?.clusters || []) {
-      for (const id of cluster.tabIds) coveredIds.add(String(id));
-    }
-    const scopedTabs = allTabs.filter(
-      (t) => !t.isGroup && !excludedSet.has(t.panelId || "main") && coveredIds.has(String(t.id))
-    );
-    const composition = computeSnapshotComposition(scopedTabs, getDuplicateUrlSet(scopedTabs));
-    const scopedIds = new Set(scopedTabs.map((t) => String(t.id)));
-    const pageCount = report?.nonExemptCount ?? 0;
-    return {
-      pageCount,
-      rawTaggedCount: Object.entries(settledAiTabTags || {}).filter(
-        ([id, tags]) => scopedIds.has(id) && Array.isArray(tags) && tags.length > 0
-      ).length,
-      taggedCount: Object.keys(architectTagSignals.topicTagsByTab).filter((id) => scopedIds.has(id)).length,
-      facts: [
-        { label: "微簇", value: report?.clusters.length ?? 0 },
-        { label: "有效页", value: pageCount },
-        { label: "散页", value: composition.looseCount },
-        { label: "重复页", value: composition.duplicateTabCount },
-      ],
-    };
-  }, [effectiveClusterReport, clusterReport, allTabs, excludedPanelIds, tabById, settledAiTabTags, architectTagSignals.topicTagsByTab]);
+  // Reuses scopedClusterReport instead of re-scoping the report and recomputing composition.
+  const launchpadScope = useMemo(
+    () =>
+      resolveLaunchpadScope({
+        scopedReport: scopedClusterReport,
+        allTabs,
+        excludedPanelIds,
+        settledAiTabTags,
+        topicTagsByTab: architectTagSignals.topicTagsByTab,
+      }),
+    [
+      scopedClusterReport,
+      allTabs,
+      excludedPanelIds,
+      settledAiTabTags,
+      architectTagSignals.topicTagsByTab,
+    ]
+  );
 
   const hasNoProvider = (aiConfig.customProviders || []).length === 0;
 

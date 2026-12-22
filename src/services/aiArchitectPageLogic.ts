@@ -8,7 +8,9 @@ import type { SideberyPanel, SideberySnapshot, SideberyTab } from "@/types/sideb
 import { inspectTailCluster } from "./aiClusterRefineService";
 import { applyClusterOverrides, type ClusterOverrides } from "./clusterOverrides";
 import type { RuleEligibilityOptions } from "./ruleEngine";
+import { computeSnapshotComposition } from "./snapshotDataService";
 import { clusterSnapshotTabs } from "./tabClusterEngine";
+import { getDuplicateUrlSet } from "./treeOperations";
 
 /**
  * Key that changes only when a new chat message arrives or generation starts/ends.
@@ -105,4 +107,51 @@ export function resolveSnapshotLoadStats(params: {
     eligibility
   );
   return { tabCount: allTabs.length, clusterCount: report.clusters.length };
+}
+
+export interface LaunchpadScopeSummary {
+  pageCount: number;
+  rawTaggedCount: number;
+  taggedCount: number;
+  facts: { label: string; value: number }[];
+}
+
+/**
+ * Launchpad facts for the panels the user has not locked out. Expects the
+ * already-scoped cluster report so the page does not repeat scopeClusterReport
+ * or composition statistics on every render.
+ */
+export function resolveLaunchpadScope(params: {
+  scopedReport: ClusterCompressionReport | undefined;
+  allTabs: SideberyTab[];
+  excludedPanelIds: string[];
+  settledAiTabTags?: Record<string, string[]>;
+  topicTagsByTab: Record<string, string[]>;
+}): LaunchpadScopeSummary {
+  const { scopedReport: report, allTabs, excludedPanelIds, settledAiTabTags, topicTagsByTab } = params;
+  const excludedSet = new Set(excludedPanelIds);
+  // Only pages the report still covers count: locked panels and inspector-excluded clusters are both out.
+  const coveredIds = new Set<string>();
+  for (const cluster of report?.clusters || []) {
+    for (const id of cluster.tabIds) coveredIds.add(String(id));
+  }
+  const scopedTabs = allTabs.filter(
+    (t) => !t.isGroup && !excludedSet.has(t.panelId || "main") && coveredIds.has(String(t.id))
+  );
+  const composition = computeSnapshotComposition(scopedTabs, getDuplicateUrlSet(scopedTabs));
+  const scopedIds = new Set(scopedTabs.map((t) => String(t.id)));
+  const pageCount = report?.nonExemptCount ?? 0;
+  return {
+    pageCount,
+    rawTaggedCount: Object.entries(settledAiTabTags || {}).filter(
+      ([id, tags]) => scopedIds.has(id) && Array.isArray(tags) && tags.length > 0
+    ).length,
+    taggedCount: Object.keys(topicTagsByTab).filter((id) => scopedIds.has(id)).length,
+    facts: [
+      { label: "微簇", value: report?.clusters.length ?? 0 },
+      { label: "有效页", value: pageCount },
+      { label: "散页", value: composition.looseCount },
+      { label: "重复页", value: composition.duplicateTabCount },
+    ],
+  };
 }
