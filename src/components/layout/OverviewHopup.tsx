@@ -281,7 +281,6 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
               textAlign: "center",
               backgroundColor: "var(--bg-card)",
               border: "1px solid var(--border-card)",
-              borderRadius: "1rem",
               color: "var(--text-main)",
             }}
           >
@@ -317,12 +316,10 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
             maxHeight: "86vh",
             backgroundColor: "var(--bg-card)",
             border: "1px solid var(--border-card)",
-            borderRadius: "1rem",
             color: "var(--text-main)",
             display: "flex",
             flexDirection: "column",
             overflow: "hidden",
-            boxShadow: "0 20px 44px rgba(0,0,0,0.4)",
           }}
         >
           {/* Header */}

@@ -27,6 +27,7 @@ import { extractDomain } from "@/utils/urlHelper";
 import { shouldHandleRowKeyActivation } from "@/utils/a11y";
 import { DiffSettingsModal } from "./DiffSettingsModal";
 import { summarizeDiff } from "@/services/diffSummary";
+import { collectOriginalIds, isNewlyAddedGroupNode } from "@/services/diffTreeHighlight";
 import {
   collectTreeSearchMatchIds,
   estimateChangesGroupHeight,
@@ -86,9 +87,10 @@ export function DiffHopupModal({
   const summary = useMemo(() => summarizeDiff(panelDiffs), [panelDiffs]);
   useEffect(() => { if (!isOpen) setIsSettingsOpen(false); }, [isOpen]);
 
+  const originalIds = useMemo(() => collectOriginalIds(panelDiffs), [panelDiffs]);
+
   const panelSummaries = useMemo(() => {
     const map = new Map<string, ComputedPanelSummary>();
-    const originalIds = new Set(panelDiffs.flatMap(p => p.beforeTabs.map(t => String(t.id))));
     for (const p of panelDiffs) {
       const afterIds = new Set(p.afterTabs.map((t) => String(t.id)));
       const beforeIds = new Set(p.beforeTabs.map((t) => String(t.id)));
@@ -122,7 +124,7 @@ export function DiffHopupModal({
       });
     }
     return map;
-  }, [panelDiffs]);
+  }, [panelDiffs, originalIds]);
 
   const displayedPanelDiffs = useMemo(() => {
     let list = panelDiffs;
@@ -505,6 +507,7 @@ export function DiffHopupModal({
                     isBefore
                     searchQuery={searchQuery}
                     removedIds={currentSummary?.removedIds}
+                    originalIds={originalIds}
                     expandAll={expandAllTree}
                   />
                 </div>
@@ -542,6 +545,7 @@ export function DiffHopupModal({
                     isBefore={false}
                     searchQuery={searchQuery}
                     movedInIds={currentSummary?.movedInIds}
+                    originalIds={originalIds}
                     expandAll={expandAllTree}
                   />
                 </div>
@@ -860,6 +864,7 @@ function DiffTreeColumn({
   searchQuery,
   removedIds,
   movedInIds,
+  originalIds,
   expandAll,
 }: {
   nodes: TabTreeNode[];
@@ -867,6 +872,7 @@ function DiffTreeColumn({
   searchQuery: string;
   removedIds?: Set<string | number>;
   movedInIds?: Set<string | number>;
+  originalIds: ReadonlySet<string>;
   expandAll: boolean;
 }) {
   const q = searchQuery.trim().toLowerCase();
@@ -902,6 +908,7 @@ function DiffTreeColumn({
           searchQuery={q}
           removedIds={removedIds}
           movedInIds={movedInIds}
+          originalIds={originalIds}
           matchIds={matchIds}
           collapsed={expandAll ? toggledIds.has(node.id) : !toggledIds.has(node.id)}
           onToggle={() => toggleNode(node.id)}
@@ -917,6 +924,7 @@ function DiffNodeItem({
   searchQuery,
   removedIds,
   movedInIds,
+  originalIds,
   matchIds,
   collapsed,
   onToggle,
@@ -926,13 +934,14 @@ function DiffNodeItem({
   searchQuery: string;
   removedIds?: Set<string | number>;
   movedInIds?: Set<string | number>;
+  originalIds: ReadonlySet<string>;
   matchIds: ReadonlySet<string> | null;
   collapsed: boolean;
   onToggle: () => void;
 }) {
 
   const isGroup = node.isGroup;
-  const isNewlyAddedGroup = !isBefore && isGroup && node.id.startsWith("group_");
+  const isNewlyAddedGroup = isNewlyAddedGroupNode(node, isBefore, originalIds);
   const isRemoved = isBefore && Boolean(removedIds?.has(node.tab.id));
   const isMovedIn = !isBefore && Boolean(movedInIds?.has(node.tab.id));
 
@@ -1037,6 +1046,7 @@ function DiffNodeItem({
               searchQuery={searchQuery}
               removedIds={removedIds}
               movedInIds={movedInIds}
+              originalIds={originalIds}
               matchIds={matchIds}
               collapsed={collapsed}
               onToggle={onToggle}

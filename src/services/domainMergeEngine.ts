@@ -513,6 +513,8 @@ export function applyDomainMergeToTreeNodes(
   // Group candidates by domain
   const domainBuckets = new Map<string, TabTreeNode[]>();
   const firstOccurrence = new Map<string, number>();
+  // PFM(26): reuse each node's extracted domain key in the render pass.
+  const domainKeyByNodeId = new Map<string | number, string>();
 
   for (let i = 0; i < nodes.length; i++) {
     const node = nodes[i];
@@ -534,6 +536,7 @@ export function applyDomainMergeToTreeNodes(
 
     const domainKey = extractDomainByMode(node.tab.url, config.matchMode, config.customPattern);
     if (!domainKey) continue;
+    domainKeyByNodeId.set(node.id, domainKey);
 
     if (!domainBuckets.has(domainKey)) {
       domainBuckets.set(domainKey, []);
@@ -576,7 +579,7 @@ export function applyDomainMergeToTreeNodes(
     }
 
     // Node was clustered, check if its group was already rendered
-    const domainKey = extractDomainByMode(node.tab.url, config.matchMode, config.customPattern);
+    const domainKey = domainKeyByNodeId.get(node.id);
     if (domainKey && validDomains.has(domainKey) && !renderedGroups.has(domainKey)) {
       renderedGroups.add(domainKey);
       groupsCreated += 1;

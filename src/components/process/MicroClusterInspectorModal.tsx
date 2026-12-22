@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   Edit3,
@@ -21,8 +21,13 @@ import { SegmentGroup } from "@/components/ui/segment-group";
 import type { ClusterCompressionReport, ClusterGranularity } from "@/types/ai";
 import type { SideberyTab } from "@/types/sidebery";
 import { shouldHandleRowKeyActivation } from "@/utils/a11y";
+import {
+  buildInspectorSearchIndex,
+  filterInspectorClusters,
+  type ClusterInspectorFilter,
+} from "@/services/clusterInspectorSearch";
 
-export type ClusterInspectorFilter = "all" | "ai" | "manual" | "excluded" | "tail";
+export type { ClusterInspectorFilter };
 
 export interface MicroClusterInspectorModalProps {
   open: boolean;
@@ -72,6 +77,7 @@ export function MicroClusterInspectorModal({
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [editingClusterId, setEditingClusterId] = useState<string | null>(null);
   const [editingClusterName, setEditingClusterName] = useState("");
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeReport = effectiveClusterReport || clusterReport;
   const hasOverrides =
@@ -85,20 +91,19 @@ export function MicroClusterInspectorModal({
     setEditingClusterId(null);
   };
 
-  const q = searchQuery.trim().toLowerCase();
-  const filtered = clusterReport.clusters.filter((clu) => {
-    if (filterMode === "ai" && !refineNames.has(clu.id)) return false;
-    if (filterMode === "manual" && !manualNames.has(clu.id)) return false;
-    if (filterMode === "excluded" && !excludedClusterIds.includes(clu.id)) return false;
-    if (filterMode === "tail" && clu.cohesionReason !== "tail_misc") return false;
-    if (!q) return true;
-    const name = (manualNames.get(clu.id) ?? refineNames.get(clu.id) ?? clu.labelHint).toLowerCase();
-    return (
-      clu.id.toLowerCase().includes(q) ||
-      name.includes(q) ||
-      clu.domains.some((d) => d.toLowerCase().includes(q)) ||
-      clu.sampleTitles.some((t) => t.toLowerCase().includes(q))
-    );
+  const searchIndex = useMemo(
+    () => buildInspectorSearchIndex(clusterReport.clusters, tabById),
+    [clusterReport.clusters, tabById]
+  );
+  const filtered = filterInspectorClusters({
+    report: clusterReport,
+    searchQuery,
+    filterMode,
+    refineNames,
+    manualNames,
+    excludedClusterIds,
+    tabById,
+    searchIndex,
   });
 
   return (
@@ -230,7 +235,7 @@ export function MicroClusterInspectorModal({
                 disabled={isRefining || refineDisabled}
                 onClick={onRunAIRefine}
               >
-                {isRefining ? <Loader2 size={12} className="sr-spin" /> : <Sparkles size={12} />}
+                {isRefining ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Sparkles size={12} aria-hidden="true" />}
                 <span>{isRefining ? "精炼中…" : "AI 精炼"}</span>
               </Button>
             </div>
@@ -264,6 +269,7 @@ export function MicroClusterInspectorModal({
             >
               <Search size={12} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
               <input
+                ref={searchInputRef}
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -281,7 +287,10 @@ export function MicroClusterInspectorModal({
               {searchQuery && (
                 <button
                   type="button"
-                  onClick={() => setSearchQuery("")}
+                  onClick={() => {
+                    setSearchQuery("");
+                    searchInputRef.current?.focus();
+                  }}
                   aria-label="清空搜索"
                   title="清空搜索"
                   style={{
