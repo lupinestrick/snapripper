@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
 import { computeSnapshotDiff } from "@/services/diffEngine";
@@ -49,6 +49,23 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import { ProcessBentoView } from "./ProcessBentoView";
 import {
+  applyClusterOverrides,
+  buildLocalClusterOverrides,
+  reconcileClusterOverrides,
+  type ClusterOverrides,
+} from "@/services/clusterOverrides";
+import {
+  buildProcessScopeKey,
+  getSnapshotPanelIds,
+  resolveProcessScope,
+} from "@/services/processScope";
+import {
+  buildRefineFingerprint,
+  isRefineSessionValid,
+  planSyncAndTagRemaining,
+  type RefineSessionFingerprint,
+} from "@/services/processRefineSession";
+import {
   Trash2,
   FolderPlus,
   Bot,
@@ -88,15 +105,21 @@ interface RefineSession {
   cachedAssignments?: Map<string, string>;
   base: SideberySnapshot;
   scopeKey: string;
+  fingerprint: RefineSessionFingerprint;
   report: ClusterCompressionReport;
-  parentReport: ClusterCompressionReport;
   plan: RefinePlan;
 }
 
-function currentScopeKey() {
+function readLiveScopeKey() {
   const { processScope, selectedProcessPanelIds } = useConfigStore.getState();
-  return JSON.stringify([processScope, processScope === "selected" ? [...selectedProcessPanelIds].sort() :
-    processScope === "current" ? useSnapshotStore.getState().activePanelId : null]);
+  const { rawSnapshot, activePanelId } = useSnapshotStore.getState();
+  const resolved = resolveProcessScope({
+    processScope,
+    selectedPanelIds: selectedProcessPanelIds,
+    activePanelId,
+    availablePanelIds: getSnapshotPanelIds(rawSnapshot),
+  });
+  return buildProcessScopeKey(resolved);
 }
 
 export function ProcessPage() {
@@ -118,6 +141,7 @@ export function ProcessPage() {
     domainMergeConfig,
     processScope,
     selectedProcessPanelIds,
+    setSelectedProcessPanelIds,
     exemptPinned,
     exemptInternalPages,
     preserveSubtrees,
@@ -209,12 +233,42 @@ export function ProcessPage() {
     [allTabs, duplicateUrlSet]
   );
 
-  const scopedTabs = useMemo(() => selectRefineTabs(allTabs, processScope, activePanelId, selectedProcessPanelIds),
-    [allTabs, processScope, activePanelId, selectedProcessPanelIds]);
+  const availablePanelIds = useMemo(() => getSnapshotPanelIds(rawSnapshot), [rawSnapshot]);
+  const resolvedScope = useMemo(
+    () =>
+      resolveProcessScope({
+        processScope,
+        selectedPanelIds: selectedProcessPanelIds,
+        activePanelId,
+        availablePanelIds,
+      }),
+    [processScope, selectedProcessPanelIds, activePanelId, availablePanelIds]
+  );
+  const scopeKey = useMemo(() => buildProcessScopeKey(resolvedScope), [resolvedScope]);
+  const scopedTabs = useMemo(
+    () =>
+      selectRefineTabs(
+        allTabs,
+        resolvedScope.processScope,
+        resolvedScope.currentActivePanelId,
+        resolvedScope.selectedPanelIds
+      ),
+    [allTabs, resolvedScope]
+  );
   const tabById = useMemo(
     () => new Map(allTabs.map((t) => [String(t.id), t])),
     [allTabs]
   );
+  // Drop stale selected panel ids left over from a previous snapshot.
+  useEffect(() => {
+    if (!rawSnapshot) return;
+    const next = resolvedScope.selectedPanelIds;
+    const unchanged =
+      next.length === selectedProcessPanelIds.length &&
+      next.every((id, index) => id === selectedProcessPanelIds[index]);
+    if (!unchanged) setSelectedProcessPanelIds(next);
+  }, [rawSnapshot, resolvedScope.selectedPanelIds, selectedProcessPanelIds, setSelectedProcessPanelIds]);
+
   const couplingEnabled = aiTaggingConfig?.clusterCoupling ?? true;
   const architectTagSignals = useMemo(
     () => buildArchitectTagSignals(scopedTabs, aiTabTags, aiTaggingConfig, { enabled: true }),
@@ -224,35 +278,62 @@ export function ProcessPage() {
   const clusterReport = useMemo(() => rawSnapshot && scopedTabs.length
     ? clusterSnapshotTabs(scopedTabs, rawSnapshot.panels, clusterGranularity, effectiveTopicTags, clusterPolicy) : null,
     [rawSnapshot, scopedTabs, clusterGranularity, effectiveTopicTags, clusterPolicy]);
+  const clusterOverrides = useMemo<ClusterOverrides>(
+    () => ({
+      refineNames: processRefineNames,
+      manualNames: processManualNames,
+      excludedClusterIds: processExcludedClusterIds,
+    }),
+    [processRefineNames, processManualNames, processExcludedClusterIds]
+  );
+  const overrideContextRef = useRef<{
+    snapshot: SideberySnapshot | null;
+    scopeKey: string;
+    report: ClusterCompressionReport | null;
+  } | null>(null);
   useEffect(() => {
-    setProcessRefineNames(new Map());
-    setProcessManualNames(new Map());
-    setProcessExcludedClusterIds([]);
-  }, [clusterReport]);
-  const effectiveClusterReport = useMemo<ClusterCompressionReport | null>(() => {
-    if (!clusterReport) return null;
-    const hasOverrides =
-      processRefineNames.size > 0 ||
-      processManualNames.size > 0 ||
-      processExcludedClusterIds.length > 0;
-    if (!hasOverrides) return clusterReport;
-    const excludedSet = new Set(processExcludedClusterIds);
-    const nextClusters = clusterReport.clusters
-      .filter((c) => !excludedSet.has(c.id))
-      .map((c) => {
-        const overrideName = processManualNames.get(c.id) ?? processRefineNames.get(c.id);
-        return overrideName ? { ...c, labelHint: overrideName } : c;
-      });
-    const nonExemptCount = nextClusters.reduce((sum, c) => sum + c.tabCount, 0);
-    return {
-      ...clusterReport,
-      clusters: nextClusters,
-      nonExemptCount,
-    };
-  }, [clusterReport, processRefineNames, processManualNames, processExcludedClusterIds]);
-  const tailReport = useMemo(() => tailSelection && clusterReport === tailSelection.parent
-    ? inspectTailCluster(clusterReport, tailSelection.id, scopedTabs, rawSnapshot?.panels, effectiveTopicTags) : null,
-    [clusterReport, tailSelection, scopedTabs, rawSnapshot, effectiveTopicTags]);
+    const previous = overrideContextRef.current;
+    const next = { snapshot: rawSnapshot, scopeKey, report: clusterReport };
+    if (!previous) {
+      overrideContextRef.current = next;
+      return;
+    }
+    const reconciled = reconcileClusterOverrides({
+      previous,
+      next,
+      overrides: {
+        refineNames: processRefineNames,
+        manualNames: processManualNames,
+        excludedClusterIds: processExcludedClusterIds,
+      },
+    });
+    setProcessRefineNames(reconciled.refineNames);
+    setProcessManualNames(reconciled.manualNames);
+    setProcessExcludedClusterIds(reconciled.excludedClusterIds);
+    if (
+      previous.snapshot !== rawSnapshot ||
+      previous.scopeKey !== scopeKey ||
+      previous.report !== clusterReport
+    ) {
+      setTailSelection(null);
+    }
+    overrideContextRef.current = next;
+    // Reconcile only when the derived report/base changes, not on override edits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clusterReport, rawSnapshot, scopeKey]);
+  const effectiveClusterReport = useMemo<ClusterCompressionReport | null>(
+    () => applyClusterOverrides(clusterReport, clusterOverrides),
+    [clusterReport, clusterOverrides]
+  );
+  const tailReport = useMemo(() => {
+    if (!tailSelection || !effectiveClusterReport) return null;
+    const stillPresent = effectiveClusterReport.clusters.some(
+      (c) => c.id === tailSelection.id && c.cohesionReason === "tail_misc"
+    );
+    return stillPresent
+      ? inspectTailCluster(effectiveClusterReport, tailSelection.id, scopedTabs, rawSnapshot?.panels, effectiveTopicTags)
+      : null;
+  }, [effectiveClusterReport, tailSelection, scopedTabs, rawSnapshot, effectiveTopicTags]);
   const refinePriors = useMemo(() => {
     if (!refineSession) return null;
     return extractRefinePriors(
@@ -319,11 +400,11 @@ export function ProcessPage() {
   const totalTabs = allTabs.length;
   const activeRulesCount = rulesSettings.rules.filter((r) => r.enabled).length;
   const multiTabClustersCount =
-    (clusterReport && localMicroClusters(clusterReport))?.filter(
+    (effectiveClusterReport && localMicroClusters(effectiveClusterReport))?.filter(
       (c) => c.tabCount >= clusterPolicy.minClusterSize && c.cohesionReason !== "tail_misc"
     ).length || 0;
   const tailTabCount =
-    clusterReport?.clusters
+    effectiveClusterReport?.clusters
       .filter((c) => c.cohesionReason === "tail_misc")
       .reduce((sum, c) => sum + c.tabCount, 0) || 0;
 
@@ -333,19 +414,21 @@ export function ProcessPage() {
 
   const scopeLabel =
     processScope === "current"
-      ? `当前面板${activePanelId && rawSnapshot.panels?.[activePanelId]?.name ? ` (${rawSnapshot.panels[activePanelId].name})` : ""}`
+      ? `当前面板${resolvedScope.currentActivePanelId && rawSnapshot.panels?.[resolvedScope.currentActivePanelId]?.name ? ` (${rawSnapshot.panels[resolvedScope.currentActivePanelId].name})` : ""}`
       : processScope === "selected"
-        ? `已选 ${selectedProcessPanelIds.length} 面板`
+        ? `已选 ${resolvedScope.selectedPanelIds.length} 面板`
         : "全部面板";
   const scopedTabCount = scopedTabs.length;
-  const refineCount = clusterReport
-    ? refineCandidates(clusterReport, { includeTailClusters: includeTailInRefine }).length
+  const scopeEmpty = resolvedScope.isEmpty || scopedTabCount === 0;
+  const refineCount = effectiveClusterReport
+    ? refineCandidates(effectiveClusterReport, { includeTailClusters: includeTailInRefine }).length
     : 0;
 
   const runDiffComputation = (
     options: PipelineStepState,
     granularityOverride?: ClusterGranularity
   ) => {
+    if (scopeEmpty) return;
     setRefineSession(null);
     setLastExecutedOptions(options);
     const currentConfig = useConfigStore.getState();
@@ -356,14 +439,7 @@ export function ProcessPage() {
         ? new Map(Object.entries(currentAiCache.classificationMap))
         : undefined;
     const aiCats = options.enableAI ? currentAiCache?.categoryNames : undefined;
-
-    const resolvedPanelId = activePanelId || panelsList[0]?.id;
-    const resolvedScope =
-      currentConfig.processScope === "selected" && currentConfig.selectedProcessPanelIds.length === 0
-        ? "all"
-        : currentConfig.processScope === "current" && !resolvedPanelId
-          ? "all"
-          : currentConfig.processScope;
+    const localOverrides = buildLocalClusterOverrides(clusterReport, clusterOverrides);
 
     const result = computeSnapshotDiff(
       rawSnapshot,
@@ -377,12 +453,13 @@ export function ProcessPage() {
         clusterPolicy: granularityOverride
           ? { ...CLUSTER_POLICY_PRESETS[granularityOverride], protectGroupSubtrees: clusterPolicy.protectGroupSubtrees, protectTreeSubtrees: clusterPolicy.protectTreeSubtrees }
           : clusterPolicy,
+        ...localOverrides,
         enableAICategorize: options.enableAI,
         aiClassificationMap: aiMap,
         aiCategoryNames: aiCats,
-        scope: resolvedScope,
-        targetPanelIds: currentConfig.selectedProcessPanelIds,
-        currentActivePanelId: resolvedPanelId,
+        scope: resolvedScope.processScope,
+        targetPanelIds: resolvedScope.selectedPanelIds,
+        currentActivePanelId: resolvedScope.currentActivePanelId ?? undefined,
         exemptPinned: currentConfig.exemptPinned,
         exemptInternalPages: currentConfig.exemptInternalPages,
         preserveSubtrees: currentConfig.preserveSubtrees,
@@ -399,8 +476,8 @@ export function ProcessPage() {
   };
 
   const handleRunAIClusterRefine = async (report: ClusterCompressionReport | null, steps?: PipelineStepState) => {
-    if (!rawSnapshot || isRefiningClusters || !clusterReport || !report || !refineCandidates(report, { includeTailClusters: includeTailInRefine }).length) return;
-    const scopeKey = currentScopeKey();
+    if (!rawSnapshot || isRefiningClusters || !effectiveClusterReport || !report || !refineCandidates(report, { includeTailClusters: includeTailInRefine }).length) return;
+    const scopeKey = readLiveScopeKey();
     const currentConfig = useConfigStore.getState();
     const limitCheck = checkAICallLimits(currentConfig.aiCallSettings, currentConfig.aiUsageStats);
     if (!limitCheck.ok) {
@@ -429,13 +506,19 @@ export function ProcessPage() {
         currentConfig.recordAIUsage({ promptTokens: 0, completionTokens: 0 });
       }
 
-      if (useSnapshotStore.getState().rawSnapshot !== rawSnapshot || currentScopeKey() !== scopeKey) {
+      if (useSnapshotStore.getState().rawSnapshot !== rawSnapshot || readLiveScopeKey() !== scopeKey) {
         toast.warning("快照或处理范围已变化，请重新精炼");
         return;
       }
       const cachedAssignments = steps?.enableAI && aiProcessedCache
         ? new Map(Object.entries(aiProcessedCache.classificationMap || {}).filter(([, name]) => aiProcessedCache.categoryNames.includes(name))) : undefined;
-      setRefineSession({ base: rawSnapshot, scopeKey, report, parentReport: clusterReport, plan, steps, cachedAssignments });
+      const fingerprint = buildRefineFingerprint({
+        baseSnapshot: rawSnapshot,
+        scopeKey,
+        granularity: clusterGranularity,
+        tabIds: scopedTabs.map((t) => t.id),
+      });
+      setRefineSession({ base: rawSnapshot, scopeKey, fingerprint, report, plan, steps, cachedAssignments });
       setAcceptedMerges([]);
       setNameEdits(new Map());
       setSyncTagsOnRefineApply(
@@ -453,8 +536,16 @@ export function ProcessPage() {
   };
 
   const validSession = (session: RefineSession) => {
-    if (useSnapshotStore.getState().rawSnapshot === session.base && session.scopeKey === currentScopeKey() &&
-        session.parentReport === clusterReport) return true;
+    const liveSnapshot = useSnapshotStore.getState().rawSnapshot;
+    const currentFingerprint = liveSnapshot
+      ? buildRefineFingerprint({
+          baseSnapshot: liveSnapshot,
+          scopeKey: readLiveScopeKey(),
+          granularity: clusterGranularity,
+          tabIds: scopedTabs.map((t) => t.id),
+        })
+      : null;
+    if (currentFingerprint && isRefineSessionValid(session.fingerprint, currentFingerprint)) return true;
     toast.warning("快照、范围或粒度已变化，请重新精炼");
     setReviewOpen(false);
     setDiffModalOpen(false);
@@ -490,9 +581,9 @@ export function ProcessPage() {
           aiCategoryNames: [...labels.keys()],
           aiCategoryLabels: labels,
           aiCrossPanelCategories: movableCategories,
-          scope: currentConfig.processScope,
-          targetPanelIds: currentConfig.selectedProcessPanelIds,
-          currentActivePanelId: activePanelId || undefined,
+          scope: resolvedScope.processScope,
+          targetPanelIds: resolvedScope.selectedPanelIds,
+          currentActivePanelId: resolvedScope.currentActivePanelId ?? undefined,
           exemptPinned: currentConfig.exemptPinned,
           exemptInternalPages: currentConfig.exemptInternalPages,
           preserveSubtrees: currentConfig.preserveSubtrees,
@@ -517,6 +608,7 @@ export function ProcessPage() {
   };
 
   const handleConfirmApply = () => {
+    if (scopeEmpty) return;
     if (refineSession && !validSession(refineSession)) return;
     if (diffResults.newSnapshot) {
       const tagPatch =
@@ -544,31 +636,43 @@ export function ProcessPage() {
   const handleSyncAndTagRemaining = async () => {
     if (!refineSession || !validSession(refineSession) || !refinePriors || isRunningTagGroup) return;
 
-    let workingTags = { ...(useSnapshotStore.getState().aiTabTags || {}) };
-    if (refinePriors.directTaggedTabCount > 0) {
-      mergeAiTabTags(refinePriors.directTagPatch);
-      workingTags = { ...workingTags, ...refinePriors.directTagPatch };
-    }
-
+    const directTagPatch =
+      refinePriors.directTaggedTabCount > 0 ? refinePriors.directTagPatch : null;
+    const workingTags = {
+      ...(useSnapshotStore.getState().aiTabTags || {}),
+      ...(directTagPatch || {}),
+    };
     const remainingCount = countUntaggedEligibleTabs(scopedTabs, aiTaggingConfig, workingTags);
-    if (remainingCount === 0) {
+    const limitCheck = checkAICallLimits(aiCallSettings, aiUsageStats);
+    const decision = planSyncAndTagRemaining({
+      directTagPatch,
+      directTaggedTabCount: refinePriors.directTaggedTabCount,
+      remainingCount,
+      limitOk: limitCheck.ok,
+      limitReason: limitCheck.reason,
+    });
+
+    if (decision.kind === "noop") {
       toast.success(
         refinePriors.directTaggedTabCount > 0
-          ? `已直写 ${refinePriors.directTaggedTabCount} 页高纯度簇标签，当前范围无剩余未标页面`
+          ? `当前范围无剩余未标页面；${refinePriors.directTaggedTabCount} 页高纯度簇标签将在应用变更时同步`
           : "当前范围所有符合条件的标签页均已打标"
       );
       return;
     }
-
-    const limitCheck = checkAICallLimits(aiCallSettings, aiUsageStats);
-    if (!limitCheck.ok) {
-      toast.warning(limitCheck.reason || "当前触发 AI 调用频率限制，请稍后重试");
+    if (decision.kind === "blocked") {
+      toast.warning(decision.message);
       return;
     }
+    if (useSnapshotStore.getState().aiTaggingTask.isRunning) return;
 
+    // Only write the direct cluster tags after all early-cancel checks pass.
+    if (decision.directTagPatch) {
+      mergeAiTabTags(decision.directTagPatch);
+    }
     if (refinePriors.directTaggedTabCount > 0) {
       toast.info(
-        `已直写 ${refinePriors.directTaggedTabCount} 页高纯度簇标签，开始补标剩余 ${remainingCount} 页…`
+        `已直写 ${refinePriors.directTaggedTabCount} 页高纯度簇标签，开始补标剩余 ${decision.remainingCount} 页…`
       );
     }
 
@@ -611,12 +715,12 @@ export function ProcessPage() {
   };
 
   const handleRunAITagGrouping = async () => {
-    if (!rawSnapshot || isRunningTagGroup || isRefiningClusters) return;
+    if (!rawSnapshot || scopeEmpty || isRunningTagGroup || isRefiningClusters) return;
     const originSnapshot = rawSnapshot;
-    const originScopeKey = currentScopeKey();
+    const originScopeKey = readLiveScopeKey();
     const isStaleRun = () =>
       useSnapshotStore.getState().rawSnapshot !== originSnapshot ||
-      currentScopeKey() !== originScopeKey;
+      readLiveScopeKey() !== originScopeKey;
     const allTabs = flattenTabTree(rootNodes);
     let tagsMap = aiTabTags || {};
     if (Object.keys(tagsMap).length === 0) {
@@ -737,13 +841,7 @@ export function ProcessPage() {
     }
 
     const currentConfig = useConfigStore.getState();
-    const resolvedPanelId = activePanelId || panelsList[0]?.id;
-    const resolvedScope =
-      currentConfig.processScope === "selected" && currentConfig.selectedProcessPanelIds.length === 0
-        ? "all"
-        : currentConfig.processScope === "current" && !resolvedPanelId
-          ? "all"
-          : currentConfig.processScope;
+    const resolvedPanelId = resolvedScope.currentActivePanelId ?? undefined;
 
     if (isStaleRun()) {
       toast.warning("快照或处理范围已变化，已放弃本次 AI 打标建组结果");
@@ -762,8 +860,8 @@ export function ProcessPage() {
         enableAICategorize: true,
         aiClassificationMap: classificationMap,
         aiCategoryNames: categoryNames,
-        scope: resolvedScope,
-        targetPanelIds: currentConfig.selectedProcessPanelIds,
+        scope: resolvedScope.processScope,
+        targetPanelIds: resolvedScope.selectedPanelIds,
         currentActivePanelId: resolvedPanelId,
         exemptPinned: currentConfig.exemptPinned,
         exemptInternalPages: currentConfig.exemptInternalPages,
@@ -837,11 +935,12 @@ export function ProcessPage() {
   };
 
   const activeStepsCount = Object.values(pipeline).filter(Boolean).length;
-  const refineUnavailable = isRefiningClusters || !refineCount;
+  const refineUnavailable = isRefiningClusters || !refineCount || scopeEmpty;
   const runPipeline = (steps: PipelineStepState) => {
+    if (scopeEmpty) return;
     if (steps.enableLocalCluster && clusterMode === "ai") {
       if (refineUnavailable) return;
-      void handleRunAIClusterRefine(clusterReport, steps);
+      void handleRunAIClusterRefine(effectiveClusterReport, steps);
     } else {
       runDiffComputation(steps);
     }
@@ -1116,12 +1215,14 @@ export function ProcessPage() {
             onChangeClusterGranularity={setClusterGranularity}
             refineCount={refineCount}
             refineUnavailable={refineUnavailable}
+            scopeEmpty={scopeEmpty}
             isRefiningClusters={isRefiningClusters}
             onOpenClusterSettings={(tab) => setClusterSettings(tab)}
             onOpenClusterInspector={() => setClusterInspectorOpen(true)}
             onRunClusterAction={() => {
+              if (scopeEmpty) return;
               if (clusterMode === "ai") {
-                void handleRunAIClusterRefine(clusterReport);
+                void handleRunAIClusterRefine(effectiveClusterReport);
               } else {
                 runDiffComputation({
                   enableDedup: false,
@@ -1399,7 +1500,7 @@ export function ProcessPage() {
                                 enableAI: row.key === "enableAI",
                               });
                             }}
-                            disabled={row.key === "enableLocalCluster" && clusterMode === "ai" && refineUnavailable}
+                            disabled={scopeEmpty || (row.key === "enableLocalCluster" && clusterMode === "ai" && refineUnavailable)}
                             style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}
                           >
                             单独预览
@@ -1434,7 +1535,7 @@ export function ProcessPage() {
                 variant="solid"
                 size="sm"
                 pill
-                disabled={activeStepsCount === 0 || (pipeline.enableLocalCluster && clusterMode === "ai" && refineUnavailable)}
+                disabled={scopeEmpty || activeStepsCount === 0 || (pipeline.enableLocalCluster && clusterMode === "ai" && refineUnavailable)}
                 onClick={() => runPipeline(pipeline)}
                 style={{
                   backgroundColor: "var(--accent-solid)",
@@ -1484,7 +1585,7 @@ export function ProcessPage() {
           isRefining={isRefiningClusters}
           refineDisabled={refineUnavailable}
           onRunAIRefine={() => {
-            if (!clusterReport || isRefiningClusters || refineUnavailable) return;
+            if (!effectiveClusterReport || isRefiningClusters || refineUnavailable) return;
             const currentConfig = useConfigStore.getState();
             const limitCheck = checkAICallLimits(currentConfig.aiCallSettings, currentConfig.aiUsageStats);
             if (!limitCheck.ok) {
@@ -1497,7 +1598,7 @@ export function ProcessPage() {
                 let usageRecorded = false;
                 const plan = await refineMicroClustersWithAI(
                   { ...currentConfig.aiConfig, callSettings: currentConfig.aiCallSettings },
-                  clusterReport,
+                  effectiveClusterReport,
                   currentConfig.uiSettings,
                   {
                     topicTagsByTab: effectiveTopicTags,
@@ -1551,7 +1652,7 @@ export function ProcessPage() {
         onChangeRefineDefaultSyncTags={(checked) => setUISettings({ refineDefaultSyncTags: checked })}
         clusterCoupling={couplingEnabled}
         onChangeClusterCoupling={(checked) => setAITaggingConfig({ clusterCoupling: checked })}
-        clusterReport={clusterReport}
+        clusterReport={effectiveClusterReport}
         multiTabClustersCount={multiTabClustersCount}
         refineCount={refineCount}
         tailTabCount={tailTabCount}
@@ -1561,8 +1662,8 @@ export function ProcessPage() {
           setTailSelection(
             tailReport && tailSelection?.id === id
               ? null
-              : clusterReport
-                ? { parent: clusterReport, id }
+              : effectiveClusterReport
+                ? { parent: effectiveClusterReport, id }
                 : null
           )
         }
@@ -1820,7 +1921,7 @@ export function ProcessPage() {
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={isRunningTagGroup}
+                    disabled={scopeEmpty || isRunningTagGroup}
                     onClick={() => void handleSyncAndTagRemaining()}
                     title="写入高纯度微簇标签，并增量补标长尾及多主题页面"
                   >
@@ -1830,7 +1931,7 @@ export function ProcessPage() {
                 <Button
                   variant="solid"
                   size="sm"
-                  disabled={[...nameEdits.values()].some((name) => !name.trim())}
+                  disabled={scopeEmpty || [...nameEdits.values()].some((name) => !name.trim())}
                   onClick={previewRefinement}
                 >
                   预览变更
@@ -1844,6 +1945,7 @@ export function ProcessPage() {
         isOpen={diffModalOpen}
         onClose={() => { setDiffModalOpen(false); if (refineSession) setReviewOpen(true); }}
         onConfirm={handleConfirmApply}
+        confirmDisabled={scopeEmpty}
         panelDiffs={diffResults.panelDiffs}
         totalDeduped={diffResults.totalDeduped}
         totalGroupsCreated={diffResults.totalGroupsCreated}
@@ -1859,13 +1961,15 @@ export function ProcessPage() {
         }
       />
 
-      {/* Settings Modal */}
-      <DiffSettingsModal
-        isOpen={pageSettingsOpen}
-        onClose={() => setPageSettingsOpen(false)}
-        activePanelId={activePanelId || undefined}
-        panels={panelsList}
-      />
+      {/* Settings Modal: mount fresh on every open so drafts never go stale. */}
+      {pageSettingsOpen && (
+        <DiffSettingsModal
+          isOpen
+          onClose={() => setPageSettingsOpen(false)}
+          activePanelId={activePanelId || undefined}
+          panels={panelsList}
+        />
+      )}
         </div>
       </div>
     </div>
