@@ -477,7 +477,7 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
             pill
             disabled={clusterDisabled}
             onClick={p.onRunClusterAction}
-            style={{ width: "100%", backgroundColor: "var(--accent-solid)", color: "#fff", fontWeight: 600 }}
+            style={{ width: "100%", backgroundColor: "var(--accent-solid)", color: "var(--accent-fg)", fontWeight: 600 }}
           >
             {isAI ? <Sparkles size={14} /> : <Play size={13} />}
             <span>{isAI ? (p.isRefiningClusters ? "AI 聚拢中…" : "通过 AI 聚拢") : "开始本地聚拢"}</span>

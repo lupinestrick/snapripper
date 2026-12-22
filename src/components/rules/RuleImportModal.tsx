@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
 import { Badge } from "@/components/ui/badge";
 import { UnifiedSelect } from "@/components/ui/select";
 import { useConfigStore } from "@/store/useConfigStore";
@@ -37,7 +38,7 @@ export function RuleImportModal({ source, onClose }: {
   return (
     <Dialog.Root open onOpenChange={open => !open && onClose()}>
       <Dialog.Backdrop style={{ zIndex: 130 }} />
-      <Dialog.Positioner style={{ zIndex: 140 }}>
+      <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 140 }}>
         <Dialog.Content
           style={{
             width: "min(560px, 94vw)",

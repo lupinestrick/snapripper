@@ -314,7 +314,7 @@ export function DiffHopupModal({
                                 padding: "0 5px",
                                 borderRadius: "9999px",
                                 backgroundColor: "var(--accent-solid)",
-                                color: "#fff",
+                                color: "var(--accent-fg)",
                               }}
                             >
                               {chg}

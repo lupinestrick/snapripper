@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore, type AppPage } from "@/store/useConfigStore";
 import { isLightTheme, normalizeAppTheme, resolveThemeAccent, getContrastFg } from "@/constants/themes";
+import { resolveDialogStyleMode } from "@/constants/dialogLayout";
 import { Loader2 } from "lucide-react";
 
 export default function WorkbenchPage() {
@@ -77,7 +78,7 @@ export default function WorkbenchPage() {
     root.setAttribute("data-theme", activeTheme);
     root.setAttribute("data-accent", accent.id);
     root.setAttribute("data-accent-scope", accent.scope);
-    root.setAttribute("data-dialog-style", uiSettings?.dialogStyleMode === "classic" ? "classic" : "drawer");
+    root.setAttribute("data-dialog-style", resolveDialogStyleMode(uiSettings?.dialogStyleMode));
     root.setAttribute("data-dialog-backdrop", uiSettings?.dialogBackdropMode || "blur");
     root.setAttribute("data-motion-mode", uiSettings?.motionMode || "standard");
     if (activeTheme.startsWith("nord-")) {
