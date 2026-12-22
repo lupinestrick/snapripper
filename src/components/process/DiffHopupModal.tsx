@@ -31,6 +31,7 @@ interface DiffHopupModalProps {
   isOpen: boolean;
   onClose: () => void;
   onConfirm: () => void;
+  confirmDisabled?: boolean;
   panelDiffs: PanelDiffResult[];
   totalDeduped: number;
   totalGroupsCreated: number;
@@ -57,6 +58,7 @@ export function DiffHopupModal({
   isOpen,
   onClose,
   onConfirm,
+  confirmDisabled = false,
   panelDiffs,
   totalDeduped,
   totalGroupsCreated,
@@ -554,9 +556,9 @@ export function DiffHopupModal({
               <Button variant="ghost" size="xs" pill onClick={onClose}>
                 取消
               </Button>
-              <Button variant="solid" size="xs" pill onClick={onConfirm} disabled={summary.total === 0}>
+              <Button variant="solid" size="xs" pill onClick={onConfirm} disabled={confirmDisabled || summary.total === 0}>
                 <Check size={14} />
-                <span>{summary.total > 0 ? `应用 ${summary.total} 项变更` : "没有可应用的变更"}</span>
+                <span>{confirmDisabled ? "当前范围为空" : summary.total > 0 ? `应用 ${summary.total} 项变更` : "没有可应用的变更"}</span>
               </Button>
             </div>
           </div>
