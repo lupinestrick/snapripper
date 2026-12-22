@@ -11,6 +11,7 @@ import {
 } from "@/types/ai";
 import { extractDomain, isExemptUrl } from "@/utils/urlHelper";
 import { buildTabTree, getGroupTitle, isGroupTab } from "./snapshotParser";
+import { isTabEligibleForRules, type RuleEligibilityOptions } from "./ruleEngine";
 
 const STOPWORDS = new Set([
   "http",
@@ -188,9 +189,12 @@ function collectSubtreeTabs(node: TabTreeNode): SideberyTab[] {
   return result;
 }
 
-function isTabProtectedExempt(tab: SideberyTab): boolean {
+function isTabProtectedExempt(tab: SideberyTab, eligibility?: RuleEligibilityOptions): boolean {
   if (isGroupTab(tab)) return false;
-  return isExemptUrl(tab.url, tab.pinned);
+  return !isTabEligibleForRules(tab, {
+    exemptPinned: eligibility?.exemptPinned ?? true,
+    exemptInternalPages: eligibility?.exemptInternalPages ?? true,
+  });
 }
 
 function computeTopKeywords(units: AtomicClusterUnit[], limit = 5): string[] {
@@ -317,7 +321,8 @@ export function clusterSnapshotTabs(
   panels?: Record<string, SideberyPanel>,
   granularity: ClusterGranularity = "balanced",
   tabTags?: Record<string, string[]>,
-  policy?: Partial<ClusterPolicy>
+  policy?: Partial<ClusterPolicy>,
+  eligibility?: RuleEligibilityOptions
 ): ClusterCompressionReport {
   const basePreset = CLUSTER_POLICY_PRESETS[granularity] || CLUSTER_POLICY_PRESETS.balanced;
   const effectivePolicy = policy
@@ -345,7 +350,7 @@ export function clusterSnapshotTabs(
     const lvl = t.lvl || 0;
     depthDist[lvl] = (depthDist[lvl] || 0) + 1;
 
-    if (isTabProtectedExempt(t)) {
+    if (isTabProtectedExempt(t, eligibility)) {
       exemptProtectedCount++;
     }
   }
@@ -402,7 +407,7 @@ export function clusterSnapshotTabs(
   };
 
   for (const root of rootNodes) {
-    const subtreeTabs = collectSubtreeTabs(root).filter((t) => !isTabProtectedExempt(t));
+    const subtreeTabs = collectSubtreeTabs(root).filter((t) => !isTabProtectedExempt(t, eligibility));
     if (subtreeTabs.length === 0) continue;
 
     // 原生 Group 且含子节点，或者有子树的父页面（2~25 个标签）作为锁定微簇保留树结构

@@ -13,6 +13,7 @@ import {
   ClusterCompressionReport,
   AIConfig,
   AITaggingConfig,
+  AIUsageStats,
 } from "@/types/ai";
 import {
   runBatchTabTagging,
@@ -292,6 +293,7 @@ interface SnapshotStoreState {
     anchorVocabulary?: string[];
     clusterHintsByTabId?: Record<string, string>;
     onUsage?: (usage: { promptTokens?: number; completionTokens?: number }) => void;
+    getUsageStats?: () => AIUsageStats | undefined;
   }) => Promise<TabTaggingResult | null>;
   abortGlobalAiTagging: () => void;
 
@@ -1010,6 +1012,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
     anchorVocabulary,
     clusterHintsByTabId,
     onUsage,
+    getUsageStats,
   }) => {
     const state = get();
     if (state.aiTaggingTask.isRunning || !state.rawSnapshot) {
@@ -1058,6 +1061,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
         clusterHintsByTabId: couplingEnabled ? clusterHintsByTabId : undefined,
         verifyLowConfidenceTags: Boolean(taggingConfig.verifyLowConfidenceTags),
         onUsage,
+        getUsageStats,
         onProgress: (p) => {
           if (controller.signal.aborted || aiTaggingSnapshotEpoch !== runEpoch) return;
           set((curr) => {
