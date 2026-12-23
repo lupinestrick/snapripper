@@ -47,6 +47,7 @@ import {
 } from "@/store/useRuleChatSessionsStore";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Menu } from "@/components/ui/menu";
@@ -186,6 +187,8 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
   const [addedRuleKeys, setAddedRuleKeys] = useState<Set<string>>(new Set());
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [mergeMenuRuleId, setMergeMenuRuleId] = useState<string | null>(null);
+  const [newMergedGroupOpen, setNewMergedGroupOpen] = useState(false);
+  const [newMergedGroupName, setNewMergedGroupName] = useState("");
   const [previewRuleId, setPreviewRuleId] = useState<string | null>(null);
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
   const [editingDraft, setEditingDraft] = useState<{
@@ -754,6 +757,84 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
     toast.success(`已将条件合并到「${target.name}」`);
   };
 
+  const getIncludedDrafts = () =>
+    visibleDrafts.filter((r) => !addedRuleKeys.has(r.id) && !excluded.has(r.id));
+
+  const handleMergeSelectedDraftsIntoRule = (targetRuleId: string) => {
+    const selected = getIncludedDrafts();
+    if (selected.length === 0) {
+      toast.warning("请先勾选至少 1 条未添加的规则草案");
+      return;
+    }
+    const currentSettings = useConfigStore.getState().rulesSettings;
+    const targetIdx = currentSettings.rules.findIndex((r) => r.id === targetRuleId);
+    if (targetIdx === -1) return;
+    let merged = currentSettings.rules[targetIdx];
+    for (const draft of selected) {
+      merged = mergeRuleConditions(merged, draft);
+    }
+    const nextRules = currentSettings.rules.map((r, i) => (i === targetIdx ? merged : r));
+    const validation = validateRules(nextRules, {
+      ...getRuleValidationContext(useSnapshotStore.getState().rawSnapshot),
+      requireIds: true,
+    });
+    if (!validation.valid) {
+      toast.warning(validation.issues.find((issue) => issue.severity === "error")?.message || "规则校验失败");
+      return;
+    }
+    useRulesUndoStore.getState().applyChange(
+      { ...currentSettings, rules: validation.rules },
+      `AI 批量合并 ${selected.length} 条草案到「${merged.name}」`
+    );
+    setAddedRuleKeys((prev) => {
+      const next = new Set(prev);
+      for (const d of selected) next.add(d.id);
+      return next;
+    });
+    toast.success(`已将 ${selected.length} 条草案合并到「${merged.name}」`);
+  };
+
+  const handleMergeSelectedDraftsIntoNewRule = (rawName: string) => {
+    const selected = getIncludedDrafts();
+    if (selected.length < 1) {
+      toast.warning("请先勾选至少 1 条未添加的规则草案");
+      return;
+    }
+    const name = rawName.trim() || selected.map((d) => d.name).slice(0, 2).join(" / ") || "合并规则组";
+    const first = selected[0];
+    let merged: CategorizationRule = {
+      ...first,
+      id: `rule_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      name,
+      enabled: true,
+    };
+    for (let i = 1; i < selected.length; i++) {
+      merged = mergeRuleConditions(merged, selected[i]);
+    }
+    const currentSettings = useConfigStore.getState().rulesSettings;
+    const nextRules = [...currentSettings.rules, merged];
+    const validation = validateRules(nextRules, {
+      ...getRuleValidationContext(useSnapshotStore.getState().rawSnapshot),
+      requireIds: true,
+    });
+    if (!validation.valid) {
+      toast.warning(validation.issues.find((issue) => issue.severity === "error")?.message || "规则校验失败");
+      return;
+    }
+    useRulesUndoStore.getState().applyChange(
+      { ...currentSettings, rules: validation.rules },
+      `AI 合并 ${selected.length} 条草案为新规则「${name}」`
+    );
+    setAddedRuleKeys((prev) => {
+      const next = new Set(prev);
+      for (const d of selected) next.add(d.id);
+      return next;
+    });
+    setNewMergedGroupOpen(false);
+    setNewMergedGroupName("");
+    toast.success(`已合并 ${selected.length} 条草案为新规则「${name}」`);
+  };
+
   return (
     <>
       <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -1026,34 +1107,8 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
             >
               {messages.map((msg) => {
                 const isUser = msg.sender === "user";
-                const handleMergeDraftIntoRule = (
-    draftKey: string,
-    incoming: Omit<CategorizationRule, "id">,
-    targetRuleId: string
-  ) => {
-    const currentSettings = useConfigStore.getState().rulesSettings;
-    const targetIdx = currentSettings.rules.findIndex((r) => r.id === targetRuleId);
-    if (targetIdx === -1) return;
-    const target = currentSettings.rules[targetIdx];
-    const merged = mergeRuleConditions(target, incoming);
-    const nextRules = currentSettings.rules.map((r, i) => (i === targetIdx ? merged : r));
-    const validation = validateRules(nextRules, {
-      ...getRuleValidationContext(useSnapshotStore.getState().rawSnapshot),
-      requireIds: true,
-    });
-    if (!validation.valid) {
-      toast.warning(validation.issues.find((issue) => issue.severity === "error")?.message || "规则校验失败");
-      return;
-    }
-    useRulesUndoStore.getState().applyChange(
-      { ...currentSettings, rules: validation.rules },
-      `AI 合并规则到「${target.name}」`
-    );
-    setAddedRuleKeys((prev) => new Set([...prev, draftKey]));
-    toast.success(`已将条件合并到「${target.name}」`);
-  };
 
-  return (
+                return (
                   <div
                     key={msg.id}
                     style={{
@@ -1226,16 +1281,115 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                 </div>
               )}
 
-              {drafts.length > 0 && (
+              {drafts.length > 0 && (() => {
+                const includedCount = visibleDrafts.filter((r) => !addedRuleKeys.has(r.id) && !excluded.has(r.id)).length;
+                return (
                 <section aria-label="最新规则草案" style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
-                  <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "0.5rem" }}>
-                    <h3 style={{ margin: 0, fontSize: "0.84rem", fontWeight: 700, color: "var(--text-main)" }}>
-                      最新规则草案 · {drafts.length} 条
-                    </h3>
-                    <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
-                      已有规则优先，勾选后按顺序试算
-                    </span>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
+                    <div style={{ display: "flex", alignItems: "baseline", gap: "0.5rem", flexWrap: "wrap" }}>
+                      <h3 style={{ margin: 0, fontSize: "0.84rem", fontWeight: 700, color: "var(--text-main)" }}>
+                        最新规则草案 · {drafts.length} 条
+                      </h3>
+                      <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                        已有规则优先，勾选后按顺序试算
+                      </span>
+                    </div>
+                    {includedCount > 0 && (
+                      <Menu.Root
+                        onSelect={(details) => {
+                          if (details.value === "__new_group__") {
+                            setNewMergedGroupName("");
+                            setNewMergedGroupOpen(true);
+                          } else {
+                            handleMergeSelectedDraftsIntoRule(details.value);
+                          }
+                        }}
+                        positioning={{ placement: "bottom-end", gutter: 4 }}
+                        lazyMount
+                        unmountOnExit
+                      >
+                        <Menu.Trigger asChild>
+                          <Button variant="outline" size="xs" pill disabled={isGenerating}>
+                            <GitMerge size={12} />
+                            <span>合并已选 ({includedCount}) 到…</span>
+                          </Button>
+                        </Menu.Trigger>
+                        <Menu.Positioner style={{ zIndex: 1400 }}>
+                          <Menu.Content style={{ maxHeight: "260px", overflowY: "auto", minWidth: "200px" }}>
+                            <Menu.Item value="__new_group__">
+                              <span style={{ fontWeight: 600, color: "var(--accent-text)" }}>
+                                + 合并为新规则分组…
+                              </span>
+                            </Menu.Item>
+                            {rulesSettings.rules.length > 0 && <Menu.Separator />}
+                            {rulesSettings.rules.map((existingRule) => (
+                              <Menu.Item key={existingRule.id} value={existingRule.id}>
+                                <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
+                                  <span
+                                    style={{
+                                      width: 7,
+                                      height: 7,
+                                      borderRadius: "50%",
+                                      backgroundColor: existingRule.color || "var(--accent)",
+                                      flexShrink: 0,
+                                    }}
+                                  />
+                                  <span>{existingRule.name || existingRule.id}</span>
+                                </span>
+                              </Menu.Item>
+                            ))}
+                          </Menu.Content>
+                        </Menu.Positioner>
+                      </Menu.Root>
+                    )}
                   </div>
+
+                  {newMergedGroupOpen && includedCount > 0 && (
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "0.45rem",
+                        padding: "0.5rem 0.7rem",
+                        borderRadius: "0.6rem",
+                        border: "1px solid var(--accent-border)",
+                        backgroundColor: "var(--bg-surface)",
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <Input
+                        autoFocus
+                        value={newMergedGroupName}
+                        onChange={(e) => setNewMergedGroupName(e.target.value)}
+                        placeholder={`输入新规则分组名称（将合并 ${includedCount} 条草案）`}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleMergeSelectedDraftsIntoNewRule(newMergedGroupName);
+                          } else if (e.key === "Escape") {
+                            setNewMergedGroupOpen(false);
+                          }
+                        }}
+                        style={{ flex: 1, minWidth: "180px", fontSize: "0.78rem" }}
+                      />
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        pill
+                        onClick={() => setNewMergedGroupOpen(false)}
+                      >
+                        取消
+                      </Button>
+                      <Button
+                        variant="solid"
+                        size="xs"
+                        pill
+                        onClick={() => handleMergeSelectedDraftsIntoNewRule(newMergedGroupName)}
+                      >
+                        创建并合并
+                      </Button>
+                    </div>
+                  )}
 
                   {visibleDrafts.length === 0 && (
                     <p style={{ margin: 0, fontSize: "0.78rem", color: "var(--text-muted)" }}>
@@ -1384,7 +1538,18 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                                     >
                                       {rulesSettings.rules.map((existingRule) => (
                                         <Menu.Item key={existingRule.id} value={existingRule.id}>
-                                          <span>{existingRule.name || existingRule.id}</span>
+                                          <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
+                                            <span
+                                              style={{
+                                                width: 7,
+                                                height: 7,
+                                                borderRadius: "50%",
+                                                backgroundColor: existingRule.color || "var(--accent)",
+                                                flexShrink: 0,
+                                              }}
+                                            />
+                                            <span>{existingRule.name || existingRule.id}</span>
+                                          </span>
                                         </Menu.Item>
                                       ))}
                                     </Menu.Content>
@@ -1427,7 +1592,41 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                                 ⚠ {hits.shadowedHits} 页已被更靠前规则优先命中
                                 {hits.shadowedBy && hits.shadowedBy.length > 0 && `：${hits.shadowedBy.map(s => `${s.ruleName} (${s.count})`).join("、")}`}
                               </span>
-                              {!saved && hits.shadowedBy?.[0] && (
+                              {!saved && hits.shadowedBy && hits.shadowedBy.length > 1 ? (
+                                <Menu.Root
+                                  onSelect={(details) => handleMergeDraftIntoRule(rule.id, rule, details.value)}
+                                  positioning={{ placement: "bottom-start", gutter: 4 }}
+                                  lazyMount
+                                  unmountOnExit
+                                >
+                                  <Menu.Trigger asChild>
+                                    <button
+                                      type="button"
+                                      style={{
+                                        background: "var(--warning-subtle)",
+                                        border: "1px solid var(--warning-border)",
+                                        color: "var(--warning)",
+                                        borderRadius: "9999px",
+                                        padding: "0.08rem 0.45rem",
+                                        fontSize: "0.66rem",
+                                        fontWeight: 600,
+                                        cursor: "pointer",
+                                      }}
+                                    >
+                                      选择重叠规则合并…
+                                    </button>
+                                  </Menu.Trigger>
+                                  <Menu.Positioner style={{ zIndex: 1400 }}>
+                                    <Menu.Content style={{ maxHeight: "220px", overflowY: "auto" }}>
+                                      {hits.shadowedBy.map((s) => (
+                                        <Menu.Item key={s.ruleId} value={s.ruleId}>
+                                          <span>{s.ruleName} ({s.count})</span>
+                                        </Menu.Item>
+                                      ))}
+                                    </Menu.Content>
+                                  </Menu.Positioner>
+                                </Menu.Root>
+                              ) : !saved && hits.shadowedBy?.[0] && (
                                 <button
                                   type="button"
                                   onClick={() => handleMergeDraftIntoRule(rule.id, rule, hits.shadowedBy![0].ruleId)}
@@ -1509,7 +1708,8 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                     );
                   })}
                 </section>
-              )}
+                );
+              })()}
               <div ref={messagesEndRef} />
             </div>
 

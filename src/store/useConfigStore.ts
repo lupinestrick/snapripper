@@ -1204,7 +1204,7 @@ export const useConfigStore = create<ConfigState>()(
     {
       name: CONFIG_STORAGE_KEY,
       storage: configPersistStorage,
-      partialize: (state) => stripSecretsForConfigPersistence(state),
+      // Keep API keys persisted locally in this single-user browser tool; config backup exports still strip secrets.
       merge: (persistedState: any, currentState: any) => {
         const persistedAIConfig = persistedState?.aiConfig || {};
         const migratedAIConfig = migratePersistedAIConfig(persistedAIConfig);

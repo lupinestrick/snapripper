@@ -82,9 +82,9 @@ export function WorkbenchView({ isActive = true }: { isActive?: boolean }) {
   );
   const filteredTree = filteredResult.tree;
   const matchCount = filteredResult.matchCount;
+  // Panel switching alone should allow normal manual collapse/expand; only content filters auto-expand.
   const hasActiveTreeFilters = Boolean(
     searchQuery.trim() ||
-      panelFilter ||
       containerFilter ||
       onlyDuplicates ||
       onlyPinned ||

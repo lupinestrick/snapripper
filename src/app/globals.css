@@ -635,6 +635,7 @@ select:hover:not(:disabled):not(:focus) {
 
 /* Park UI Horizontal Sub-nav Strip (Workbench Panels & AI Chat History - Line Tabs) */
 .sr-hstrip {
+  position: relative;
   display: flex;
   align-items: stretch;
   gap: 0.35rem;
@@ -644,6 +645,20 @@ select:hover:not(:disabled):not(:focus) {
   background-color: var(--bg-surface);
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
+}
+.sr-hstrip-indicator {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 9999px;
+  background-color: var(--accent-solid);
+  pointer-events: none;
+  z-index: 2;
+  transition:
+    transform var(--motion-dur-nav, 220ms) var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    width var(--motion-dur-nav, 220ms) var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    opacity var(--motion-dur-micro, 120ms) ease;
 }
 .sr-hstrip[data-expanded="true"] {
   align-items: flex-start;
@@ -703,13 +718,14 @@ select:hover:not(:disabled):not(:focus) {
   transition: color 120ms ease;
 }
 .sr-hstrip-item:hover {
-  color: var(--text-main);
+  color: var(--accent-text);
+  background-color: color-mix(in srgb, var(--accent) 6%, transparent);
 }
 .sr-hstrip-item[data-active="true"] {
   color: var(--accent-text);
   font-weight: 600;
 }
-.sr-hstrip-item[data-active="true"]::after {
+.sr-hstrip[data-has-indicator="false"] .sr-hstrip-item[data-active="true"]::after {
   content: "";
   position: absolute;
   left: 0;
@@ -2209,13 +2225,13 @@ input, button, select, textarea {
 }
 
 .sr-sidebar-subitem:not([data-active="true"]):hover {
-  background-color: color-mix(in srgb, var(--accent) 7%, transparent);
-  color: var(--text-main);
+  background-color: color-mix(in srgb, var(--accent) 7%, transparent) !important;
+  color: var(--text-main) !important;
 }
 
 .sr-sidebar-subitem[data-active="true"] {
-  background-color: var(--accent-subtle);
-  color: var(--accent-text);
+  background-color: var(--accent-subtle) !important;
+  color: var(--accent-text) !important;
   font-weight: 600;
 }
 
@@ -2513,6 +2529,7 @@ input, button, select, textarea {
 
 @media (prefers-reduced-motion: reduce) {
   .sr-btn, .sr-nav-btn, .sr-nav-indicator, .sr-nav-icon,
+  .sr-hstrip-indicator,
   .sr-row-actions, .sr-panel-load-segment, .sr-panel-load-legend,
   .sr-dialog-positioner, .sr-dialog-content, .sr-direction-card, .sr-skeleton-chip,
   .sr-switch [data-part="thumb"], .sr-tabs [data-part="indicator"],

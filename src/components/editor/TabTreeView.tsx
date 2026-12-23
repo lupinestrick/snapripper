@@ -133,9 +133,9 @@ export function TabTreeView({
     combinedPredicate,
   ]);
 
-  const hasActiveFilters = Boolean(
+  // Panel switching alone is normal browsing and should keep manual collapse/expand working.
+  const hasAutoExpandFilters = Boolean(
     searchQuery.trim() ||
-      panelFilter ||
       containerFilter ||
       onlyDuplicates ||
       onlyPinned ||
@@ -146,7 +146,7 @@ export function TabTreeView({
 
   const forcedExpandedIds = useMemo(() => {
     if (providedForcedExpandedIds) return providedForcedExpandedIds;
-    if (!hasActiveFilters) return EMPTY_ID_SET;
+    if (!hasAutoExpandFilters) return EMPTY_ID_SET;
     const matches = buildTreeFilterPredicate(searchQuery, {
       panelId: panelFilter || undefined,
       containerId: containerFilter || undefined,
@@ -158,7 +158,7 @@ export function TabTreeView({
     return collectAncestorIdsWithMatchingDescendants(filteredTree, matches);
   }, [
     providedForcedExpandedIds,
-    hasActiveFilters,
+    hasAutoExpandFilters,
     filteredTree,
     searchQuery,
     panelFilter,

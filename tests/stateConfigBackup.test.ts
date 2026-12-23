@@ -326,12 +326,12 @@ export async function runStateConfigBackupTests(): Promise<boolean> {
     assert.equal(state.aiConfig.apiKey, "sk-global-secret", "input state is not mutated");
 
     const source = readSource("src/store/useConfigStore.ts");
-    assert.match(
+    assert.doesNotMatch(
       source,
       /partialize:\s*\(state\)\s*=>\s*stripSecretsForConfigPersistence\(/,
-      "config persist must strip secrets through partialize"
+      "local config persist keeps apiKey/apiKeys across refreshes"
     );
-  }, "config persistence strips apiKey and apiKeys");
+  }, "stripSecretsForConfigPersistence removes secrets while local store persists apiKey and apiKeys");
 
   /* ------------------------------------------------------------------ */
   /* SEC(7): credential backup password strength + file size guard       */

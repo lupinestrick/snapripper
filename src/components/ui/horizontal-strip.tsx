@@ -27,11 +27,13 @@ export function HorizontalStrip({
   itemCount,
   style,
 }: HorizontalStripProps) {
+  const stripRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const scrollerId = useId();
   const [expanded, setExpanded] = useState(false);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
+  const [indicator, setIndicator] = useState<{ left: number; width: number } | null>(null);
 
   const getScrollBehavior = (): ScrollBehavior => {
     if (typeof window === "undefined") return "auto";
@@ -53,26 +55,63 @@ export function HorizontalStrip({
     setCanScrollRight(maxScroll - el.scrollLeft > 4);
   }, [expanded]);
 
+  const updateIndicator = useCallback(() => {
+    const strip = stripRef.current;
+    if (!strip || expanded) {
+      setIndicator(null);
+      return;
+    }
+    const activeEl = strip.querySelector<HTMLElement>('.sr-hstrip-item[data-active="true"]');
+    if (!activeEl) {
+      setIndicator(null);
+      return;
+    }
+    const stripRect = strip.getBoundingClientRect();
+    const activeRect = activeEl.getBoundingClientRect();
+    if (activeRect.width <= 0) {
+      setIndicator(null);
+      return;
+    }
+    const rawLeft = activeRect.left - stripRect.left;
+    const clampedLeft = Math.max(0, rawLeft);
+    const clampedRight = Math.min(stripRect.width, rawLeft + activeRect.width);
+    if (clampedRight <= clampedLeft) {
+      setIndicator(null);
+      return;
+    }
+    setIndicator({ left: clampedLeft, width: clampedRight - clampedLeft });
+  }, [expanded]);
+
   useEffect(() => {
     updateScrollState();
+    updateIndicator();
     const el = scrollerRef.current;
     if (!el) return;
 
-    const ro = new ResizeObserver(() => updateScrollState());
+    const ro = new ResizeObserver(() => {
+      updateScrollState();
+      updateIndicator();
+    });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [updateScrollState, children]);
+  }, [updateScrollState, updateIndicator, children]);
 
   // Keep the active pill smoothly scrolled into view when switching in single-row mode
   useEffect(() => {
-    if (expanded) return;
-    const el = scrollerRef.current;
-    if (!el) return;
-    const activeEl = el.querySelector<HTMLElement>('[data-active="true"]');
-    if (activeEl) {
-      activeEl.scrollIntoView({ behavior: getScrollBehavior(), block: "nearest", inline: "nearest" });
+    if (expanded) {
+      setIndicator(null);
+      return;
     }
-  }, [activeKey, expanded]);
+    const el = scrollerRef.current;
+    if (el) {
+      const activeEl = el.querySelector<HTMLElement>('[data-active="true"]');
+      if (activeEl) {
+        activeEl.scrollIntoView({ behavior: getScrollBehavior(), block: "nearest", inline: "nearest" });
+      }
+    }
+    const raf = window.requestAnimationFrame(() => updateIndicator());
+    return () => window.cancelAnimationFrame(raf);
+  }, [activeKey, expanded, updateIndicator]);
 
   const scrollByAmount = (delta: number) => {
     scrollerRef.current?.scrollBy({ left: delta, behavior: getScrollBehavior() });
@@ -88,12 +127,24 @@ export function HorizontalStrip({
 
   return (
     <div
+      ref={stripRef}
       role="region"
       aria-label={ariaLabel}
       data-expanded={expanded ? "true" : "false"}
+      data-has-indicator={indicator ? "true" : "false"}
       className="sr-hstrip"
       style={style}
     >
+      {indicator && !expanded && (
+        <span
+          aria-hidden="true"
+          className="sr-hstrip-indicator"
+          style={{
+            transform: `translateX(${indicator.left}px)`,
+            width: `${indicator.width}px`,
+          }}
+        />
+      )}
       {leading && (
         <div
           style={{
@@ -131,7 +182,10 @@ export function HorizontalStrip({
       <div
         id={scrollerId}
         ref={scrollerRef}
-        onScroll={updateScrollState}
+        onScroll={() => {
+          updateScrollState();
+          updateIndicator();
+        }}
         className="sr-hstrip-scroller"
         style={
           maskImage
