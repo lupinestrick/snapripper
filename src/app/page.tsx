@@ -295,7 +295,6 @@ export default function WorkbenchPage() {
             flex: 1,
             overflowY: "hidden",
             position: "relative",
-            paddingBottom: 0,
             display: "flex",
             flexDirection: "column",
             minHeight: 0,

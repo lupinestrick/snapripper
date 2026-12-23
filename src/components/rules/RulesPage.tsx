@@ -10,6 +10,7 @@ import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
 import { CategorizationRule, RuleActionType } from "@/types/sidebery";
 import { flattenTabTree } from "@/services/snapshotParser";
+import { isBoardWorkbenchStyle, openBoardColumn } from "@/services/boardNavigation";
 import {
   formatRuleConditionsCompact,
   normalizeRuleToDSL,
@@ -548,7 +549,12 @@ export function RulesPage() {
 
   const handleJumpToWorkbench = useCallback(
     (ruleId: string) => {
-      setRuleFilter(ruleId);
+      // The board ignores the global filters: show this rule's hits as a column instead.
+      if (isBoardWorkbenchStyle()) {
+        openBoardColumn({ ruleId });
+      } else {
+        setRuleFilter(ruleId);
+      }
       setActivePage("workbench");
       setPreviewState(null);
     },

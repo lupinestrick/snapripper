@@ -12,6 +12,7 @@ import { setCustomExemptPatterns } from "@/utils/urlHelper";
 import { createDebouncedPersistStorage } from "./debouncedPersistStorage";
 import { CONFIG_STORAGE_KEY } from "@/constants/storageKeys";
 import type { ConfigBackupSource } from "@/types/backup";
+import { parseBoardClosedPanels, parseBoardColumns } from "@/services/boardConditions";
 
 import {
   AppTheme,
@@ -42,6 +43,8 @@ export type AppPage = "workbench" | "process" | "rules" | "ai" | "settings";
 export type ProcessScope = "current" | "all" | "selected";
 
 export type WorkbenchPanelLayout = "vertical" | "horizontal" | "dropdown" | "sidebar";
+/** Which workbench layout renders: the classic tree, the dense ledger, or the panel board. */
+export type WorkbenchStyle = "classic" | "ledger" | "board";
 export type AIChatHistoryLayout = "horizontal" | "dropdown" | "sidebar";
 export type RulesLayoutMode = "list" | "grid";
 export type DialogStyleMode = "drawer" | "classic";
@@ -79,6 +82,7 @@ export interface UISettings {
   hideSidebarOverviewCard: boolean;
   hideEmptyPanels: boolean;
   workbenchPanelLayout?: WorkbenchPanelLayout;
+  workbenchStyle?: WorkbenchStyle;
   aiChatHistoryLayout?: AIChatHistoryLayout;
   aiArchitectCategoryBudget?: "auto" | "compact" | "detailed";
   aiArchitectUseAiTags?: boolean;
@@ -99,6 +103,10 @@ export interface UISettings {
   autoCleanEmptyGroups?: boolean;
   dedupKeepStrategy?: DedupKeepStrategy;
   customExemptPatterns?: string[];
+  /** Workbench Board Filter Columns, in creation order. */
+  boardColumns?: import("@/types/board").BoardFilterColumn[];
+  /** Panel Columns the user closed, remembered by panel id and name. */
+  boardClosedPanels?: import("@/types/board").BoardClosedPanel[];
   /** COR(82): snapshot / AI chat persistence privacy controls. */
   dataPersistenceMode?: import("./snapshotPersistencePolicy").DataPersistenceMode;
   dataRetentionDays?: number;
@@ -139,6 +147,7 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   hideSidebarOverviewCard: false,
   hideEmptyPanels: false,
   workbenchPanelLayout: "sidebar",
+  workbenchStyle: "classic",
   aiChatHistoryLayout: "sidebar",
   aiArchitectCategoryBudget: "auto",
   aiArchitectUseAiTags: true,
@@ -158,6 +167,8 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   autoCleanEmptyGroups: false,
   dedupKeepStrategy: "first",
   customExemptPatterns: [],
+  boardColumns: [],
+  boardClosedPanels: [],
   dataPersistenceMode: "persistent",
   dataRetentionDays: 0,
 };
@@ -1290,6 +1301,9 @@ export const useConfigStore = create<ConfigState>()(
               ...(persistedState?.uiSettings || {}),
             };
             setCustomExemptPatterns(merged.customExemptPatterns);
+            // Board column definitions the board could never show are dropped on rehydrate.
+            merged.boardColumns = parseBoardColumns(merged.boardColumns)?.columns ?? [];
+            merged.boardClosedPanels = parseBoardClosedPanels(merged.boardClosedPanels)?.panels ?? [];
             return merged;
           })(),
           aiPrompts: {

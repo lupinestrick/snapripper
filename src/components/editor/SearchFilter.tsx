@@ -24,12 +24,15 @@ export interface SearchFilterProps {
   isActive?: boolean;
   allTabs?: SideberyTab[];
   matchCount?: number;
+  /** When given, the parent owns the settings dialog and opens it through this callback. */
+  onOpenSettings?: () => void;
 }
 
 export function SearchFilter({
   isActive = true,
   allTabs: providedAllTabs,
   matchCount: providedMatchCount,
+  onOpenSettings,
 }: SearchFilterProps = {}) {
   const {
     rootNodes,
@@ -96,7 +99,10 @@ export function SearchFilter({
   useEffect(() => {
     if (!isActive) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      const hasOpenDialog = Boolean(document.querySelector('[role="dialog"]'));
+      // A closed Ark popover stays mounted with role="dialog", so only a visible one counts.
+      const hasOpenDialog = Boolean(
+        document.querySelector('[role="dialog"]:not([hidden]):not([data-state="closed"])')
+      );
       const mod = e.ctrlKey || e.metaKey;
 
       if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
@@ -609,7 +615,7 @@ export function SearchFilter({
               size="xs"
               pill
               variant="ghost"
-              onClick={() => setSettingsOpen(true)}
+              onClick={() => (onOpenSettings ? onOpenSettings() : setSettingsOpen(true))}
               aria-label="工作台设置"
               title="工作台设置"
               style={{
@@ -623,7 +629,9 @@ export function SearchFilter({
         </div>
       </div>
       <WorkbenchFilterModal isOpen={filterOpen} onClose={() => setFilterOpen(false)} />
-      <WorkbenchSettingsModal isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      {!onOpenSettings && (
+        <WorkbenchSettingsModal isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      )}
     </>
   );
 }

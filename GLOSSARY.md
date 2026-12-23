@@ -83,3 +83,30 @@ _Avoid_: Ignored tab, locked tab
 **Thinking Effort**:
 The user-selected depth of model reasoning applied to AI calls, from off through auto, low, medium, to high; a single global setting shared by every AI feature.
 _Avoid_: Reasoning effort, thinking strength, 推理强度
+
+**Snapshot Panel**:
+A named container of tabs as it existed in the captured browser session; a tab belongs to exactly one.
+
+**Workbench Board**:
+The workbench style that lays a snapshot out as side-by-side **Board Columns** instead of a single tree.
+_Avoid_: Panel view, 分栏视图
+
+**Board Column**:
+A lane of the **Workbench Board** that can be closed and added on its own, whose contents are derived from one **Snapshot Panel** or one saved set of conditions.
+_Avoid_: Board, panel, card
+
+**Board Card**:
+A single tab as shown inside a **Board Column**.
+_Avoid_: Panel, tile
+
+**Panel Column**:
+A **Board Column** whose contents are the tabs of one **Snapshot Panel**.
+_Avoid_: Panel, 面板
+
+**Filter Column**:
+A **Board Column** whose contents are the tabs matching one saved set of conditions, which may cite a **Rule**.
+_Avoid_: Rule column, 规则列, 搜索列
+
+**AI Tag**:
+Any tag AI tagging assigns to a tab, which may be a **Topic Tag** or a **Status Tag**.
+_Avoid_: Auto label, 自动标签

@@ -7,6 +7,7 @@ import { CategorizationRule } from "@/types/sidebery";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
 import { serializeSnapshot } from "@/services/snapshotParser";
+import { isBoardWorkbenchStyle, openBoardColumn } from "@/services/boardNavigation";
 import {
   MERGE_REPORT_FLAT_PAGE_SIZE,
   MERGE_REPORT_GROUP_PAGE_SIZE,
@@ -187,12 +188,17 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
   }, [report]);
 
   const locateInWorkbench = (panelId: string, searchText: string) => {
-    setActivePanelId(panelId);
-    setSearchQuery(searchText);
-    setContainerFilter(null);
-    setOnlyDuplicates(false);
-    setRuleFilter(null);
-    setOnlyUnmatchedByRules(false);
+    if (isBoardWorkbenchStyle()) {
+      // The board ignores the global filters: show this panel and word as a column instead.
+      openBoardColumn({ panelId, query: searchText });
+    } else {
+      setActivePanelId(panelId);
+      setSearchQuery(searchText);
+      setContainerFilter(null);
+      setOnlyDuplicates(false);
+      setRuleFilter(null);
+      setOnlyUnmatchedByRules(false);
+    }
     setActivePage("workbench");
     onClose();
   };

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState, useEffect } from "react";
+import React, { useCallback, useMemo, useState, useEffect } from "react";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore, resolveEffectiveWorkbenchPanelLayout } from "@/store/useConfigStore";
 import { flattenTabTree } from "@/services/snapshotParser";
@@ -9,6 +9,8 @@ import { buildWorkbenchRulePredicate } from "@/services/ruleEngine";
 import { SearchFilter } from "./SearchFilter";
 import { TabTreeView } from "./TabTreeView";
 import { BatchBar } from "./BatchBar";
+import { WorkbenchSettingsModal } from "./WorkbenchSettingsModal";
+import { WorkbenchPrototype } from "./prototype/WorkbenchPrototype";
 import { HorizontalStrip } from "@/components/ui/horizontal-strip";
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
 import { LayoutList } from "lucide-react";
@@ -31,6 +33,11 @@ export function WorkbenchView({ isActive = true }: { isActive?: boolean }) {
   } = useSnapshotStore();
   const { uiSettings, sidebarCollapsed, rulesSettings, exemptPinned, exemptInternalPages } = useConfigStore();
   const [isNarrow, setIsNarrow] = useState(false);
+  // The settings dialog is owned here so it stays open while the style is switched inside it.
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const openSettings = useCallback(() => setSettingsOpen(true), []);
+  const workbenchStyle = uiSettings?.workbenchStyle || "classic";
+  const isClassic = workbenchStyle === "classic";
 
   useEffect(() => {
     const check = () => setIsNarrow(window.innerWidth < 900);
@@ -120,7 +127,7 @@ export function WorkbenchView({ isActive = true }: { isActive?: boolean }) {
   );
   const renderHorizontal = panelLayout === "horizontal" || isNarrow;
 
-  return (
+  const classicView = (
     <div
       style={{
         display: "flex",
@@ -132,7 +139,12 @@ export function WorkbenchView({ isActive = true }: { isActive?: boolean }) {
     >
       {/* Unified Top Navbar for Workbench (Search + Filters + Actions) */}
       {rawSnapshot ? (
-        <SearchFilter isActive={isActive} allTabs={allTabs} matchCount={matchCount} />
+        <SearchFilter
+          isActive={isActive}
+          allTabs={allTabs}
+          matchCount={matchCount}
+          onOpenSettings={openSettings}
+        />
       ) : (
         <div
           style={{
@@ -280,6 +292,17 @@ export function WorkbenchView({ isActive = true }: { isActive?: boolean }) {
         </div>
       </div>
     </div>
+  );
+
+  return (
+    <>
+      {isClassic ? (
+        classicView
+      ) : (
+        <WorkbenchPrototype style={workbenchStyle} isActive={isActive} openSettings={openSettings} />
+      )}
+      <WorkbenchSettingsModal isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
+    </>
   );
 }
 

@@ -177,8 +177,11 @@ export function AppSidebar() {
   );
   const duplicateCount = composition.duplicateTabCount;
 
+  // The ledger and board styles carry their own panel navigation, so the sidebar list steps aside.
   const isSidebarPanelMode =
-    (uiSettings?.workbenchPanelLayout || "sidebar") === "sidebar" && activePage === "workbench";
+    (uiSettings?.workbenchStyle || "classic") === "classic" &&
+    (uiSettings?.workbenchPanelLayout || "sidebar") === "sidebar" &&
+    activePage === "workbench";
   const isSidebarChatHistoryMode =
     (uiSettings?.aiChatHistoryLayout || "sidebar") === "sidebar" && activePage === "ai";
 

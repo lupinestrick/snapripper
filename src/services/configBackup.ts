@@ -34,6 +34,7 @@ import {
   DEFAULT_AI_TAGGING_CONFIG,
 } from "@/store/useConfigStore";
 import { DEFAULT_AI_PROMPTS } from "@/constants/aiPrompts";
+import { parseBoardClosedPanels, parseBoardColumns } from "@/services/boardConditions";
 import {
   DEFAULT_DOMAIN_MERGE_CONFIG,
   type DomainMatchMode,
@@ -90,6 +91,7 @@ const UI_ENUM_VALUES: Record<string, readonly string[]> = {
   dialogBackdropMode: ["glass", "blur", "dim"],
   motionMode: ["standard", "reduced", "off"],
   workbenchPanelLayout: ["vertical", "horizontal", "dropdown", "sidebar"],
+  workbenchStyle: ["classic", "ledger", "board"],
   aiChatHistoryLayout: ["horizontal", "dropdown", "sidebar"],
   aiArchitectCategoryBudget: ["auto", "compact", "detailed"],
   aiArchitectFlowMode: ["grill", "outline", "direct"],
@@ -631,6 +633,32 @@ export function normalizeConfigSections(
           recognized += 1;
         } else {
           warnings.push("忽略无效界面设置：ui.aiArchitectCorrections");
+        }
+        continue;
+      }
+      if (key === "boardColumns") {
+        const parsed = parseBoardColumns(rawValue);
+        if (parsed) {
+          next[key] = parsed.columns;
+          recognized += 1;
+          if (parsed.dropped > 0) {
+            warnings.push(`已丢弃 ${parsed.dropped} 条无法使用的看板列定义：ui.boardColumns`);
+          }
+        } else {
+          warnings.push("忽略无效界面设置：ui.boardColumns");
+        }
+        continue;
+      }
+      if (key === "boardClosedPanels") {
+        const parsed = parseBoardClosedPanels(rawValue);
+        if (parsed) {
+          next[key] = parsed.panels;
+          recognized += 1;
+          if (parsed.dropped > 0) {
+            warnings.push(`已丢弃 ${parsed.dropped} 条无法使用的看板列定义：ui.boardClosedPanels`);
+          }
+        } else {
+          warnings.push("忽略无效界面设置：ui.boardClosedPanels");
         }
         continue;
       }

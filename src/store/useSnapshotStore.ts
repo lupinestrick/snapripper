@@ -117,6 +117,7 @@ export interface SnapshotHistoryEntry {
 import { parseSnapshot, buildTabTree, flattenTabTree } from "@/services/snapshotParser";
 import { buildWorkbenchRulePredicate } from "@/services/ruleEngine";
 import { useConfigStore } from "./useConfigStore";
+import { isBoardWorkbenchStyle } from "@/services/boardStyle";
 import { syncSnapshotCookie, clearSnapshotCookies } from "@/utils/cookieHelper";
 import {
   batchDeleteNodes,
@@ -276,6 +277,8 @@ interface SnapshotStoreState {
   selectTab: (id: string, isMulti?: boolean, isRange?: boolean) => void;
   selectAll: () => void;
   clearSelection: () => void;
+  /** Prune the selection against the active global filters now; returns how many ids were dropped. */
+  pruneSelectionToFilters: () => number;
   toggleExpand: (id: string) => void;
   expandAll: () => void;
   collapseAll: () => void;
@@ -463,6 +466,17 @@ function buildVisibleTabMatcher(filters: SelectionFilterInput): (tab: SideberyTa
  * workbench filters, so batch actions never touch hidden tabs.
  */
 function pruneSelectionAgainstFilters(
+  selectedIds: Set<string>,
+  rootNodes: TabTreeNode[],
+  filters: SelectionFilterInput
+): Set<string> {
+  // The board never reads the global filters, so a tab those filters hide is
+  // still on screen there; pruning would drop selections the user can still see.
+  if (isBoardWorkbenchStyle()) return selectedIds;
+  return applySelectionFilters(selectedIds, rootNodes, filters);
+}
+
+function applySelectionFilters(
   selectedIds: Set<string>,
   rootNodes: TabTreeNode[],
   filters: SelectionFilterInput
@@ -803,6 +817,14 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
 
   clearSelection: () => {
     set({ selectedIds: new Set<string>() });
+  },
+
+  pruneSelectionToFilters: () => {
+    const state = get();
+    const next = applySelectionFilters(state.selectedIds, state.rootNodes, selectionFiltersOf(state));
+    if (next === state.selectedIds) return 0;
+    set({ selectedIds: next });
+    return state.selectedIds.size - next.size;
   },
 
   toggleExpand: (id) => {

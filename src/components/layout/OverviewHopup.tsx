@@ -11,6 +11,7 @@ import {
   type OverviewHeavyAnalytics,
 } from "@/services/overviewAnalyticsCache";
 import { extractDomain, isExemptUrl } from "@/utils/urlHelper";
+import { isBoardWorkbenchStyle, openBoardColumn } from "@/services/boardNavigation";
 import { shouldHandleRowKeyActivation } from "@/utils/a11y";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -257,13 +258,26 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
     onlyUnmatched?: boolean;
     aiTag?: string | null;
   }) => {
-    setActivePanelId(opts.panelId ?? null);
-    setSearchQuery(opts.query ?? "");
-    setContainerFilter(opts.container ?? null);
-    setOnlyDuplicates(Boolean(opts.onlyDup));
-    setRuleFilter(opts.ruleId ?? null);
-    setOnlyUnmatchedByRules(Boolean(opts.onlyUnmatched));
-    setAiTagFilter(opts.aiTag ?? null);
+    if (isBoardWorkbenchStyle()) {
+      // The board ignores the global filters: show these conditions as a column instead.
+      openBoardColumn({
+        panelId: opts.panelId ?? undefined,
+        query: opts.query,
+        containerId: opts.container ?? undefined,
+        onlyDuplicates: Boolean(opts.onlyDup),
+        ruleId: opts.ruleId ?? undefined,
+        onlyUnmatched: Boolean(opts.onlyUnmatched),
+        aiTag: opts.aiTag ?? undefined,
+      });
+    } else {
+      setActivePanelId(opts.panelId ?? null);
+      setSearchQuery(opts.query ?? "");
+      setContainerFilter(opts.container ?? null);
+      setOnlyDuplicates(Boolean(opts.onlyDup));
+      setRuleFilter(opts.ruleId ?? null);
+      setOnlyUnmatchedByRules(Boolean(opts.onlyUnmatched));
+      setAiTagFilter(opts.aiTag ?? null);
+    }
     setActivePage("workbench");
     onClose();
   };

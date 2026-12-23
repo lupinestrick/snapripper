@@ -7,10 +7,23 @@ import { UnifiedSelect } from "@/components/ui/select";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import { SwitchRow } from "@/components/ui/switch";
 import { ProgressBar } from "@/components/ui/progress";
-import { useConfigStore, WorkbenchPanelLayout } from "@/store/useConfigStore";
+import { useConfigStore, WorkbenchPanelLayout, WorkbenchStyle } from "@/store/useConfigStore";
 import { useGlobalAiTaggingRunner } from "@/hooks/useGlobalAiTaggingRunner";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
-import { X, Settings, PanelLeft, PanelTop, ChevronDownSquare, LayoutList, Tag, Loader2, Trash2 } from "lucide-react";
+import {
+  X,
+  Settings,
+  PanelLeft,
+  PanelTop,
+  ChevronDownSquare,
+  LayoutList,
+  ListTree,
+  Table2,
+  Kanban,
+  Tag,
+  Loader2,
+  Trash2,
+} from "lucide-react";
 
 interface WorkbenchSettingsModalProps {
   isOpen: boolean;
@@ -26,6 +39,17 @@ const LAYOUT_OPTIONS: {
   { id: "horizontal", label: "横向排布", icon: <PanelTop size={14} /> },
   { id: "dropdown", label: "下拉菜单", icon: <ChevronDownSquare size={14} /> },
   { id: "sidebar", label: "插入导航栏", icon: <LayoutList size={14} /> },
+];
+
+const STYLE_OPTIONS: {
+  id: WorkbenchStyle;
+  label: string;
+  hint: string;
+  icon: React.ReactNode;
+}[] = [
+  { id: "classic", label: "经典树形", hint: "单列树 + 侧栏面板", icon: <ListTree size={16} /> },
+  { id: "ledger", label: "表格清单", hint: "密集表格 + 面板页签", icon: <Table2 size={16} /> },
+  { id: "board", label: "分栏看板", hint: "面板列 + 筛选列", icon: <Kanban size={16} /> },
 ];
 
 export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsModalProps) {
@@ -50,6 +74,7 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
     runBatchTagging: handleRunBatchTagging,
     clearAiTabTags,
   } = useGlobalAiTaggingRunner("workbench", isOpen);
+  const currentStyle: WorkbenchStyle = uiSettings?.workbenchStyle || "classic";
   const currentLayout: WorkbenchPanelLayout = uiSettings?.workbenchPanelLayout || "sidebar";
   const currentDensity = uiSettings?.workbenchDensity || "compact";
   const currentUrlDisplay = uiSettings?.workbenchUrlDisplay || "domain";
@@ -123,10 +148,63 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
 
             {/* Body */}
             <div style={{ padding: "1.1rem", overflowY: "auto", display: "flex", flexDirection: "column", gap: "1.1rem" }}>
-              {/* 1. Panel Layout Mode */}
+              {/* 1. Workbench Style */}
               <div>
                 <div style={{ fontSize: "0.78rem", fontWeight: 600, color: "var(--text-main)", marginBottom: "0.5rem" }}>
+                  工作台风格
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.45rem" }}>
+                  {STYLE_OPTIONS.map((opt) => {
+                    const active = currentStyle === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={active}
+                        title={opt.hint}
+                        onClick={() => setUISettings({ workbenchStyle: opt.id })}
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          gap: "0.3rem",
+                          padding: "0.6rem 0.4rem",
+                          borderRadius: "0.65rem",
+                          border: "1px solid",
+                          borderColor: active ? "var(--accent-solid)" : "var(--border-subtle)",
+                          backgroundColor: active ? "var(--accent-subtle)" : "var(--bg-surface)",
+                          color: active ? "var(--accent-text)" : "var(--text-muted)",
+                          fontSize: "0.75rem",
+                          fontWeight: active ? 600 : 500,
+                          cursor: "pointer",
+                          transition: "all 0.12s ease",
+                        }}
+                      >
+                        {opt.icon}
+                        <span>{opt.label}</span>
+                        <span style={{ fontSize: "0.66rem", fontWeight: 400, opacity: 0.8 }}>{opt.hint}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 2. Panel Layout Mode (classic style only) */}
+              <div
+                style={{
+                  borderTop: "1px solid var(--border-subtle)",
+                  paddingTop: "0.9rem",
+                  opacity: currentStyle === "classic" ? 1 : 0.5,
+                }}
+              >
+                <div style={{ fontSize: "0.78rem", fontWeight: 600, color: "var(--text-main)", marginBottom: "0.5rem" }}>
                   面板排列方式
+                  {currentStyle !== "classic" && (
+                    <span style={{ fontSize: "0.68rem", fontWeight: 400, color: "var(--text-muted)", marginLeft: "0.4rem" }}>
+                      仅经典树形生效
+                    </span>
+                  )}
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "0.45rem" }}>
                   {LAYOUT_OPTIONS.map((opt) => {
@@ -163,7 +241,7 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                 </div>
               </div>
 
-              {/* 2. Interface Display Options */}
+              {/* 3. Interface Display Options */}
               <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "0.9rem", display: "flex", flexDirection: "column", gap: "0.7rem" }}>
                 <div style={{ fontSize: "0.78rem", fontWeight: 600, color: "var(--text-main)" }}>
                   界面显示
@@ -245,7 +323,7 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                 </div>
               </div>
 
-              {/* 3. Interaction */}
+              {/* 4. Interaction */}
               <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "0.9rem" }}>
                 <div style={{ fontSize: "0.78rem", fontWeight: 600, color: "var(--text-main)", marginBottom: "0.6rem" }}>
                   交互选项
@@ -259,7 +337,7 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                 />
               </div>
 
-              {/* 4. AI Tab Tagging Action & Options */}
+              {/* 5. AI Tab Tagging Action & Options */}
               <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "0.9rem", display: "flex", flexDirection: "column", gap: "0.65rem" }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", fontSize: "0.78rem", fontWeight: 600, color: "var(--text-main)" }}>
