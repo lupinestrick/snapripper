@@ -12,12 +12,12 @@ import { useCallback, useEffect, useState } from "react";
 import type { WorkbenchStyle } from "@/store/useConfigStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { toast } from "@/store/useFeedbackStore";
-import { WorkbenchFilterModal } from "../WorkbenchFilterModal";
-import { VariantB } from "./VariantB";
-import { VariantC } from "./VariantC";
+import { WorkbenchFilterModal } from "./WorkbenchFilterModal";
+import { LedgerWorkbenchView } from "./LedgerWorkbenchView";
+import { BoardWorkbenchView } from "./BoardWorkbenchView";
 import { useBoardData } from "./useBoardData";
 import { useWorkbenchData, useWorkbenchShortcuts } from "./useWorkbenchData";
-import "./prototype.css";
+import "./workbenchViews.css";
 
 function LedgerHost({
   isActive,
@@ -34,7 +34,7 @@ function LedgerHost({
 
   return (
     <>
-      <VariantB data={data} openFilter={openFilter} openSettings={openSettings} />
+      <LedgerWorkbenchView data={data} openFilter={openFilter} openSettings={openSettings} />
       <WorkbenchFilterModal isOpen={filterOpen} onClose={() => setFilterOpen(false)} />
     </>
   );
@@ -59,10 +59,10 @@ function BoardHost({
     []
   );
 
-  return <VariantC data={data} isActive={isActive} openSettings={openSettings} />;
+  return <BoardWorkbenchView data={data} isActive={isActive} openSettings={openSettings} />;
 }
 
-export function WorkbenchPrototype({
+export function WorkbenchStyleHost({
   style,
   isActive,
   openSettings,

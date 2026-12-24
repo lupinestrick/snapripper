@@ -40,14 +40,14 @@ import {
   copyTabUrl,
   isGroupNode,
   openTabUrl,
-} from "./parts";
+} from "./workbenchParts";
 import { useRowWindow, type VariantProps, type WorkbenchData } from "./useWorkbenchData";
 import { useTreeKeyboard } from "./useTreeKeyboard";
 
 const ROW_COMPACT = 28;
 const ROW_COMFORTABLE = 36;
 
-export function VariantB({ data, openFilter, openSettings }: VariantProps) {
+export function LedgerWorkbenchView({ data, openFilter, openSettings }: VariantProps) {
   const {
     hasSnapshot,
     fileName,

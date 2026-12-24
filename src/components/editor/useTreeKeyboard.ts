@@ -9,7 +9,7 @@
  */
 
 import { useCallback, useMemo, useState, type FocusEvent, type KeyboardEvent } from "react";
-import { getTreeKeyNavigation, resolveActiveRowId, type FlatTreeItem } from "../treeViewLogic";
+import { getTreeKeyNavigation, resolveActiveRowId, type FlatTreeItem } from "./treeViewLogic";
 
 const NAV_KEYS = ["ArrowDown", "ArrowUp", "Home", "End", "ArrowLeft", "ArrowRight"];
 

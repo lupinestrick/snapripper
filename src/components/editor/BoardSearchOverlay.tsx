@@ -11,7 +11,7 @@ import { Copy } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { extractDomain } from "@/utils/urlHelper";
 import type { BoardSearchResult } from "@/services/boardColumns";
-import { copyTabUrl, openTabUrl } from "./parts";
+import { copyTabUrl, openTabUrl } from "./workbenchParts";
 
 interface BoardSearchOverlayProps {
   id: string;

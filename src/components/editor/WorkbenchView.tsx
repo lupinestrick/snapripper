@@ -10,7 +10,7 @@ import { SearchFilter } from "./SearchFilter";
 import { TabTreeView } from "./TabTreeView";
 import { BatchBar } from "./BatchBar";
 import { WorkbenchSettingsModal } from "./WorkbenchSettingsModal";
-import { WorkbenchPrototype } from "./prototype/WorkbenchPrototype";
+import { WorkbenchStyleHost } from "./WorkbenchStyleHost";
 import { HorizontalStrip } from "@/components/ui/horizontal-strip";
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
 import { LayoutList } from "lucide-react";
@@ -299,7 +299,7 @@ export function WorkbenchView({ isActive = true }: { isActive?: boolean }) {
       {isClassic ? (
         classicView
       ) : (
-        <WorkbenchPrototype style={workbenchStyle} isActive={isActive} openSettings={openSettings} />
+        <WorkbenchStyleHost style={workbenchStyle} isActive={isActive} openSettings={openSettings} />
       )}
       <WorkbenchSettingsModal isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </>

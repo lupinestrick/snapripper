@@ -36,7 +36,7 @@ import {
 } from "@/services/boardNavigation";
 import { useBoardRequestStore } from "@/store/useBoardRequestStore";
 import { filterTreeWithMatchCount } from "@/services/treeOperations";
-import { flattenVisibleTree } from "../treeViewLogic";
+import { flattenVisibleTree } from "./treeViewLogic";
 import {
   EmptyPane,
   GroupNamePopover,
@@ -47,7 +47,7 @@ import {
   copyTabUrl,
   isGroupNode,
   openTabUrl,
-} from "./parts";
+} from "./workbenchParts";
 import { BoardSearchOverlay } from "./BoardSearchOverlay";
 import { BoardColumnDialog, type BoardColumnDraft } from "./BoardColumnDialog";
 import { useRowWindow, useWorkbenchShortcuts } from "./useWorkbenchData";
@@ -88,7 +88,7 @@ function collectDescendantIds(node: TabTreeNode, out: string[]): void {
   }
 }
 
-export function VariantC({
+export function BoardWorkbenchView({
   data,
   isActive,
   openSettings,

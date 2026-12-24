@@ -12,7 +12,7 @@ import { useConfigStore } from "@/store/useConfigStore";
 import { flattenTabTree } from "@/services/snapshotParser";
 import { filterTreeWithMatchCount } from "@/services/treeOperations";
 import { buildWorkbenchRulePredicate } from "@/services/ruleEngine";
-import { flattenVisibleTree, getRowScrollTopToReveal } from "../treeViewLogic";
+import { flattenVisibleTree, getRowScrollTopToReveal } from "./treeViewLogic";
 import { useWorkbenchActions } from "./useWorkbenchActions";
 
 const SEARCH_DEBOUNCE_MS = 140;
