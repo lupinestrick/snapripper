@@ -142,10 +142,16 @@ export function BoardColumnDialog({
     Boolean(normalized.ruleId || normalized.onlyUnmatched) &&
     Boolean(evalContext.eligibility.exemptPinned);
 
-  const closedPanels = useMemo(
-    () => resolveClosedPanels(uiSettings.boardClosedPanels || [], panels),
-    [uiSettings.boardClosedPanels, panels]
-  );
+  const closedPanels = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const tab of allTabs) {
+      const pid = tab.panelId || "main";
+      counts.set(pid, (counts.get(pid) || 0) + 1);
+    }
+    return resolveClosedPanels(uiSettings.boardClosedPanels || [], panels).filter(
+      (mark) => (counts.get(mark.panelId) || 0) > 0
+    );
+  }, [uiSettings.boardClosedPanels, panels, allTabs]);
   const closedColumns = useMemo(
     () => (uiSettings.boardColumns || []).filter((column) => column.closed),
     [uiSettings.boardColumns]

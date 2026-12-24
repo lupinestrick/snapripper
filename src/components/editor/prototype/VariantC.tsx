@@ -14,6 +14,7 @@ import {
   Copy,
   ExternalLink,
   ListChecks,
+  PanelLeftClose,
   Pencil,
   Pin,
   Plus,
@@ -34,6 +35,7 @@ import {
   setBoardPanelClosed,
 } from "@/services/boardNavigation";
 import { useBoardRequestStore } from "@/store/useBoardRequestStore";
+import { filterTreeWithMatchCount } from "@/services/treeOperations";
 import { flattenVisibleTree } from "../treeViewLogic";
 import {
   EmptyPane,
@@ -56,6 +58,28 @@ import type { TabTreeNode } from "@/types/sidebery";
 const ROW_COMPACT = 66;
 const ROW_COMFORTABLE = 78;
 const SEARCH_LIST_ID = "wb-c-search-results";
+const DND_TABS_MIME = "application/x-snapripper-tabs";
+const DND_COL_MIME = "application/x-snapripper-col";
+
+type BoardColWidthMode = "compact" | "normal" | "wide";
+
+function countTreeMeta(
+  nodes: TabTreeNode[],
+  isDuplicateTab: (url: string) => boolean
+): { dupCount: number; pinnedCount: number } {
+  let dupCount = 0;
+  let pinnedCount = 0;
+  const walk = (list: TabTreeNode[]) => {
+    for (const n of list) {
+      const grp = isGroupNode(n);
+      if (n.tab.pinned) pinnedCount++;
+      if (!grp && isDuplicateTab(n.tab.url)) dupCount++;
+      if (n.children?.length) walk(n.children);
+    }
+  };
+  walk(nodes);
+  return { dupCount, pinnedCount };
+}
 
 function collectDescendantIds(node: TabTreeNode, out: string[]): void {
   for (const child of node.children || []) {
@@ -110,8 +134,101 @@ export function VariantC({
   const searchRef = useRef<HTMLInputElement | null>(null);
   const searchWrapRef = useRef<HTMLDivElement | null>(null);
   const [query, setQuery] = useState("");
+  const [boardFilterQuery, setBoardFilterQuery] = useState("");
   const [overlayOpen, setOverlayOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [searchOverride, setSearchOverride] = useState(false);
+  const showActionsCapsule = selectedCount > 0 && !searchOverride;
+
+  useEffect(() => {
+    if (selectedCount === 0) setSearchOverride(false);
+  }, [selectedCount]);
+
+  useEffect(() => {
+    if (showActionsCapsule) {
+      setOverlayOpen(false);
+      setActiveIndex(-1);
+    }
+  }, [showActionsCapsule]);
+  const [colWidth, setColWidth] = useState<BoardColWidthMode>("normal");
+  const [collapsedKeys, setCollapsedKeys] = useState<Set<string>>(() => new Set());
+  const [columnOrder, setColumnOrder] = useState<string[]>([]);
+  const [draggingTabIds, setDraggingTabIds] = useState<string[] | null>(null);
+  const [draggingColKey, setDraggingColKey] = useState<string | null>(null);
+  const colsRef = useRef<HTMLDivElement | null>(null);
+  const [colsFade, setColsFade] = useState<{ left: boolean; right: boolean }>({ left: false, right: false });
+
+  const updateColsFade = useCallback(() => {
+    const el = colsRef.current;
+    if (!el) return;
+    const left = el.scrollLeft > 4;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+    setColsFade((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+  }, []);
+
+  useEffect(() => {
+    updateColsFade();
+    const el = colsRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(updateColsFade);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [updateColsFade, columns.length, colWidth, collapsedKeys]);
+
+  const handleColsWheel = useCallback((e: React.WheelEvent<HTMLDivElement>) => {
+    const el = colsRef.current;
+    if (!el || e.deltaY === 0 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    if (el.scrollWidth <= el.clientWidth + 1) return;
+    // Allow normal vertical scrolling inside an overflowing column body.
+    const target = e.target as HTMLElement | null;
+    const colBody = target?.closest?.(".wb-c-col-body") as HTMLElement | null;
+    if (colBody && colBody.scrollHeight > colBody.clientHeight + 1) return;
+    el.scrollLeft += e.deltaY;
+  }, []);
+
+  const orderedColumns = useMemo(() => {
+    if (columnOrder.length === 0) return columns;
+    const rank = new Map(columnOrder.map((k, i) => [k, i]));
+    return [...columns].sort((a, b) => {
+      const ra = rank.has(a.key) ? rank.get(a.key)! : Number.MAX_SAFE_INTEGER;
+      const rb = rank.has(b.key) ? rank.get(b.key)! : Number.MAX_SAFE_INTEGER;
+      return ra - rb;
+    });
+  }, [columns, columnOrder]);
+
+  const toggleCollapseColumn = useCallback((key: string) => {
+    setCollapsedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+
+  const handleReorderColumn = useCallback(
+    (sourceKey: string, targetKey: string) => {
+      if (!sourceKey || !targetKey || sourceKey === targetKey) return;
+      const currentKeys = orderedColumns.map((c) => c.key);
+      const fromIdx = currentKeys.indexOf(sourceKey);
+      const toIdx = currentKeys.indexOf(targetKey);
+      if (fromIdx === -1 || toIdx === -1) return;
+      const next = [...currentKeys];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      setColumnOrder(next);
+    },
+    [orderedColumns]
+  );
+
+  const handleDropTabsToPanel = useCallback(
+    (tabIds: string[], targetPanelId: string) => {
+      if (tabIds.length === 0 || !targetPanelId) return;
+      data.selectIds(tabIds);
+      data.actions.moveToPanel(targetPanelId);
+      setDraggingTabIds(null);
+    },
+    [data]
+  );
   const trimmed = query.trim();
   const { results, total } = useMemo(
     () => searchBoardTabs(allTabs, query, panels),
@@ -161,6 +278,7 @@ export function VariantC({
       setOverlayOpen(true);
       setActiveIndex(-1);
     } else {
+      setBoardFilterQuery("");
       closeOverlay();
     }
   };
@@ -171,7 +289,16 @@ export function VariantC({
       if (overlayOpen) {
         e.preventDefault();
         closeOverlay();
+      } else if (boardFilterQuery) {
+        e.preventDefault();
+        setBoardFilterQuery("");
       }
+      return;
+    }
+    if (e.key === "Enter" && activeIndex < 0) {
+      e.preventDefault();
+      setBoardFilterQuery(trimmed);
+      closeOverlay();
       return;
     }
     if (!overlayOpen || count === 0) return;
@@ -193,9 +320,11 @@ export function VariantC({
   };
 
   const makeColumnFromSearch = () => {
-    if (!trimmed) return;
-    saveBoardColumn({ conditions: { query: trimmed } });
+    const q = trimmed || boardFilterQuery.trim();
+    if (!q) return;
+    saveBoardColumn({ conditions: { query: q } });
     setQuery("");
+    setBoardFilterQuery("");
     closeOverlay();
   };
 
@@ -253,102 +382,129 @@ export function VariantC({
       style={{ "--wb-row": `${rowHeight}px` } as React.CSSProperties}
     >
       <div className="wb-c-top" data-has-selection={selectedCount > 0}>
-        <div className="wb-c-search-wrap" ref={searchWrapRef}>
-          <div className="wb-c-capsule">
-            <Search size={15} aria-hidden="true" />
-            <input
-              ref={searchRef}
-              className="wb-c-search"
-              type="text"
-              role="combobox"
-              aria-expanded={overlayOpen}
-              aria-controls={SEARCH_LIST_ID}
-              aria-autocomplete="list"
-              aria-label="搜索标签标题或网址"
-              placeholder="搜索标题或网址…"
-              title="聚焦搜索 (Ctrl/Cmd + F)"
-              value={query}
-              onChange={(e) => onQueryChange(e.target.value)}
-              onFocus={() => {
-                if (trimmed) setOverlayOpen(true);
-              }}
-              onClick={() => {
-                if (trimmed) setOverlayOpen(true);
-              }}
-              onKeyDown={onSearchKeyDown}
-            />
-            {query && (
+        {!showActionsCapsule ? (
+          <div className="wb-c-search-wrap" ref={searchWrapRef}>
+            <div className="wb-c-capsule">
+              <Search size={15} aria-hidden="true" />
+              <input
+                ref={searchRef}
+                className="wb-c-search"
+                type="text"
+                role="combobox"
+                aria-expanded={overlayOpen}
+                aria-controls={SEARCH_LIST_ID}
+                aria-autocomplete="list"
+                aria-label="搜索标签标题或网址"
+                placeholder="搜索标题或网址…"
+                title="聚焦搜索 (Ctrl/Cmd + F)"
+                value={query}
+                onChange={(e) => onQueryChange(e.target.value)}
+                onFocus={() => {
+                  if (trimmed) setOverlayOpen(true);
+                }}
+                onClick={() => {
+                  if (trimmed) setOverlayOpen(true);
+                }}
+                onKeyDown={onSearchKeyDown}
+              />
+              {query && (
+                <button
+                  type="button"
+                  className="wb-c-clear"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setQuery("");
+                    closeOverlay();
+                  }}
+                  aria-label="清空搜索"
+                  title="清空"
+                >
+                  <X size={13} />
+                </button>
+              )}
+              {selectedCount > 0 && (
+                <button
+                  type="button"
+                  className="wb-c-back-to-actions"
+                  onClick={() => {
+                    closeOverlay();
+                    setSearchOverride(false);
+                  }}
+                  title="返回批量操作"
+                >
+                  已选 {selectedCount}
+                </button>
+              )}
+            </div>
+
+            {overlayOpen && (
+              <BoardSearchOverlay
+                id={SEARCH_LIST_ID}
+                results={results}
+                total={total}
+                selectedIds={selectedIds}
+                activeIndex={activeIndex}
+                onToggleSelect={toggleRow}
+                onMakeColumn={makeColumnFromSearch}
+                onHighlight={setActiveIndex}
+              />
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="wb-c-capsule" data-mode="actions" role="toolbar" aria-label="批量操作">
+              <b>{selectedCount}</b>
+              <button type="button" className="wb-c-act" onClick={actions.remove}>
+                删除
+              </button>
+              <button type="button" className="wb-c-act" onClick={() => actions.pin(true)}>
+                固定
+              </button>
+              <button type="button" className="wb-c-act" onClick={() => actions.pin(false)}>
+                解固
+              </button>
+              {panels.length > 0 && (
+                <MoveToPanelMenu panels={panels} onSelect={actions.moveToPanel}>
+                  <button type="button" className="wb-c-act">
+                    移至
+                  </button>
+                </MoveToPanelMenu>
+              )}
+              <GroupNamePopover onConfirm={actions.group}>
+                <button type="button" className="wb-c-act">
+                  建组
+                </button>
+              </GroupNamePopover>
+              {actions.aiTaggingEnabled && (
+                <button type="button" className="wb-c-act" disabled={actions.isTagging} onClick={actions.aiTag}>
+                  {actions.isTagging ? "打标中…" : "打标"}
+                </button>
+              )}
               <button
                 type="button"
-                className="wb-c-clear"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  setQuery("");
-                  closeOverlay();
-                }}
-                aria-label="清空搜索"
-                title="清空"
+                className="wb-c-act"
+                onClick={actions.saveAsRule}
+                title="从当前选中标签页提炼并创建规则"
               >
-                <X size={13} />
+                存为规则
               </button>
-            )}
-          </div>
-
-          {overlayOpen && (
-            <BoardSearchOverlay
-              id={SEARCH_LIST_ID}
-              results={results}
-              total={total}
-              selectedIds={selectedIds}
-              activeIndex={activeIndex}
-              onToggleSelect={toggleRow}
-              onMakeColumn={makeColumnFromSearch}
-              onHighlight={setActiveIndex}
-            />
-          )}
-        </div>
-
-        {selectedCount > 0 && (
-          <div className="wb-c-capsule" data-mode="actions" role="toolbar" aria-label="批量操作">
-            <b>{selectedCount}</b>
-            <button type="button" className="wb-c-act" onClick={actions.remove}>
-              删除
-            </button>
-            <button type="button" className="wb-c-act" onClick={() => actions.pin(true)}>
-              固定
-            </button>
-            <button type="button" className="wb-c-act" onClick={() => actions.pin(false)}>
-              解固
-            </button>
-            {panels.length > 0 && (
-              <MoveToPanelMenu panels={panels} onSelect={actions.moveToPanel}>
-                <button type="button" className="wb-c-act">
-                  移至
-                </button>
-              </MoveToPanelMenu>
-            )}
-            <GroupNamePopover onConfirm={actions.group}>
-              <button type="button" className="wb-c-act">
-                建组
+              <button type="button" className="wb-c-act" onClick={clearSelection} aria-label="取消选择" title="取消选择">
+                <X size={15} />
               </button>
-            </GroupNamePopover>
-            {actions.aiTaggingEnabled && (
-              <button type="button" className="wb-c-act" disabled={actions.isTagging} onClick={actions.aiTag}>
-                {actions.isTagging ? "打标中…" : "打标"}
-              </button>
-            )}
+            </div>
             <button
               type="button"
-              className="wb-c-act"
-              onClick={actions.saveAsRule}
-              title="从当前选中标签页提炼并创建规则"
+              className="wb-c-round"
+              onClick={() => {
+                setSearchOverride(true);
+                requestAnimationFrame(() => searchRef.current?.focus());
+              }}
+              aria-label="切换回搜索"
+              title="切换回搜索（保留已选）"
             >
-              存为规则
+              <Search size={15} />
             </button>
-            <button type="button" className="wb-c-act" onClick={clearSelection} aria-label="取消选择" title="取消选择">
-              <X size={15} />
-            </button>
-          </div>
+          </>
         )}
 
         <button type="button" className="wb-c-add" onClick={openAdd} title="添加列">
@@ -373,7 +529,52 @@ export function VariantC({
             <span>
               {columnCount} 列 · {itemCount} 项
             </span>
+            {boardFilterQuery && (
+              <>
+                <button
+                  type="button"
+                  className="wb-c-pill"
+                  data-on="true"
+                  title="点击清除当前看板筛选"
+                  onClick={() => {
+                    setBoardFilterQuery("");
+                    setQuery("");
+                  }}
+                >
+                  <span>筛选：「{boardFilterQuery}」</span>
+                  <X size={11} style={{ marginLeft: 4 }} />
+                </button>
+                <button
+                  type="button"
+                  className="wb-c-pill"
+                  title="将当前筛选条件保存为一个新的独立筛选列"
+                  onClick={makeColumnFromSearch}
+                >
+                  存为新列
+                </button>
+              </>
+            )}
             <span className="wb-l-spacer" />
+            <div className="wb-c-col-width-switch" role="group" aria-label="列宽预设">
+              {(
+                [
+                  { id: "compact", label: "紧凑" },
+                  { id: "normal", label: "标准" },
+                  { id: "wide", label: "宽" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className="wb-c-col-width-btn"
+                  data-active={colWidth === opt.id ? "true" : "false"}
+                  aria-pressed={colWidth === opt.id}
+                  onClick={() => setColWidth(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
             <button type="button" className="wb-c-pill" onClick={expandAll}>
               展开
             </button>
@@ -409,21 +610,44 @@ export function VariantC({
           }
         />
       ) : (
-        <div className="wb-c-cols">
-          {columns.map((column) => (
-            <BoardColumn
-              key={column.key}
-              column={column}
-              data={data}
-              rowHeight={rowHeight}
-              urlDisplay={urlDisplay}
-              dimExempt={dimExempt}
-              flash={flash}
-              onEdit={openEdit}
-              onClose={closeColumn}
-              register={registerColumn}
-            />
-          ))}
+        <div
+          className="wb-c-cols-wrap"
+          data-fade-left={colsFade.left ? "true" : undefined}
+          data-fade-right={colsFade.right ? "true" : undefined}
+        >
+          <div
+            ref={colsRef}
+            className="wb-c-cols"
+            data-col-width={colWidth}
+            onScroll={updateColsFade}
+            onWheel={handleColsWheel}
+          >
+            {orderedColumns.map((column) => (
+              <BoardColumn
+                key={column.key}
+                column={column}
+                data={data}
+                rowHeight={rowHeight}
+                urlDisplay={urlDisplay}
+                dimExempt={dimExempt}
+                flash={flash}
+                collapsed={collapsedKeys.has(column.key)}
+                boardFilterQuery={boardFilterQuery}
+                onToggleCollapse={() => toggleCollapseColumn(column.key)}
+                onEdit={openEdit}
+                onClose={closeColumn}
+                register={registerColumn}
+                draggingTabIds={draggingTabIds}
+                draggingColKey={draggingColKey}
+                onTabDragStart={setDraggingTabIds}
+                onTabDragEnd={() => setDraggingTabIds(null)}
+                onColDragStart={setDraggingColKey}
+                onColDragEnd={() => setDraggingColKey(null)}
+                onDropTabs={handleDropTabsToPanel}
+                onReorderCol={handleReorderColumn}
+              />
+            ))}
+          </div>
         </div>
       )}
 
@@ -444,9 +668,20 @@ function BoardColumn({
   urlDisplay,
   dimExempt,
   flash,
+  collapsed,
+  boardFilterQuery,
+  onToggleCollapse,
   onEdit,
   onClose,
   register,
+  draggingTabIds,
+  draggingColKey,
+  onTabDragStart,
+  onTabDragEnd,
+  onColDragStart,
+  onColDragEnd,
+  onDropTabs,
+  onReorderCol,
 }: {
   column: BoardColumnView;
   data: BoardData;
@@ -454,13 +689,48 @@ function BoardColumn({
   urlDisplay: "domain" | "full" | "hidden";
   dimExempt: boolean;
   flash: boolean;
+  collapsed: boolean;
+  boardFilterQuery: string;
+  onToggleCollapse: () => void;
   onEdit: (column: BoardColumnView) => void;
   onClose: (column: BoardColumnView) => void;
   register: (key: string, el: HTMLElement | null) => void;
+  draggingTabIds: string[] | null;
+  draggingColKey: string | null;
+  onTabDragStart: (ids: string[]) => void;
+  onTabDragEnd: () => void;
+  onColDragStart: (key: string) => void;
+  onColDragEnd: () => void;
+  onDropTabs: (ids: string[], targetPanelId: string) => void;
+  onReorderCol: (sourceKey: string, targetKey: string) => void;
 }) {
+  const [dropHover, setDropHover] = useState<"none" | "valid" | "invalid" | "col">("none");
+  const isBoardFiltering = boardFilterQuery.trim().length > 0;
+  const filteredResult = useMemo(() => {
+    if (!isBoardFiltering) {
+      return {
+        tree: column.tree,
+        matchCount: column.count,
+        forcedExpandedIds: column.forcedExpandedIds,
+      };
+    }
+    const res = filterTreeWithMatchCount(column.tree, boardFilterQuery);
+    const mergedExpanded = new Set<string>(column.forcedExpandedIds || []);
+    for (const id of res.forcedExpandedIds) mergedExpanded.add(id);
+    return {
+      tree: res.tree,
+      matchCount: res.matchCount,
+      forcedExpandedIds: mergedExpanded,
+    };
+  }, [column.tree, column.count, column.forcedExpandedIds, isBoardFiltering, boardFilterQuery]);
+  const isFilterEmpty = isBoardFiltering && filteredResult.matchCount === 0;
+  const { pinnedCount } = useMemo(
+    () => countTreeMeta(filteredResult.tree, data.isDuplicateTab),
+    [filteredResult.tree, data.isDuplicateTab]
+  );
   const items = useMemo(
-    () => flattenVisibleTree(column.tree, data.expandedIds, column.forcedExpandedIds),
-    [column.tree, data.expandedIds, column.forcedExpandedIds]
+    () => flattenVisibleTree(filteredResult.tree, data.expandedIds, filteredResult.forcedExpandedIds),
+    [filteredResult.tree, data.expandedIds, filteredResult.forcedExpandedIds]
   );
   const virtual = useRowWindow(items.length, rowHeight);
   const kb = useTreeKeyboard(items, virtual.reveal, data.toggleExpand, data.toggleRow);
@@ -501,13 +771,127 @@ function BoardColumn({
     [kb.setActiveId, virtual.containerRef]
   );
 
+  const handleDragOver = (e: React.DragEvent) => {
+    const types = Array.from(e.dataTransfer.types || []);
+    if (draggingColKey || types.includes(DND_COL_MIME)) {
+      if (draggingColKey && draggingColKey !== column.key) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        setDropHover("col");
+      }
+      return;
+    }
+    if (draggingTabIds || types.includes(DND_TABS_MIME)) {
+      e.preventDefault();
+      if (column.kind === "panel" && column.panelId) {
+        e.dataTransfer.dropEffect = "move";
+        setDropHover("valid");
+      } else {
+        e.dataTransfer.dropEffect = "none";
+        setDropHover("invalid");
+      }
+    }
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    const next = e.relatedTarget as Node | null;
+    if (next && e.currentTarget.contains(next)) return;
+    setDropHover("none");
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    setDropHover("none");
+    const colKey = e.dataTransfer.getData(DND_COL_MIME) || draggingColKey;
+    if (colKey) {
+      e.preventDefault();
+      onReorderCol(colKey, column.key);
+      onColDragEnd();
+      return;
+    }
+    const rawTabs = e.dataTransfer.getData(DND_TABS_MIME);
+    const ids: string[] = rawTabs
+      ? (() => {
+          try {
+            const parsed = JSON.parse(rawTabs);
+            return Array.isArray(parsed) ? parsed.map(String) : [];
+          } catch {
+            return [];
+          }
+        })()
+      : draggingTabIds || [];
+    if (ids.length > 0 && column.kind === "panel" && column.panelId) {
+      e.preventDefault();
+      onDropTabs(ids, column.panelId);
+    }
+  };
+
+  if (collapsed) {
+    return (
+      <section
+        className="wb-c-col"
+        data-collapsed="true"
+        data-filter-empty={isFilterEmpty ? "true" : undefined}
+        data-drop-target={dropHover === "valid" || dropHover === "invalid" ? dropHover : undefined}
+        data-col-drop={dropHover === "col" ? "true" : undefined}
+        aria-label={`${column.name}（已折叠）`}
+        ref={(el) => register(column.key, el)}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+      >
+        <button
+          type="button"
+          className="wb-c-col-collapsed-btn"
+          title={`展开「${column.name}」`}
+          onClick={onToggleCollapse}
+        >
+          <span className="wb-c-col-count">
+          {isBoardFiltering ? `${filteredResult.matchCount} / ${column.count}` : column.count}
+        </span>
+          <span className="wb-c-col-collapsed-name">{column.name}</span>
+        </button>
+      </section>
+    );
+  }
+
   return (
-    <section className="wb-c-col" aria-label={column.name} ref={(el) => register(column.key, el)}>
-      <header className="wb-c-col-head">
+    <section
+      className="wb-c-col"
+      data-filter-empty={isFilterEmpty ? "true" : undefined}
+      data-drop-target={dropHover === "valid" || dropHover === "invalid" ? dropHover : undefined}
+      data-col-drop={dropHover === "col" ? "true" : undefined}
+      aria-label={column.name}
+      ref={(el) => register(column.key, el)}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      <header
+        className="wb-c-col-head"
+        draggable
+        title="拖动列头可调整列顺序"
+        onDragStart={(e) => {
+          e.dataTransfer.setData(DND_COL_MIME, column.key);
+          e.dataTransfer.effectAllowed = "move";
+          onColDragStart(column.key);
+        }}
+        onDragEnd={() => {
+          setDropHover("none");
+          onColDragEnd();
+        }}
+      >
         <span className="wb-c-col-name" title={column.name}>
           {column.name}
         </span>
-        <span className="wb-c-col-count">{column.count}</span>
+        <span className="wb-c-col-count">
+          {isBoardFiltering ? `${filteredResult.matchCount} / ${column.count}` : column.count}
+        </span>
+        {pinnedCount > 0 && (
+          <span className="wb-c-col-meta-badge" data-tone="warning" title={`${pinnedCount} 个置顶标签`}>
+            <Pin size={9} />
+            {pinnedCount}
+          </span>
+        )}
         <button
           type="button"
           className="wb-c-col-btn"
@@ -517,6 +901,15 @@ function BoardColumn({
           onClick={() => data.selectIds(column.tabIds)}
         >
           <ListChecks size={13} />
+        </button>
+        <button
+          type="button"
+          className="wb-c-col-btn"
+          title="折叠本列"
+          aria-label={`折叠「${column.name}」`}
+          onClick={onToggleCollapse}
+        >
+          <PanelLeftClose size={13} />
         </button>
         {column.kind === "filter" && (
           <button
@@ -539,6 +932,17 @@ function BoardColumn({
           <X size={13} />
         </button>
       </header>
+
+      {dropHover === "valid" && draggingTabIds && (
+        <div className="wb-c-drop-hint">
+          移入「{column.name}」（{draggingTabIds.length} 项）
+        </div>
+      )}
+      {dropHover === "invalid" && (
+        <div className="wb-c-drop-hint" data-tone="invalid">
+          筛选列不可直接拖入写入
+        </div>
+      )}
 
       {column.staleReasons.length > 0 && (
         <div className="wb-c-col-stale">{boardStaleMessage(column.staleReasons)}</div>
@@ -578,6 +982,8 @@ function BoardColumn({
                   urlDisplay={urlDisplay}
                   dimExempt={dimExempt}
                   flash={flash}
+                  onTabDragStart={onTabDragStart}
+                  onTabDragEnd={onTabDragEnd}
                 />
               ))}
             </div>
@@ -601,6 +1007,8 @@ interface BoardCardProps {
   urlDisplay: "domain" | "full" | "hidden";
   dimExempt: boolean;
   flash: boolean;
+  onTabDragStart: (ids: string[]) => void;
+  onTabDragEnd: () => void;
 }
 
 function BoardCard({
@@ -616,6 +1024,8 @@ function BoardCard({
   urlDisplay,
   dimExempt,
   flash,
+  onTabDragStart,
+  onTabDragEnd,
 }: BoardCardProps) {
   const group = isGroupNode(node);
   const domain = extractDomain(node.tab.url);
@@ -643,6 +1053,16 @@ function BoardCard({
         data-active={active}
         data-group={group}
         data-dim={dim}
+        draggable
+        onDragStart={(e) => {
+          const ids = selected && data.selectedIds.size > 0
+            ? Array.from(data.selectedIds)
+            : [node.id];
+          e.dataTransfer.setData(DND_TABS_MIME, JSON.stringify(ids));
+          e.dataTransfer.effectAllowed = "move";
+          onTabDragStart(ids);
+        }}
+        onDragEnd={onTabDragEnd}
         onClick={(e) => {
           onActivate(node.id);
           onSelectRow(node.id, e.ctrlKey || e.metaKey, e.shiftKey);

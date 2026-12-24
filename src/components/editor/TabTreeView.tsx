@@ -68,7 +68,7 @@ export function TabTreeView({
   const {
     rootNodes,
     expandedIds,
-    toggleExpand,
+    toggleExpand, 
     selectedIds,
     selectTab,
     searchQuery,

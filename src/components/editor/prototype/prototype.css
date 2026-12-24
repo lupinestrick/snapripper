@@ -486,6 +486,11 @@
 .wb-c-search-wrap .wb-c-capsule {
   flex: 1;
   max-width: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.wb-c-search-wrap .wb-c-capsule:focus-within {
+  border-color: var(--border-focus);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--accent-solid) 14%, transparent);
 }
 
 .wb-c-add {
@@ -548,8 +553,32 @@
   color: var(--text-main);
   font: inherit;
 }
+.wb-c-search:focus-visible {
+  outline: none !important;
+}
 .wb-c-search::placeholder {
   color: var(--text-muted);
+}
+
+.wb-c-back-to-actions {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent-solid);
+  color: var(--accent-fg);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.wb-c-back-to-actions:hover {
+  filter: brightness(1.06);
 }
 
 .wb-c-act,
@@ -665,32 +694,229 @@
   color: var(--danger);
 }
 
-.wb-c-cols {
+.wb-c-cols-wrap {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
+}
+.wb-c-cols-wrap::before,
+.wb-c-cols-wrap::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 12px;
+  width: 28px;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+.wb-c-cols-wrap::before {
+  left: 0;
+  background: linear-gradient(to right, var(--bg-canvas), transparent);
+}
+.wb-c-cols-wrap::after {
+  right: 0;
+  background: linear-gradient(to left, var(--bg-canvas), transparent);
+}
+.wb-c-cols-wrap[data-fade-left="true"]::before,
+.wb-c-cols-wrap[data-fade-right="true"]::after {
+  opacity: 1;
+}
+
+.wb-c-cols {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
   gap: 14px;
   overflow-x: auto;
-  padding: 4px 16px 16px;
+  overflow-y: hidden;
+  padding: 4px 16px 14px;
+  overscroll-behavior-x: contain;
+}
+
+@media (forced-colors: none) {
+  @supports selector(::-webkit-scrollbar) {
+    .wb-c-cols::-webkit-scrollbar {
+      height: 10px;
+      background: transparent;
+    }
+    .wb-c-cols::-webkit-scrollbar-track,
+    .wb-c-cols::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    .wb-c-cols::-webkit-scrollbar-thumb {
+      background: color-mix(in srgb, var(--scrollbar-thumb) 55%, transparent);
+      border: 2px solid transparent;
+      border-radius: 9999px;
+      background-clip: content-box;
+    }
+    .wb-c-cols:hover::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border: 2px solid transparent;
+      background-clip: content-box;
+    }
+    .wb-c-cols::-webkit-scrollbar-thumb:hover {
+      background: var(--scrollbar-hover);
+      border: 2px solid transparent;
+      background-clip: content-box;
+    }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    .wb-c-cols {
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--scrollbar-thumb) 55%, transparent) transparent;
+    }
+    .wb-c-cols:hover {
+      scrollbar-color: var(--scrollbar-thumb) transparent;
+    }
+  }
 }
 
 .wb-c-col {
-  flex: 1 0 290px;
+  flex: 1 0 310px;
   min-width: 0;
   max-width: 440px;
   display: flex;
   flex-direction: column;
   padding: 10px;
   border-radius: 18px;
+  border: 1px solid transparent;
   background: color-mix(in srgb, var(--text-main) 4%, var(--bg-canvas));
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease, flex-basis 160ms ease;
+}
+.wb-c-cols[data-col-width="compact"] .wb-c-col {
+  flex-basis: 250px;
+  max-width: 320px;
+}
+.wb-c-cols[data-col-width="wide"] .wb-c-col {
+  flex-basis: 410px;
+  max-width: 560px;
+}
+.wb-c-col[data-collapsed="true"] {
+  flex: 0 0 42px !important;
+  max-width: 42px !important;
+  padding: 10px 6px;
+  align-items: center;
+  cursor: pointer;
+}
+.wb-c-col[data-collapsed="true"]:hover {
+  border-color: var(--accent-border);
+  background: color-mix(in srgb, var(--accent) 5%, var(--bg-canvas));
+}
+.wb-c-col-collapsed-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text-main);
+  cursor: pointer;
+  padding: 2px 0;
+}
+.wb-c-col-collapsed-name {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-height: 280px;
+}
+.wb-c-col[data-drop-target="valid"] {
+  border-color: var(--accent-solid);
+  background: color-mix(in srgb, var(--accent) 7%, var(--bg-canvas));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+.wb-c-col[data-drop-target="invalid"] {
+  border-color: var(--danger-border, var(--border-subtle));
+  opacity: 0.65;
+}
+.wb-c-col[data-col-drop="true"] {
+  border-color: var(--accent-border);
+  box-shadow: inset 3px 0 0 var(--accent-solid);
+}
+.wb-c-col[data-filter-empty="true"] {
+  opacity: 0.45;
+  transition: opacity 150ms ease, border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease, flex-basis 160ms ease;
+}
+.wb-c-col[data-filter-empty="true"]:hover {
+  opacity: 0.85;
 }
 
 .wb-c-col-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   padding: 2px 6px 10px;
   flex-shrink: 0;
+  cursor: grab;
+}
+.wb-c-col-head:active {
+  cursor: grabbing;
+}
+.wb-c-col-meta-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+.wb-c-col-meta-badge[data-tone="danger"] {
+  background: var(--danger-subtle);
+  color: var(--danger);
+}
+.wb-c-col-meta-badge[data-tone="warning"] {
+  background: var(--warning-subtle);
+  color: var(--warning);
+}
+.wb-c-drop-hint {
+  margin: 0 4px 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  background: var(--accent-subtle);
+  color: var(--accent-text);
+  flex-shrink: 0;
+}
+.wb-c-drop-hint[data-tone="invalid"] {
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+}
+.wb-c-col-width-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9999px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+}
+.wb-c-col-width-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.wb-c-col-width-btn[data-active="true"] {
+  background: var(--bg-card);
+  color: var(--accent-text);
+  font-weight: 600;
 }
 .wb-c-col-btn {
   display: inline-flex;
@@ -742,10 +968,51 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 2px;
+  padding: 2px 4px 2px 2px;
   border-radius: 12px;
   outline: none;
-  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  overscroll-behavior-y: contain;
+}
+
+@media (forced-colors: none) {
+  @supports selector(::-webkit-scrollbar) {
+    .wb-c-col-body::-webkit-scrollbar {
+      width: 8px;
+      background: transparent;
+    }
+    .wb-c-col-body::-webkit-scrollbar-track,
+    .wb-c-col-body::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    .wb-c-col-body::-webkit-scrollbar-thumb {
+      background: transparent;
+      border: 2px solid transparent;
+      border-radius: 9999px;
+      background-clip: content-box;
+    }
+    .wb-c-col:hover .wb-c-col-body::-webkit-scrollbar-thumb,
+    .wb-c-col:focus-within .wb-c-col-body::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border: 2px solid transparent;
+      background-clip: content-box;
+    }
+    .wb-c-col-body::-webkit-scrollbar-thumb:hover {
+      background: var(--scrollbar-hover);
+      border: 2px solid transparent;
+      background-clip: content-box;
+    }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    .wb-c-col-body {
+      scrollbar-width: thin;
+      scrollbar-color: transparent transparent;
+    }
+    .wb-c-col:hover .wb-c-col-body,
+    .wb-c-col:focus-within .wb-c-col-body {
+      scrollbar-color: var(--scrollbar-thumb) transparent;
+    }
+  }
 }
 
 .wb-c-slot {

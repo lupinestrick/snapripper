@@ -2167,10 +2167,14 @@ input, button, select, textarea {
   box-shadow: 0 2px 8px color-mix(in srgb, var(--accent-solid) 28%, transparent);
   pointer-events: none;
   z-index: 0;
+  /* The last two durations match the inline colour transition on the nav buttons (button.tsx),
+     so the block and the label fade together when the selected item is hovered. */
   transition:
     transform var(--motion-dur-nav) var(--motion-ease-out),
     height var(--motion-dur-nav) var(--motion-ease-out),
-    opacity var(--motion-dur-micro) ease;
+    opacity var(--motion-dur-micro) ease,
+    background-color 0.12s ease,
+    box-shadow 0.12s ease;
 }
 
 .sr-nav-btn {
@@ -2184,6 +2188,22 @@ input, button, select, textarea {
 .sr-nav-btn[data-active="false"]:hover {
   background-color: color-mix(in srgb, var(--accent) 8%, transparent) !important;
   color: var(--accent-text) !important;
+}
+
+/* Hovering the selected item: darken the indicator block and switch the label to a light accent tint.
+   The extra class makes this more specific than the generic ghost hover rule, and !important beats
+   the inline resting colour, so neither source order nor minification can flip the result.
+   The tint only reads on the darkened block, so both halves are gated on :has() support. */
+@supports selector(:has(*)) {
+  .sr-nav-group .sr-nav-btn[data-active="true"]:hover:not(:disabled) {
+    background-color: transparent !important;
+    color: color-mix(in srgb, var(--accent) 35%, #ffffff) !important;
+  }
+
+  .sr-nav-group:has(.sr-nav-btn[data-active="true"]:hover:not(:disabled)) .sr-nav-indicator {
+    background-color: color-mix(in srgb, var(--accent-solid) 45%, #000000) !important;
+    box-shadow: none;
+  }
 }
 
 .sr-nav-btn:focus-visible {
@@ -2233,6 +2253,21 @@ input, button, select, textarea {
   background-color: var(--accent-subtle) !important;
   color: var(--accent-text) !important;
   font-weight: 600;
+}
+
+/* One flat colour block per session row: selected and hovered rows paint the same block on the
+   row itself, and the title button inside never paints, so no second layer stacks on top.
+   !important is needed because the generic .sr-sidebar-subitem rules above use it to beat inline styles. */
+.sr-sidebar-subitem.sr-session-row[data-active="true"],
+.sr-sidebar-subitem.sr-session-row:not([data-active="true"]):hover {
+  background-color: var(--accent-subtle) !important;
+  color: var(--accent-text) !important;
+}
+.sr-session-row .sr-sidebar-subitem,
+.sr-session-row .sr-sidebar-subitem:not([data-active="true"]):hover,
+.sr-session-row .sr-sidebar-subitem[data-active="true"] {
+  background-color: transparent !important;
+  color: inherit !important;
 }
 
 .sr-session-row .sr-session-actions {
