@@ -101,6 +101,7 @@ import {
   KeyRound,
 } from "lucide-react";
 import {
+  BUILTIN_PROMPT_PRESETS,
   DEFAULT_RULES_GENERATOR_PROMPT,
   DEFAULT_AI_ARCHITECT_PROMPT,
   DEFAULT_ARCHITECT_DIAGNOSIS_PROMPT,
@@ -110,35 +111,63 @@ import {
 const PROMPT_TEMPLATE_ITEMS = [
   {
     key: "rulesGeneratorPrompt",
+    shortLabel: "规则生成",
     title: "1. 规则生成助手 (System Prompt)",
+    usage: "在「规则管理 → AI 规则生成助手」中生效，决定自动提炼域名/标题规则的格式与保守度。",
     defaultVal: DEFAULT_RULES_GENERATOR_PROMPT,
     placeholder: "规则生成助手提示词...",
-    rows: 6,
+    rows: 10,
   },
   {
     key: "architectPrompt",
+    shortLabel: "全量方案",
     title: "2. AI 架构师 - 全量方案 (System Prompt)",
+    usage: "在「AI 架构师」生成完整分类方案时生效，控制分组风格、命名偏好与结构约束。",
     defaultVal: DEFAULT_AI_ARCHITECT_PROMPT,
     placeholder: "AI 架构师全量方案提示词...",
-    rows: 6,
+    rows: 10,
   },
   {
     key: "architectDiagnosisPrompt",
+    shortLabel: "轻诊断反问",
     title: "3. AI 架构师 - 前置轻诊断与方向反问",
+    usage: "在「AI 架构师」开场反问阶段生效，影响诊断提问角度与收敛节奏。",
     defaultVal: DEFAULT_ARCHITECT_DIAGNOSIS_PROMPT,
     placeholder: "AI 架构师轻诊断提示词...",
-    rows: 5,
+    rows: 9,
   },
   {
     key: "architectRefinementPrompt",
+    shortLabel: "多轮微调",
     title: "4. AI 架构师 - 多轮精准微调",
+    usage: "在生成方案后输入自然语言微调要求时生效，控制局部增删合并的精准度。",
     defaultVal: DEFAULT_ARCHITECT_REFINEMENT_PROMPT,
     placeholder: "AI 架构师多轮微调提示词...",
-    rows: 5,
+    rows: 9,
   },
 ] as const;
 
 type PromptTemplateKey = (typeof PROMPT_TEMPLATE_ITEMS)[number]["key"];
+
+interface PromptProfile {
+  id: string;
+  name: string;
+  prompts: Record<PromptTemplateKey, string>;
+  updatedAt: number;
+}
+
+const PROMPT_PROFILES_STORAGE_KEY = "sr_prompt_profiles_v1";
+
+function estimateRoughTokens(text: string): number {
+  let cjk = 0;
+  let other = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code >= 0x4e00 && code <= 0x9fff) cjk++;
+    else other++;
+  }
+  return Math.max(1, Math.round(cjk * 0.65 + other * 0.28));
+}
 
 interface ThemePreviewMeta {
   colors: string[];
@@ -210,6 +239,7 @@ export function SettingsPage() {
     setUISettings,
     setAIPrompt,
     resetAIPrompt,
+    resetAllAIPrompts,
     exemptPinned,
     setExemptPinned,
     exemptInternalPages,
@@ -253,6 +283,7 @@ export function SettingsPage() {
       setUISettings: state.setUISettings,
       setAIPrompt: state.setAIPrompt,
       resetAIPrompt: state.resetAIPrompt,
+      resetAllAIPrompts: state.resetAllAIPrompts,
       exemptPinned: state.exemptPinned,
       setExemptPinned: state.setExemptPinned,
       exemptInternalPages: state.exemptInternalPages,
@@ -284,6 +315,124 @@ export function SettingsPage() {
   const [isModelSectionExpanded, setIsModelSectionExpanded] = useState(() => !aiConfig.apiKey);
   const [isCallLimitsExpanded, setIsCallLimitsExpanded] = useState(false);
   const [isPromptsExpanded, setIsPromptsExpanded] = useState(false);
+  const [activePromptTab, setActivePromptTab] = useState<PromptTemplateKey>("rulesGeneratorPrompt");
+  const [promptProfiles, setPromptProfiles] = useState<PromptProfile[]>([]);
+  const [activeProfileId, setActiveProfileId] = useState<string>("__default__");
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [newProfileName, setNewProfileName] = useState("");
+  const profilesHydratedRef = useRef(false);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(PROMPT_PROFILES_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as PromptProfile[];
+        if (Array.isArray(parsed)) setPromptProfiles(parsed);
+      }
+    } catch {
+      // ignore corrupted storage
+    } finally {
+      profilesHydratedRef.current = true;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!profilesHydratedRef.current) return;
+    try {
+      window.localStorage.setItem(PROMPT_PROFILES_STORAGE_KEY, JSON.stringify(promptProfiles));
+    } catch {
+      // ignore quota errors
+    }
+  }, [promptProfiles]);
+
+  const currentPromptSnapshot = (): Record<PromptTemplateKey, string> => ({
+    rulesGeneratorPrompt: aiPrompts?.rulesGeneratorPrompt ?? DEFAULT_RULES_GENERATOR_PROMPT,
+    architectPrompt: aiPrompts?.architectPrompt ?? DEFAULT_AI_ARCHITECT_PROMPT,
+    architectDiagnosisPrompt: aiPrompts?.architectDiagnosisPrompt ?? DEFAULT_ARCHITECT_DIAGNOSIS_PROMPT,
+    architectRefinementPrompt: aiPrompts?.architectRefinementPrompt ?? DEFAULT_ARCHITECT_REFINEMENT_PROMPT,
+  });
+
+  const handleApplyPromptProfile = (profileId: string) => {
+    if (profileId === "__default__") {
+      resetAllAIPrompts();
+      setActiveProfileId("__default__");
+      toast.success("已切换为「系统默认（均衡稳健）」配置");
+      return;
+    }
+    const builtin = BUILTIN_PROMPT_PRESETS.find((p) => p.id === profileId);
+    if (builtin) {
+      for (const item of PROMPT_TEMPLATE_ITEMS) {
+        setAIPrompt(item.key, builtin.prompts[item.key] ?? item.defaultVal);
+      }
+      setActiveProfileId(builtin.id);
+      toast.success(`已切换提示词预设「${builtin.name}」`);
+      return;
+    }
+    const found = promptProfiles.find((p) => p.id === profileId);
+    if (!found) return;
+    for (const item of PROMPT_TEMPLATE_ITEMS) {
+      setAIPrompt(item.key, found.prompts[item.key] ?? item.defaultVal);
+    }
+    setActiveProfileId(found.id);
+    toast.success(`已切换提示词配置「${found.name}」`);
+  };
+
+  const handleSavePromptProfile = () => {
+    const trimmed = newProfileName.trim();
+    if (!trimmed) {
+      toast.warning("请输入配置名称");
+      return;
+    }
+    const nextProfile: PromptProfile = {
+      id: `pf-${Date.now().toString(36)}`,
+      name: trimmed,
+      prompts: currentPromptSnapshot(),
+      updatedAt: Date.now(),
+    };
+    setPromptProfiles((prev) => [...prev, nextProfile]);
+    setActiveProfileId(nextProfile.id);
+    setNewProfileName("");
+    setIsSavingProfile(false);
+    toast.success(`已保存提示词配置「${trimmed}」`);
+  };
+
+  const handleUpdateActiveProfile = () => {
+    const found = promptProfiles.find((p) => p.id === activeProfileId);
+    if (!found) return;
+    const snap = currentPromptSnapshot();
+    setPromptProfiles((prev) =>
+      prev.map((p) => (p.id === found.id ? { ...p, prompts: snap, updatedAt: Date.now() } : p))
+    );
+    toast.success(`已更新配置「${found.name}」`);
+  };
+
+  const handleDeleteActiveProfile = async () => {
+    const found = promptProfiles.find((p) => p.id === activeProfileId);
+    if (!found) return;
+    const ok = await confirmAction({
+      title: "删除提示词配置",
+      message: `确定删除配置「${found.name}」吗？当前编辑器中的文本不会被清空。`,
+      confirmLabel: "删除",
+      destructive: true,
+    });
+    if (!ok) return;
+    setPromptProfiles((prev) => prev.filter((p) => p.id !== found.id));
+    setActiveProfileId("__default__");
+    toast.info(`已删除配置「${found.name}」`);
+  };
+
+  const modifiedPromptKeys = new Set<PromptTemplateKey>(
+    PROMPT_TEMPLATE_ITEMS.filter(
+      (item) => (aiPrompts?.[item.key] ?? item.defaultVal).trim() !== item.defaultVal.trim()
+    ).map((item) => item.key)
+  );
+  const modifiedPromptCount = modifiedPromptKeys.size;
+  const activePromptItem =
+    PROMPT_TEMPLATE_ITEMS.find((i) => i.key === activePromptTab) || PROMPT_TEMPLATE_ITEMS[0];
+  const activePromptText = aiPrompts?.[activePromptItem.key] ?? activePromptItem.defaultVal;
+  const activePromptModified = modifiedPromptKeys.has(activePromptItem.key);
+  const activeSavedProfile = promptProfiles.find((p) => p.id === activeProfileId) || null;
+  const activeBuiltinPreset = BUILTIN_PROMPT_PRESETS.find((p) => p.id === activeProfileId) || null;
 
   const { fileName, clearAllCache } = useSnapshotStore();
   const {
@@ -2435,85 +2584,253 @@ export function SettingsPage() {
             <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>AI 提示词模板</h2>
             {!isPromptsExpanded && (
               <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                · 共 {PROMPT_TEMPLATE_ITEMS.length} 项系统模板
+                · {modifiedPromptCount > 0 ? `已自定义 ${modifiedPromptCount} / ${PROMPT_TEMPLATE_ITEMS.length} 项` : "全部默认"}
+                {activeSavedProfile
+                  ? ` · 配置：${activeSavedProfile.name}`
+                  : activeBuiltinPreset
+                    ? ` · ${activeBuiltinPreset.name}`
+                    : ""}
               </span>
             )}
           </div>
         }
       >
         <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
-          {PROMPT_TEMPLATE_ITEMS.map((item) => (
-            <div
-              key={item.key}
-              className="sr-inset"
-              style={{
-                padding: "0.85rem 1rem",
-                display: "flex",
-                flexDirection: "column",
-                gap: "0.55rem",
-              }}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
-                <div style={{ fontSize: "0.84rem", fontWeight: 600, color: "var(--text-main)" }}>
-                  {item.title}
-                </div>
+          {/* Prompt Profile Switcher Bar */}
+          <div
+            className="sr-inset"
+            style={{
+              padding: "0.65rem 0.85rem",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "0.6rem",
+              flexWrap: "wrap",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", minWidth: 0 }}>
+              <span style={{ fontSize: "0.75rem", fontWeight: 600, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+                提示词配置
+              </span>
+              <div style={{ minWidth: "180px" }} title={activeBuiltinPreset?.description}>
+                <UnifiedSelect
+                  ariaLabel="选择提示词配置"
+                  value={activeProfileId}
+                  onChange={handleApplyPromptProfile}
+                  options={[
+                    { value: "__default__", label: "系统默认（均衡稳健）" },
+                    ...BUILTIN_PROMPT_PRESETS.map((p) => ({ value: p.id, label: p.name })),
+                    ...promptProfiles.map((p) => ({ value: p.id, label: p.name })),
+                  ]}
+                />
+              </div>
+              {activeSavedProfile && (
+                <>
+                  <Button size="xs" variant="outline" pill onClick={handleUpdateActiveProfile}>
+                    <Save size={12} />
+                    <span>更新当前</span>
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    pill
+                    onClick={handleDeleteActiveProfile}
+                    title="删除当前配置"
+                    style={{ color: "var(--danger)" }}
+                  >
+                    <Trash2 size={12} />
+                    <span>删除</span>
+                  </Button>
+                </>
+              )}
+            </div>
 
+            <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+              {isSavingProfile ? (
+                <>
+                  <Input
+                    type="text"
+                    value={newProfileName}
+                    onChange={(e) => setNewProfileName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleSavePromptProfile();
+                      } else if (e.key === "Escape") {
+                        setIsSavingProfile(false);
+                        setNewProfileName("");
+                      }
+                    }}
+                    placeholder="配置名称…"
+                    aria-label="新配置名称"
+                    style={{ width: "140px", height: "28px", fontSize: "0.76rem" }}
+                  />
+                  <Button size="xs" variant="solid" pill onClick={handleSavePromptProfile}>
+                    保存
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    pill
+                    onClick={() => {
+                      setIsSavingProfile(false);
+                      setNewProfileName("");
+                    }}
+                  >
+                    取消
+                  </Button>
+                </>
+              ) : (
+                <Button size="xs" variant="outline" pill onClick={() => setIsSavingProfile(true)}>
+                  <Plus size={12} />
+                  <span>另存为配置</span>
+                </Button>
+              )}
+
+              {modifiedPromptCount > 0 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  pill
+                  onClick={async () => {
+                    const ok = await confirmAction({
+                      title: "全部恢复默认提示词",
+                      message: `确定将已自定义的 ${modifiedPromptCount} 项系统提示词全部恢复为默认吗？`,
+                      confirmLabel: "全部恢复",
+                      destructive: true,
+                    });
+                    if (!ok) return;
+                    resetAllAIPrompts();
+                    setActiveProfileId("__default__");
+                    toast.info("已恢复全部默认提示词");
+                  }}
+                >
+                  <RotateCcw size={12} />
+                  <span>全部恢复默认</span>
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {/* Compact 4-Template Tab Switcher */}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }} role="tablist" aria-label="选择要编辑的提示词模板">
+            {PROMPT_TEMPLATE_ITEMS.map((item) => {
+              const isSelected = item.key === activePromptItem.key;
+              const isMod = modifiedPromptKeys.has(item.key);
+              return (
+                <Button
+                  key={item.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  size="xs"
+                  pill
+                  variant={isSelected ? "solid" : "outline"}
+                  onClick={() => setActivePromptTab(item.key)}
+                  style={{ gap: "0.35rem" }}
+                >
+                  <span>{item.shortLabel}</span>
+                  {isMod && (
+                    <span
+                      title="已自定义"
+                      style={{
+                        width: 6,
+                        height: 6,
+                        borderRadius: "999px",
+                        backgroundColor: isSelected ? "currentColor" : "var(--accent)",
+                        opacity: isSelected ? 0.9 : 1,
+                      }}
+                    />
+                  )}
+                </Button>
+              );
+            })}
+          </div>
+
+          {/* Focused Single-Template Editor */}
+          <div
+            className="sr-inset"
+            style={{
+              padding: "0.85rem 1rem",
+              display: "flex",
+              flexDirection: "column",
+              gap: "0.6rem",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.75rem", flexWrap: "wrap" }}>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
+                  <span style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--text-main)" }}>
+                    {activePromptItem.title}
+                  </span>
+                  <Badge variant={activePromptModified ? "subtle" : "outline"} size="sm" style={{ fontSize: "0.68rem" }}>
+                    {activePromptModified ? "已自定义" : "默认"}
+                  </Badge>
+                  <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", fontVariantNumeric: "tabular-nums" }}>
+                    {activePromptText.length} 字 · ~{estimateRoughTokens(activePromptText)} tok
+                  </span>
+                </div>
+                <div style={{ fontSize: "0.73rem", color: "var(--text-muted)", marginTop: "0.2rem" }}>
+                  {activePromptItem.usage}
+                </div>
+              </div>
+
+              <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexShrink: 0 }}>
                 <Button
                   type="button"
                   variant="outline"
                   size="xs"
                   pill
-                  onClick={() => resetAIPrompt(item.key)}
-                  title="恢复默认"
+                  disabled={!activePromptModified}
+                  onClick={async () => {
+                    const ok = await confirmAction({
+                      title: "恢复默认提示词",
+                      message: `确定将「${activePromptItem.shortLabel}」恢复为系统默认内容吗？`,
+                      confirmLabel: "恢复默认",
+                      destructive: true,
+                    });
+                    if (!ok) return;
+                    resetAIPrompt(activePromptItem.key);
+                    toast.info(`已恢复「${activePromptItem.shortLabel}」默认提示词`);
+                  }}
+                  title={activePromptModified ? "恢复为系统默认" : "当前已是默认内容"}
                 >
                   <RotateCcw size={12} />
                   <span>恢复默认</span>
                 </Button>
-              </div>
-
-              <div style={{ position: "relative", width: "100%" }}>
-                <DebouncedTextarea
-                  key={item.key}
-                  aria-label={item.title}
-                  rows={item.rows}
-                  value={aiPrompts?.[item.key] ?? item.defaultVal}
-                  onCommit={(value) => setAIPrompt(item.key, value)}
-                  placeholder={item.placeholder}
-                  style={{
-                    display: "block",
-                    padding: "0.55rem 0.75rem 2rem 0.75rem",
-                    backgroundColor: "var(--bg-card)",
-                    fontSize: "0.78rem",
-                    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-                    resize: "none",
-                  }}
-                />
-
                 <Button
-                  variant="ghost"
+                  type="button"
+                  variant="outline"
                   size="xs"
-                  onClick={() => setFullscreenPromptKey(item.key)}
+                  pill
+                  onClick={() => setFullscreenPromptKey(activePromptItem.key)}
                   title="全屏编辑"
-                  aria-label="全屏编辑"
-                  style={{
-                    position: "absolute",
-                    right: "14px",
-                    bottom: "8px",
-                    width: "26px",
-                    height: "26px",
-                    minWidth: "26px",
-                    padding: 0,
-                    borderRadius: "6px",
-                    border: "1px solid var(--border-subtle)",
-                    backgroundColor: "var(--bg-subtle)",
-                    color: "var(--text-muted)",
-                  }}
                 >
-                  <Maximize2 size={13} />
+                  <Maximize2 size={12} />
+                  <span>全屏编辑</span>
                 </Button>
               </div>
             </div>
-          ))}
+
+            <DebouncedTextarea
+              key={activePromptItem.key}
+              aria-label={activePromptItem.title}
+              rows={activePromptItem.rows}
+              value={activePromptText}
+              onCommit={(value) => setAIPrompt(activePromptItem.key, value)}
+              placeholder={activePromptItem.placeholder}
+              style={{
+                display: "block",
+                padding: "0.65rem 0.8rem",
+                backgroundColor: "var(--bg-card)",
+                fontSize: "0.78rem",
+                lineHeight: 1.55,
+                fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                resize: "vertical",
+              }}
+            />
+          </div>
         </div>
       </CollapsibleSection>
 

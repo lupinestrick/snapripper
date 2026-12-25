@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   AI_EVIDENCE_POLICY,
+  BUILTIN_PROMPT_PRESETS,
   DEFAULT_PROPORTION_ANALYSIS_PROMPT,
   DEFAULT_RULES_GENERATOR_PROMPT,
   DEFAULT_AI_ARCHITECT_PROMPT,
@@ -56,6 +57,23 @@ export async function runAiPromptPolicyTests() {
   for (const prompt of [DEFAULT_PROPORTION_ANALYSIS_PROMPT, DEFAULT_RULES_GENERATOR_PROMPT,
     DEFAULT_AI_ARCHITECT_PROMPT, DEFAULT_ARCHITECT_DIAGNOSIS_PROMPT, DEFAULT_ARCHITECT_REFINEMENT_PROMPT]) {
     assert.ok(prompt.includes(AI_EVIDENCE_POLICY), "所有默认提示词共享证据边界");
+  }
+  assert.equal(BUILTIN_PROMPT_PRESETS.length, 3, "内置扩展预设应包含 3 套互补策略");
+  for (const preset of BUILTIN_PROMPT_PRESETS) {
+    for (const [slot, prompt] of Object.entries(preset.prompts)) {
+      assert.ok(prompt.includes(AI_EVIDENCE_POLICY), `${preset.id}.${slot} 必须包含共享证据边界`);
+    }
+    const diagJsonMatch = preset.prompts.architectDiagnosisPrompt?.match(/```json\r?\n([\s\S]*?)\r?\n```/);
+    assert.ok(diagJsonMatch, `${preset.id} 诊断提示词必须包含完整的 JSON 示例块`);
+    const diagExample = JSON.parse(diagJsonMatch[1]);
+    assert.ok(Array.isArray(diagExample.questions) && diagExample.questions.length === 3, `${preset.id} 诊断示例须包含 Q1/Q2/Q3 多题`);
+    assert.ok(Array.isArray(diagExample.suggestedSkeleton) && diagExample.suggestedSkeleton.length > 0, `${preset.id} 诊断示例须包含 suggestedSkeleton`);
+    const rulesJsonMatch = preset.prompts.rulesGeneratorPrompt.match(/```json\r?\n([\s\S]*?)\r?\n```/);
+    assert.ok(rulesJsonMatch && Array.isArray(JSON.parse(rulesJsonMatch[1])), `${preset.id} 规则提示词必须包含合法 JSON 数组示例`);
+    const archJsonMatch = preset.prompts.architectPrompt?.match(/```json\r?\n([\s\S]*?)\r?\n```/);
+    assert.ok(archJsonMatch && Array.isArray(JSON.parse(archJsonMatch[1])), `${preset.id} 架构师提示词必须包含合法 JSON 数组示例`);
+    assert.ok(preset.prompts.architectRefinementPrompt?.includes("excludedTabIds"), `${preset.id} 微调提示词必须保护 excludedTabIds`);
+    assert.ok(preset.prompts.architectRefinementPrompt?.includes("matchDomains"), `${preset.id} 微调提示词必须保留既有分类元数据`);
   }
   assert.ok(DEFAULT_PROPORTION_ANALYSIS_PROMPT.includes("软偏好"));
   assert.ok(!DEFAULT_PROPORTION_ANALYSIS_PROMPT.includes("从「消费状态与整理动作」视角"));

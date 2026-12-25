@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { UnifiedTabs } from "@/components/ui/tabs";
 import { Input, Textarea } from "@/components/ui/input";
-import { PanelLoadBar } from "@/components/ui/PanelLoadBar";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   buildSnapshotDataBackupFilename,
   buildCurrentSnapshotDataBackup,
@@ -31,13 +31,13 @@ import {
 } from "@/services/snapshotDataBackup";
 import {
   ArrowLeft,
+  BarChart3,
   Check,
   ClipboardPaste,
   Copy,
   Download,
   FileCode,
   FileJson,
-  FileText,
   FolderArchive,
   GitCompare,
   Globe,
@@ -93,6 +93,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
     loadSnapshot,
     resetToInitialSnapshot,
     clearAllCache,
+    setIsOverviewHopupOpen,
   } = useSnapshotStore();
 
   const { uiSettings, setUISettings } = useConfigStore();
@@ -393,9 +394,29 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
   };
 
   const timeDisplayFormat = useConfigStore((s) => s.uiSettings?.timeDisplayFormat || "relative");
+  const lastDataBackupAt = uiSettings?.lastSnapshotDataBackupAt;
   const loadedTimeLabel = initialLoadedAt
     ? formatDisplayTime(initialLoadedAt, timeDisplayFormat, { timeOnly: true })
     : null;
+
+  const pastePreview = useMemo(() => {
+    const trimmed = pasteJsonText.trim();
+    if (!trimmed) return null;
+    try {
+      const parsed = JSON.parse(trimmed) as { panels?: Record<string, unknown>; tabs?: unknown[] };
+      if (!parsed || typeof parsed !== "object") {
+        return { ok: false as const, message: "JSON 根节点需为对象" };
+      }
+      const panelCount = parsed.panels && typeof parsed.panels === "object" ? Object.keys(parsed.panels).length : 0;
+      const tabCount = Array.isArray(parsed.tabs) ? parsed.tabs.length : 0;
+      return {
+        ok: true as const,
+        message: tabCount > 0 || panelCount > 0 ? `有效 JSON · ${panelCount} 面板 · ${tabCount} 标签` : "有效 JSON 对象",
+      };
+    } catch {
+      return { ok: false as const, message: "JSON 格式有误，请检查括号或逗号" };
+    }
+  }, [pasteJsonText]);
 
   const filteredComparePanels = useMemo(() => {
     const q = compareSearch.trim().toLowerCase();
@@ -417,18 +438,18 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
       <Dialog.Backdrop style={{ zIndex: 110 }} />
       <Dialog.Positioner data-dialog-layout="classic" style={{ zIndex: 120 }}>
         <Dialog.Content
+          className="sr-dialog-content"
           style={{
             width: "94vw",
             maxWidth: "880px",
+            height: "min(660px, 86vh)",
             maxHeight: "88vh",
             backgroundColor: "var(--bg-card)",
             border: "1px solid var(--border-card)",
-            borderRadius: "1rem",
             color: "var(--text-main)",
             display: "flex",
             flexDirection: "column",
             overflow: "hidden",
-            boxShadow: "0 20px 44px rgba(0, 0, 0, 0.45)",
           }}
         >
           <input
@@ -870,144 +891,140 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                           maxHeight: "140px",
                         }}
                       />
-                      <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.4rem" }}>
-                        <Button variant="ghost" size="xs" pill onClick={() => setPasteMode(false)}>
-                          取消
-                        </Button>
-                        <Button
-                          variant="solid"
-                          size="xs"
-                          pill
-                          onClick={() =>
-                            handleImportJson(
-                              pasteJsonText,
-                              `pasted-snapshot-${new Date().toISOString().slice(0, 10)}.json`
-                            )
-                          }
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
+                        <span
+                          style={{
+                            fontSize: "0.7rem",
+                            color: pastePreview
+                              ? pastePreview.ok
+                                ? "var(--success)"
+                                : "var(--danger)"
+                              : "var(--text-muted)",
+                          }}
                         >
-                          <Check size={12} />
-                          <span>载入粘贴内容</span>
-                        </Button>
+                          {pastePreview ? pastePreview.message : "等待粘贴内容"}
+                        </span>
+                        <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.4rem" }}>
+                          <Button variant="ghost" size="xs" pill onClick={() => setPasteMode(false)}>
+                            取消
+                          </Button>
+                          <Button
+                            variant="solid"
+                            size="xs"
+                            pill
+                            disabled={Boolean(pastePreview && !pastePreview.ok)}
+                            onClick={() =>
+                              handleImportJson(
+                                pasteJsonText,
+                                `pasted-snapshot-${new Date().toISOString().slice(0, 10)}.json`
+                              )
+                            }
+                          >
+                            <Check size={12} />
+                            <span>载入粘贴内容</span>
+                          </Button>
+                        </div>
                       </div>
                     </div>
                   )}
                 </div>
 
-                {/* Compact Snapshot Health Card */}
+                {/* Compact File Summary Strip (detailed stats live in OverviewHopup) */}
                 {rawSnapshot && (
                   <div
                     style={{
-                      padding: "0.75rem 0.9rem",
-                      borderRadius: "0.85rem",
+                      padding: "0.6rem 0.85rem",
+                      borderRadius: "0.75rem",
                       backgroundColor: "var(--bg-subtle)",
                       border: "1px solid var(--border-subtle)",
                       display: "flex",
-                      flexDirection: "column",
-                      gap: "0.55rem",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: "0.5rem",
+                      flexWrap: "wrap",
                     }}
                   >
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.4rem" }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.79rem", fontWeight: 600 }}>
-                        <FileText size={14} style={{ color: "var(--accent)" }} />
-                        <span>快照健康体检</span>
-                      </div>
-                      <span style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
-                        原 {formatBytes(rawFileSize)} · 当前 {formatBytes(health.estimatedJsonBytes)}
-                      </span>
+                    <div style={{ fontSize: "0.73rem", color: "var(--text-muted)", fontVariantNumeric: "tabular-nums" }}>
+                      原 <strong style={{ color: "var(--text-main)" }}>{formatBytes(rawFileSize)}</strong> → 当前{" "}
+                      <strong style={{ color: "var(--text-main)" }}>{formatBytes(health.estimatedJsonBytes)}</strong>
+                      {" · "}有效 <strong style={{ color: "var(--text-main)" }}>{health.effectiveTabs}</strong>
+                      {health.duplicateTabCount > 0 && (
+                        <>
+                          {" · "}重复{" "}
+                          <strong style={{ color: "var(--warning)" }}>{health.duplicateTabCount}</strong>
+                        </>
+                      )}
                     </div>
-
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "0.4rem" }}>
-                      <div
-                        style={{
-                          padding: "0.45rem 0.6rem",
-                          borderRadius: "0.5rem",
-                          backgroundColor: "var(--bg-card)",
-                          border: "1px solid var(--border-card)",
-                        }}
-                      >
-                        <div style={{ fontSize: "0.67rem", color: "var(--text-muted)" }}>有效 / 保护</div>
-                        <div style={{ fontSize: "0.86rem", fontWeight: 700, marginTop: "0.05rem" }}>
-                          {health.effectiveTabs}
-                          <span style={{ fontSize: "0.68rem", fontWeight: 400, color: "var(--text-muted)", marginLeft: "4px" }}>
-                            / {health.exemptPinnedCount + health.exemptInternalCount}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div
-                        style={{
-                          padding: "0.45rem 0.6rem",
-                          borderRadius: "0.5rem",
-                          backgroundColor: "var(--bg-card)",
-                          border: "1px solid var(--border-card)",
-                        }}
-                      >
-                        <div style={{ fontSize: "0.67rem", color: "var(--text-muted)" }}>重复 URL</div>
-                        <div
-                          style={{
-                            fontSize: "0.86rem",
-                            fontWeight: 700,
-                            marginTop: "0.05rem",
-                            color: health.duplicateTabCount > 0 ? "var(--accent-secondary, var(--warning))" : "var(--text-main)",
-                          }}
-                        >
-                          {health.duplicateTabCount} 个
-                        </div>
-                      </div>
-
-                      <div
-                        style={{
-                          padding: "0.45rem 0.6rem",
-                          borderRadius: "0.5rem",
-                          backgroundColor: "var(--bg-card)",
-                          border: "1px solid var(--border-card)",
-                        }}
-                      >
-                        <div style={{ fontSize: "0.67rem", color: "var(--text-muted)" }}>折叠分组 / 顶层根</div>
-                        <div style={{ fontSize: "0.86rem", fontWeight: 700, marginTop: "0.05rem" }}>
-                          {health.groupCount} 组 · {health.rootNodeCount} 根
-                        </div>
-                      </div>
-
-                      <div
-                        style={{
-                          padding: "0.45rem 0.6rem",
-                          borderRadius: "0.5rem",
-                          backgroundColor: "var(--bg-card)",
-                          border: "1px solid var(--border-card)",
-                        }}
-                      >
-                        <div style={{ fontSize: "0.67rem", color: "var(--text-muted)" }}>面板数</div>
-                        <div style={{ fontSize: "0.86rem", fontWeight: 700, marginTop: "0.05rem" }}>
-                          {health.panelCount} 面板
-                          {health.emptyPanelCount > 0 && (
-                            <span style={{ fontSize: "0.68rem", fontWeight: 400, color: "var(--text-muted)", marginLeft: "4px" }}>
-                              ({health.emptyPanelCount}空)
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Compact Panel Load Distribution */}
-                    {health.panelStats.length > 0 && (
-                      <div style={{ paddingTop: "0.25rem", borderTop: "1px solid var(--border-subtle)" }}>
-                        <div style={{ fontSize: "0.7rem", fontWeight: 600, color: "var(--text-muted)", marginBottom: "0.35rem" }}>
-                          面板负载分布
-                        </div>
-                        <PanelLoadBar
-                          compact
-                          panels={health.panelStats.map((p) => ({
-                            id: p.id,
-                            name: p.name,
-                            count: p.count,
-                            color: rawSnapshot.panels?.[p.id]?.color || rawSnapshot.sidebar?.panels?.[p.id]?.color,
-                          }))}
-                        />
-                      </div>
-                    )}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      pill
+                      onClick={() => {
+                        onClose();
+                        setIsOverviewHopupOpen(true);
+                      }}
+                      style={{ color: "var(--accent-text)", fontSize: "0.71rem", padding: "2px 8px", minHeight: "auto" }}
+                    >
+                      <BarChart3 size={12} />
+                      <span>查看多维分析</span>
+                    </Button>
                   </div>
                 )}
+
+                {/* Snapshot Data Package — full-fidelity restore file, kept apart from the Sidebery exports */}
+                <div
+                  style={{
+                    padding: "0.85rem 0.95rem",
+                    borderRadius: "0.85rem",
+                    backgroundColor: "var(--bg-card)",
+                    border: "1px solid var(--border-card)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "0.5rem",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.82rem", fontWeight: 600 }}>
+                      <FileArchive size={14} style={{ color: "var(--accent)" }} />
+                      <span>快照数据包</span>
+                    </div>
+                    <Badge variant="outline" style={{ fontSize: "0.66rem", color: "var(--danger)" }}>
+                      含浏览数据
+                    </Badge>
+                  </div>
+                  <div style={{ fontSize: "0.72rem", lineHeight: 1.55, color: "var(--text-muted)" }}>
+                    一次性备份当前快照的标签标题与网址、AI 标签、分类分析报告及全部聊天记录，可整包迁移到另一台设备并完整恢复。文件为未加密 JSON，请勿外传。
+                  </div>
+                  <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
+                    {lastDataBackupAt
+                      ? `上次备份：${formatDisplayTime(lastDataBackupAt, timeDisplayFormat)}`
+                      : "尚未备份数据包"}
+                  </div>
+                  <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+                    <Button
+                      type="button"
+                      variant="solid"
+                      size="xs"
+                      pill
+                      disabled={!rawSnapshot && !initialSnapshot}
+                      onClick={handleDownloadSnapshotData}
+                    >
+                      <Database size={12} />
+                      <span>导出数据包</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      pill
+                      onClick={() => snapshotDataFileInputRef.current?.click()}
+                    >
+                      <Upload size={12} />
+                      <span>导入数据包</span>
+                    </Button>
+                  </div>
+                </div>
 
                 {/* Compact Local Cache & Baseline Restore Card */}
                 {rawSnapshot && (
@@ -1067,56 +1084,6 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                     </div>
                   </div>
                 )}
-
-                {/* Snapshot Data Package — full-fidelity restore file, kept apart from the Sidebery exports */}
-                <div
-                  style={{
-                    padding: "0.8rem 0.95rem",
-                    borderRadius: "0.85rem",
-                    backgroundColor: "var(--bg-card)",
-                    border: "1px solid var(--border-card)",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.45rem",
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.82rem", fontWeight: 600 }}>
-                      <FileArchive size={14} style={{ color: "var(--accent)" }} />
-                      <span>快照数据包</span>
-                    </div>
-                    <Badge variant="outline" style={{ fontSize: "0.66rem", color: "var(--danger)" }}>
-                      含浏览数据
-                    </Badge>
-                  </div>
-                  <div style={{ fontSize: "0.72rem", lineHeight: 1.6, color: "var(--text-muted)" }}>
-                    一次性备份当前快照的标签标题与网址、AI 标签、分类分析报告及全部聊天记录，可整包迁移到另一台设备并完整恢复。
-                    文件为未加密的 JSON，请勿外传。
-                  </div>
-                  <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
-                    <Button
-                      type="button"
-                      variant="solid"
-                      size="xs"
-                      pill
-                      disabled={!rawSnapshot && !initialSnapshot}
-                      onClick={handleDownloadSnapshotData}
-                    >
-                      <Database size={12} />
-                      <span>导出数据包</span>
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      pill
-                      onClick={() => snapshotDataFileInputRef.current?.click()}
-                    >
-                      <Upload size={12} />
-                      <span>导入数据包</span>
-                    </Button>
-                  </div>
-                </div>
               </div>
 
               {/* RIGHT COLUMN: Filtered Multi-Format Export Studio */}
@@ -1198,60 +1165,55 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                       )}
                     </div>
 
-                    {/* Export Processing Toggles */}
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
-                      <Button
-                        variant={dedupOnExport ? "subtle" : "outline"}
-                        size="xs"
-                        pill
-                        aria-pressed={dedupOnExport}
-                        onClick={() => setDedupOnExport((prev) => !prev)}
-                        style={{ padding: "3px 9px", fontSize: "0.71rem", minHeight: "auto" }}
-                      >
-                        <Check size={11} style={{ opacity: dedupOnExport ? 1 : 0.3 }} />
-                        <span>
-                          导出前自动去重 URL
-                          {dedupOnExport && exportPreview.removedDuplicateCount > 0
-                            ? ` (-${exportPreview.removedDuplicateCount})`
-                            : ""}
-                        </span>
-                      </Button>
-
-                      <Button
-                        variant={compactJson ? "subtle" : "outline"}
-                        size="xs"
-                        pill
-                        aria-pressed={compactJson}
-                        onClick={() => setCompactJson((prev) => !prev)}
-                        style={{ padding: "3px 9px", fontSize: "0.71rem", minHeight: "auto" }}
-                      >
-                        <Check size={11} style={{ opacity: compactJson ? 1 : 0.3 }} />
-                        <span>JSON 紧凑压缩</span>
-                      </Button>
-
-                      <Button
-                        variant={resetSnapshotIdOnExport ? "subtle" : "outline"}
-                        size="xs"
-                        pill
-                        aria-pressed={resetSnapshotIdOnExport}
-                        onClick={() => setUISettings({ resetSnapshotIdOnExport: !resetSnapshotIdOnExport })}
-                        style={{ padding: "3px 9px", fontSize: "0.71rem", minHeight: "auto" }}
-                      >
-                        <Check size={11} style={{ opacity: resetSnapshotIdOnExport ? 1 : 0.3 }} />
-                        <span>重置快照 ID</span>
-                      </Button>
-
-                      <Button
-                        variant={resetSnapshotTimeOnExport ? "subtle" : "outline"}
-                        size="xs"
-                        pill
-                        aria-pressed={resetSnapshotTimeOnExport}
-                        onClick={() => setUISettings({ resetSnapshotTimeOnExport: !resetSnapshotTimeOnExport })}
-                        style={{ padding: "3px 9px", fontSize: "0.71rem", minHeight: "auto" }}
-                      >
-                        <Check size={11} style={{ opacity: resetSnapshotTimeOnExport ? 1 : 0.3 }} />
-                        <span>更新时间戳</span>
-                      </Button>
+                    {/* Export Processing Toggles (2x2 Checkbox Grid) */}
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.45rem" }}>
+                      {[
+                        {
+                          checked: dedupOnExport,
+                          onChange: setDedupOnExport,
+                          label:
+                            dedupOnExport && exportPreview.removedDuplicateCount > 0
+                              ? `自动去重 URL (-${exportPreview.removedDuplicateCount})`
+                              : "导出前自动去重 URL",
+                        },
+                        {
+                          checked: compactJson,
+                          onChange: setCompactJson,
+                          label: "JSON 紧凑压缩",
+                        },
+                        {
+                          checked: resetSnapshotIdOnExport,
+                          onChange: (next: boolean) => setUISettings({ resetSnapshotIdOnExport: next }),
+                          label: "重置快照 ID",
+                        },
+                        {
+                          checked: resetSnapshotTimeOnExport,
+                          onChange: (next: boolean) => setUISettings({ resetSnapshotTimeOnExport: next }),
+                          label: "更新时间戳",
+                        },
+                      ].map((opt) => (
+                        <div
+                          key={opt.label}
+                          style={{
+                            padding: "0.42rem 0.6rem",
+                            borderRadius: "0.55rem",
+                            border: `1px solid ${opt.checked ? "var(--accent-solid)" : "var(--border-subtle)"}`,
+                            backgroundColor: opt.checked ? "var(--accent-subtle)" : "var(--bg-card)",
+                            transition: "border-color 140ms ease, background-color 140ms ease",
+                          }}
+                        >
+                          <Checkbox
+                            size="sm"
+                            checked={opt.checked}
+                            onChange={opt.onChange}
+                            label={
+                              <span style={{ fontSize: "0.72rem", fontWeight: opt.checked ? 600 : 400, color: opt.checked ? "var(--accent-text)" : "var(--text-main)" }}>
+                                {opt.label}
+                              </span>
+                            }
+                          />
+                        </div>
+                      ))}
                     </div>
 
                     {/* Filename Input */}

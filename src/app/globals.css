@@ -2225,6 +2225,48 @@ input, button, select, textarea {
 
 .sr-sidebar-sublist-in {
   animation: sr-sublist-in var(--motion-dur-panel) var(--motion-ease-out);
+  scrollbar-gutter: stable;
+  overscroll-behavior-y: contain;
+}
+
+@media (forced-colors: none) {
+  @supports selector(::-webkit-scrollbar) {
+    .sr-sidebar-sublist-in::-webkit-scrollbar {
+      width: 6px;
+      background: transparent;
+    }
+    .sr-sidebar-sublist-in::-webkit-scrollbar-track,
+    .sr-sidebar-sublist-in::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    .sr-sidebar-sublist-in::-webkit-scrollbar-thumb {
+      background: transparent;
+      border: 1.5px solid transparent;
+      border-radius: 9999px;
+      background-clip: content-box;
+    }
+    .sr-sidebar-sublist-in:hover::-webkit-scrollbar-thumb,
+    .sr-sidebar-sublist-in:focus-within::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border: 1.5px solid transparent;
+      background-clip: content-box;
+    }
+    .sr-sidebar-sublist-in::-webkit-scrollbar-thumb:hover {
+      background: var(--scrollbar-hover);
+      border: 1.5px solid transparent;
+      background-clip: content-box;
+    }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    .sr-sidebar-sublist-in {
+      scrollbar-width: thin;
+      scrollbar-color: transparent transparent;
+    }
+    .sr-sidebar-sublist-in:hover,
+    .sr-sidebar-sublist-in:focus-within {
+      scrollbar-color: var(--scrollbar-thumb) transparent;
+    }
+  }
 }
 
 .sr-sidebar-subitem {

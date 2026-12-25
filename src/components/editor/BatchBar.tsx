@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Trash2, Pin, PinOff, FolderInput, FolderPlus, Tag, Loader2, X, BookmarkPlus } from "lucide-react";
+import { Trash2, Pin, PinOff, FolderInput, FolderPlus, Tag, Loader2, X, BookmarkPlus, MoreHorizontal, ChevronDown } from "lucide-react";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore, DEFAULT_AI_TAGGING_CONFIG } from "@/store/useConfigStore";
 import { flattenTabTree } from "@/services/snapshotParser";
@@ -40,20 +40,47 @@ export function BatchBar() {
 
   const [groupOpen, setGroupOpen] = useState(false);
   const [groupTitle, setGroupTitle] = useState("新建分组");
+  const barRef = React.useRef<HTMLDivElement | null>(null);
+  const [isCompact, setIsCompact] = useState(false);
   const isTagging = aiTaggingTask.isRunning;
 
   const panels = rawSnapshot?.panels ? (Object.values(rawSnapshot.panels) as any[]) : [];
   const taggingCfg = aiTaggingConfig || DEFAULT_AI_TAGGING_CONFIG;
 
+  React.useEffect(() => {
+    const parent = barRef.current?.parentElement;
+    if (!parent || typeof ResizeObserver === "undefined") return;
+    const threshold = taggingCfg.enabled ? 600 : 520;
+    const update = () => {
+      setIsCompact(parent.clientWidth > 0 && parent.clientWidth < threshold);
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(parent);
+    return () => ro.disconnect();
+  }, [taggingCfg.enabled, selectedIds.size]);
+
   // Only tabs that still exist in the current tree are actionable, so stale or
   // hidden selection ids never drive batch actions or the selection count.
-  const validSelectedIds = React.useMemo(() => {
+  const { validSelectedIds, validSelectedTabs, pinState } = React.useMemo(() => {
     const ids = new Set<string>();
+    const tabs = [];
+    let pinnedCount = 0;
     for (const t of flattenTabTree(rootNodes)) {
       const id = String(t.id);
-      if (selectedIds.has(id)) ids.add(id);
+      if (selectedIds.has(id)) {
+        ids.add(id);
+        tabs.push(t);
+        if (t.pinned) pinnedCount++;
+      }
     }
-    return ids;
+    const state: "all-pinned" | "none-pinned" | "mixed" =
+      tabs.length > 0 && pinnedCount === tabs.length
+        ? "all-pinned"
+        : pinnedCount === 0
+          ? "none-pinned"
+          : "mixed";
+    return { validSelectedIds: ids, validSelectedTabs: tabs, pinState: state };
   }, [rootNodes, selectedIds]);
 
   const handleConfirmGroup = () => {
@@ -83,9 +110,7 @@ export function BatchBar() {
 
   const handleTagSelected = async () => {
     if (isTagging || !rawSnapshot) return;
-    const allTabs = flattenTabTree(rootNodes);
-    const targetTabs = allTabs.filter((t) => validSelectedIds.has(String(t.id)));
-    if (targetTabs.length === 0) return;
+    if (validSelectedTabs.length === 0) return;
 
     const limitCheck = checkAICallLimits(aiCallSettings, aiUsageStats);
     if (!limitCheck.ok) {
@@ -95,7 +120,7 @@ export function BatchBar() {
 
     try {
       const result = await startGlobalAiTagging({
-        tabs: targetTabs,
+        tabs: validSelectedTabs,
         aiConfig: { ...aiConfig, callSettings: aiCallSettings },
         taggingConfig: taggingCfg,
         incremental: false,
@@ -116,10 +141,17 @@ export function BatchBar() {
     }
   };
 
+  const handleSaveAsRule = () => {
+    const draft = buildDraftRuleFromTabs(validSelectedTabs);
+    setPendingDraftRule(draft);
+    setActivePage("rules");
+  };
+
   if (validSelectedIds.size === 0) return null;
 
   return (
     <div
+      ref={barRef}
       className="sr-float-bar-in"
       role="toolbar"
       aria-label="批量操作"
@@ -129,57 +161,96 @@ export function BatchBar() {
         left: "50%",
         transform: "translateX(-50%)",
         maxWidth: "calc(100% - 1.5rem)",
-        backgroundColor: "var(--bg-surface)",
-        border: "1px solid var(--border-card)",
-        boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.3)",
-        borderRadius: "1rem",
-        padding: "0.35rem 0.85rem",
+        backgroundColor: "color-mix(in srgb, var(--bg-surface) 92%, transparent)",
+        backdropFilter: "blur(12px)",
+        border: "1px solid var(--border-subtle)",
+        boxShadow: "0 12px 28px -8px color-mix(in srgb, var(--text-main) 18%, transparent), 0 0 0 1px color-mix(in srgb, var(--text-main) 4%, transparent)",
+        borderRadius: "9999px",
+        padding: "0.3rem 0.5rem 0.3rem 0.85rem",
         display: "flex",
-        flexWrap: "wrap",
+        flexWrap: "nowrap",
         alignItems: "center",
-        justifyContent: "center",
-        gap: "0.4rem",
+        gap: "0.15rem",
+        overflowX: "auto",
+        scrollbarWidth: "none",
         zIndex: 50,
       }}
     >
-      <div style={{ fontSize: "0.76rem", fontWeight: 600, color: "var(--accent)", padding: "0 0.25rem" }}>
-         {validSelectedIds.size}
+      <div
+        style={{
+          fontSize: "0.75rem",
+          fontWeight: 600,
+          color: "var(--accent-text)",
+          fontVariantNumeric: "tabular-nums",
+          whiteSpace: "nowrap",
+          paddingRight: "0.4rem",
+          flexShrink: 0,
+        }}
+      >
+        已选 {validSelectedIds.size}
       </div>
 
-      <div style={{ height: "1rem", width: "1px", backgroundColor: "var(--border-subtle)" }} />
+      <div style={{ height: "0.95rem", width: "1px", backgroundColor: "var(--border-subtle)", margin: "0 0.2rem", flexShrink: 0 }} />
 
       <Button
+        variant="ghost"
         size="xs"
         pill
         onClick={handleDeleteSelected}
-        style={{
-          backgroundColor: "var(--danger-subtle)",
-          color: "var(--danger)",
-          borderColor: "var(--danger-border)",
-        }}
+        style={{ color: "var(--danger)", flexShrink: 0 }}
       >
-        <Trash2 size={12} aria-hidden="true" />
+        <Trash2 size={13} aria-hidden="true" />
         <span>删除</span>
       </Button>
 
-      <Button
-        size="xs"
-        pill
-        onClick={() => markSelectedPinned(true)}
-        style={{
-          backgroundColor: "var(--warning-subtle)",
-          color: "var(--warning)",
-          borderColor: "var(--warning-border)",
-        }}
-      >
-        <Pin size={12} aria-hidden="true" />
-        <span>固定</span>
-      </Button>
-
-      <Button size="xs" pill onClick={() => markSelectedPinned(false)}>
-        <PinOff size={12} aria-hidden="true" />
-        <span>解固</span>
-      </Button>
+      {pinState === "mixed" ? (
+        <Menu.Root
+          positioning={{ placement: "top", gutter: 8 }}
+          onSelect={({ value }) => markSelectedPinned(value === "pin")}
+        >
+          <Menu.Trigger asChild>
+            <Button variant="ghost" size="xs" pill style={{ color: "var(--warning)", flexShrink: 0 }}>
+              <Pin size={13} aria-hidden="true" />
+              <span>固定</span>
+              <ChevronDown size={11} aria-hidden="true" style={{ opacity: 0.7 }} />
+            </Button>
+          </Menu.Trigger>
+          <Menu.Positioner>
+            <Menu.Content>
+              <Menu.Item value="pin">
+                <Pin size={13} aria-hidden="true" />
+                <span>固定所选</span>
+              </Menu.Item>
+              <Menu.Item value="unpin">
+                <PinOff size={13} aria-hidden="true" />
+                <span>取消固定所选</span>
+              </Menu.Item>
+            </Menu.Content>
+          </Menu.Positioner>
+        </Menu.Root>
+      ) : pinState === "all-pinned" ? (
+        <Button
+          variant="ghost"
+          size="xs"
+          pill
+          onClick={() => markSelectedPinned(false)}
+          style={{ color: "var(--text-main)", flexShrink: 0 }}
+        >
+          <PinOff size={13} aria-hidden="true" />
+          <span>解固</span>
+        </Button>
+      ) : (
+        <Button
+          variant="ghost"
+          size="xs"
+          pill
+          onClick={() => markSelectedPinned(true)}
+          style={{ color: "var(--warning)", flexShrink: 0 }}
+        >
+          <Pin size={13} aria-hidden="true" />
+          <span>固定</span>
+        </Button>
+      )}
 
       {panels.length > 0 && (
         <Menu.Root
@@ -187,8 +258,8 @@ export function BatchBar() {
           onSelect={({ value }) => moveSelectedToPanel(value)}
         >
           <Menu.Trigger asChild>
-            <Button size="xs" pill style={{ color: "var(--accent)" }}>
-              <FolderInput size={12} aria-hidden="true" />
+            <Button variant="ghost" size="xs" pill style={{ color: "var(--text-main)", flexShrink: 0 }}>
+              <FolderInput size={13} aria-hidden="true" />
               <span>移至</span>
             </Button>
           </Menu.Trigger>
@@ -210,9 +281,9 @@ export function BatchBar() {
         positioning={{ placement: "top", gutter: 8 }}
       >
         <Popover.Trigger asChild>
-          <Button size="xs" pill>
-            <FolderPlus size={12} aria-hidden="true" />
-            <span>建为分组</span>
+          <Button variant="ghost" size="xs" pill style={{ color: "var(--text-main)", flexShrink: 0 }}>
+            <FolderPlus size={13} aria-hidden="true" />
+            <span>建组</span>
           </Button>
         </Popover.Trigger>
         <Popover.Positioner>
@@ -249,34 +320,90 @@ export function BatchBar() {
         </Popover.Positioner>
       </Popover.Root>
 
-      {taggingCfg.enabled && (
-        <Button
-          size="xs"
-          pill
-          disabled={isTagging}
-          onClick={handleTagSelected}
-          style={{ color: "var(--accent)" }}
+      {!isCompact ? (
+        <>
+          <div style={{ height: "0.95rem", width: "1px", backgroundColor: "var(--border-subtle)", margin: "0 0.15rem", flexShrink: 0 }} />
+          {taggingCfg.enabled && (
+            <Button
+              variant="ghost"
+              size="xs"
+              pill
+              disabled={isTagging}
+              onClick={handleTagSelected}
+              style={{ color: "var(--accent-text)", flexShrink: 0 }}
+            >
+              {isTagging ? (
+                <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Tag size={13} aria-hidden="true" />
+              )}
+              <span>{isTagging ? "打标中…" : "AI 打标"}</span>
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="xs"
+            pill
+            onClick={handleSaveAsRule}
+            title="从当前选中标签页提炼并创建规则"
+            style={{ color: "var(--text-main)", flexShrink: 0 }}
+          >
+            <BookmarkPlus size={13} aria-hidden="true" />
+            <span>存为规则</span>
+          </Button>
+        </>
+      ) : (
+        <Menu.Root
+          positioning={{ placement: "top-end", gutter: 8 }}
+          onSelect={({ value }) => {
+            if (value === "tag") void handleTagSelected();
+            if (value === "rule") handleSaveAsRule();
+          }}
         >
-          {isTagging ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Tag size={12} aria-hidden="true" />}
-          <span>{isTagging ? "打标中…" : "AI 打标"}</span>
-        </Button>
+          <Menu.Trigger asChild>
+            <Button
+              variant="ghost"
+              size="xs"
+              pill
+              aria-label="更多操作"
+              title={isTagging ? "AI 打标进行中…" : "更多操作"}
+              style={{
+                width: "26px",
+                height: "26px",
+                padding: 0,
+                color: isTagging ? "var(--accent-text)" : "var(--text-muted)",
+                flexShrink: 0,
+              }}
+            >
+              {isTagging ? (
+                <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <MoreHorizontal size={14} aria-hidden="true" />
+              )}
+            </Button>
+          </Menu.Trigger>
+          <Menu.Positioner>
+            <Menu.Content>
+              {taggingCfg.enabled && (
+                <Menu.Item value="tag" disabled={isTagging}>
+                  {isTagging ? (
+                    <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Tag size={13} aria-hidden="true" />
+                  )}
+                  <span>{isTagging ? "AI 打标中…" : "AI 打标"}</span>
+                </Menu.Item>
+              )}
+              <Menu.Item value="rule">
+                <BookmarkPlus size={13} aria-hidden="true" />
+                <span>存为规则</span>
+              </Menu.Item>
+            </Menu.Content>
+          </Menu.Positioner>
+        </Menu.Root>
       )}
 
-      <Button
-        size="xs"
-        pill
-        onClick={() => {
-          const allTabs = flattenTabTree(rootNodes);
-          const picked = allTabs.filter((t) => validSelectedIds.has(String(t.id)));
-          const draft = buildDraftRuleFromTabs(picked);
-          setPendingDraftRule(draft);
-          setActivePage("rules");
-        }}
-        title="从当前选中标签页提炼并创建规则"
-      >
-        <BookmarkPlus size={12} aria-hidden="true" />
-        <span>存为规则</span>
-      </Button>
+      <div style={{ height: "0.95rem", width: "1px", backgroundColor: "var(--border-subtle)", margin: "0 0.2rem", flexShrink: 0 }} />
 
       <Tooltip content="取消选择">
         <Button
@@ -285,8 +412,7 @@ export function BatchBar() {
           pill
           onClick={clearSelection}
           aria-label="取消选择"
-          title="取消选择"
-          style={{ width: "24px", height: "24px", padding: 0, color: "var(--text-muted)" }}
+          style={{ width: "26px", height: "26px", padding: 0, color: "var(--text-muted)", flexShrink: 0 }}
         >
           <X size={13} aria-hidden="true" />
         </Button>

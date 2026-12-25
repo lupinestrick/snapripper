@@ -61,17 +61,25 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
   const [activeTab, setActiveTab] = useState<OverviewTab>("overview");
   const [heavyAnalytics, setHeavyAnalytics] = useState<OverviewHeavyAnalytics | null>(null);
   const [heavyPending, setHeavyPending] = useState(false);
+  const [selectedClusterId, setSelectedClusterId] = useState<string | null>(null);
 
   const allTabs = useMemo(
     () => (isOpen && rawSnapshot ? flattenTabTree(rootNodes) : []),
     [isOpen, rawSnapshot, rootNodes]
   );
 
+  const tabById = useMemo(() => {
+    const map = new Map<string, (typeof allTabs)[number]>();
+    for (const t of allTabs) map.set(String(t.id), t);
+    return map;
+  }, [allTabs]);
+
   // PFM(19): 聚类、规则预演与基线 diff 可能很重，延后到首帧之后并缓存结果，避免打开弹窗阻塞主线程
   useEffect(() => {
     if (!isOpen || !rawSnapshot) {
       setHeavyAnalytics(null);
       setHeavyPending(false);
+      setSelectedClusterId(null);
       return;
     }
     let cancelled = false;
@@ -83,7 +91,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
         initialSnapshot,
         activeWindowId,
         rootNodes,
-        tabs: flattenTabTree(rootNodes),
+        tabs: allTabs,
         rules,
         exemptPinned,
         exemptInternalPages,
@@ -98,7 +106,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [isOpen, rawSnapshot, initialSnapshot, activeWindowId, rootNodes, rules, exemptPinned, exemptInternalPages]);
+  }, [isOpen, rawSnapshot, initialSnapshot, activeWindowId, rootNodes, allTabs, rules, exemptPinned, exemptInternalPages]);
 
   const lightAnalytics = useMemo(() => {
     if (!isOpen || !rawSnapshot) return null;
@@ -230,22 +238,21 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
   const analytics = useMemo(() => {
     if (!lightAnalytics) return null;
     const heavy = heavyAnalytics ?? EMPTY_OVERVIEW_HEAVY;
-    const dupRatio =
-      lightAnalytics.totalTabs > 0 ? lightAnalytics.duplicateTabCount / lightAnalytics.totalTabs : 0;
-    const unmatchedRatio =
-      heavy.ruleEligibleCount > 0 ? heavy.unmatchedRuleCount / heavy.ruleEligibleCount : 0;
-    const healthScore = Math.max(
-      25,
-      Math.round(
-        100 - dupRatio * 35 - unmatchedRatio * 25 - Math.min(15, lightAnalytics.emptyPanels.length * 3)
-      )
-    );
     return {
       ...lightAnalytics,
       ...heavy,
-      healthScore,
     };
   }, [lightAnalytics, heavyAnalytics]);
+
+  const selectedCluster = useMemo(
+    () =>
+      selectedClusterId && analytics
+        ? analytics.clusterReport.clusters.find((c) => c.id === selectedClusterId) || null
+        : null,
+    [selectedClusterId, analytics]
+  );
+
+  const maxDomainCount = analytics?.topDomains[0]?.count || 1;
 
   if (!isOpen) return null;
 
@@ -327,6 +334,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
           style={{
             maxWidth: "760px",
             width: "94vw",
+            height: "min(640px, 84vh)",
             maxHeight: "86vh",
             backgroundColor: "var(--bg-card)",
             border: "1px solid var(--border-card)",
@@ -377,7 +385,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
             size="sm"
             listStyle={{ padding: "0 1.2rem" }}
             items={[
-              { value: "overview", label: "概览与健康", icon: <Layers size={13} /> },
+              { value: "overview", label: "概览", icon: <Layers size={13} /> },
               { value: "domains", label: "域名与容器", icon: <Globe size={13} /> },
               { value: "rules_clusters", label: "规则与聚类", icon: <SlidersHorizontal size={13} /> },
             ]}
@@ -410,7 +418,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                   >
                     <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>可整理 / 总标签</div>
                     <div style={{ fontSize: "1.15rem", fontWeight: 700, marginTop: "0.15rem" }}>
-                      {analytics.clusterReport.nonExemptCount}{" "}
+                      {heavyPending && !heavyAnalytics ? "—" : analytics.clusterReport.nonExemptCount}{" "}
                       <span style={{ fontSize: "0.75rem", fontWeight: 500, color: "var(--text-muted)" }}>
                         / {analytics.totalTabs}
                       </span>
@@ -484,7 +492,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                   </div>
                 </div>
 
-                {/* Health Diagnosis & Baseline Progress */}
+                {/* Baseline Progress & Quick Actions */}
                 <div
                   style={{
                     padding: "0.75rem 0.9rem",
@@ -498,32 +506,46 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                 >
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
-                      <Activity size={14} style={{ color: analytics.healthScore >= 80 ? "var(--success)" : analytics.healthScore >= 60 ? "var(--warning)" : "var(--danger)" }} />
+                      <Activity size={14} style={{ color: "var(--accent)" }} />
                       <span style={{ fontSize: "0.79rem", fontWeight: 600 }}>
-                        快照健康度：{analytics.healthScore} 分
+                        {heavyPending && !heavyAnalytics
+                          ? "正在对比初始快照…"
+                          : analytics.baselineDiff.hasChanges
+                            ? `较初始快照：已移除 ${analytics.baselineDiff.removedCount} · 迁移 ${analytics.baselineDiff.movedInCount} · 新建分组 ${analytics.baselineDiff.newGroupsCount}`
+                            : "当前与初始快照一致"}
                       </span>
                     </div>
-                    <span style={{ fontSize: "0.71rem", color: "var(--text-muted)" }}>
-                      {analytics.baselineDiff.hasChanges
-                        ? `较初始快照：已移除 ${analytics.baselineDiff.removedCount} · 迁移 ${analytics.baselineDiff.movedInCount} · 新建分组 ${analytics.baselineDiff.newGroupsCount}`
-                        : "当前与初始快照一致"}
-                    </span>
                   </div>
 
                   <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
                     {analytics.duplicateTabCount > 0 && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        pill
-                        onClick={() => jumpToWorkbench({ onlyDup: true })}
-                      >
-                        <CopyCheck size={12} />
-                        <span>筛选重复项 ({analytics.duplicateTabCount})</span>
-                      </Button>
+                      <>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          pill
+                          onClick={() => jumpToWorkbench({ onlyDup: true })}
+                        >
+                          <CopyCheck size={12} />
+                          <span>筛选重复项 ({analytics.duplicateTabCount})</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          pill
+                          onClick={() => {
+                            setActivePage("process");
+                            onClose();
+                          }}
+                        >
+                          <span>去重清理</span>
+                          <ArrowRight size={12} />
+                        </Button>
+                      </>
                     )}
-                    {analytics.unmatchedRuleCount > 0 && (
+                    {!heavyPending && analytics.unmatchedRuleCount > 0 && (
                       <Button
                         type="button"
                         variant="outline"
@@ -589,36 +611,54 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                     <div style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>暂无有效域名数据</div>
                   ) : (
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "0.4rem" }}>
-                      {analytics.topDomains.map((d) => (
-                        <Button
-                          key={d.domain}
-                          variant="outline"
-                          size="xs"
-                          onClick={() => jumpToWorkbench({ query: d.domain })}
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: "0.5rem",
-                            padding: "0.45rem 0.65rem",
-                            minHeight: "auto",
-                            borderRadius: "0.55rem",
-                            border: "1px solid var(--border-subtle)",
-                            backgroundColor: "var(--bg-surface)",
-                            color: "var(--text-main)",
-                            fontSize: "0.75rem",
-                            textAlign: "left",
-                            width: "100%",
-                          }}
-                        >
-                          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 500 }}>
-                            {d.domain}
-                          </span>
-                          <span style={{ color: "var(--accent-text)", fontWeight: 600, flexShrink: 0 }}>
-                            {d.count} <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>({d.pct}%)</span>
-                          </span>
-                        </Button>
-                      ))}
+                      {analytics.topDomains.map((d) => {
+                        const relWidth = Math.max(4, Math.round((d.count / maxDomainCount) * 100));
+                        return (
+                          <Button
+                            key={d.domain}
+                            variant="outline"
+                            size="xs"
+                            onClick={() => jumpToWorkbench({ query: d.domain })}
+                            style={{
+                              position: "relative",
+                              overflow: "hidden",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: "0.5rem",
+                              padding: "0.48rem 0.65rem",
+                              minHeight: "auto",
+                              borderRadius: "0.55rem",
+                              border: "1px solid var(--border-subtle)",
+                              backgroundColor: "var(--bg-surface)",
+                              color: "var(--text-main)",
+                              fontSize: "0.75rem",
+                              textAlign: "left",
+                              width: "100%",
+                            }}
+                          >
+                            <span
+                              aria-hidden="true"
+                              style={{
+                                position: "absolute",
+                                left: 0,
+                                bottom: 0,
+                                height: "2px",
+                                width: `${relWidth}%`,
+                                backgroundColor: "var(--accent)",
+                                opacity: 0.65,
+                                pointerEvents: "none",
+                              }}
+                            />
+                            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 500 }}>
+                              {d.domain}
+                            </span>
+                            <span style={{ color: "var(--accent-text)", fontWeight: 600, flexShrink: 0 }}>
+                              {d.count} <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>({d.pct}%)</span>
+                            </span>
+                          </Button>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -839,10 +879,14 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
                     <div>
                       <div style={{ fontSize: "0.8rem", fontWeight: 600 }}>
-                        规则引擎实时覆盖率：{analytics.ruleCoveragePct}%
+                        {heavyPending && !heavyAnalytics
+                          ? "规则引擎实时覆盖率：计算中…"
+                          : `规则引擎实时覆盖率：${analytics.ruleCoveragePct}%`}
                       </div>
                       <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "0.1rem" }}>
-                        {analytics.ruleMatchedTotal} / {analytics.ruleEligibleCount} 可整理标签已被现有 {rules.length} 条规则命中
+                        {heavyPending && !heavyAnalytics
+                          ? `正在对现有 ${rules.length} 条规则执行预演匹配…`
+                          : `${analytics.ruleMatchedTotal} / ${analytics.ruleEligibleCount} 可整理标签已被现有 ${rules.length} 条规则命中`}
                       </div>
                     </div>
                     <Button
@@ -859,25 +903,27 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                     </Button>
                   </div>
 
-                  <PanelLoadBar
-                    panels={[
-                      ...analytics.ruleHits.map(rule => ({
-                        id: rule.id,
-                        name: rule.name,
-                        count: rule.hits,
-                        color: rule.color,
-                        detail: rule.shadowed > 0 ? `被前置规则遮蔽 ${rule.shadowed} 项（不重复计入占比）` : undefined,
-                      })),
-                      { id: "__unmatched__", name: "未命中", count: analytics.unmatchedRuleCount, color: "var(--border-card)" },
-                    ]}
-                    onSelect={(id) => {
-                      if (id === "__unmatched__") {
-                        jumpToWorkbench({ onlyUnmatched: true });
-                      } else {
-                        jumpToWorkbench({ ruleId: id });
-                      }
-                    }}
-                  />
+                  {!(heavyPending && !heavyAnalytics) && (
+                    <PanelLoadBar
+                      panels={[
+                        ...analytics.ruleHits.map(rule => ({
+                          id: rule.id,
+                          name: rule.name,
+                          count: rule.hits,
+                          color: rule.color,
+                          detail: rule.shadowed > 0 ? `被前置规则遮蔽 ${rule.shadowed} 项（不重复计入占比）` : undefined,
+                        })),
+                        { id: "__unmatched__", name: "未命中", count: analytics.unmatchedRuleCount, color: "var(--border-card)" },
+                      ]}
+                      onSelect={(id) => {
+                        if (id === "__unmatched__") {
+                          jumpToWorkbench({ onlyUnmatched: true });
+                        } else {
+                          jumpToWorkbench({ ruleId: id });
+                        }
+                      }}
+                    />
+                  )}
                 </div>
 
                 {/* AI Tab Tagging Distribution */}
@@ -948,10 +994,14 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
                     <div>
                       <div style={{ fontSize: "0.8rem", fontWeight: 600 }}>
-                        本地微簇聚类：{analytics.clusterReport.clusters.length} 簇
+                        {heavyPending && !heavyAnalytics
+                          ? "本地微簇聚类：计算中…"
+                          : `本地微簇聚类：${analytics.clusterReport.clusters.length} 簇`}
                       </div>
                       <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "0.1rem" }}>
-                        压缩率 {analytics.clusterReport.compressionRatio}% · 100% 覆盖非豁免标签
+                        {heavyPending && !heavyAnalytics
+                          ? "正在聚合域名与标题特征…"
+                          : `压缩率 ${analytics.clusterReport.compressionRatio}% · 100% 覆盖非豁免标签 · 点击微簇展开明细`}
                       </div>
                     </div>
                     <Button
@@ -968,22 +1018,103 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                     </Button>
                   </div>
 
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
-                    {analytics.clusterReport.clusters.slice(0, 12).map((c) => (
-                      <span
-                        key={c.id}
-                        style={{
-                          fontSize: "0.71rem",
-                          padding: "3px 8px",
-                          borderRadius: "9999px",
-                          backgroundColor: "var(--bg-card)",
-                          border: "1px solid var(--border-subtle)",
-                        }}
-                      >
-                        {c.labelHint} <span style={{ color: "var(--accent-text)", fontWeight: 600 }}>({c.tabCount})</span>
-                      </span>
-                    ))}
-                  </div>
+                  {!(heavyPending && !heavyAnalytics) && (
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                      {analytics.clusterReport.clusters.slice(0, 16).map((c) => {
+                        const isSelected = selectedClusterId === c.id;
+                        return (
+                          <Button
+                            key={c.id}
+                            variant={isSelected ? "subtle" : "outline"}
+                            size="xs"
+                            pill
+                            aria-pressed={isSelected}
+                            onClick={() => setSelectedClusterId(isSelected ? null : c.id)}
+                            style={{
+                              fontSize: "0.71rem",
+                              padding: "0.22rem 0.62rem",
+                              minHeight: "auto",
+                              backgroundColor: isSelected ? "var(--accent-subtle)" : "var(--bg-card)",
+                              borderColor: isSelected ? "var(--accent-solid)" : "var(--border-subtle)",
+                              color: isSelected ? "var(--accent-text)" : "var(--text-main)",
+                            }}
+                          >
+                            {c.labelHint} <span style={{ color: "var(--accent-text)", fontWeight: 600 }}>({c.tabCount})</span>
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {selectedCluster && (
+                    <div
+                      style={{
+                        marginTop: "0.15rem",
+                        padding: "0.65rem 0.75rem",
+                        borderRadius: "0.55rem",
+                        backgroundColor: "var(--bg-card)",
+                        border: "1px solid var(--accent-border)",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "0.4rem",
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
+                        <div style={{ fontSize: "0.76rem", fontWeight: 600 }}>
+                          {selectedCluster.labelHint}{" "}
+                          <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>
+                            · {selectedCluster.tabCount} 个标签
+                          </span>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          pill
+                          onClick={() => setSelectedClusterId(null)}
+                          aria-label="收起微簇明细"
+                          style={{ padding: "2px" }}
+                        >
+                          <X size={13} />
+                        </Button>
+                      </div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem", maxHeight: "180px", overflowY: "auto" }}>
+                        {selectedCluster.tabIds.slice(0, 20).map((tabId) => {
+                          const tab = tabById.get(String(tabId));
+                          if (!tab) return null;
+                          const domain = extractDomain(tab.url);
+                          return (
+                            <button
+                              key={tabId}
+                              type="button"
+                              onClick={() => jumpToWorkbench({ panelId: tab.panelId || "main", query: domain || tab.title })}
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                gap: "0.6rem",
+                                padding: "0.3rem 0.45rem",
+                                borderRadius: "0.4rem",
+                                border: "none",
+                                background: "transparent",
+                                color: "var(--text-main)",
+                                fontSize: "0.73rem",
+                                textAlign: "left",
+                                cursor: "pointer",
+                              }}
+                              title="点击前往工作台筛选定位"
+                            >
+                              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>
+                                {tab.title || "无标题"}
+                              </span>
+                              <span style={{ color: "var(--text-muted)", fontSize: "0.69rem", flexShrink: 0 }}>
+                                {domain}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </>
             )}

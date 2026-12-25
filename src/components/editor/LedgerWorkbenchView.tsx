@@ -97,7 +97,54 @@ export function LedgerWorkbenchView({ data, openFilter, openSettings }: VariantP
   const urlDisplay = uiSettings.workbenchUrlDisplay || "domain";
   const rowActions = uiSettings.workbenchRowActionsMode || "dynamic";
   const dimExempt = uiSettings.workbenchDimExempt ?? false;
+  const showIndentGuides = uiSettings.workbenchShowIndentGuides ?? true;
   const flash = uiSettings.showChangedRowHighlight ?? true;
+
+  const tabsRef = React.useRef<HTMLDivElement | null>(null);
+  const [tabIndicator, setTabIndicator] = React.useState<{ left: number; width: number; ready: boolean }>({
+    left: 0,
+    width: 0,
+    ready: false,
+  });
+
+  const updateTabIndicator = React.useCallback(() => {
+    const container = tabsRef.current;
+    if (!container) return;
+    const activeEl = container.querySelector<HTMLElement>('.wb-l-tab[data-active="true"]');
+    if (!activeEl) {
+      setTabIndicator((prev) => (prev.ready ? { ...prev, ready: false } : prev));
+      return;
+    }
+    const left = activeEl.offsetLeft;
+    const width = activeEl.offsetWidth;
+    setTabIndicator((prev) =>
+      prev.ready && prev.left === left && prev.width === width ? prev : { left, width, ready: true }
+    );
+  }, []);
+
+  React.useLayoutEffect(() => {
+    updateTabIndicator();
+  }, [updateTabIndicator, panelFilter, panels, totalCount]);
+
+  React.useEffect(() => {
+    const container = tabsRef.current;
+    if (!container || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(updateTabIndicator);
+    ro.observe(container);
+    return () => ro.disconnect();
+  }, [updateTabIndicator]);
+
+  const { allVisibleSelected, someVisibleSelected } = React.useMemo(() => {
+    if (items.length === 0) return { allVisibleSelected: false, someVisibleSelected: false };
+    let count = 0;
+    for (const row of items) {
+      if (selectedIds.has(row.node.id)) count++;
+    }
+    return {
+      allVisibleSelected: count === items.length,
+      someVisibleSelected: count > 0 && count < items.length,
+    };
+  }, [items, selectedIds]);
 
   const virtual = useRowWindow(items.length, rowHeight);
   const kb = useTreeKeyboard(items, virtual.reveal, toggleExpand, data.toggleRow);
@@ -118,6 +165,7 @@ export function LedgerWorkbenchView({ data, openFilter, openSettings }: VariantP
       className="wb-proto wb-ledger"
       data-actions={rowActions}
       data-url={urlDisplay}
+      data-guides={showIndentGuides}
       style={{ "--wb-row": `${rowHeight}px` } as React.CSSProperties}
     >
       <div className="wb-l-strip">
@@ -147,7 +195,7 @@ export function LedgerWorkbenchView({ data, openFilter, openSettings }: VariantP
       </div>
 
       {panels.length > 0 && (
-        <div className="wb-l-tabs" role="group" aria-label="面板">
+        <div ref={tabsRef} className="wb-l-tabs" role="group" aria-label="面板">
           <button
             type="button"
             className="wb-l-tab"
@@ -170,6 +218,16 @@ export function LedgerWorkbenchView({ data, openFilter, openSettings }: VariantP
               {panel.name} <span className="wb-l-tab-count">{panel.count}</span>
             </button>
           ))}
+          {tabIndicator.ready && (
+            <span
+              className="wb-l-tab-indicator"
+              aria-hidden="true"
+              style={{
+                width: `${tabIndicator.width}px`,
+                transform: `translateX(${tabIndicator.left}px)`,
+              }}
+            />
+          )}
         </div>
       )}
 
@@ -250,8 +308,14 @@ export function LedgerWorkbenchView({ data, openFilter, openSettings }: VariantP
       </div>
 
       {hasSnapshot && items.length > 0 && (
-        <div className="wb-l-colhead wb-l-grid" aria-hidden="true">
-          <span />
+        <div className="wb-l-colhead wb-l-grid">
+          <Checkbox
+            size="sm"
+            ariaLabel={allVisibleSelected ? "取消全选当前列表" : "全选当前列表"}
+            checked={allVisibleSelected}
+            indeterminate={someVisibleSelected}
+            onChange={() => (allVisibleSelected ? clearSelection() : selectAll())}
+          />
           <span>标题</span>
           <span data-col="domain">域名</span>
           <span data-col="container">容器</span>
@@ -299,6 +363,7 @@ export function LedgerWorkbenchView({ data, openFilter, openSettings }: VariantP
                   onActivate={activate}
                   urlDisplay={urlDisplay}
                   dimExempt={dimExempt}
+                  showIndentGuides={showIndentGuides}
                   flash={flash}
                 />
               ))}
@@ -386,6 +451,7 @@ interface LedgerRowProps {
   onActivate: (id: string) => void;
   urlDisplay: "domain" | "full" | "hidden";
   dimExempt: boolean;
+  showIndentGuides: boolean;
   flash: boolean;
 }
 
@@ -400,6 +466,7 @@ function LedgerRow({
   onActivate,
   urlDisplay,
   dimExempt,
+  showIndentGuides,
   flash,
 }: LedgerRowProps) {
   const group = isGroupNode(node);
@@ -436,6 +503,16 @@ function LedgerRow({
       />
 
       <div className="wb-l-title-cell" style={{ paddingLeft: depth * 16 }}>
+        {showIndentGuides &&
+          depth > 0 &&
+          Array.from({ length: depth }, (_, i) => (
+            <span
+              key={i}
+              className="wb-l-guide"
+              aria-hidden="true"
+              style={{ left: i * 16 + 7 }}
+            />
+          ))}
         {hasChildren ? (
           <button
             type="button"

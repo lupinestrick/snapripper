@@ -11,8 +11,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Copy,
   ExternalLink,
+  GripVertical,
   ListChecks,
   PanelLeftClose,
   Pencil,
@@ -35,6 +38,7 @@ import {
   setBoardPanelClosed,
 } from "@/services/boardNavigation";
 import { useBoardRequestStore } from "@/store/useBoardRequestStore";
+import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { filterTreeWithMatchCount } from "@/services/treeOperations";
 import { flattenVisibleTree } from "./treeViewLogic";
 import {
@@ -60,8 +64,18 @@ const ROW_COMFORTABLE = 78;
 const SEARCH_LIST_ID = "wb-c-search-results";
 const DND_TABS_MIME = "application/x-snapripper-tabs";
 const DND_COL_MIME = "application/x-snapripper-col";
+const BOARD_LAYOUT_STORAGE_KEY = "sr_board_layout_v1";
 
 type BoardColWidthMode = "compact" | "normal" | "wide";
+
+function collectGroupIds(nodes: TabTreeNode[], out: string[]): void {
+  for (const n of nodes) {
+    if (n.children?.length) {
+      out.push(n.id);
+      collectGroupIds(n.children, out);
+    }
+  }
+}
 
 function countTreeMeta(
   nodes: TabTreeNode[],
@@ -153,8 +167,51 @@ export function BoardWorkbenchView({
   const [colWidth, setColWidth] = useState<BoardColWidthMode>("normal");
   const [collapsedKeys, setCollapsedKeys] = useState<Set<string>>(() => new Set());
   const [columnOrder, setColumnOrder] = useState<string[]>([]);
+  const layoutHydratedRef = useRef(false);
   const [draggingTabIds, setDraggingTabIds] = useState<string[] | null>(null);
   const [draggingColKey, setDraggingColKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(BOARD_LAYOUT_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          colWidth?: unknown;
+          collapsedKeys?: unknown;
+          columnOrder?: unknown;
+        };
+        if (parsed.colWidth === "compact" || parsed.colWidth === "normal" || parsed.colWidth === "wide") {
+          setColWidth(parsed.colWidth);
+        }
+        if (Array.isArray(parsed.collapsedKeys)) {
+          setCollapsedKeys(new Set(parsed.collapsedKeys.map(String)));
+        }
+        if (Array.isArray(parsed.columnOrder)) {
+          setColumnOrder(parsed.columnOrder.map(String));
+        }
+      }
+    } catch {
+      // ignore corrupted storage
+    } finally {
+      layoutHydratedRef.current = true;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!layoutHydratedRef.current) return;
+    try {
+      window.localStorage.setItem(
+        BOARD_LAYOUT_STORAGE_KEY,
+        JSON.stringify({
+          colWidth,
+          collapsedKeys: Array.from(collapsedKeys),
+          columnOrder,
+        })
+      );
+    } catch {
+      // ignore quota errors
+    }
+  }, [colWidth, collapsedKeys, columnOrder]);
   const colsRef = useRef<HTMLDivElement | null>(null);
   const [colsFade, setColsFade] = useState<{ left: boolean; right: boolean }>({ left: false, right: false });
 
@@ -222,12 +279,15 @@ export function BoardWorkbenchView({
 
   const handleDropTabsToPanel = useCallback(
     (tabIds: string[], targetPanelId: string) => {
+      setDraggingTabIds(null);
       if (tabIds.length === 0 || !targetPanelId) return;
+      const tabPanelMap = new Map(allTabs.map((t) => [String(t.id), t.panelId]));
+      const needsMove = tabIds.some((id) => tabPanelMap.get(String(id)) !== targetPanelId);
+      if (!needsMove) return;
       data.selectIds(tabIds);
       data.actions.moveToPanel(targetPanelId);
-      setDraggingTabIds(null);
     },
-    [data]
+    [allTabs, data]
   );
   const trimmed = query.trim();
   const { results, total } = useMemo(
@@ -240,11 +300,30 @@ export function BoardWorkbenchView({
     setActiveIndex(-1);
   }, []);
 
-  useWorkbenchShortcuts(isActive, searchRef, true, () => {
-    if (!overlayOpen) return false;
-    closeOverlay();
-    return true;
-  });
+  const focusSearch = useCallback(() => {
+    if (showActionsCapsule) {
+      setSearchOverride(true);
+      requestAnimationFrame(() => {
+        searchRef.current?.focus();
+        searchRef.current?.select();
+      });
+    } else {
+      searchRef.current?.focus();
+      searchRef.current?.select();
+    }
+  }, [showActionsCapsule]);
+
+  useWorkbenchShortcuts(
+    isActive,
+    searchRef,
+    true,
+    () => {
+      if (!overlayOpen) return false;
+      closeOverlay();
+      return true;
+    },
+    focusSearch
+  );
 
   // A click outside closes the list, and that same click must not act on what is underneath.
   useEffect(() => {
@@ -407,17 +486,18 @@ export function BoardWorkbenchView({
                 }}
                 onKeyDown={onSearchKeyDown}
               />
-              {query && (
+              {(query || boardFilterQuery) && (
                 <button
                   type="button"
                   className="wb-c-clear"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
                     setQuery("");
+                    setBoardFilterQuery("");
                     closeOverlay();
                   }}
                   aria-label="清空搜索"
-                  title="清空"
+                  title="清空搜索与筛选"
                 >
                   <X size={13} />
                 </button>
@@ -575,6 +655,16 @@ export function BoardWorkbenchView({
                 </button>
               ))}
             </div>
+            {columnOrder.length > 0 && (
+              <button
+                type="button"
+                className="wb-c-pill"
+                title="恢复默认列顺序"
+                onClick={() => setColumnOrder([])}
+              >
+                重置列序
+              </button>
+            )}
             <button type="button" className="wb-c-pill" onClick={expandAll}>
               展开
             </button>
@@ -728,6 +818,27 @@ function BoardColumn({
     () => countTreeMeta(filteredResult.tree, data.isDuplicateTab),
     [filteredResult.tree, data.isDuplicateTab]
   );
+  const columnGroupIds = useMemo(() => {
+    const ids: string[] = [];
+    collectGroupIds(filteredResult.tree, ids);
+    return ids;
+  }, [filteredResult.tree]);
+  const allColGroupsExpanded = useMemo(
+    () => columnGroupIds.length > 0 && columnGroupIds.every((id) => data.expandedIds.has(id)),
+    [columnGroupIds, data.expandedIds]
+  );
+  const toggleColGroups = useCallback(() => {
+    if (columnGroupIds.length === 0) return;
+    useSnapshotStore.setState((state) => {
+      const next = new Set(state.expandedIds);
+      if (allColGroupsExpanded) {
+        for (const id of columnGroupIds) next.delete(id);
+      } else {
+        for (const id of columnGroupIds) next.add(id);
+      }
+      return { expandedIds: next };
+    });
+  }, [columnGroupIds, allColGroupsExpanded]);
   const items = useMemo(
     () => flattenVisibleTree(filteredResult.tree, data.expandedIds, filteredResult.forcedExpandedIds),
     [filteredResult.tree, data.expandedIds, filteredResult.forcedExpandedIds]
@@ -830,6 +941,7 @@ function BoardColumn({
       <section
         className="wb-c-col"
         data-collapsed="true"
+        data-dragging={draggingColKey === column.key ? "true" : undefined}
         data-filter-empty={isFilterEmpty ? "true" : undefined}
         data-drop-target={dropHover === "valid" || dropHover === "invalid" ? dropHover : undefined}
         data-col-drop={dropHover === "col" ? "true" : undefined}
@@ -857,6 +969,7 @@ function BoardColumn({
   return (
     <section
       className="wb-c-col"
+      data-dragging={draggingColKey === column.key ? "true" : undefined}
       data-filter-empty={isFilterEmpty ? "true" : undefined}
       data-drop-target={dropHover === "valid" || dropHover === "invalid" ? dropHover : undefined}
       data-col-drop={dropHover === "col" ? "true" : undefined}
@@ -866,20 +979,24 @@ function BoardColumn({
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <header
-        className="wb-c-col-head"
-        draggable
-        title="拖动列头可调整列顺序"
-        onDragStart={(e) => {
-          e.dataTransfer.setData(DND_COL_MIME, column.key);
-          e.dataTransfer.effectAllowed = "move";
-          onColDragStart(column.key);
-        }}
-        onDragEnd={() => {
-          setDropHover("none");
-          onColDragEnd();
-        }}
-      >
+      <header className="wb-c-col-head">
+        <span
+          className="wb-c-col-grip"
+          draggable
+          title="拖动以调整列顺序"
+          aria-label={`拖动调整「${column.name}」顺序`}
+          onDragStart={(e) => {
+            e.dataTransfer.setData(DND_COL_MIME, column.key);
+            e.dataTransfer.effectAllowed = "move";
+            onColDragStart(column.key);
+          }}
+          onDragEnd={() => {
+            setDropHover("none");
+            onColDragEnd();
+          }}
+        >
+          <GripVertical size={13} />
+        </span>
         <span className="wb-c-col-name" title={column.name}>
           {column.name}
         </span>
@@ -891,6 +1008,17 @@ function BoardColumn({
             <Pin size={9} />
             {pinnedCount}
           </span>
+        )}
+        {columnGroupIds.length > 0 && (
+          <button
+            type="button"
+            className="wb-c-col-btn"
+            title={allColGroupsExpanded ? "折叠本列分组" : "展开本列分组"}
+            aria-label={`${allColGroupsExpanded ? "折叠" : "展开"}「${column.name}」分组`}
+            onClick={toggleColGroups}
+          >
+            {allColGroupsExpanded ? <ChevronsDownUp size={13} /> : <ChevronsUpDown size={13} />}
+          </button>
         )}
         <button
           type="button"
@@ -982,6 +1110,7 @@ function BoardColumn({
                   urlDisplay={urlDisplay}
                   dimExempt={dimExempt}
                   flash={flash}
+                  isDragging={Boolean(draggingTabIds?.includes(node.id))}
                   onTabDragStart={onTabDragStart}
                   onTabDragEnd={onTabDragEnd}
                 />
@@ -1007,6 +1136,7 @@ interface BoardCardProps {
   urlDisplay: "domain" | "full" | "hidden";
   dimExempt: boolean;
   flash: boolean;
+  isDragging: boolean;
   onTabDragStart: (ids: string[]) => void;
   onTabDragEnd: () => void;
 }
@@ -1024,6 +1154,7 @@ function BoardCard({
   urlDisplay,
   dimExempt,
   flash,
+  isDragging,
   onTabDragStart,
   onTabDragEnd,
 }: BoardCardProps) {
@@ -1053,6 +1184,7 @@ function BoardCard({
         data-active={active}
         data-group={group}
         data-dim={dim}
+        data-dragging={isDragging ? "true" : undefined}
         draggable
         onDragStart={(e) => {
           const ids = selected && data.selectedIds.size > 0
@@ -1122,7 +1254,7 @@ function BoardCard({
               type="button"
               className="wb-c-tag"
               tabIndex={-1}
-              title={`点击定位 #${tag} 列`}
+              title={`点击定位或新建 #${tag} 筛选列`}
               onClick={(e) => {
                 e.stopPropagation();
                 openBoardColumn({ aiTag: tag });

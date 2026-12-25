@@ -338,7 +338,9 @@ export function useWorkbenchShortcuts(
   searchRef: RefObject<HTMLInputElement | null>,
   handleEscape = true,
   /** Escape first; return true when it was used up (e.g. closing the board's result list). */
-  onEscape?: () => boolean
+  onEscape?: () => boolean,
+  /** Optional custom search focus handler (e.g. when the board swaps the search input out). */
+  onFocusSearch?: () => void
 ): void {
   useEffect(() => {
     if (!isActive) return;
@@ -357,8 +359,12 @@ export function useWorkbenchShortcuts(
 
       if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
-        searchRef.current?.focus();
-        searchRef.current?.select();
+        if (onFocusSearch) {
+          onFocusSearch();
+        } else {
+          searchRef.current?.focus();
+          searchRef.current?.select();
+        }
         return;
       }
       if (e.key === "Escape") {
@@ -381,7 +387,7 @@ export function useWorkbenchShortcuts(
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isActive, searchRef, handleEscape, onEscape]);
+  }, [isActive, searchRef, handleEscape, onEscape, onFocusSearch]);
 }
 
 /** Fixed-height row windowing: which slice of `count` rows the scroll container shows. */
