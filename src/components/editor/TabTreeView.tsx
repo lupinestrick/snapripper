@@ -524,6 +524,7 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
   const isGroupNode = Boolean(node.isCategoryHeader || node.isGroup);
   const domain = extractDomain(node.tab.url);
   const favicon = getFaviconUrl(node.tab.url, node.tab.favIconUrl);
+  const visualDepth = Math.min(depth, 6);
 
   const handleCopyUrl = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -566,8 +567,10 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
         gap: "0.45rem",
         height: "var(--tree-row-height)",
         boxSizing: "border-box",
-        padding: density === "comfortable" ? "0.42rem 0.5rem" : "0.26rem 0.5rem",
-        paddingLeft: `${depth * 1.2 + 0.45}rem`,
+        paddingTop: density === "comfortable" ? "0.42rem" : "0.26rem",
+        paddingBottom: density === "comfortable" ? "0.42rem" : "0.26rem",
+        paddingRight: "0.5rem",
+        paddingLeft: `${visualDepth * 1.2 + 0.45}rem`,
         borderRadius: "0.375rem",
         backgroundColor: isSelected ? "var(--accent-subtle)" : undefined,
         border: isSelected ? "1px solid var(--accent-border)" : "1px solid transparent",
@@ -579,8 +582,8 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
       }}
     >
       {showIndentGuides &&
-        depth > 0 &&
-        Array.from({ length: depth }).map((_, level) => (
+        visualDepth > 0 &&
+        Array.from({ length: visualDepth }).map((_, level) => (
           <span
             key={level}
             aria-hidden="true"
@@ -657,7 +660,7 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
       <span
         style={{
           flex: 1,
-          minWidth: "90px",
+          minWidth: "48px",
           whiteSpace: "nowrap",
           overflow: "hidden",
           textOverflow: "ellipsis",
@@ -681,7 +684,7 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
         )}
       </span>
 
-      <div style={{ display: "flex", alignItems: "center", gap: "0.3rem", flexShrink: 0 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "0.3rem", minWidth: 0, flexShrink: 1, overflow: "hidden" }}>
         {isDuplicate && (
           <span
             style={{
@@ -691,6 +694,8 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
               backgroundColor: "var(--danger-subtle)",
               color: "var(--danger)",
               fontWeight: 600,
+              flexShrink: 0,
+              whiteSpace: "nowrap",
             }}
           >
             重复
@@ -707,6 +712,7 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
               borderRadius: "9999px",
               backgroundColor: "var(--warning-subtle)",
               color: "var(--warning)",
+              flexShrink: 0,
             }}
             title="置顶"
           >
@@ -742,7 +748,11 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
                         color: isTagActive ? "var(--accent-text)" : "var(--text-muted)",
                         fontWeight: isTagActive ? 600 : 400,
                         cursor: "pointer",
+                        maxWidth: "110px",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
                         whiteSpace: "nowrap",
+                        minWidth: 0,
                       }}
                     >
                       #{tag}
@@ -759,6 +769,7 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
                       backgroundColor: "var(--bg-subtle)",
                       color: "var(--text-muted)",
                       whiteSpace: "nowrap",
+                      flexShrink: 0,
                     }}
                   >
                     +{overflowTags.length}
@@ -770,6 +781,7 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
 
         {container && (
           <span
+            title={container.name}
             style={{
               fontSize: "var(--font-caption)",
               padding: "0.08rem 0.38rem",
@@ -777,6 +789,11 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
               backgroundColor: "var(--bg-subtle)",
               color: "var(--text-muted)",
               borderLeft: `2px solid ${container.color || "var(--accent)"}`,
+              maxWidth: "110px",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+              minWidth: 0,
             }}
           >
             {container.name}
@@ -797,26 +814,46 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
               overflow: "hidden",
               textOverflow: "ellipsis",
               whiteSpace: "nowrap",
+              minWidth: 0,
             }}
           >
             {urlDisplay === "full" ? node.tab.url : domain}
           </span>
         )}
+      </div>
 
-        {/* Row Actions */}
-        <div
-          className="sr-row-actions"
+      {/* Row Actions */}
+      <div
+        className="sr-row-actions"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: "0.1rem",
+          flexShrink: 0,
+        }}
+      >
+        <button
+          type="button"
+          onClick={handleCopyUrl}
+          title="复制 URL"
+          aria-label={`复制网址：${node.tab.title}`}
           style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "0.1rem",
+            background: "transparent",
+            border: "none",
+            color: "var(--text-muted)",
+            cursor: "pointer",
+            padding: "0.18rem",
           }}
         >
+          <Copy size={12} />
+        </button>
+
+        {!isGroupNode && (
           <button
             type="button"
-            onClick={handleCopyUrl}
-            title="复制 URL"
-            aria-label={`复制网址：${node.tab.title}`}
+            onClick={handleOpenUrl}
+            title="新窗口打开"
+            aria-label={`打开：${node.tab.title}`}
             style={{
               background: "transparent",
               border: "none",
@@ -825,27 +862,9 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
               padding: "0.18rem",
             }}
           >
-            <Copy size={12} />
+            <ExternalLink size={12} />
           </button>
-
-          {!isGroupNode && (
-            <button
-              type="button"
-              onClick={handleOpenUrl}
-              title="新窗口打开"
-              aria-label={`打开：${node.tab.title}`}
-              style={{
-                background: "transparent",
-                border: "none",
-                color: "var(--text-muted)",
-                cursor: "pointer",
-                padding: "0.18rem",
-              }}
-            >
-              <ExternalLink size={12} />
-            </button>
-          )}
-        </div>
+        )}
       </div>
     </div>
   );

@@ -240,6 +240,8 @@ export function AppSidebar() {
     return () => observer.disconnect();
   }, [activePage, effectiveCompact, isMobile, mobileDrawerOpen]);
 
+  const hasActiveSublist = !effectiveCompact && !isMobile && (isSidebarPanelMode || isSidebarChatHistoryMode);
+
   const sidebarElement = (
       <aside
         ref={drawerPanelRef}
@@ -256,6 +258,7 @@ export function AppSidebar() {
           display: "flex",
           flexDirection: "column",
           flexShrink: 0,
+          overflowY: "auto",
           userSelect: "none",
           ...(isMobile
             ? {
@@ -282,7 +285,8 @@ export function AppSidebar() {
             gap: "0.35rem",
             flex: 1,
             minHeight: 0,
-            overflow: "hidden",
+            overflowX: "hidden",
+            overflowY: hasActiveSublist ? "hidden" : "auto",
           }}
         >
           <div ref={navGroupRef} className="sr-nav-group">
@@ -649,6 +653,7 @@ export function AppSidebar() {
               display: "flex",
               flexDirection: "column",
               gap: "0.45rem",
+              flexShrink: 0,
             }}
           >
             {/* 1. Option A Hero + Segmented Composition Overview Card */}
@@ -914,6 +919,7 @@ export function AppSidebar() {
               flexDirection: "column",
               alignItems: "center",
               gap: "0.5rem",
+              flexShrink: 0,
             }}
           >
             <Button

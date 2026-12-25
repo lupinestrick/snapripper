@@ -280,7 +280,7 @@ export function RuleEditorModal({
               {validationIssues.filter(issue => issue.severity === "error").map((issue, i) => <div key={i}>{issue.path}：{issue.message}</div>)}
             </div>}
             {/* Name + Color + Threshold */}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "0.75rem", alignItems: "end" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: "0.75rem", alignItems: "end" }}>
               <div>
                 <label htmlFor="rule-editor-name" style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>
                   规则 / 分组名称
@@ -399,7 +399,7 @@ export function RuleEditorModal({
                 gap: "0.6rem",
               }}
             >
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
                 <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>匹配条件 (When)</span>
                 <div role="radiogroup" aria-label="条件匹配模式" style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>
                   {(["all", "any"] as RuleMatchMode[]).map((mode) => (
@@ -631,7 +631,7 @@ export function RuleEditorModal({
                   color: "var(--text-muted)",
                 }}
               >
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
                   <div>
                     当前快照预计命中{" "}
                     <strong style={{ color: liveMatches.length > 0 ? "var(--accent-text)" : "var(--text-main)" }}>
@@ -680,12 +680,12 @@ export function RuleEditorModal({
               gap: "0.5rem",
             }}
           >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flex: 1, minWidth: "180px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flex: 1, minWidth: 0, maxWidth: "230px" }}>
               {isNew && existingRules && existingRules.length > 0 && onMergeIntoExisting && (
                 <UnifiedSelect
                   value={mergeTargetId}
                   onChange={setMergeTargetId}
-                  controlWidth="230px"
+                  controlWidth="100%"
                   options={[
                     { value: "", label: "保存为新规则" },
                     ...existingRules.map((r) => ({

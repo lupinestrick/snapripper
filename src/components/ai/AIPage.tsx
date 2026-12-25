@@ -565,7 +565,23 @@ export function AIPage() {
   const [selectedTweakTarget, setSelectedTweakTarget] = useState<{ messageId: string; schemeId: string } | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const streamRef = useRef<HTMLDivElement>(null);
+  const composerOverlayRef = useRef<HTMLDivElement>(null);
+  const [composerOverlayHeight, setComposerOverlayHeight] = useState(96);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const el = composerOverlayRef.current;
+    if (!el) return;
+    const update = () => {
+      const next = Math.ceil(el.getBoundingClientRect().height);
+      setComposerOverlayHeight((prev) => (prev === next ? prev : next));
+    };
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const currentSnapshotFingerprint = useMemo(
     () => buildSnapshotFingerprint(fileName, initialLoadedAt, rawSnapshot),
@@ -1988,6 +2004,7 @@ export function AIPage() {
                 minHeight: "auto",
                 fontWeight: 500,
                 whiteSpace: "nowrap",
+                flexShrink: 0,
               }}
               title="点击查看与调整预聚类微簇"
             >
@@ -2366,8 +2383,11 @@ export function AIPage() {
           overflowY: "auto",
           display: "flex",
           flexDirection: "column",
-          padding: "1.25rem 1rem 1.25rem",
-          paddingBottom: activeGrillMsg?.grillRound ? "19rem" : "5.75rem",
+          paddingTop: "1.25rem",
+          paddingLeft: "1rem",
+          paddingRight: "1rem",
+          paddingBottom: `${composerOverlayHeight + 12}px`,
+          scrollPaddingBottom: `${composerOverlayHeight + 12}px`,
         }}
       >
         <div
@@ -2989,6 +3009,7 @@ export function AIPage() {
 
       {/* Floating transparent composer with dynamic bottom padding on the scroll stream so text is never covered. */}
       <div
+        ref={composerOverlayRef}
         style={{
           position: "absolute",
           left: 0,

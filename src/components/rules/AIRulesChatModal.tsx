@@ -46,6 +46,7 @@ import {
   type RuleChatSession,
 } from "@/store/useRuleChatSessionsStore";
 import { Dialog } from "@/components/ui/dialog";
+import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -839,7 +840,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
     <>
       <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
         <Dialog.Backdrop style={{ zIndex: 110 }} />
-        <Dialog.Positioner style={{ zIndex: 120 }}>
+        <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 120 }}>
           <Dialog.Content
             style={{
               maxWidth: "740px",
@@ -1098,8 +1099,9 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
             <div
               style={{
                 flex: 1,
+                minHeight: 0,
                 overflowY: "auto",
-                padding: "1rem 1.15rem 6.5rem",
+                padding: "1rem 1.15rem",
                 display: "flex",
                 flexDirection: "column",
                 gap: "0.95rem",
@@ -1713,17 +1715,12 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
               <div ref={messagesEndRef} />
             </div>
 
-            {/* Floating Transparent Bottom Composer */}
+            {/* Bottom Composer (normal flex flow so it never covers messages or drafts) */}
             <div
               style={{
-                position: "absolute",
-                bottom: 0,
-                left: 0,
-                right: 0,
-                zIndex: 10,
-                pointerEvents: "none",
+                flexShrink: 0,
                 padding: "0.5rem 1.15rem 0.75rem",
-                backgroundColor: "transparent",
+                backgroundColor: "var(--bg-card)",
                 display: "flex",
                 flexDirection: "column",
                 gap: "0.4rem",
@@ -1784,6 +1781,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "space-between",
+                    flexWrap: "wrap",
                     gap: 8,
                     padding: "0.35rem 0.75rem",
                     borderRadius: "9999px",
@@ -1936,10 +1934,11 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                         {referencedRules.length > 0 && <span>{referencedRules.length}</span>}
                       </button>
                     </Popover.Trigger>
-                    <Popover.Positioner>
+                    <Popover.Positioner style={{ zIndex: 1300 }}>
                       <Popover.Content
                         style={{
                           width: "300px",
+                          maxWidth: "min(300px, 86vw)",
                           padding: "0.7rem",
                           display: "flex",
                           flexDirection: "column",
@@ -2015,6 +2014,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                   </Popover.Root>
                 )}
                 <textarea
+                  className="sr-ai-composer-input"
                   rows={1}
                   value={inputPrompt}
                   onChange={(e) => setInputPrompt(e.target.value)}
@@ -2113,7 +2113,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
       {/* Rule Assistant Settings Hop-up */}
       <Dialog.Root open={settingsOpen} onOpenChange={(open) => setSettingsOpen(open)}>
         <Dialog.Backdrop style={{ zIndex: 130 }} />
-        <Dialog.Positioner style={{ zIndex: 140 }}>
+        <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 140 }}>
           <Dialog.Content
             style={{
               width: "min(480px, 92vw)",

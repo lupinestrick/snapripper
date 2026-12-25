@@ -568,7 +568,8 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
               {/* Left: Before */}
               <div
                 style={{
-                  borderRight: "1px solid var(--border-subtle)",
+                  borderRight: diffLayout.stacked ? "none" : "1px solid var(--border-subtle)",
+                  borderBottom: diffLayout.stacked ? "1px solid var(--border-subtle)" : "none",
                   display: "flex",
                   flexDirection: "column",
                   overflow: "hidden",

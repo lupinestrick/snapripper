@@ -1181,6 +1181,7 @@ export function RuleInspectorBody({
   const [testPanelId, setTestPanelId] = useState("");
   const [testContainerId, setTestContainerId] = useState("");
   const [isNarrowLayout, setIsNarrowLayout] = useState(false);
+  const inspectorRootRef = useRef<HTMLDivElement>(null);
   const conditionsWrapperRef = useRef<HTMLDivElement>(null);
   const pendingFieldWrapRef = useRef<HTMLSpanElement>(null);
   const rangeWrapperRef = useRef<HTMLDivElement>(null);
@@ -1188,14 +1189,20 @@ export function RuleInspectorBody({
   const actionTargetWrapRef = useRef<HTMLSpanElement>(null);
   const urlInputRef = useRef<HTMLInputElement>(null);
 
-  // Narrow stacked layout: wrap condition controls into two rows so the value
-  // input and delete button never overflow the clipped right pane.
+  // Measure the actual inspector container width (not the viewport) so split
+  // view with an expanded sidebar stacks condition rows cleanly at 861px-1115px.
   useEffect(() => {
-    const mq = window.matchMedia("(max-width: 560px)");
-    const update = () => setIsNarrowLayout(mq.matches);
+    const el = inspectorRootRef.current;
+    if (!el) return;
+    const update = () => {
+      const width = el.getBoundingClientRect().width;
+      if (width > 0) setIsNarrowLayout(width <= 560);
+    };
     update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
 
   // Switching rules discards uncommitted pending choices and errors.
@@ -1788,7 +1795,7 @@ export function RuleInspectorBody({
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", maxWidth: 1120, minWidth: 0 }}>
+    <div ref={inspectorRootRef} style={{ display: "flex", flexDirection: "column", gap: "0.75rem", maxWidth: 1120, minWidth: 0 }}>
       {!isDraft && liveIssues.length > 0 && (
         <div aria-live="polite" style={VALIDATION_NOTICE_STYLE}>
           <CircleAlert

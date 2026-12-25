@@ -476,6 +476,7 @@ function LedgerRow({
   const dim = dimExempt && (node.isExempt || node.tab.pinned) && !group;
   const duplicate = !group && data.isDuplicateTab(node.tab.url);
   const title = node.tab.title || "无标题";
+  const visualDepth = Math.min(depth, 6);
 
   return (
     <div
@@ -502,10 +503,10 @@ function LedgerRow({
         onClick={(e) => e.stopPropagation()}
       />
 
-      <div className="wb-l-title-cell" style={{ paddingLeft: depth * 16 }}>
+      <div className="wb-l-title-cell" style={{ paddingLeft: visualDepth * 16 }}>
         {showIndentGuides &&
-          depth > 0 &&
-          Array.from({ length: depth }, (_, i) => (
+          visualDepth > 0 &&
+          Array.from({ length: visualDepth }, (_, i) => (
             <span
               key={i}
               className="wb-l-guide"

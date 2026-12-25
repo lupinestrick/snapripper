@@ -356,7 +356,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
               gap: "0.75rem",
             }}
           >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", minWidth: 0, flexWrap: "wrap" }}>
               <BarChart3 size={16} style={{ color: "var(--accent)" }} />
               <Dialog.Title style={{ fontSize: "0.95rem", fontWeight: 700 }}>
                 快照多维分析

@@ -9,6 +9,7 @@ import {
 } from "@/types/ai";
 import { computeSchemeCoverage } from "@/services/aiArchitectEngine";
 import { Dialog } from "@/components/ui/dialog";
+import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
 import { Button } from "@/components/ui/button";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import { Badge } from "@/components/ui/badge";
@@ -435,7 +436,7 @@ function BlueprintCanvasModalContent({
   return (
     <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <Dialog.Backdrop style={{ zIndex: 110 }} />
-      <Dialog.Positioner style={{ zIndex: 120 }}>
+      <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 120 }}>
         <Dialog.Content
           style={{
             maxWidth: "none",

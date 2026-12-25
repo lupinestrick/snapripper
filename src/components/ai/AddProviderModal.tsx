@@ -11,7 +11,8 @@ import {
 } from "@/utils/providerModelFetch";
 import { resolveListboxKeyAction } from "@/utils/listbox";
 import { AI_PROVIDERS, AIProtocolType } from "@/types/ai";
-import { Dialog } from "@/components/ui/dialog";
+import { Portal } from "@ark-ui/react/portal";
+import { Dialog, useDialogPortalContainer } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SESSION_MODELS_CACHE_KEY } from "@/constants/storageKeys";
@@ -123,6 +124,69 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
   }
   const modelFieldRef = useRef<HTMLDivElement>(null);
   const modelInputRef = useRef<HTMLInputElement>(null);
+  const modelListboxRef = useRef<HTMLDivElement>(null);
+  const dialogPortalContainer = useDialogPortalContainer();
+  const [listboxCoords, setListboxCoords] = useState<{
+    position: "fixed" | "absolute";
+    left: number;
+    width: number;
+    top?: number;
+    bottom?: number;
+    maxHeight: number;
+  } | null>(null);
+
+  const updateListboxCoords = useCallback(() => {
+    const inputEl = modelInputRef.current;
+    if (!inputEl) return;
+    const inputRect = inputEl.getBoundingClientRect();
+    const spaceAbove = inputRect.top - 12;
+    const spaceBelow = window.innerHeight - inputRect.bottom - 12;
+    const openAbove = spaceAbove >= 160 || spaceAbove >= spaceBelow;
+    const maxHeight = Math.max(100, Math.min(230, openAbove ? spaceAbove : spaceBelow));
+
+    const portalEl = dialogPortalContainer?.current;
+    const containingBlock = portalEl
+      ? portalEl.closest<HTMLElement>(".sr-dialog-content") || (portalEl.offsetParent as HTMLElement | null)
+      : null;
+
+    if (containingBlock) {
+      const dialogRect = containingBlock.getBoundingClientRect();
+      setListboxCoords({
+        position: "absolute",
+        left: inputRect.left - dialogRect.left,
+        width: inputRect.width,
+        ...(openAbove
+          ? { bottom: dialogRect.bottom - inputRect.top + 4 }
+          : { top: inputRect.bottom - dialogRect.top + 4 }),
+        maxHeight,
+      });
+    } else {
+      setListboxCoords({
+        position: "fixed",
+        left: inputRect.left,
+        width: inputRect.width,
+        ...(openAbove
+          ? { bottom: window.innerHeight - inputRect.top + 4 }
+          : { top: inputRect.bottom + 4 }),
+        maxHeight,
+      });
+    }
+  }, [dialogPortalContainer]);
+
+  useEffect(() => {
+    if (!isModelDropdownOpen || fetchedModels.length === 0) {
+      setListboxCoords(null);
+      return;
+    }
+    updateListboxCoords();
+    const handleReposition = () => updateListboxCoords();
+    window.addEventListener("resize", handleReposition);
+    window.addEventListener("scroll", handleReposition, true);
+    return () => {
+      window.removeEventListener("resize", handleReposition);
+      window.removeEventListener("scroll", handleReposition, true);
+    };
+  }, [isModelDropdownOpen, fetchedModels.length, updateListboxCoords]);
 
   const runFetchModels = useCallback(
     async (
@@ -464,7 +528,11 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
           style={{ position: "relative" }}
           ref={modelFieldRef}
           onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            const nextFocus = e.relatedTarget as Node | null;
+            if (
+              !e.currentTarget.contains(nextFocus) &&
+              !modelListboxRef.current?.contains(nextFocus)
+            ) {
               closeModelDropdown();
             }
           }}
@@ -579,74 +647,78 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
               {fetchHint}
             </div>
           )}
-          {isModelDropdownOpen && fetchedModels.length > 0 && (
-            <div
-              id="add-provider-model-listbox"
-              role="listbox"
-              aria-label="可用模型"
-              style={{
-                position: "absolute",
-                left: 0,
-                right: 0,
-                bottom: "calc(100% + 4px)",
-                maxHeight: "230px",
-                overflowY: "auto",
-                backgroundColor: "var(--bg-card)",
-                border: "1px solid var(--border-card)",
-                borderRadius: "0.65rem",
-                boxShadow: "0 -10px 28px rgba(0,0,0,0.35)",
-                zIndex: 50,
-                padding: "0.35rem",
-                display: "flex",
-                flexDirection: "column",
-                gap: "2px",
-              }}
-            >
-              {visibleModels.length === 0 ? (
-                <div role="presentation" style={{ padding: "0.5rem 0.65rem", fontSize: "0.76rem", color: "var(--text-muted)" }}>
-                  无匹配模型
-                </div>
-              ) : (
-                visibleModels.map((m, index) => {
-                  const isHighlighted = index === activeModelIndex;
-                  const isSelected = m === model;
-                  return (
-                    <button
-                      key={m}
-                      id={`add-provider-model-option-${index}`}
-                      type="button"
-                      role="option"
-                      aria-selected={isSelected}
-                      tabIndex={-1}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onMouseEnter={() => setActiveModelIndex(index)}
-                      onClick={() => selectModel(m)}
-                      style={{
-                        width: "100%",
-                        display: "block",
-                        textAlign: "left",
-                        padding: "0.45rem 0.65rem",
-                        borderRadius: "0.45rem",
-                        border: isHighlighted ? "1px solid var(--accent-border)" : "1px solid transparent",
-                        backgroundColor: isHighlighted || isSelected ? "var(--accent-subtle)" : "transparent",
-                        color: isHighlighted || isSelected ? "var(--accent-text)" : "var(--text-main)",
-                        fontSize: "0.8rem",
-                        lineHeight: 1.4,
-                        fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-                        cursor: "pointer",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                        flexShrink: 0,
-                      }}
-                      title={m}
-                    >
-                      {m}
-                    </button>
-                  );
-                })
-              )}
-            </div>
+          {isModelDropdownOpen && fetchedModels.length > 0 && listboxCoords && (
+            <Portal container={dialogPortalContainer}>
+              <div
+                ref={modelListboxRef}
+                id="add-provider-model-listbox"
+                role="listbox"
+                aria-label="可用模型"
+                style={{
+                  position: listboxCoords.position,
+                  left: listboxCoords.left,
+                  width: listboxCoords.width,
+                  ...(listboxCoords.top !== undefined ? { top: listboxCoords.top } : {}),
+                  ...(listboxCoords.bottom !== undefined ? { bottom: listboxCoords.bottom } : {}),
+                  maxHeight: listboxCoords.maxHeight,
+                  overflowY: "auto",
+                  backgroundColor: "var(--bg-card)",
+                  border: "1px solid var(--border-card)",
+                  borderRadius: "0.65rem",
+                  boxShadow: "var(--shadow-popover)",
+                  zIndex: 1350,
+                  padding: "0.35rem",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "2px",
+                }}
+              >
+                {visibleModels.length === 0 ? (
+                  <div role="presentation" style={{ padding: "0.5rem 0.65rem", fontSize: "0.76rem", color: "var(--text-muted)" }}>
+                    无匹配模型
+                  </div>
+                ) : (
+                  visibleModels.map((m, index) => {
+                    const isHighlighted = index === activeModelIndex;
+                    const isSelected = m === model;
+                    return (
+                      <button
+                        key={m}
+                        id={`add-provider-model-option-${index}`}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        tabIndex={-1}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onMouseEnter={() => setActiveModelIndex(index)}
+                        onClick={() => selectModel(m)}
+                        style={{
+                          width: "100%",
+                          display: "block",
+                          textAlign: "left",
+                          padding: "0.45rem 0.65rem",
+                          borderRadius: "0.45rem",
+                          border: isHighlighted ? "1px solid var(--accent-border)" : "1px solid transparent",
+                          backgroundColor: isHighlighted || isSelected ? "var(--accent-subtle)" : "transparent",
+                          color: isHighlighted || isSelected ? "var(--accent-text)" : "var(--text-main)",
+                          fontSize: "0.8rem",
+                          lineHeight: 1.4,
+                          fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+                          cursor: "pointer",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                          flexShrink: 0,
+                        }}
+                        title={m}
+                      >
+                        {m}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </Portal>
           )}
         </div>
       </div>
@@ -689,7 +761,7 @@ export function AddProviderModal({ isOpen, onClose }: AddProviderModalProps) {
             color: "var(--text-main)",
             display: "flex",
             flexDirection: "column",
-            overflow: "visible",
+            overflow: "hidden",
             boxShadow: "0 20px 40px rgba(0,0,0,0.28)",
           }}
         >
@@ -698,8 +770,6 @@ export function AddProviderModal({ isOpen, onClose }: AddProviderModalProps) {
               padding: "0.8rem 1.15rem",
               borderBottom: "1px solid var(--border-subtle)",
               backgroundColor: "var(--bg-surface)",
-              borderTopLeftRadius: "1rem",
-              borderTopRightRadius: "1rem",
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",

@@ -74,10 +74,12 @@ export function AIModelDropdown({
             cursor: "pointer",
             whiteSpace: "nowrap",
             maxWidth: "100%",
+            minWidth: 0,
+            overflow: "hidden",
           }}
           title="切换供应商与模型"
         >
-          <span>{hasProviders ? currentProviderDef.name : "未添加供应商"}</span>
+          <span style={{ flexShrink: 0 }}>{hasProviders ? currentProviderDef.name : "未添加供应商"}</span>
           {hasProviders && (
             <span
               style={{

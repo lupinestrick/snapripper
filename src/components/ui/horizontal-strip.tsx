@@ -34,6 +34,8 @@ export function HorizontalStrip({
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
   const [indicator, setIndicator] = useState<{ left: number; width: number } | null>(null);
+  const [isScrolling, setIsScrolling] = useState(false);
+  const scrollTimerRef = useRef<number | null>(null);
 
   const getScrollBehavior = (): ScrollBehavior => {
     if (typeof window === "undefined") return "auto";
@@ -57,6 +59,7 @@ export function HorizontalStrip({
 
   const updateIndicator = useCallback(() => {
     const strip = stripRef.current;
+    const scroller = scrollerRef.current;
     if (!strip || expanded) {
       setIndicator(null);
       return;
@@ -72,15 +75,21 @@ export function HorizontalStrip({
       setIndicator(null);
       return;
     }
-    const rawLeft = activeRect.left - stripRect.left;
-    const clampedLeft = Math.max(0, rawLeft);
-    const clampedRight = Math.min(stripRect.width, rawLeft + activeRect.width);
-    if (clampedRight <= clampedLeft) {
+    const boundsRect = scroller && scroller.contains(activeEl) ? scroller.getBoundingClientRect() : stripRect;
+    const clipLeft = Math.max(activeRect.left, boundsRect.left);
+    const clipRight = Math.min(activeRect.right, boundsRect.right);
+    if (clipRight <= clipLeft) {
       setIndicator(null);
       return;
     }
-    setIndicator({ left: clampedLeft, width: clampedRight - clampedLeft });
+    setIndicator({ left: clipLeft - stripRect.left, width: clipRight - clipLeft });
   }, [expanded]);
+
+  useEffect(() => {
+    return () => {
+      if (scrollTimerRef.current !== null) window.clearTimeout(scrollTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     updateScrollState();
@@ -139,6 +148,7 @@ export function HorizontalStrip({
         <span
           aria-hidden="true"
           className="sr-hstrip-indicator"
+          data-scrolling={isScrolling ? "true" : "false"}
           style={{
             transform: `translateX(${indicator.left}px)`,
             width: `${indicator.width}px`,
@@ -183,6 +193,12 @@ export function HorizontalStrip({
         id={scrollerId}
         ref={scrollerRef}
         onScroll={() => {
+          setIsScrolling(true);
+          if (scrollTimerRef.current !== null) window.clearTimeout(scrollTimerRef.current);
+          scrollTimerRef.current = window.setTimeout(() => {
+            setIsScrolling(false);
+            scrollTimerRef.current = null;
+          }, 120);
           updateScrollState();
           updateIndicator();
         }}

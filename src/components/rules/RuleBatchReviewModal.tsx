@@ -1,6 +1,7 @@
 "use client";
 
 import { Dialog } from "@/components/ui/dialog";
+import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
 import { Button } from "@/components/ui/button";
 import type { RulesSettings, SideberyTab } from "@/types/sidebery";
 import type { planDisableZeroHitRules, planRulesSort } from "@/services/ruleOperations";
@@ -24,7 +25,7 @@ export function RuleBatchReviewModal({ review, onClose, onConfirm }: {
   return (
     <Dialog.Root open onOpenChange={open => !open && onClose()}>
       <Dialog.Backdrop style={{ zIndex: 140 }} />
-      <Dialog.Positioner style={{ zIndex: 150 }}>
+      <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 150 }}>
         <Dialog.Content style={{ width: "min(560px, 94vw)", maxHeight: "82vh", display: "flex", flexDirection: "column",
           backgroundColor: "var(--bg-card)", color: "var(--text-main)", border: "1px solid var(--border-card)", borderRadius: "1rem", overflow: "hidden" }}>
           <header style={{ padding: "0.9rem 1.1rem", display: "flex", alignItems: "center", justifyContent: "space-between", borderBottom: "1px solid var(--border-subtle)" }}>

@@ -442,6 +442,7 @@ export function AICallLimitsPanel({
           border: "1px solid var(--border-subtle)",
           backgroundColor: "var(--bg-surface)",
           overflow: "hidden",
+          flexShrink: 0,
         }}
         headerStyle={{
           padding: "0.6rem 0.75rem",

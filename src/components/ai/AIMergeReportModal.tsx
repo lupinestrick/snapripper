@@ -16,6 +16,7 @@ import {
 } from "@/services/mergeReportView";
 import { toast } from "@/store/useFeedbackStore";
 import { Dialog } from "@/components/ui/dialog";
+import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -420,10 +421,11 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
+        flexWrap: "wrap",
         gap: "0.55rem",
       }}
     >
-      <div style={{ minWidth: 0, flex: 1 }}>
+      <div style={{ minWidth: "160px", flex: 1 }}>
         <div
           style={{
             fontSize: "0.78rem",
@@ -486,7 +488,7 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
   return (
     <Dialog.Root open={isOpen && Boolean(report)} onOpenChange={(open) => !open && onClose()}>
       <Dialog.Backdrop style={{ zIndex: 130 }} />
-      <Dialog.Positioner style={{ zIndex: 140 }}>
+      <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 140 }}>
         {report && (
           <Dialog.Content
             style={{
@@ -739,6 +741,7 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
                             border: "1px solid var(--border-subtle)",
                             backgroundColor: "var(--bg-surface)",
                             overflow: "hidden",
+                            flexShrink: 0,
                           }}
                         >
                           <div

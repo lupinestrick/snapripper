@@ -88,6 +88,49 @@ function DialogRoot({ open, onOpenChange, children }: DialogProps) {
   );
 }
 
+const DIALOG_BODY_STYLE_KEYS = new Set<string>([
+  "display",
+  "flexDirection",
+  "flexWrap",
+  "alignItems",
+  "justifyContent",
+  "gap",
+  "rowGap",
+  "columnGap",
+  "padding",
+  "paddingTop",
+  "paddingRight",
+  "paddingBottom",
+  "paddingLeft",
+  "paddingInline",
+  "paddingInlineStart",
+  "paddingInlineEnd",
+  "paddingBlock",
+  "paddingBlockStart",
+  "paddingBlockEnd",
+  "textAlign",
+  "overflow",
+  "overflowX",
+  "overflowY",
+]);
+
+function splitDialogContentStyle(style?: React.CSSProperties): {
+  outerStyle: React.CSSProperties;
+  bodyStyle: React.CSSProperties;
+} {
+  const outerStyle: React.CSSProperties = {};
+  const bodyStyle: React.CSSProperties = {};
+  if (!style) return { outerStyle, bodyStyle };
+  for (const [key, value] of Object.entries(style)) {
+    if (DIALOG_BODY_STYLE_KEYS.has(key)) {
+      (bodyStyle as Record<string, unknown>)[key] = value;
+    } else {
+      (outerStyle as Record<string, unknown>)[key] = value;
+    }
+  }
+  return { outerStyle, bodyStyle };
+}
+
 export const Dialog = {
   Root: DialogRoot,
   Trigger: ArkDialog.Trigger,
@@ -145,12 +188,15 @@ export const Dialog = {
       const portalContainerRef = useContext(DialogPortalContext);
       const internalRef = useRef<HTMLDivElement | null>(null);
       const lastHeightRef = useRef<number | null>(null);
+      const targetHeightRef = useRef<number | null>(null);
       const isAnimatingRef = useRef(false);
       const timerRef = useRef<number | null>(null);
+      const rafRef = useRef<number | null>(null);
+
+      const { outerStyle, bodyStyle } = splitDialogContentStyle(style);
 
       const setRefs = (node: HTMLDivElement | null) => {
         internalRef.current = node;
-        if (portalContainerRef) portalContainerRef.current = node;
         if (typeof ref === "function") ref(node);
         else if (ref) (ref as React.MutableRefObject<HTMLDivElement | null>).current = node;
       };
@@ -167,35 +213,55 @@ export const Dialog = {
           return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
         };
 
-        lastHeightRef.current = el.getBoundingClientRect().height;
+        const measureHeight = (entry?: ResizeObserverEntry) =>
+          entry?.borderBoxSize?.[0]?.blockSize ?? el.getBoundingClientRect().height;
+
+        const animateHeight = (fromHeight: number, toHeight: number) => {
+          isAnimatingRef.current = true;
+          targetHeightRef.current = toHeight;
+          if (timerRef.current) window.clearTimeout(timerRef.current);
+          if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
+
+          el.style.transition = "none";
+          el.style.height = `${fromHeight}px`;
+          rafRef.current = window.requestAnimationFrame(() => {
+            rafRef.current = null;
+            if (!internalRef.current) return;
+            internalRef.current.style.transition = "height 230ms cubic-bezier(0.22, 1, 0.36, 1)";
+            internalRef.current.style.height = `${toHeight}px`;
+          });
+
+          timerRef.current = window.setTimeout(() => {
+            timerRef.current = null;
+            const node = internalRef.current;
+            if (!node) return;
+            const prevTarget = targetHeightRef.current;
+            node.style.height = "";
+            node.style.transition = "";
+            const settledHeight = measureHeight();
+            if (prevTarget !== null && Math.abs(settledHeight - prevTarget) > 2 && !isReducedMotion()) {
+              animateHeight(prevTarget, settledHeight);
+              return;
+            }
+            isAnimatingRef.current = false;
+            targetHeightRef.current = null;
+            lastHeightRef.current = settledHeight;
+          }, 250);
+        };
+
+        lastHeightRef.current = measureHeight();
 
         const ro = new ResizeObserver((entries) => {
           const entry = entries[0];
-          if (!entry || isAnimatingRef.current || isReducedMotion()) {
-            if (entry) lastHeightRef.current = entry.contentRect.height;
+          if (!entry) return;
+          const nextHeight = measureHeight(entry);
+          if (isAnimatingRef.current || isReducedMotion()) {
+            if (!isAnimatingRef.current) lastHeightRef.current = nextHeight;
             return;
           }
           const prevHeight = lastHeightRef.current;
-          const nextHeight = entry.borderBoxSize?.[0]?.blockSize ?? el.getBoundingClientRect().height;
           if (prevHeight !== null && prevHeight > 0 && Math.abs(nextHeight - prevHeight) > 2) {
-            isAnimatingRef.current = true;
-            if (timerRef.current) window.clearTimeout(timerRef.current);
-
-            el.style.transition = "none";
-            el.style.height = `${prevHeight}px`;
-            requestAnimationFrame(() => {
-              if (!internalRef.current) return;
-              internalRef.current.style.transition = "height 230ms cubic-bezier(0.22, 1, 0.36, 1)";
-              internalRef.current.style.height = `${nextHeight}px`;
-            });
-
-            timerRef.current = window.setTimeout(() => {
-              if (!internalRef.current) return;
-              internalRef.current.style.height = "";
-              internalRef.current.style.transition = "";
-              isAnimatingRef.current = false;
-              lastHeightRef.current = internalRef.current.getBoundingClientRect().height;
-            }, 250);
+            animateHeight(prevHeight, nextHeight);
           } else {
             lastHeightRef.current = nextHeight;
           }
@@ -205,6 +271,7 @@ export const Dialog = {
         return () => {
           ro.disconnect();
           if (timerRef.current) window.clearTimeout(timerRef.current);
+          if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
         };
       }, [style?.height]);
 
@@ -217,14 +284,35 @@ export const Dialog = {
             border: "1px solid var(--border-card)",
             borderRadius: "var(--radius-dialog, 12px)",
             boxShadow: "var(--shadow-dialog)",
-            overflow: "hidden",
             color: "var(--text-main)",
             pointerEvents: "auto",
-            ...style,
+            ...outerStyle,
+            position: outerStyle.position ?? "relative",
+            display: "flex",
+            flexDirection: "column",
+            overflow: "visible",
           }}
           {...props}
         >
-          {children}
+          <div
+            className="sr-dialog-body"
+            style={{
+              flex: "1 1 auto",
+              minHeight: 0,
+              maxHeight: "100%",
+              width: "100%",
+              overflow: "hidden",
+              borderRadius: "inherit",
+              ...bodyStyle,
+            }}
+          >
+            {children}
+          </div>
+          <div
+            ref={portalContainerRef}
+            className="sr-dialog-portal"
+            style={{ width: 0, height: 0, flexShrink: 0 }}
+          />
         </ArkDialog.Content>
       );
     }

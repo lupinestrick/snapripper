@@ -13,6 +13,7 @@ const GAP = 8;
 
 function findTitleHost(target: EventTarget | null): HTMLElement | null {
   if (!(target instanceof Element)) return null;
+  if (target.closest('[data-scope="tooltip"][data-part="trigger"]')) return null;
   let el: Element | null = target;
   while (el && el !== document.body) {
     if (el instanceof HTMLElement) {
@@ -62,6 +63,14 @@ export function GlobalTitleTooltip() {
 
     const handlePointerOver = (e: PointerEvent) => {
       if (e.pointerType === "touch") return;
+      if (
+        document.body.hasAttribute("data-inert") &&
+        e.target instanceof Element &&
+        !e.target.closest('[role="dialog"]')
+      ) {
+        hideAndRestore();
+        return;
+      }
       const host = findTitleHost(e.target);
       if (!host) {
         if (activeHostRef.current) hideAndRestore();
@@ -98,24 +107,37 @@ export function GlobalTitleTooltip() {
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && activeHostRef.current) {
+      if (
+        activeHostRef.current &&
+        (e.key === "Escape" || e.key === "Enter" || e.key === " ")
+      ) {
         hideAndRestore();
       }
     };
 
+    const bodyObserver = new MutationObserver(() => {
+      if (document.body.hasAttribute("data-inert") && activeHostRef.current && !activeHostRef.current.closest('[role="dialog"]')) {
+        hideAndRestore();
+      }
+    });
+    bodyObserver.observe(document.body, { attributes: true, attributeFilter: ["data-inert"] });
+
     document.addEventListener("pointerover", handlePointerOver, true);
     document.addEventListener("pointerout", handlePointerOut, true);
     document.addEventListener("pointerdown", hideAndRestore, true);
+    document.addEventListener("click", hideAndRestore, true);
     document.addEventListener("scroll", hideAndRestore, true);
     window.addEventListener("blur", hideAndRestore);
     document.addEventListener("keydown", handleKeyDown, true);
 
     return () => {
       clearTimer();
+      bodyObserver.disconnect();
       restoreTitle(activeHostRef.current);
       document.removeEventListener("pointerover", handlePointerOver, true);
       document.removeEventListener("pointerout", handlePointerOut, true);
       document.removeEventListener("pointerdown", hideAndRestore, true);
+      document.removeEventListener("click", hideAndRestore, true);
       document.removeEventListener("scroll", hideAndRestore, true);
       window.removeEventListener("blur", hideAndRestore);
       document.removeEventListener("keydown", handleKeyDown, true);

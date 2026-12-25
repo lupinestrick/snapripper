@@ -42,7 +42,7 @@ export function FeedbackHost() {
           style={{
             position: "fixed",
             ...positionStyle,
-            zIndex: 300,
+            zIndex: 1400,
             display: "flex",
             flexDirection: "column",
             gap: "0.45rem",
@@ -105,8 +105,8 @@ export function FeedbackHost() {
             if (!open) resolveConfirm(false);
           }}
         >
-          <Dialog.Backdrop style={{ zIndex: 250 }} />
-          <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 260 }}>
+          <Dialog.Backdrop style={{ zIndex: 1340 }} />
+          <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 1350 }}>
             <Dialog.Content
               style={{
                 maxWidth: "400px",

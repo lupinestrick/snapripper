@@ -254,6 +254,7 @@ export function SearchFilter({
           <SidebarDrawerTrigger />
 
           <div
+            className="sr-classic-search-wrap"
             style={{
               display: "flex",
               alignItems: "center",
@@ -261,7 +262,6 @@ export function SearchFilter({
               padding: "0.28rem 0.75rem",
               backgroundColor: "var(--bg-subtle)",
               borderRadius: "9999px",
-              border: "1px solid var(--border-subtle)",
               flex: 1,
               minWidth: "130px",
               maxWidth: "260px",
@@ -270,6 +270,7 @@ export function SearchFilter({
             <Search size={13} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
             <input
               ref={searchInputRef}
+              className="sr-classic-search-input"
               type="text"
               aria-label="搜索标签标题或网址"
               placeholder="搜索标题或网址…"
@@ -520,7 +521,7 @@ export function SearchFilter({
         </div>
 
         {/* Right: Controls + Settings Hop-up Trigger at Far Right */}
-        <div style={{ display: "flex", alignItems: "center", gap: "0.3rem" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.3rem", flexWrap: "wrap", minWidth: 0 }}>
           <Tooltip content="勾选父项时联动子项">
             <div
               style={{

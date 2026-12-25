@@ -47,19 +47,6 @@ export function BatchBar() {
   const panels = rawSnapshot?.panels ? (Object.values(rawSnapshot.panels) as any[]) : [];
   const taggingCfg = aiTaggingConfig || DEFAULT_AI_TAGGING_CONFIG;
 
-  React.useEffect(() => {
-    const parent = barRef.current?.parentElement;
-    if (!parent || typeof ResizeObserver === "undefined") return;
-    const threshold = taggingCfg.enabled ? 600 : 520;
-    const update = () => {
-      setIsCompact(parent.clientWidth > 0 && parent.clientWidth < threshold);
-    };
-    update();
-    const ro = new ResizeObserver(update);
-    ro.observe(parent);
-    return () => ro.disconnect();
-  }, [taggingCfg.enabled, selectedIds.size]);
-
   // Only tabs that still exist in the current tree are actionable, so stale or
   // hidden selection ids never drive batch actions or the selection count.
   const { validSelectedIds, validSelectedTabs, pinState } = React.useMemo(() => {
@@ -82,6 +69,22 @@ export function BatchBar() {
           : "mixed";
     return { validSelectedIds: ids, validSelectedTabs: tabs, pinState: state };
   }, [rootNodes, selectedIds]);
+
+  const hasVisibleSelection = validSelectedIds.size > 0;
+
+  React.useEffect(() => {
+    if (!hasVisibleSelection) return;
+    const parent = barRef.current?.parentElement;
+    if (!parent || typeof ResizeObserver === "undefined") return;
+    const threshold = taggingCfg.enabled ? 640 : 560;
+    const update = () => {
+      setIsCompact(parent.clientWidth > 0 && parent.clientWidth < threshold);
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(parent);
+    return () => ro.disconnect();
+  }, [taggingCfg.enabled, hasVisibleSelection]);
 
   const handleConfirmGroup = () => {
     const groupedCount = groupSelectedTabs(groupTitle);
@@ -152,7 +155,7 @@ export function BatchBar() {
   return (
     <div
       ref={barRef}
-      className="sr-float-bar-in"
+      className="sr-float-bar-in sr-batch-bar"
       role="toolbar"
       aria-label="批量操作"
       style={{
@@ -168,7 +171,8 @@ export function BatchBar() {
         borderRadius: "9999px",
         padding: "0.3rem 0.5rem 0.3rem 0.85rem",
         display: "flex",
-        flexWrap: "nowrap",
+        flexWrap: "wrap",
+        justifyContent: "center",
         alignItems: "center",
         gap: "0.15rem",
         overflowX: "auto",

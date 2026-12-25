@@ -127,6 +127,7 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                 alignItems: "center",
                 justifyContent: "space-between",
                 backgroundColor: "var(--bg-surface)",
+                flexShrink: 0,
               }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
@@ -147,7 +148,7 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
             </div>
 
             {/* Body */}
-            <div style={{ padding: "1.1rem", overflowY: "auto", display: "flex", flexDirection: "column", gap: "1.1rem" }}>
+            <div style={{ flex: 1, minHeight: 0, padding: "1.1rem", overflowY: "auto", display: "flex", flexDirection: "column", gap: "1.1rem" }}>
               {/* 1. Workbench Style */}
               <div>
                 <div style={{ fontSize: "0.78rem", fontWeight: 600, color: "var(--text-main)", marginBottom: "0.5rem" }}>
@@ -206,7 +207,7 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                     </span>
                   )}
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "0.45rem" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))", gap: "0.45rem" }}>
                   {LAYOUT_OPTIONS.map((opt) => {
                     const active = currentLayout === opt.id;
                     return (
@@ -496,6 +497,7 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                 backgroundColor: "var(--bg-surface)",
                 display: "flex",
                 justifyContent: "flex-end",
+                flexShrink: 0,
               }}
             >
               <Button variant="solid" size="xs" pill onClick={onClose}>

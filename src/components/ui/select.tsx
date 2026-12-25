@@ -1,5 +1,6 @@
 import React, { useMemo } from "react";
 import { createListCollection, Select as ArkSelect } from "@ark-ui/react/select";
+import { Portal } from "@ark-ui/react/portal";
 import { Check, ChevronDown } from "lucide-react";
 
 export interface UnifiedSelectOption {
@@ -75,24 +76,26 @@ export function UnifiedSelect({
           </ArkSelect.Indicator>
         </ArkSelect.Trigger>
       </ArkSelect.Control>
-      <ArkSelect.Positioner style={{ zIndex: 1300 }}>
-        <ArkSelect.Content
-          style={
-            contentMaxHeight
-              ? { maxHeight: contentMaxHeight, overflowY: "auto" }
-              : undefined
-          }
-        >
-          {collection.items.map((item) => (
-            <ArkSelect.Item key={item.value} item={item}>
-              <ArkSelect.ItemText>{item.label}</ArkSelect.ItemText>
-              <ArkSelect.ItemIndicator>
-                <Check size={14} aria-hidden="true" />
-              </ArkSelect.ItemIndicator>
-            </ArkSelect.Item>
-          ))}
-        </ArkSelect.Content>
-      </ArkSelect.Positioner>
+      <Portal>
+        <ArkSelect.Positioner className="sr-container-select-positioner" style={{ zIndex: 1300 }}>
+          <ArkSelect.Content
+            style={
+              contentMaxHeight
+                ? { maxHeight: contentMaxHeight, overflowY: "auto" }
+                : undefined
+            }
+          >
+            {collection.items.map((item) => (
+              <ArkSelect.Item key={item.value} item={item}>
+                <ArkSelect.ItemText>{item.label}</ArkSelect.ItemText>
+                <ArkSelect.ItemIndicator>
+                  <Check size={14} aria-hidden="true" />
+                </ArkSelect.ItemIndicator>
+              </ArkSelect.Item>
+            ))}
+          </ArkSelect.Content>
+        </ArkSelect.Positioner>
+      </Portal>
     </ArkSelect.Root>
   );
 }

@@ -41,6 +41,7 @@ import { flattenTabTree } from "@/services/snapshotParser";
 import { getDuplicateUrlSet } from "@/services/treeOperations";
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
 import { Dialog } from "@/components/ui/dialog";
+import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -1324,7 +1325,7 @@ export function ProcessPage() {
       {/* Pipeline Hop-up Modal (Top Presets + 5-Step Checklist) */}
       <Dialog.Root open={pipelineModalOpen} onOpenChange={(open) => !open && setPipelineModalOpen(false)}>
         <Dialog.Backdrop style={{ zIndex: 110 }} />
-        <Dialog.Positioner style={{ zIndex: 120 }}>
+        <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 120 }}>
           <Dialog.Content
             style={{
               maxWidth: "700px",
@@ -1437,6 +1438,7 @@ export function ProcessPage() {
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "space-between",
+                        flexWrap: "wrap",
                         gap: "0.75rem",
                         borderTop: idx === 0 ? "none" : "1px solid var(--border-subtle)",
                         backgroundColor: isChecked ? "var(--bg-card)" : "transparent",
@@ -1744,7 +1746,7 @@ export function ProcessPage() {
       {refineSession && reviewOpen && (
         <Dialog.Root open onOpenChange={(open) => !open && setReviewOpen(false)}>
           <Dialog.Backdrop style={{ zIndex: 110 }} />
-          <Dialog.Positioner style={{ zIndex: 120 }}>
+          <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 120 }}>
             <Dialog.Content
               style={{
                 width: "min(540px, 92vw)",
@@ -1833,8 +1835,17 @@ export function ProcessPage() {
                                 gap: "0.5rem",
                               }}
                             >
-                              <label style={{ flex: 1, minWidth: "220px", display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                                <span style={{ whiteSpace: "nowrap" }}>
+                              <label style={{ flex: 1, minWidth: "220px", maxWidth: "100%", display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.78rem", color: "var(--text-muted)" }}>
+                                <span
+                                  style={{
+                                    maxWidth: "48%",
+                                    minWidth: 0,
+                                    overflow: "hidden",
+                                    textOverflow: "ellipsis",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                  title={`${c.labelHint} · ${c.tabCount} 项`}
+                                >
                                   {c.labelHint} · {c.tabCount} 项 →
                                 </span>
                                 <Input

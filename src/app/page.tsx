@@ -231,12 +231,12 @@ export default function WorkbenchPage() {
 
   return (
     <div
+      className="sr-app-shell"
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
       style={{
         display: "flex",
-        height: "100vh",
         width: "100vw",
         overflow: "hidden",
         backgroundColor: "var(--bg-canvas)",

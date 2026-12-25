@@ -694,11 +694,8 @@ export const SchemeCard = React.memo(function SchemeCard({
                       const clu = clusterById.get(cid);
                       if (!clu) return null;
                       const isSelected = activeClusterInfo?.clusterId === cid;
-                      return (
-                        <Tooltip content={`${clu.labelHint} (${clu.tabCount} 标签)
-样本: ${clu.sampleTitles.join(" | ")}`}>
+                      const chipButton = (
                         <button
-                          key={cid}
                           type="button"
                           aria-pressed={isSelected}
                           onPointerDown={() => handleClusterChipPointerDown(cid)}
@@ -742,6 +739,16 @@ export const SchemeCard = React.memo(function SchemeCard({
                             ({clu.tabCount})
                           </span>
                         </button>
+                      );
+                      return isSelected ? (
+                        <React.Fragment key={cid}>{chipButton}</React.Fragment>
+                      ) : (
+                        <Tooltip
+                          key={cid}
+                          content={`${clu.labelHint} (${clu.tabCount} 标签)
+样本: ${clu.sampleTitles.join(" | ")}`}
+                        >
+                          {chipButton}
                         </Tooltip>
                       );
                     })}

@@ -396,7 +396,7 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
             minWidth: 0,
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", minWidth: 0 }}>
               <span style={{ fontSize: "0.74rem", fontWeight: 600, color: "var(--text-muted)" }}>聚拢方式</span>
               {p.isCustomClusterPolicy && (

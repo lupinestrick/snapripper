@@ -5,6 +5,7 @@ import { Ban, Copy, Eye, ListFilter, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
 import { Input } from "@/components/ui/input";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import {
@@ -215,7 +216,7 @@ export function RuleHitHopup({
       }}
     >
       <Dialog.Backdrop style={{ zIndex: 130 }} />
-      <Dialog.Positioner style={{ zIndex: 140 }}>
+      <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 140 }}>
         <Dialog.Content
           style={{
             width: "min(600px, 92vw)",

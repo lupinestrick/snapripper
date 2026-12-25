@@ -8,6 +8,7 @@ interface BoardRequestState {
   /** Bumped whenever the board's search result list must close. */
   dismissNonce: number;
   requestColumn: (columnKey: string) => void;
+  clearColumnRequest: (nonce?: number) => void;
   dismissSearch: () => void;
 }
 
@@ -21,5 +22,9 @@ export const useBoardRequestStore = create<BoardRequestState>((set) => ({
   nonce: 0,
   dismissNonce: 0,
   requestColumn: (columnKey) => set((state) => ({ columnKey, nonce: state.nonce + 1 })),
+  clearColumnRequest: (nonce) =>
+    set((state) =>
+      nonce === undefined || state.nonce === nonce ? { columnKey: null } : state
+    ),
   dismissSearch: () => set((state) => ({ dismissNonce: state.dismissNonce + 1 })),
 }));

@@ -511,7 +511,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                     flexWrap: "wrap",
                   }}
                 >
-                  <span>{fileName || "暂未载入快照文件"}</span>
+                  <span style={{ overflowWrap: "anywhere", minWidth: 0 }}>{fileName || "暂未载入快照文件"}</span>
                   {loadedTimeLabel && <span>· 载入于 {loadedTimeLabel}</span>}
                   {rawSnapshot && (
                     <Badge
@@ -802,7 +802,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                 overflowY: "auto",
                 padding: "1.1rem 1.25rem",
                 display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(330px, 1fr))",
+                gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 330px), 1fr))",
                 gap: "1rem",
                 alignItems: "start",
               }}
@@ -1166,7 +1166,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                     </div>
 
                     {/* Export Processing Toggles (2x2 Checkbox Grid) */}
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.45rem" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 140px), 1fr))", gap: "0.45rem" }}>
                       {[
                         {
                           checked: dedupOnExport,
@@ -1272,7 +1272,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                         <span>下载 Sidebery Snapshot (.json)</span>
                       </Button>
 
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.4rem" }}>
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 130px), 1fr))", gap: "0.4rem" }}>
                         <Button type="button" variant="outline" size="xs" pill onClick={handleDownloadMarkdown}>
                           <FileCode size={12} />
                           <span>下载 .md 清单</span>
@@ -1283,7 +1283,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                         </Button>
                       </div>
 
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.4rem" }}>
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 130px), 1fr))", gap: "0.4rem" }}>
                         <Button type="button" variant="ghost" size="xs" pill onClick={() => handleCopyList("txt")}>
                           {copiedType === "txt" ? <Check size={12} style={{ color: "var(--accent)" }} /> : <Copy size={12} />}
                           <span>{copiedType === "txt" ? "已复制网址" : "复制纯网址"}</span>

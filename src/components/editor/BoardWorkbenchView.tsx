@@ -172,6 +172,20 @@ export function BoardWorkbenchView({
   const [draggingColKey, setDraggingColKey] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!draggingTabIds && !draggingColKey) return;
+    const clearDrag = () => {
+      setDraggingTabIds(null);
+      setDraggingColKey(null);
+    };
+    window.addEventListener("dragend", clearDrag);
+    window.addEventListener("drop", clearDrag);
+    return () => {
+      window.removeEventListener("dragend", clearDrag);
+      window.removeEventListener("drop", clearDrag);
+    };
+  }, [draggingTabIds, draggingColKey]);
+
+  useEffect(() => {
     try {
       const raw = window.localStorage.getItem(BOARD_LAYOUT_STORAGE_KEY);
       if (raw) {
@@ -438,16 +452,16 @@ export function BoardWorkbenchView({
   }, []);
   const requestedKey = useBoardRequestStore((s) => s.columnKey);
   const requestNonce = useBoardRequestStore((s) => s.nonce);
+  const clearColumnRequest = useBoardRequestStore((s) => s.clearColumnRequest);
   const dismissNonce = useBoardRequestStore((s) => s.dismissNonce);
-  const handledNonce = useRef(0);
 
   useEffect(() => {
-    if (!requestedKey || requestNonce === handledNonce.current) return;
+    if (!requestedKey) return;
     const el = columnEls.current.get(requestedKey);
     if (!el) return;
-    handledNonce.current = requestNonce;
+    clearColumnRequest(requestNonce);
     el.scrollIntoView({ block: "nearest", inline: "center" });
-  }, [requestedKey, requestNonce, columns]);
+  }, [requestedKey, requestNonce, clearColumnRequest, columns]);
 
   useEffect(() => {
     if (dismissNonce > 0) closeOverlay();
@@ -795,6 +809,14 @@ function BoardColumn({
   onReorderCol: (sourceKey: string, targetKey: string) => void;
 }) {
   const [dropHover, setDropHover] = useState<"none" | "valid" | "invalid" | "col">("none");
+  useEffect(() => {
+    if (!draggingTabIds && !draggingColKey) {
+      setDropHover("none");
+    }
+  }, [draggingTabIds, draggingColKey]);
+  const activeDropTarget =
+    draggingTabIds && (dropHover === "valid" || dropHover === "invalid") ? dropHover : undefined;
+  const activeColDrop = Boolean(draggingColKey && dropHover === "col");
   const isBoardFiltering = boardFilterQuery.trim().length > 0;
   const filteredResult = useMemo(() => {
     if (!isBoardFiltering) {
@@ -933,6 +955,8 @@ function BoardColumn({
     if (ids.length > 0 && column.kind === "panel" && column.panelId) {
       e.preventDefault();
       onDropTabs(ids, column.panelId);
+    } else if (draggingTabIds) {
+      onTabDragEnd();
     }
   };
 
@@ -943,8 +967,8 @@ function BoardColumn({
         data-collapsed="true"
         data-dragging={draggingColKey === column.key ? "true" : undefined}
         data-filter-empty={isFilterEmpty ? "true" : undefined}
-        data-drop-target={dropHover === "valid" || dropHover === "invalid" ? dropHover : undefined}
-        data-col-drop={dropHover === "col" ? "true" : undefined}
+        data-drop-target={activeDropTarget}
+        data-col-drop={activeColDrop ? "true" : undefined}
         aria-label={`${column.name}（已折叠）`}
         ref={(el) => register(column.key, el)}
         onDragOver={handleDragOver}
@@ -971,8 +995,8 @@ function BoardColumn({
       className="wb-c-col"
       data-dragging={draggingColKey === column.key ? "true" : undefined}
       data-filter-empty={isFilterEmpty ? "true" : undefined}
-      data-drop-target={dropHover === "valid" || dropHover === "invalid" ? dropHover : undefined}
-      data-col-drop={dropHover === "col" ? "true" : undefined}
+      data-drop-target={activeDropTarget}
+      data-col-drop={activeColDrop ? "true" : undefined}
       aria-label={column.name}
       ref={(el) => register(column.key, el)}
       onDragOver={handleDragOver}
@@ -1061,64 +1085,66 @@ function BoardColumn({
         </button>
       </header>
 
-      {dropHover === "valid" && draggingTabIds && (
-        <div className="wb-c-drop-hint">
-          移入「{column.name}」（{draggingTabIds.length} 项）
-        </div>
-      )}
-      {dropHover === "invalid" && (
-        <div className="wb-c-drop-hint" data-tone="invalid">
-          筛选列不可直接拖入写入
-        </div>
-      )}
-
       {column.staleReasons.length > 0 && (
         <div className="wb-c-col-stale">{boardStaleMessage(column.staleReasons)}</div>
       )}
 
-      {items.length === 0 ? (
-        <div className="wb-c-col-empty">
-          {column.kind === "panel" ? "此面板没有标签页" : "无匹配标签"}
-        </div>
-      ) : (
-        <div
-          ref={virtual.setContainer}
-          className="wb-c-col-body"
-          role="tree"
-          aria-label={`${column.name} 标签树`}
-          aria-activedescendant={activeRendered && kb.activeId ? `wb-c-card-${kb.activeId}` : undefined}
-          tabIndex={0}
-          onScroll={virtual.onScroll}
-          onKeyDown={kb.onKeyDown}
-          onFocus={kb.onFocus}
-          onBlur={kb.onBlur}
-        >
-          <div style={{ height: virtual.totalHeight, position: "relative" }}>
-            <div style={{ position: "absolute", top: virtual.offsetTop, left: 0, right: 0 }}>
-              {visible.map(({ node, depth, hasChildren, isExpanded }) => (
-                <BoardCard
-                  key={node.id}
-                  node={node}
-                  depth={depth}
-                  hasChildren={hasChildren}
-                  isExpanded={isExpanded}
-                  data={data}
-                  selected={data.selectedIds.has(node.id)}
-                  active={kb.isActiveRow(node.id)}
-                  onActivate={activate}
-                  onSelectRow={selectRow}
-                  urlDisplay={urlDisplay}
-                  dimExempt={dimExempt}
-                  flash={flash}
-                  isDragging={Boolean(draggingTabIds?.includes(node.id))}
-                  onTabDragStart={onTabDragStart}
-                  onTabDragEnd={onTabDragEnd}
-                />
-              ))}
+      <div className="wb-c-col-content">
+        {activeDropTarget === "valid" && draggingTabIds && (
+          <div className="wb-c-drop-hint">
+            移入「{column.name}」（{draggingTabIds.length} 项）
+          </div>
+        )}
+        {activeDropTarget === "invalid" && (
+          <div className="wb-c-drop-hint" data-tone="invalid">
+            筛选列不可直接拖入写入
+          </div>
+        )}
+
+        {items.length === 0 ? (
+          <div className="wb-c-col-empty">
+            {column.kind === "panel" ? "此面板没有标签页" : "无匹配标签"}
+          </div>
+        ) : (
+          <div
+            ref={virtual.setContainer}
+            className="wb-c-col-body"
+            role="tree"
+            aria-label={`${column.name} 标签树`}
+            aria-activedescendant={activeRendered && kb.activeId ? `wb-c-card-${kb.activeId}` : undefined}
+            tabIndex={0}
+            onScroll={virtual.onScroll}
+            onKeyDown={kb.onKeyDown}
+            onFocus={kb.onFocus}
+            onBlur={kb.onBlur}
+          >
+            <div style={{ height: virtual.totalHeight, position: "relative" }}>
+              <div style={{ position: "absolute", top: virtual.offsetTop, left: 0, right: 0 }}>
+                {visible.map(({ node, depth, hasChildren, isExpanded }) => (
+                  <BoardCard
+                    key={node.id}
+                    node={node}
+                    depth={depth}
+                    hasChildren={hasChildren}
+                    isExpanded={isExpanded}
+                    data={data}
+                    selected={data.selectedIds.has(node.id)}
+                    active={kb.isActiveRow(node.id)}
+                    onActivate={activate}
+                    onSelectRow={selectRow}
+                    urlDisplay={urlDisplay}
+                    dimExempt={dimExempt}
+                    flash={flash}
+                    isDragging={Boolean(draggingTabIds?.includes(node.id))}
+                    onTabDragStart={onTabDragStart}
+                    onTabDragEnd={onTabDragEnd}
+                  />
+                ))}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </section>
   );
 }
@@ -1165,12 +1191,13 @@ function BoardCard({
   const dim = dimExempt && (node.isExempt || node.tab.pinned) && !group;
   const duplicate = !group && data.isDuplicateTab(node.tab.url);
   const title = node.tab.title || "无标题";
+  const visualDepth = Math.min(depth, 5);
 
   return (
     <div
       className="wb-c-slot"
       data-depth={depth}
-      style={{ "--wb-indent": `${depth * 16}px` } as React.CSSProperties}
+      style={{ "--wb-indent": `${visualDepth * 16}px` } as React.CSSProperties}
     >
       <div
         id={`wb-c-card-${node.id}`}

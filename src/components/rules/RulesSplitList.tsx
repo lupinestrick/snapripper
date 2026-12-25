@@ -127,7 +127,7 @@ const LEFT_PANE_NARROW_STYLE: React.CSSProperties = {
   ...LEFT_PANE_STYLE,
   width: "100%",
   minWidth: 0,
-  height: "40%",
+  height: "clamp(200px, 38vh, 340px)",
   borderRightWidth: 0,
   borderBottomWidth: 1,
   borderBottomStyle: "solid",

@@ -1648,8 +1648,7 @@ export function SettingsPage() {
         {/* Option C: Toast & Time Format Controls */}
         <div className="sr-cq" style={{ marginTop: "0.85rem", paddingTop: "0.85rem", borderTop: "1px solid var(--border-subtle)" }}>
           <div
-            className="sr-grid-3"
-            style={{ gap: "0.75rem" }}
+            style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(220px, 100%), 1fr))", gap: "0.75rem" }}
           >
           {/* Toast Mode */}
           <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
@@ -1669,7 +1668,7 @@ export function SettingsPage() {
 
           {/* Toast Position */}
           <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.4rem" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.4rem" }}>
               <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 500 }}>Toast 显示位置</span>
               <Button
                 variant="ghost"
@@ -1716,7 +1715,7 @@ export function SettingsPage() {
 
         {/* Dialog / Hop-up Style, Backdrop & Motion */}
         <div className="sr-cq" style={{ marginTop: "0.85rem", paddingTop: "0.85rem", borderTop: "1px solid var(--border-subtle)" }}>
-          <div className="sr-grid-3" style={{ gap: "0.75rem" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(220px, 100%), 1fr))", gap: "0.75rem" }}>
             <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
               <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 500 }}>弹窗界面风格</span>
               <SegmentGroup
@@ -1932,7 +1931,7 @@ export function SettingsPage() {
         {/* Form Inputs (hidden when no provider exists) */}
         {(aiConfig.customProviders || []).length > 0 && (
         <>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))", gap: "1rem" }}>
           <div>
             <div
               style={{
@@ -2065,6 +2064,8 @@ export function SettingsPage() {
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
+                flexWrap: "wrap",
+                gap: "0.4rem",
                 marginBottom: "0.35rem",
                 minHeight: "28px",
               }}
@@ -2073,7 +2074,7 @@ export function SettingsPage() {
                 模型名称
               </label>
 
-              <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+              <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.45rem" }}>
                 {fetchModelsStatus && (
                   <span
                     style={{
@@ -3735,7 +3736,7 @@ export function SettingsPage() {
             </span>
           </div>
 
-          <div style={{ display: "flex", gap: "0.6rem" }}>
+          <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
             <Button
               type="button"
               variant="outline"
