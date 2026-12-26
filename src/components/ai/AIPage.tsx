@@ -756,6 +756,7 @@ export function AIPage() {
         {
           topicTagsByTab: architectTagSignals.enabled ? architectTagSignals.topicTagsByTab : undefined,
           includeTailClusters: includeTail,
+          customSystemPrompt: aiPrompts?.clusterRefinePrompt,
           onUsage: (u) => {
             usageRecorded = true;
             recordAIUsage(u);
@@ -1296,6 +1297,7 @@ export function AIPage() {
             categoryBudget: architectCategoryBudget,
             previousOutline: isRevisingOutline ? activeOutlineMsg?.outline : undefined,
             history: isRevisingOutline ? outlineHistory : undefined,
+            customSystemPrompt: aiPrompts?.architectOutlinePrompt,
             signal: controller.signal,
             onUsage: (u) => {
               usageRecorded = true;

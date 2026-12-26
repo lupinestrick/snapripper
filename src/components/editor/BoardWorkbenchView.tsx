@@ -39,6 +39,7 @@ import {
 } from "@/services/boardNavigation";
 import { useBoardRequestStore } from "@/store/useBoardRequestStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
+import { toast } from "@/store/useFeedbackStore";
 import { filterTreeWithMatchCount } from "@/services/treeOperations";
 import { flattenVisibleTree } from "./treeViewLogic";
 import {
@@ -809,6 +810,54 @@ function BoardColumn({
   onReorderCol: (sourceKey: string, targetKey: string) => void;
 }) {
   const [dropHover, setDropHover] = useState<"none" | "valid" | "invalid" | "col">("none");
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [renameDraft, setRenameDraft] = useState("");
+  const renameInputRef = useRef<HTMLInputElement | null>(null);
+  const skipBlurCommitRef = useRef(false);
+
+  const startRename = useCallback(() => {
+    skipBlurCommitRef.current = false;
+    setRenameDraft(column.kind === "filter" ? column.customName ?? column.name : column.name);
+    setIsRenaming(true);
+    requestAnimationFrame(() => {
+      renameInputRef.current?.focus();
+      renameInputRef.current?.select();
+    });
+  }, [column.kind, column.customName, column.name]);
+
+  const cancelRename = useCallback(() => {
+    skipBlurCommitRef.current = true;
+    setIsRenaming(false);
+  }, []);
+
+  const commitRename = useCallback(() => {
+    if (skipBlurCommitRef.current) {
+      skipBlurCommitRef.current = false;
+      return;
+    }
+    setIsRenaming(false);
+    const trimmed = renameDraft.trim();
+    if (column.kind === "filter" && column.id) {
+      const prevCustom = (column.customName || "").trim();
+      if (trimmed === prevCustom) return;
+      saveBoardColumn({
+        id: column.id,
+        conditions: column.conditions || {},
+        name: trimmed,
+      });
+      toast.success(trimmed ? `已重命名为「${trimmed}」` : "已恢复自动命名");
+      return;
+    }
+    if (column.kind === "panel" && column.panelId) {
+      if (!trimmed) {
+        toast.warning("面板名称不能为空");
+        return;
+      }
+      if (trimmed === column.name) return;
+      const ok = useSnapshotStore.getState().renamePanel(column.panelId, trimmed);
+      if (ok) toast.success(`已重命名面板「${trimmed}」`);
+    }
+  }, [renameDraft, column.kind, column.id, column.customName, column.conditions, column.panelId, column.name]);
   useEffect(() => {
     if (!draggingTabIds && !draggingColKey) {
       setDropHover("none");
@@ -1006,10 +1055,14 @@ function BoardColumn({
       <header className="wb-c-col-head">
         <span
           className="wb-c-col-grip"
-          draggable
+          draggable={!isRenaming}
           title="拖动以调整列顺序"
           aria-label={`拖动调整「${column.name}」顺序`}
           onDragStart={(e) => {
+            if (isRenaming) {
+              e.preventDefault();
+              return;
+            }
             e.dataTransfer.setData(DND_COL_MIME, column.key);
             e.dataTransfer.effectAllowed = "move";
             onColDragStart(column.key);
@@ -1021,9 +1074,39 @@ function BoardColumn({
         >
           <GripVertical size={13} />
         </span>
-        <span className="wb-c-col-name" title={column.name}>
-          {column.name}
-        </span>
+        {isRenaming ? (
+          <input
+            ref={renameInputRef}
+            className="wb-c-col-name-input"
+            type="text"
+            aria-label={`重命名「${column.name}」`}
+            placeholder={column.kind === "filter" ? "留空恢复自动命名" : "输入面板名称"}
+            value={renameDraft}
+            onChange={(e) => setRenameDraft(e.target.value)}
+            onBlur={commitRename}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === "Enter") {
+                e.preventDefault();
+                commitRename();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                cancelRename();
+              }
+            }}
+          />
+        ) : (
+          <span
+            className="wb-c-col-name"
+            title={`${column.name}（双击重命名）`}
+            onDoubleClick={(e) => {
+              e.stopPropagation();
+              startRename();
+            }}
+          >
+            {column.name}
+          </span>
+        )}
         <span className="wb-c-col-count">
           {isBoardFiltering ? `${filteredResult.matchCount} / ${column.count}` : column.count}
         </span>

@@ -137,6 +137,9 @@ const PROMPT_KEYS = [
   "architectPrompt",
   "architectDiagnosisPrompt",
   "architectRefinementPrompt",
+  "architectOutlinePrompt",
+  "clusterRefinePrompt",
+  "tabTaggingPrompt",
 ] as const;
 
 const OFFICIAL_AI_HOSTS = new Set([
@@ -233,6 +236,15 @@ export function extractConfigSections(source: ConfigBackupSource): ConfigBackupS
     architectRefinementPrompt:
       source.aiPrompts?.architectRefinementPrompt ??
       DEFAULT_AI_PROMPTS.architectRefinementPrompt,
+    architectOutlinePrompt:
+      source.aiPrompts?.architectOutlinePrompt ??
+      DEFAULT_AI_PROMPTS.architectOutlinePrompt,
+    clusterRefinePrompt:
+      source.aiPrompts?.clusterRefinePrompt ??
+      DEFAULT_AI_PROMPTS.clusterRefinePrompt,
+    tabTaggingPrompt:
+      source.aiPrompts?.tabTaggingPrompt ??
+      DEFAULT_AI_PROMPTS.tabTaggingPrompt,
   };
 
   const tagging: TaggingBackupSection = {

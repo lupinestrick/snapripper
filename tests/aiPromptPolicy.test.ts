@@ -6,7 +6,10 @@ import {
   DEFAULT_RULES_GENERATOR_PROMPT,
   DEFAULT_AI_ARCHITECT_PROMPT,
   DEFAULT_ARCHITECT_DIAGNOSIS_PROMPT,
+  DEFAULT_ARCHITECT_OUTLINE_PROMPT,
   DEFAULT_ARCHITECT_REFINEMENT_PROMPT,
+  DEFAULT_CLUSTER_REFINE_PROMPT,
+  DEFAULT_TAB_TAGGING_PROMPT,
 } from "../src/constants/aiPrompts";
 import {
   buildContextAwarePromptHints,
@@ -55,14 +58,20 @@ const scheme: ReorganizationScheme = {
 export async function runAiPromptPolicyTests() {
   assert.equal(typeof AI_EVIDENCE_POLICY, "string", "共享证据边界必须存在");
   for (const prompt of [DEFAULT_PROPORTION_ANALYSIS_PROMPT, DEFAULT_RULES_GENERATOR_PROMPT,
-    DEFAULT_AI_ARCHITECT_PROMPT, DEFAULT_ARCHITECT_DIAGNOSIS_PROMPT, DEFAULT_ARCHITECT_REFINEMENT_PROMPT]) {
+    DEFAULT_AI_ARCHITECT_PROMPT, DEFAULT_ARCHITECT_DIAGNOSIS_PROMPT, DEFAULT_ARCHITECT_OUTLINE_PROMPT,
+    DEFAULT_ARCHITECT_REFINEMENT_PROMPT, DEFAULT_CLUSTER_REFINE_PROMPT, DEFAULT_TAB_TAGGING_PROMPT]) {
     assert.ok(prompt.includes(AI_EVIDENCE_POLICY), "所有默认提示词共享证据边界");
   }
   assert.equal(BUILTIN_PROMPT_PRESETS.length, 3, "内置扩展预设应包含 3 套互补策略");
   for (const preset of BUILTIN_PROMPT_PRESETS) {
+    assert.ok(preset.prompts.architectOutlinePrompt, `${preset.id} 缺少 architectOutlinePrompt`);
+    assert.ok(preset.prompts.clusterRefinePrompt, `${preset.id} 缺少 clusterRefinePrompt`);
+    assert.ok(preset.prompts.tabTaggingPrompt, `${preset.id} 缺少 tabTaggingPrompt`);
     for (const [slot, prompt] of Object.entries(preset.prompts)) {
       assert.ok(prompt.includes(AI_EVIDENCE_POLICY), `${preset.id}.${slot} 必须包含共享证据边界`);
     }
+    const outlineJsonMatch = preset.prompts.architectOutlinePrompt?.match(/```json\r?\n([\s\S]*?)\r?\n```/);
+    assert.ok(outlineJsonMatch && Array.isArray(JSON.parse(outlineJsonMatch[1]).categories), `${preset.id} 大纲提示词必须包含合法 categories 示例`);
     const diagJsonMatch = preset.prompts.architectDiagnosisPrompt?.match(/```json\r?\n([\s\S]*?)\r?\n```/);
     assert.ok(diagJsonMatch, `${preset.id} 诊断提示词必须包含完整的 JSON 示例块`);
     const diagExample = JSON.parse(diagJsonMatch[1]);

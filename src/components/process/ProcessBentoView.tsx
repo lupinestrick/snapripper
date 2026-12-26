@@ -78,6 +78,10 @@ export interface ProcessBentoViewProps {
   presets: ProcessPresetSummary[];
   onRunPreset: (preset: ProcessPresetSummary) => void;
   onOpenPipelineModal: () => void;
+
+  undoCount?: number;
+  onGoToWorkbench?: () => void;
+  onGoToRules?: () => void;
 }
 
 const GRANULARITY_OPTIONS: Array<{ value: ClusterGranularity; label: string }> = [
@@ -188,30 +192,39 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
   const cleanupCards = [
     {
       key: "dedup",
+      step: "1",
       title: "URL 去重",
       description: "保持原有树形结构不变，安全清理重复打开的相同页面。",
-      metric: p.totalDuplicateTabs > 0 ? `${p.totalDuplicateTabs} 重复` : "无重复",
+      metric: p.totalDuplicateTabs > 0 ? `${p.totalDuplicateTabs} 重复` : "已无重复",
+      statusColor: p.totalDuplicateTabs > 0 ? "var(--danger)" : "var(--success)",
       tone: (p.totalDuplicateTabs > 0 ? "danger" : "success") as "danger" | "success",
+      done: p.totalDuplicateTabs === 0,
       icon: <Trash2 size={16} />,
-      actionLabel: "预览清理",
+      actionLabel: p.totalDuplicateTabs > 0 ? "预览清理" : "再次检查",
       onClick: p.onRunDedup,
     },
     {
       key: "rules",
+      step: "2",
       title: "规则分组",
       description: "按已启用的分类规则，将匹配的标签自动归组或移入目标面板。",
       metric: `${p.activeRulesCount} 条启用`,
+      statusColor: p.activeRulesCount > 0 ? "var(--accent)" : "var(--text-muted)",
       tone: "neutral" as const,
+      done: false,
       icon: <FolderPlus size={16} />,
       actionLabel: "预览分组",
       onClick: p.onRunRules,
     },
     {
       key: "domain",
+      step: "3",
       title: "同域名合并",
       description: "把同一主域名下的散落标签页聚合成折叠组，减少根目录杂乱。",
       metric: `阈值 ≥${p.domainMinThreshold}`,
+      statusColor: "var(--text-muted)",
       tone: "neutral" as const,
+      done: false,
       icon: <Globe size={16} />,
       actionLabel: "预览合并",
       onClick: p.onRunDomainMerge,
@@ -251,82 +264,173 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
 
   return (
     <div className="sr-cq" style={{ display: "flex", flexDirection: "column", gap: "0.95rem" }}>
-      {/* Top KPI Row: 1 col (<480), 2x2 (480–819), 4 cols (>=820) */}
-      <div className="sr-grid-2 sr-grid-2--four-wide" style={{ gap: "0.7rem" }}>
-        {[
-          {
-            label: "当前标签总数",
-            value: p.totalTabs.toLocaleString(),
-            sub: `作用范围：${p.scopeLabel}`,
-            color: "var(--text-main)",
-          },
-          {
-            label: "可清理重复",
-            value: p.totalDuplicateTabs.toLocaleString(),
-            sub: p.totalDuplicateTabs > 0 ? "建议先执行 URL 去重" : "快照已无重复项",
-            color: p.totalDuplicateTabs > 0 ? "var(--danger)" : "var(--success)",
-          },
-          {
-            label: "已启用规则",
-            value: String(p.activeRulesCount),
-            sub: "自动匹配与分流",
-            color: "var(--text-main)",
-          },
-          {
-            label: "待聚拢微簇",
-            value: String(p.multiTabClustersCount),
-            sub: `AI 摘要可用 ${p.refineCount}`,
-            color: "var(--accent-text)",
-          },
-        ].map((kpi) => {
-          const isClusterKpi = kpi.label === "待聚拢微簇";
-          return (
-            <div
-              key={kpi.label}
-              className={isClusterKpi ? "sr-interactive-card" : undefined}
-              role={isClusterKpi ? "button" : undefined}
-              tabIndex={isClusterKpi ? 0 : undefined}
-              title={isClusterKpi ? "点击查看与调整预聚类微簇" : undefined}
-              onClick={isClusterKpi ? p.onOpenClusterInspector : undefined}
-              onKeyDown={
-                isClusterKpi
-                  ? (e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        p.onOpenClusterInspector();
-                      }
-                    }
-                  : undefined
-              }
+      {/* Compact Clickable Status Summary Strip (replaces redundant 4 KPI cards) */}
+      <div
+        style={{
+          padding: "0.55rem 0.85rem",
+          borderRadius: "0.85rem",
+          border: "1px solid var(--border-card)",
+          backgroundColor: "var(--bg-surface)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: "0.45rem 0.7rem",
+          fontSize: "0.75rem",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.35rem" }}>
+          <button
+            type="button"
+            onClick={p.onGoToWorkbench}
+            title={`范围：${p.scopeLabel}（点击前往工作台）`}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "0.35rem",
+              padding: "3px 9px",
+              borderRadius: "9999px",
+              border: "1px solid var(--border-subtle)",
+              backgroundColor: "var(--bg-card)",
+              color: "var(--text-main)",
+              font: "inherit",
+              fontWeight: 600,
+              fontVariantNumeric: "tabular-nums",
+              cursor: p.onGoToWorkbench ? "pointer" : "default",
+            }}
+          >
+            <span>{p.totalTabs.toLocaleString()} 标签</span>
+            <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>· {p.scopeLabel}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={scopeEmpty}
+            onClick={p.onRunDedup}
+            title={p.totalDuplicateTabs > 0 ? "点击预览 URL 去重清理" : "快照已无重复，点击可再次检查"}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "0.35rem",
+              padding: "3px 9px",
+              borderRadius: "9999px",
+              border: "1px solid",
+              borderColor: p.totalDuplicateTabs > 0 ? "var(--danger-border)" : "var(--success-border)",
+              backgroundColor: p.totalDuplicateTabs > 0 ? "var(--danger-subtle)" : "var(--success-subtle)",
+              color: p.totalDuplicateTabs > 0 ? "var(--danger)" : "var(--success)",
+              font: "inherit",
+              fontWeight: 600,
+              fontVariantNumeric: "tabular-nums",
+              cursor: scopeEmpty ? "not-allowed" : "pointer",
+            }}
+          >
+            <span
+              aria-hidden="true"
               style={{
-                padding: "0.85rem 1rem",
-                borderRadius: "0.85rem",
-                border: "1px solid var(--border-card)",
-                backgroundColor: "var(--bg-surface)",
-                display: "flex",
-                flexDirection: "column",
-                gap: "0.2rem",
-                minWidth: 0,
-                cursor: isClusterKpi ? "pointer" : "default",
+                width: 6,
+                height: 6,
+                borderRadius: "9999px",
+                backgroundColor: "currentColor",
               }}
+            />
+            <span>{p.totalDuplicateTabs > 0 ? `重复 ${p.totalDuplicateTabs}` : "无重复"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={p.onGoToRules}
+            title="点击前往规则管理"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "0.3rem",
+              padding: "3px 9px",
+              borderRadius: "9999px",
+              border: "1px solid var(--border-subtle)",
+              backgroundColor: "var(--bg-card)",
+              color: "var(--text-main)",
+              font: "inherit",
+              fontWeight: 500,
+              fontVariantNumeric: "tabular-nums",
+              cursor: p.onGoToRules ? "pointer" : "default",
+            }}
+          >
+            <span style={{ color: "var(--text-muted)" }}>规则</span>
+            <span style={{ fontWeight: 600 }}>{p.activeRulesCount}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={p.onOpenClusterInspector}
+            title="点击查看与调整预聚类微簇"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "0.3rem",
+              padding: "3px 9px",
+              borderRadius: "9999px",
+              border: "1px solid var(--accent-border)",
+              backgroundColor: "var(--accent-subtle)",
+              color: "var(--accent-text)",
+              font: "inherit",
+              fontWeight: 600,
+              fontVariantNumeric: "tabular-nums",
+              cursor: "pointer",
+            }}
+          >
+            <span>微簇 {p.multiTabClustersCount}</span>
+            <span style={{ opacity: 0.78, fontWeight: 400 }}>· 摘要 {p.refineCount}</span>
+          </button>
+        </div>
+
+        <span
+          style={{
+            fontSize: "0.71rem",
+            color: (p.undoCount || 0) > 0 ? "var(--accent-text)" : "var(--text-muted)",
+            fontWeight: (p.undoCount || 0) > 0 ? 600 : 400,
+            fontVariantNumeric: "tabular-nums",
+          }}
+        >
+          {(p.undoCount || 0) > 0 ? `本会话已应用 ${p.undoCount} 步整理` : "尚未应用整理变更"}
+        </span>
+      </div>
+
+      {/* Promoted One-Click Pipeline Strip */}
+      <div
+        style={{
+          padding: "0.6rem 0.9rem",
+          borderRadius: "0.85rem",
+          border: "1px solid var(--border-card)",
+          backgroundColor: "var(--bg-card)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: "0.55rem",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.45rem" }}>
+          <span style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--text-main)", marginRight: "0.2rem" }}>
+            一键流水线
+          </span>
+          {p.presets.map((preset) => (
+            <Button
+              key={preset.id}
+              variant={preset.id === "quick" ? "subtle" : "outline"}
+              size="xs"
+              pill
+              disabled={scopeEmpty || (p.clusterMode === "ai" && p.refineUnavailable && preset.steps.enableLocalCluster)}
+              onClick={() => p.onRunPreset(preset)}
             >
-              <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{kpi.label}</span>
-              <span
-                style={{
-                  fontSize: "1.45rem",
-                  fontWeight: 700,
-                  color: kpi.color,
-                  letterSpacing: "-0.02em",
-                  fontVariantNumeric: "tabular-nums",
-                  lineHeight: 1.15,
-                }}
-              >
-                {kpi.value}
-              </span>
-              <span style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>{kpi.sub}</span>
-            </div>
-          );
-        })}
+              <Play size={10} />
+              <span>{preset.title}</span>
+            </Button>
+          ))}
+        </div>
+        <Button variant="ghost" size="xs" pill onClick={p.onOpenPipelineModal} style={{ fontSize: "0.72rem" }}>
+          <Settings size={12} />
+          <span>自定义步骤</span>
+        </Button>
       </div>
 
       {/* Featured Bento Card: Unified Clustering (stacks cleanly below 680px) */}
@@ -496,12 +600,39 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
             <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.4rem" }}>
                 <IconCircle size={32}>{item.icon}</IconCircle>
-                <Badge variant="subtle" size="sm" style={toneBadgeStyle(item.tone)}>
-                  {item.metric}
-                </Badge>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: 7,
+                      height: 7,
+                      borderRadius: "9999px",
+                      backgroundColor: item.statusColor,
+                      flexShrink: 0,
+                    }}
+                  />
+                  <Badge variant="subtle" size="sm" style={toneBadgeStyle(item.tone)}>
+                    {item.metric}
+                  </Badge>
+                </div>
               </div>
-              <div style={{ fontSize: "0.94rem", fontWeight: 700, color: "var(--text-main)", marginTop: "0.15rem" }}>
-                {item.title}
+              <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", marginTop: "0.15rem" }}>
+                <span
+                  style={{
+                    fontSize: "0.64rem",
+                    fontWeight: 700,
+                    color: item.done ? "var(--success)" : "var(--text-muted)",
+                    padding: "1px 5px",
+                    borderRadius: "9999px",
+                    backgroundColor: item.done ? "var(--success-subtle)" : "var(--bg-subtle)",
+                    fontVariantNumeric: "tabular-nums",
+                  }}
+                >
+                  {item.done ? "✓" : `0${item.step}`}
+                </span>
+                <span style={{ fontSize: "0.94rem", fontWeight: 700, color: item.done ? "var(--text-muted)" : "var(--text-main)" }}>
+                  {item.title}
+                </span>
               </div>
               <p style={{ margin: 0, fontSize: "0.74rem", color: "var(--text-muted)", lineHeight: 1.48 }}>
                 {item.description}
@@ -515,7 +646,7 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
         ))}
       </div>
 
-      {/* Bottom Row: AI Extensions + Quick Pipeline (adaptive columns, no orphan column) */}
+      {/* Bottom Row: AI Extensions (adaptive columns, no orphan column) */}
       <div
         style={{
           display: "grid",
@@ -564,44 +695,6 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
             <ArrowRight size={14} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
           </button>
         ))}
-
-        <div
-          style={{
-            padding: "0.95rem 1.05rem",
-            borderRadius: "0.9rem",
-            border: "1px dashed var(--border-subtle)",
-            backgroundColor: "var(--bg-surface)",
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "space-between",
-            gap: "0.6rem",
-            minWidth: 0,
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.4rem" }}>
-            <span style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-main)" }}>
-              组合流水线
-            </span>
-            <Button variant="ghost" size="xs" pill onClick={p.onOpenPipelineModal} style={{ fontSize: "0.7rem" }}>
-              自定义
-            </Button>
-          </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
-            {p.presets.map((preset) => (
-              <Button
-                key={preset.id}
-                variant="outline"
-                size="xs"
-                pill
-                disabled={scopeEmpty || (p.clusterMode === "ai" && p.refineUnavailable && preset.steps.enableLocalCluster)}
-                onClick={() => p.onRunPreset(preset)}
-              >
-                <Play size={10} />
-                <span>{preset.title}</span>
-              </Button>
-            ))}
-          </div>
-        </div>
       </div>
     </div>
   );

@@ -1137,6 +1137,32 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 600;
+  cursor: text;
+  border-radius: 5px;
+  padding: 1px 4px;
+  margin: -1px -4px;
+  transition: background-color 120ms ease;
+}
+.wb-c-col-name:hover {
+  background: color-mix(in srgb, var(--text-main) 6%, transparent);
+}
+.wb-c-col-name-input {
+  flex: 1;
+  min-width: 48px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border-focus);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-solid) 16%, transparent);
+}
+.wb-c-col-name-input:focus-visible {
+  outline: none !important;
 }
 .wb-c-col-count {
   padding: 1px 9px;

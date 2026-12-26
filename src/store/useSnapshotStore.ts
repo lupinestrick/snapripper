@@ -313,6 +313,7 @@ interface SnapshotStoreState {
   markSelectedPinned: (pinned: boolean) => void;
   moveSelectedToPanel: (targetPanelId: string) => void;
   groupSelectedTabs: (groupTitle?: string) => number;
+  renamePanel: (panelId: string, newName: string) => boolean;
   applySnapshotUpdate: (
     newSnapshot: SideberySnapshot,
     actionLabel?: string,
@@ -1059,6 +1060,7 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
         anchorVocabulary: couplingEnabled ? anchorVocabulary : undefined,
         clusterHintsByTabId: couplingEnabled ? clusterHintsByTabId : undefined,
         verifyLowConfidenceTags: Boolean(taggingConfig.verifyLowConfidenceTags),
+        customSystemPrompt: useConfigStore.getState().aiPrompts?.tabTaggingPrompt,
         onUsage,
         getUsageStats,
         onProgress: (p) => {
@@ -1117,6 +1119,49 @@ export const useSnapshotStore = create<SnapshotStoreState>()(
         });
       }
     }
+  },
+
+  renamePanel: (panelId, newName) => {
+    const trimmed = newName.trim();
+    if (!trimmed) return false;
+    const { rawSnapshot, undoStack, aiTabTags, aiTagFilter } = get();
+    if (!rawSnapshot) return false;
+    const existingPanel = rawSnapshot.panels?.[panelId];
+    const existingSidebarPanel = rawSnapshot.sidebar?.panels?.[panelId];
+    if (!existingPanel && !existingSidebarPanel) return false;
+    const prevName = existingPanel?.name ?? existingSidebarPanel?.name ?? "";
+    if (prevName === trimmed) return false;
+
+    const nextPanels = {
+      ...(rawSnapshot.panels || {}),
+      [panelId]: {
+        ...(existingPanel || { id: panelId, name: prevName }),
+        id: existingPanel?.id || panelId,
+        name: trimmed,
+      },
+    };
+    const nextSidebar = rawSnapshot.sidebar?.panels
+      ? {
+          ...rawSnapshot.sidebar,
+          panels: {
+            ...rawSnapshot.sidebar.panels,
+            ...(existingSidebarPanel
+              ? { [panelId]: { ...existingSidebarPanel, name: trimmed } }
+              : {}),
+          },
+        }
+      : rawSnapshot.sidebar;
+
+    set({
+      undoStack: pushHistoryEntry(undoStack, { snapshot: rawSnapshot, aiTabTags, aiTagFilter }),
+      redoStack: [],
+      rawSnapshot: {
+        ...rawSnapshot,
+        panels: nextPanels,
+        ...(nextSidebar ? { sidebar: nextSidebar } : {}),
+      },
+    });
+    return true;
   },
 
   applySnapshotUpdate: (newSnapshot, actionLabel, tagPatch) => {

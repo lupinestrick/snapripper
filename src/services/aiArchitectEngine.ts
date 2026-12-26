@@ -32,6 +32,7 @@ import {
 import {
   DEFAULT_AI_ARCHITECT_PROMPT,
   DEFAULT_ARCHITECT_DIAGNOSIS_PROMPT,
+  DEFAULT_ARCHITECT_OUTLINE_PROMPT,
   DEFAULT_ARCHITECT_REFINEMENT_PROMPT,
 } from "@/constants/aiPrompts";
 import {
@@ -533,6 +534,7 @@ export async function sendArchitectOutlineRequest(
     categoryBudget?: "auto" | "compact" | "detailed";
     previousOutline?: SchemeOutline;
     history?: AIChatTurn[];
+    customSystemPrompt?: string;
   }
 ): Promise<{ text: string; outline?: SchemeOutline; reasoning?: string }> {
   const clusterDigest = formatClusterReportForPrompt(contextData);
@@ -553,17 +555,10 @@ export async function sendArchitectOutlineRequest(
     ? "请严格基于【当前待修订的分类大纲】执行用户提出的调整要求（拆分类、合并类、改名、增删或调整边界），输出修订后的**完整**分类大纲，暂不输出 clusterIds 映射。"
     : "请先根据微簇摘要和用户意图规划轻量分类大纲，暂不输出 clusterIds 映射。";
 
-  const systemPrompt = `你是 Sidebery 标签页分类大纲规划师。${taskInstruction}
-先用 1~2 句中文说明分类思路或本次修订点，再输出唯一合法的 json 代码块：
-\`\`\`json
-{
-  "notes": "一句说明",
-  "categories": [
-    { "name": "分类名", "description": "边界说明", "expectedThemes": ["主题1", "主题2"] }
-  ]
-}
-\`\`\`
-${budgetHint}${skeletonSection}${correctionSection}${ruleSection}${previousOutlineSection}
+  const baseOutlinePrompt = options?.customSystemPrompt?.trim()
+    ? options.customSystemPrompt.trim()
+    : DEFAULT_ARCHITECT_OUTLINE_PROMPT;
+  const systemPrompt = `${baseOutlinePrompt}\n\n${taskInstruction}${budgetHint ? `\n${budgetHint}` : ""}${skeletonSection}${correctionSection}${ruleSection}${previousOutlineSection}
 
 【当前 Sidebery 快照微簇聚类摘要 (JSON)】:
 ${clusterDigest}`;

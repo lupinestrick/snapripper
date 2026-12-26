@@ -205,7 +205,7 @@ export const AI_CALL_PRESET_CONFIGS: Record<Exclude<AICallPreset, "custom">, AIC
     preset: "eco",
     temperature: 0.0,
     maxTokens: undefined,
-    maxContextTokens: 32768,
+    maxContextTokens: 131072,
     reasoningEffort: "off",
     timeoutSeconds: 90,
     maxHistoryTurns: 4,
@@ -218,7 +218,7 @@ export const AI_CALL_PRESET_CONFIGS: Record<Exclude<AICallPreset, "custom">, AIC
     preset: "balanced",
     temperature: 0.2,
     maxTokens: undefined,
-    maxContextTokens: 65536,
+    maxContextTokens: 131072,
     reasoningEffort: "auto",
     timeoutSeconds: 120,
     maxHistoryTurns: 6,
@@ -1322,6 +1322,15 @@ export const useConfigStore = create<ConfigState>()(
             architectRefinementPrompt:
               persistedState?.aiPrompts?.architectRefinementPrompt ||
               DEFAULT_AI_PROMPTS.architectRefinementPrompt,
+            architectOutlinePrompt:
+              persistedState?.aiPrompts?.architectOutlinePrompt ||
+              DEFAULT_AI_PROMPTS.architectOutlinePrompt,
+            clusterRefinePrompt:
+              persistedState?.aiPrompts?.clusterRefinePrompt ||
+              DEFAULT_AI_PROMPTS.clusterRefinePrompt,
+            tabTaggingPrompt:
+              persistedState?.aiPrompts?.tabTaggingPrompt ||
+              DEFAULT_AI_PROMPTS.tabTaggingPrompt,
           },
         };
       },

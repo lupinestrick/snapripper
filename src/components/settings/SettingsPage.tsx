@@ -105,7 +105,10 @@ import {
   DEFAULT_RULES_GENERATOR_PROMPT,
   DEFAULT_AI_ARCHITECT_PROMPT,
   DEFAULT_ARCHITECT_DIAGNOSIS_PROMPT,
+  DEFAULT_ARCHITECT_OUTLINE_PROMPT,
   DEFAULT_ARCHITECT_REFINEMENT_PROMPT,
+  DEFAULT_CLUSTER_REFINE_PROMPT,
+  DEFAULT_TAB_TAGGING_PROMPT,
 } from "@/constants/aiPrompts";
 
 const PROMPT_TEMPLATE_ITEMS = [
@@ -144,6 +147,33 @@ const PROMPT_TEMPLATE_ITEMS = [
     defaultVal: DEFAULT_ARCHITECT_REFINEMENT_PROMPT,
     placeholder: "AI 架构师多轮微调提示词...",
     rows: 9,
+  },
+  {
+    key: "architectOutlinePrompt",
+    shortLabel: "大纲规划",
+    title: "5. AI 架构师 - 分类大纲规划",
+    usage: "在「AI 架构师」大纲规划与修订阶段生效，控制顶层分类骨架风格与边界。",
+    defaultVal: DEFAULT_ARCHITECT_OUTLINE_PROMPT,
+    placeholder: "AI 架构师大纲规划提示词...",
+    rows: 8,
+  },
+  {
+    key: "clusterRefinePrompt",
+    shortLabel: "微簇聚拢",
+    title: "6. 处理中心 - AI 微簇聚拢精炼",
+    usage: "在处理中心/架构师执行「AI 聚拢」命名与合并建议时生效（仅命名模式走精简固定提示）。",
+    defaultVal: DEFAULT_CLUSTER_REFINE_PROMPT,
+    placeholder: "AI 微簇聚拢命名与合并提示词...",
+    rows: 7,
+  },
+  {
+    key: "tabTaggingPrompt",
+    shortLabel: "逐页打标",
+    title: "7. AI 逐页语义打标（主指导语）",
+    usage: "在批量打标时生效，词表约束与 JSON 返回契约仍由系统动态追加以防解析出错。",
+    defaultVal: DEFAULT_TAB_TAGGING_PROMPT,
+    placeholder: "AI 逐页打标主指导语...",
+    rows: 6,
   },
 ] as const;
 
@@ -350,6 +380,9 @@ export function SettingsPage() {
     architectPrompt: aiPrompts?.architectPrompt ?? DEFAULT_AI_ARCHITECT_PROMPT,
     architectDiagnosisPrompt: aiPrompts?.architectDiagnosisPrompt ?? DEFAULT_ARCHITECT_DIAGNOSIS_PROMPT,
     architectRefinementPrompt: aiPrompts?.architectRefinementPrompt ?? DEFAULT_ARCHITECT_REFINEMENT_PROMPT,
+    architectOutlinePrompt: aiPrompts?.architectOutlinePrompt ?? DEFAULT_ARCHITECT_OUTLINE_PROMPT,
+    clusterRefinePrompt: aiPrompts?.clusterRefinePrompt ?? DEFAULT_CLUSTER_REFINE_PROMPT,
+    tabTaggingPrompt: aiPrompts?.tabTaggingPrompt ?? DEFAULT_TAB_TAGGING_PROMPT,
   });
 
   const handleApplyPromptProfile = (profileId: string) => {

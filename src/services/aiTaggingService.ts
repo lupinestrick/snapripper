@@ -1,4 +1,4 @@
-import { AI_EVIDENCE_POLICY } from "@/constants/aiPrompts";
+import { AI_EVIDENCE_POLICY, DEFAULT_TAB_TAGGING_PROMPT } from "@/constants/aiPrompts";
 import { SideberyTab } from "@/types/sidebery";
 import { AICallSettings, AIConfig, AITaggingConfig, AIUsageStats, ClusterCompressionReport } from "@/types/ai";
 import { isGroupTab } from "./snapshotParser";
@@ -255,7 +255,7 @@ export function buildTabTaggingPrompt(
   batchTabs: SideberyTab[],
   config: AITaggingConfig,
   activeVocabulary: string[],
-  options?: { clusterHints?: Record<string, string>; allowUncertainFlag?: boolean }
+  options?: { clusterHints?: Record<string, string>; allowUncertainFlag?: boolean; customSystemPrompt?: string }
 ): { systemPrompt: string; userPrompt: string } {
   const maxTags = Math.max(1, Math.min(3, Math.round(config.maxTagsPerTab || 2)));
   const vocab = normalizeTagVocabulary(activeVocabulary);
@@ -276,7 +276,8 @@ export function buildTabTaggingPrompt(
     ? '若对某页归类把握不足，可在对象中可选附带 "uncertain": true。'
     : "";
 
-  const systemPrompt = `你是浏览器标签页多维打标助手。请逐页为输入的每个标签页分配 0 到 ${maxTags} 个准确标签（有证据的核心主题标签放在第一位）。${AI_EVIDENCE_POLICY}
+  const baseTaggingPrompt = options?.customSystemPrompt?.trim() || DEFAULT_TAB_TAGGING_PROMPT;
+  const systemPrompt = `${baseTaggingPrompt}
 规则：
 1. 必须覆盖输入的每一个 tabId，tabId 原样返回，禁止遗漏或编造 ID。
 ${vocabRule}${clusterRule}
@@ -598,6 +599,7 @@ export async function runBatchTabTagging(
     anchorVocabulary?: string[];
     clusterHintsByTabId?: Record<string, string>;
     verifyLowConfidenceTags?: boolean;
+    customSystemPrompt?: string;
     /** Reads persisted daily usage (e.g. from config store) so mid-run limits include prior calls. */
     getUsageStats?: () => AIUsageStats | undefined;
   }
@@ -704,7 +706,7 @@ export async function runBatchTabTagging(
       batch,
       taggingConfig,
       dynamicVocab,
-      { clusterHints, allowUncertainFlag: verifyEnabled }
+      { clusterHints, allowUncertainFlag: verifyEnabled, customSystemPrompt: options?.customSystemPrompt }
     );
 
     try {

@@ -510,6 +510,7 @@ export function ProcessPage() {
         {
           topicTagsByTab: effectiveTopicTags,
           includeTailClusters: includeTailInRefine,
+          customSystemPrompt: currentConfig.aiPrompts?.clusterRefinePrompt,
           onUsage: (u) => {
             usageRecorded = true;
             currentConfig.recordAIUsage(u);
@@ -778,6 +779,7 @@ export function ProcessPage() {
               uiSettings,
               {
                 ...refineOptions,
+                customSystemPrompt: useConfigStore.getState().aiPrompts?.clusterRefinePrompt,
                 onUsage: (u) => {
                   usageRecorded = true;
                   recordAIUsage(u);
@@ -1307,6 +1309,9 @@ export function ProcessPage() {
               })
             }
             onGoToArchitect={() => setActivePage("ai")}
+            onGoToWorkbench={() => setActivePage("workbench")}
+            onGoToRules={() => setActivePage("rules")}
+            undoCount={undoStack.length}
             hasAICache={!!aiProcessedCache}
             aiCacheCategoryCount={aiProcessedCache?.categoryNames?.length || 0}
             aiTaggingEnabled={!!aiTaggingConfig?.enabled}
@@ -1655,6 +1660,7 @@ export function ProcessPage() {
                   {
                     topicTagsByTab: effectiveTopicTags,
                     includeTailClusters: includeTailInRefine,
+                    customSystemPrompt: currentConfig.aiPrompts?.clusterRefinePrompt,
                     signal: controller.signal,
                     onUsage: (u) => {
                       usageRecorded = true;
