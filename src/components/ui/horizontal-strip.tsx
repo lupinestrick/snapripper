@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 export interface HorizontalStripProps {
   ariaLabel: string;
@@ -15,7 +16,7 @@ export interface HorizontalStripProps {
 }
 
 /**
- * Park UI 风格的横向二级导航条（支持固定首项、左右渐隐滚动箭头与多行展开切换）
+ * 横向二级导航条（支持固定首项、左右渐隐滚动箭头与多行展开切换）
  */
 export function HorizontalStrip({
   ariaLabel,
@@ -33,7 +34,10 @@ export function HorizontalStrip({
   const [expanded, setExpanded] = useState(false);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
-  const [indicator, setIndicator] = useState<{ left: number; width: number } | null>(null);
+  const [indicator, setIndicator] = useState<{
+    left: number;
+    width: number;
+  } | null>(null);
   const [isScrolling, setIsScrolling] = useState(false);
   const scrollTimerRef = useRef<number | null>(null);
 
@@ -41,7 +45,9 @@ export function HorizontalStrip({
     if (typeof window === "undefined") return "auto";
     const mode = document.documentElement?.dataset?.motionMode;
     if (mode === "reduced" || mode === "off") return "auto";
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return "auto";
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      return "auto";
+    }
     return "smooth";
   };
 
@@ -64,7 +70,9 @@ export function HorizontalStrip({
       setIndicator(null);
       return;
     }
-    const activeEl = strip.querySelector<HTMLElement>('.sr-hstrip-item[data-active="true"]');
+    const activeEl = strip.querySelector<HTMLElement>(
+      '.sr-hstrip-item[data-active="true"]'
+    );
     if (!activeEl) {
       setIndicator(null);
       return;
@@ -75,19 +83,27 @@ export function HorizontalStrip({
       setIndicator(null);
       return;
     }
-    const boundsRect = scroller && scroller.contains(activeEl) ? scroller.getBoundingClientRect() : stripRect;
+    const boundsRect =
+      scroller && scroller.contains(activeEl)
+        ? scroller.getBoundingClientRect()
+        : stripRect;
     const clipLeft = Math.max(activeRect.left, boundsRect.left);
     const clipRight = Math.min(activeRect.right, boundsRect.right);
     if (clipRight <= clipLeft) {
       setIndicator(null);
       return;
     }
-    setIndicator({ left: clipLeft - stripRect.left, width: clipRight - clipLeft });
+    setIndicator({
+      left: clipLeft - stripRect.left,
+      width: clipRight - clipLeft,
+    });
   }, [expanded]);
 
   useEffect(() => {
     return () => {
-      if (scrollTimerRef.current !== null) window.clearTimeout(scrollTimerRef.current);
+      if (scrollTimerRef.current !== null) {
+        window.clearTimeout(scrollTimerRef.current);
+      }
     };
   }, []);
 
@@ -115,7 +131,11 @@ export function HorizontalStrip({
     if (el) {
       const activeEl = el.querySelector<HTMLElement>('[data-active="true"]');
       if (activeEl) {
-        activeEl.scrollIntoView({ behavior: getScrollBehavior(), block: "nearest", inline: "nearest" });
+        activeEl.scrollIntoView({
+          behavior: getScrollBehavior(),
+          block: "nearest",
+          inline: "nearest",
+        });
       }
     }
     const raf = window.requestAnimationFrame(() => updateIndicator());
@@ -123,14 +143,19 @@ export function HorizontalStrip({
   }, [activeKey, expanded, updateIndicator]);
 
   const scrollByAmount = (delta: number) => {
-    scrollerRef.current?.scrollBy({ left: delta, behavior: getScrollBehavior() });
+    scrollerRef.current?.scrollBy({
+      left: delta,
+      behavior: getScrollBehavior(),
+    });
   };
 
   const hasOverflow = canScrollLeft || canScrollRight;
   const maskImage =
     !expanded && (canScrollLeft || canScrollRight)
       ? `linear-gradient(to right, ${canScrollLeft ? "transparent 0%, black 22px" : "black 0%"}, ${
-          canScrollRight ? "black calc(100% - 22px), transparent 100%" : "black 100%"
+          canScrollRight
+            ? "black calc(100% - 22px), transparent 100%"
+            : "black 100%"
         })`
       : undefined;
 
@@ -139,6 +164,7 @@ export function HorizontalStrip({
       ref={stripRef}
       role="region"
       aria-label={ariaLabel}
+      data-slot="horizontal-strip"
       data-expanded={expanded ? "true" : "false"}
       data-has-indicator={indicator ? "true" : "false"}
       className="sr-hstrip"
@@ -156,24 +182,11 @@ export function HorizontalStrip({
         />
       )}
       {leading && (
-        <div
-          style={{
-            display: "inline-flex",
-            alignItems: "stretch",
-            gap: "0.25rem",
-            flexShrink: 0,
-          }}
-        >
+        <div className="inline-flex shrink-0 items-stretch gap-1">
           {leading}
           <span
             aria-hidden="true"
-            style={{
-              alignSelf: "center",
-              width: "1px",
-              height: "15px",
-              backgroundColor: "var(--border-subtle)",
-              marginInline: "0.15rem",
-            }}
+            className="mx-[0.15rem] h-[15px] w-px self-center bg-[var(--border-subtle)]"
           />
         </div>
       )}
@@ -194,7 +207,9 @@ export function HorizontalStrip({
         ref={scrollerRef}
         onScroll={() => {
           setIsScrolling(true);
-          if (scrollTimerRef.current !== null) window.clearTimeout(scrollTimerRef.current);
+          if (scrollTimerRef.current !== null) {
+            window.clearTimeout(scrollTimerRef.current);
+          }
           scrollTimerRef.current = window.setTimeout(() => {
             setIsScrolling(false);
             scrollTimerRef.current = null;
@@ -233,22 +248,12 @@ export function HorizontalStrip({
           aria-controls={scrollerId}
           onClick={() => setExpanded((prev) => !prev)}
           title={expanded ? "收起为单行滚动" : "展开查看全部"}
-          style={{
-            alignSelf: "center",
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "0.2rem",
-            padding: "0.2rem 0.45rem",
-            borderRadius: "var(--radius-control, 6px)",
-            border: "none",
-            backgroundColor: expanded ? "var(--accent-subtle)" : "transparent",
-            color: expanded ? "var(--accent-text)" : "var(--text-muted)",
-            fontSize: "0.72rem",
-            fontWeight: 500,
-            cursor: "pointer",
-            flexShrink: 0,
-            whiteSpace: "nowrap",
-          }}
+          className={cn(
+            "inline-flex shrink-0 cursor-pointer items-center gap-[0.2rem] self-center whitespace-nowrap rounded-[var(--radius-control,6px)] border-0 px-[0.45rem] py-[0.2rem] text-[0.72rem] font-medium",
+            expanded
+              ? "bg-[var(--accent-subtle)] text-[var(--accent-text)]"
+              : "bg-transparent text-[var(--text-muted)]"
+          )}
         >
           {expanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
           <span>{expanded ? "收起" : itemCount ? `全部 ${itemCount}` : "展开"}</span>

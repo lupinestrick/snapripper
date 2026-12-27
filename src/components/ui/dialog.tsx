@@ -1,13 +1,22 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { Dialog as ArkDialog } from "@ark-ui/react/dialog";
-import { Portal } from "@ark-ui/react/portal";
-import { dialog } from "@/../styled-system/recipes";
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { Dialog as RadixDialog } from "radix-ui";
+import { cn } from "@/lib/utils";
 import { resolveCloseTriggerLabel } from "@/utils/a11y";
 
 const DialogTopmostContext = createContext<boolean>(true);
-const DialogPortalContext = createContext<React.RefObject<HTMLDivElement | null> | undefined>(undefined);
+const DialogPortalContext = createContext<
+  React.RefObject<HTMLDivElement | null> | undefined
+>(undefined);
 
 export function useDialogPortalContainer() {
   return useContext(DialogPortalContext);
@@ -70,19 +79,15 @@ function DialogRoot({ open, onOpenChange, children }: DialogProps) {
   return (
     <DialogTopmostContext.Provider value={isTopmost}>
       <DialogPortalContext.Provider value={portalContainerRef}>
-        <ArkDialog.Root
+        <RadixDialog.Root
           open={open}
-          onOpenChange={(details) => {
-            if (!details.open && !isTopmost) return;
-            onOpenChange?.(details.open);
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen && !isTopmost) return;
+            onOpenChange?.(nextOpen);
           }}
-          closeOnInteractOutside={isTopmost}
-          closeOnEscape={isTopmost}
-          lazyMount
-          unmountOnExit
         >
-          <Portal>{children}</Portal>
-        </ArkDialog.Root>
+          <RadixDialog.Portal>{children}</RadixDialog.Portal>
+        </RadixDialog.Root>
       </DialogPortalContext.Provider>
     </DialogTopmostContext.Provider>
   );
@@ -133,58 +138,74 @@ function splitDialogContentStyle(style?: React.CSSProperties): {
 
 export const Dialog = {
   Root: DialogRoot,
-  Trigger: ArkDialog.Trigger,
-  Backdrop: React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-    ({ className = "", style, ...props }, ref) => {
-      const classes = dialog();
+  Trigger: RadixDialog.Trigger,
+  Backdrop: React.forwardRef<
+    HTMLDivElement,
+    React.HTMLAttributes<HTMLDivElement>
+  >(({ className, style, ...props }, ref) => {
+    const isTopmost = useContext(DialogTopmostContext);
+    return (
+      <RadixDialog.Overlay
+        ref={ref}
+        data-slot="dialog-overlay"
+        data-topmost={isTopmost ? "true" : "false"}
+        className={cn("sr-dialog-backdrop", className)}
+        style={{
+          position: "fixed",
+          inset: 0,
+          backgroundColor: isTopmost ? "rgba(0, 0, 0, 0.55)" : "transparent",
+          backdropFilter: isTopmost ? "blur(4px)" : "none",
+          transition: "background-color 0.15s ease, backdrop-filter 0.15s ease",
+          zIndex: 100,
+          ...style,
+        }}
+        {...props}
+      />
+    );
+  }),
+  Positioner: React.forwardRef<
+    HTMLDivElement,
+    React.HTMLAttributes<HTMLDivElement>
+  >(({ className, style, ...props }, ref) => {
+    const isTopmost = useContext(DialogTopmostContext);
+    return (
+      <div
+        ref={ref}
+        data-slot="dialog-positioner"
+        data-topmost={isTopmost ? "true" : "false"}
+        className={cn("sr-dialog-positioner", className)}
+        style={{
+          position: "fixed",
+          inset: 0,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          zIndex: 101,
+          padding: "1rem",
+          pointerEvents: "none",
+          ...style,
+        }}
+        {...props}
+      />
+    );
+  }),
+  Content: React.forwardRef<
+    HTMLDivElement,
+    React.ComponentPropsWithoutRef<typeof RadixDialog.Content>
+  >(
+    (
+      {
+        className,
+        style,
+        children,
+        onEscapeKeyDown,
+        onPointerDownOutside,
+        onInteractOutside,
+        ...props
+      },
+      ref
+    ) => {
       const isTopmost = useContext(DialogTopmostContext);
-      return (
-        <ArkDialog.Backdrop
-          ref={ref}
-          data-topmost={isTopmost ? "true" : "false"}
-          className={`${classes.backdrop} sr-dialog-backdrop ${className}`}
-          style={{
-            position: "fixed",
-            inset: 0,
-            backgroundColor: isTopmost ? "rgba(0, 0, 0, 0.55)" : "transparent",
-            backdropFilter: isTopmost ? "blur(4px)" : "none",
-            transition: "background-color 0.15s ease, backdrop-filter 0.15s ease",
-            zIndex: 100,
-            ...style,
-          }}
-          {...props}
-        />
-      );
-    }
-  ),
-  Positioner: React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-    ({ className = "", style, ...props }, ref) => {
-      const classes = dialog();
-      const isTopmost = useContext(DialogTopmostContext);
-      return (
-        <ArkDialog.Positioner
-          ref={ref}
-          data-topmost={isTopmost ? "true" : "false"}
-          className={`${classes.positioner} sr-dialog-positioner ${className}`}
-          style={{
-            position: "fixed",
-            inset: 0,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            zIndex: 101,
-            padding: "1rem",
-            pointerEvents: "none",
-            ...style,
-          }}
-          {...props}
-        />
-      );
-    }
-  ),
-  Content: React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-    ({ className = "", style, children, ...props }, ref) => {
-      const classes = dialog();
       const portalContainerRef = useContext(DialogPortalContext);
       const internalRef = useRef<HTMLDivElement | null>(null);
       const lastHeightRef = useRef<number | null>(null);
@@ -198,23 +219,33 @@ export const Dialog = {
       const setRefs = (node: HTMLDivElement | null) => {
         internalRef.current = node;
         if (typeof ref === "function") ref(node);
-        else if (ref) (ref as React.MutableRefObject<HTMLDivElement | null>).current = node;
+        else if (ref)
+          (ref as React.MutableRefObject<HTMLDivElement | null>).current = node;
       };
 
       // Smoothly animate Dialog height changes via ResizeObserver (skip reduced/off motion modes and explicit heights)
       useEffect(() => {
         const el = internalRef.current;
-        if (!el || style?.height !== undefined || typeof ResizeObserver === "undefined") return;
+        if (
+          !el ||
+          style?.height !== undefined ||
+          typeof ResizeObserver === "undefined"
+        ) {
+          return;
+        }
 
         const isReducedMotion = () => {
           if (typeof window === "undefined") return true;
           const mode = document.documentElement?.dataset?.motionMode;
           if (mode === "reduced" || mode === "off") return true;
-          return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+          return Boolean(
+            window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+          );
         };
 
         const measureHeight = (entry?: ResizeObserverEntry) =>
-          entry?.borderBoxSize?.[0]?.blockSize ?? el.getBoundingClientRect().height;
+          entry?.borderBoxSize?.[0]?.blockSize ??
+          el.getBoundingClientRect().height;
 
         const animateHeight = (fromHeight: number, toHeight: number) => {
           isAnimatingRef.current = true;
@@ -227,7 +258,8 @@ export const Dialog = {
           rafRef.current = window.requestAnimationFrame(() => {
             rafRef.current = null;
             if (!internalRef.current) return;
-            internalRef.current.style.transition = "height 230ms cubic-bezier(0.22, 1, 0.36, 1)";
+            internalRef.current.style.transition =
+              "height 230ms cubic-bezier(0.22, 1, 0.36, 1)";
             internalRef.current.style.height = `${toHeight}px`;
           });
 
@@ -239,7 +271,11 @@ export const Dialog = {
             node.style.height = "";
             node.style.transition = "";
             const settledHeight = measureHeight();
-            if (prevTarget !== null && Math.abs(settledHeight - prevTarget) > 2 && !isReducedMotion()) {
+            if (
+              prevTarget !== null &&
+              Math.abs(settledHeight - prevTarget) > 2 &&
+              !isReducedMotion()
+            ) {
               animateHeight(prevTarget, settledHeight);
               return;
             }
@@ -260,7 +296,11 @@ export const Dialog = {
             return;
           }
           const prevHeight = lastHeightRef.current;
-          if (prevHeight !== null && prevHeight > 0 && Math.abs(nextHeight - prevHeight) > 2) {
+          if (
+            prevHeight !== null &&
+            prevHeight > 0 &&
+            Math.abs(nextHeight - prevHeight) > 2
+          ) {
             animateHeight(prevHeight, nextHeight);
           } else {
             lastHeightRef.current = nextHeight;
@@ -276,9 +316,22 @@ export const Dialog = {
       }, [style?.height]);
 
       return (
-        <ArkDialog.Content
+        <RadixDialog.Content
           ref={setRefs}
-          className={`${classes.content} sr-dialog-content ${className}`}
+          data-slot="dialog-content"
+          className={cn("sr-dialog-content outline-none", className)}
+          onEscapeKeyDown={(e) => {
+            if (!isTopmost) e.preventDefault();
+            onEscapeKeyDown?.(e);
+          }}
+          onPointerDownOutside={(e) => {
+            if (!isTopmost) e.preventDefault();
+            onPointerDownOutside?.(e);
+          }}
+          onInteractOutside={(e) => {
+            if (!isTopmost) e.preventDefault();
+            onInteractOutside?.(e);
+          }}
           style={{
             backgroundColor: "var(--bg-card)",
             border: "1px solid var(--border-card)",
@@ -295,6 +348,7 @@ export const Dialog = {
           {...props}
         >
           <div
+            data-slot="dialog-body"
             className="sr-dialog-body"
             style={{
               flex: "1 1 auto",
@@ -310,45 +364,44 @@ export const Dialog = {
           </div>
           <div
             ref={portalContainerRef}
-            className="sr-dialog-portal"
-            style={{ width: 0, height: 0, flexShrink: 0 }}
+            data-slot="dialog-portal"
+            className="sr-dialog-portal h-0 w-0 shrink-0"
           />
-        </ArkDialog.Content>
+        </RadixDialog.Content>
       );
     }
   ),
-  Title: React.forwardRef<HTMLHeadingElement, React.HTMLAttributes<HTMLHeadingElement>>(
-    ({ className = "", style, ...props }, ref) => {
-      const classes = dialog();
-      return (
-        <ArkDialog.Title
-          ref={ref}
-          className={`${classes.title} ${className}`}
-          style={{ fontSize: "1.05rem", fontWeight: 600, color: "var(--text-main)", ...style }}
-          {...props}
-        />
-      );
-    }
-  ),
-  Description: React.forwardRef<HTMLParagraphElement, React.HTMLAttributes<HTMLParagraphElement>>(
-    ({ className = "", style, ...props }, ref) => {
-      const classes = dialog();
-      return (
-        <ArkDialog.Description
-          ref={ref}
-          className={`${classes.description} ${className}`}
-          style={{ fontSize: "0.825rem", color: "var(--text-muted)", marginTop: "0.25rem", ...style }}
-          {...props}
-        />
-      );
-    }
-  ),
+  Title: React.forwardRef<
+    HTMLHeadingElement,
+    React.HTMLAttributes<HTMLHeadingElement>
+  >(({ className, style, ...props }, ref) => (
+    <RadixDialog.Title
+      ref={ref}
+      data-slot="dialog-title"
+      className={cn("text-[1.05rem] font-semibold text-[var(--text-main)]", className)}
+      style={style}
+      {...props}
+    />
+  )),
+  Description: React.forwardRef<
+    HTMLParagraphElement,
+    React.HTMLAttributes<HTMLParagraphElement>
+  >(({ className, style, ...props }, ref) => (
+    <RadixDialog.Description
+      ref={ref}
+      data-slot="dialog-description"
+      className={cn("mt-1 text-[0.825rem] text-[var(--text-muted)]", className)}
+      style={style}
+      {...props}
+    />
+  )),
   CloseTrigger: React.forwardRef<
     HTMLButtonElement,
-    React.ComponentPropsWithoutRef<typeof ArkDialog.CloseTrigger>
+    React.ComponentPropsWithoutRef<typeof RadixDialog.Close>
   >(({ "aria-label": ariaLabel, ...props }, ref) => (
-    <ArkDialog.CloseTrigger
+    <RadixDialog.Close
       ref={ref}
+      data-slot="dialog-close"
       aria-label={resolveCloseTriggerLabel(ariaLabel)}
       {...props}
     />

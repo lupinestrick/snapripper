@@ -1,8 +1,8 @@
 "use client";
 
 import React from "react";
-import { Progress as ArkProgress } from "@ark-ui/react/progress";
-import { progress as progressRecipe } from "@/../styled-system/recipes";
+import { Progress as RadixProgress } from "radix-ui";
+import { cn } from "@/lib/utils";
 
 export interface ProgressBarProps {
   value: number | null;
@@ -19,7 +19,7 @@ export interface ProgressBarProps {
 }
 
 /**
- * 统一进度条（基于 Ark UI Progress + Park UI progress recipe）
+ * 统一进度条（基于 Radix UI Progress + Tailwind v4）
  */
 export function ProgressBar({
   value,
@@ -32,39 +32,48 @@ export function ProgressBar({
   className,
   style,
 }: ProgressBarProps) {
-  const classes = progressRecipe({ size });
-  const rangeStyle =
-    tone === "danger"
+  const isIndeterminate = value === null || value === undefined;
+  const clampedPct = isIndeterminate
+    ? 42
+    : Math.max(0, Math.min(100, max > 0 ? (value / max) * 100 : 0));
+
+  const rangeStyle: React.CSSProperties = {
+    width: `${clampedPct}%`,
+    ...(tone === "danger"
       ? { backgroundColor: "var(--danger)" }
       : tone === "warning"
         ? { backgroundColor: "var(--warning)" }
-        : undefined;
+        : {}),
+  };
 
   return (
-    <ArkProgress.Root
-      value={value}
-      min={0}
-      max={max}
+    <div
+      data-slot="progress-wrapper"
       data-size={size}
-      className={[classes.root, "sr-progress", className].filter(Boolean).join(" ")}
+      className={cn("sr-progress", className)}
       style={style}
     >
       {(label || valueText) && (
         <div className="sr-progress-head">
-          {label && <ArkProgress.Label className={classes.label}>{label}</ArkProgress.Label>}
-          {valueText && (
-            <ArkProgress.ValueText className={classes.valueText}>
-              {valueText}
-            </ArkProgress.ValueText>
-          )}
+          {label && <span data-slot="progress-label">{label}</span>}
+          {valueText && <span data-slot="progress-value">{valueText}</span>}
         </div>
       )}
-      <ArkProgress.Track
-        className={classes.track}
+      <RadixProgress.Root
+        value={isIndeterminate ? null : value}
+        max={max}
+        data-slot="progress"
+        data-size={size}
+        className="sr-progress-track"
         style={height !== undefined ? { height } : undefined}
       >
-        <ArkProgress.Range className={classes.range} style={rangeStyle} />
-      </ArkProgress.Track>
-    </ArkProgress.Root>
+        <RadixProgress.Indicator
+          data-slot="progress-indicator"
+          data-state={isIndeterminate ? "indeterminate" : undefined}
+          className="sr-progress-range"
+          style={rangeStyle}
+        />
+      </RadixProgress.Root>
+    </div>
   );
 }

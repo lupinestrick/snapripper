@@ -1,8 +1,8 @@
 "use client";
 
-import React from "react";
-import { Switch as ArkSwitch } from "@ark-ui/react/switch";
-import { switchRecipe } from "@/../styled-system/recipes";
+import React, { useId } from "react";
+import { Switch as RadixSwitch } from "radix-ui";
+import { cn } from "@/lib/utils";
 
 export interface SwitchRowProps {
   label: React.ReactNode;
@@ -21,7 +21,7 @@ export interface SwitchRowProps {
 }
 
 /**
- * 统一样式的切换开关行（基于 Ark UI Switch + Park UI switchRecipe）
+ * 统一样式的切换开关行（基于 Radix UI Switch + Tailwind v4）
  */
 export function SwitchRow({
   label,
@@ -35,59 +35,62 @@ export function SwitchRow({
   style,
 }: SwitchRowProps) {
   const isCard = variant === "card";
-  const classes = switchRecipe({ size: isCard ? "md" : "sm" });
+  const switchId = useId();
+  const labelId = useId();
 
   return (
-    <ArkSwitch.Root
-      checked={checked}
-      disabled={disabled}
-      onCheckedChange={(details) => onChange(details.checked)}
+    <div
+      data-slot="switch-row"
       data-variant={variant}
-      className={[classes.root, "sr-switch"].filter(Boolean).join(" ")}
-      style={{
-        padding: isCard ? "0.6rem 0.8rem" : "0.18rem 0",
-        borderRadius: isCard ? "var(--radius-control, 6px)" : undefined,
-        backgroundColor: isCard ? "var(--bg-subtle)" : "transparent",
-        border: isCard ? "1px solid var(--border-subtle)" : undefined,
-        ...style,
-      }}
+      data-disabled={disabled ? "" : undefined}
+      className={cn(
+        "sr-switch",
+        isCard &&
+          "rounded-[var(--radius-control,6px)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-[0.8rem] py-[0.6rem]",
+        !isCard && "bg-transparent py-[0.18rem]"
+      )}
+      style={style}
     >
-      {/* Ark sets aria-labelledby to the visible label; when a custom ariaLabel is given,
-          clear it so the custom name is the accessible name (aria-labelledby="" falls back to aria-label). */}
-      <ArkSwitch.HiddenInput aria-label={ariaLabel} aria-labelledby={ariaLabel ? "" : undefined} />
-      <ArkSwitch.Label
-        className={classes.label}
-        style={{
-          flex: 1,
-          minWidth: 0,
-          cursor: disabled ? "not-allowed" : "pointer",
-        }}
+      <label
+        htmlFor={switchId}
+        id={labelId}
+        className={cn(
+          "min-w-0 flex-1",
+          disabled ? "cursor-not-allowed" : "cursor-pointer"
+        )}
       >
         <div
-          style={{
-            fontSize: fontSize || (isCard ? "0.82rem" : "0.76rem"),
-            fontWeight: isCard ? 500 : 400,
-            color: isCard ? "var(--text-main)" : "var(--text-muted)",
-          }}
+          className={cn(
+            isCard
+              ? "text-[0.82rem] font-medium text-[var(--text-main)]"
+              : "text-[0.76rem] font-normal text-[var(--text-muted)]"
+          )}
+          style={fontSize ? { fontSize } : undefined}
         >
           {label}
         </div>
         {description && (
-          <div
-            style={{
-              fontSize: "0.71rem",
-              color: "var(--text-muted)",
-              marginTop: "0.1rem",
-              lineHeight: 1.35,
-            }}
-          >
+          <div className="mt-[0.1rem] text-[0.71rem] leading-[1.35] text-[var(--text-muted)]">
             {description}
           </div>
         )}
-      </ArkSwitch.Label>
-      <ArkSwitch.Control className={classes.control}>
-        <ArkSwitch.Thumb className={classes.thumb} />
-      </ArkSwitch.Control>
-    </ArkSwitch.Root>
+      </label>
+      <RadixSwitch.Root
+        id={switchId}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={onChange}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabel ? undefined : labelId}
+        data-slot="switch"
+        data-variant={variant}
+        className="sr-switch-control"
+      >
+        <RadixSwitch.Thumb
+          data-slot="switch-thumb"
+          className="sr-switch-thumb"
+        />
+      </RadixSwitch.Root>
+    </div>
   );
 }

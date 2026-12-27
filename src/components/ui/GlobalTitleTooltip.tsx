@@ -13,7 +13,13 @@ const GAP = 8;
 
 function findTitleHost(target: EventTarget | null): HTMLElement | null {
   if (!(target instanceof Element)) return null;
-  if (target.closest('[data-scope="tooltip"][data-part="trigger"]')) return null;
+  if (
+    target.closest(
+      '[data-slot="tooltip-trigger"], [data-scope="tooltip"][data-part="trigger"]'
+    )
+  ) {
+    return null;
+  }
   let el: Element | null = target;
   while (el && el !== document.body) {
     if (el instanceof HTMLElement) {
@@ -25,6 +31,14 @@ function findTitleHost(target: EventTarget | null): HTMLElement | null {
     el = el.parentElement;
   }
   return null;
+}
+
+function isModalBackdropActive(): boolean {
+  return Boolean(
+    document.body.hasAttribute("data-inert") ||
+      document.body.hasAttribute("data-scroll-locked") ||
+      document.querySelector('[role="dialog"][data-state="open"]')
+  );
 }
 
 function restoreTitle(el: HTMLElement | null) {
@@ -40,7 +54,11 @@ function restoreTitle(el: HTMLElement | null) {
 
 export function GlobalTitleTooltip() {
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
-  const [coords, setCoords] = useState<{ left: number; top: number; placement: "top" | "bottom" } | null>(null);
+  const [coords, setCoords] = useState<{
+    left: number;
+    top: number;
+    placement: "top" | "bottom";
+  } | null>(null);
   const bubbleRef = useRef<HTMLDivElement | null>(null);
   const activeHostRef = useRef<HTMLElement | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -64,7 +82,7 @@ export function GlobalTitleTooltip() {
     const handlePointerOver = (e: PointerEvent) => {
       if (e.pointerType === "touch") return;
       if (
-        document.body.hasAttribute("data-inert") &&
+        isModalBackdropActive() &&
         e.target instanceof Element &&
         !e.target.closest('[role="dialog"]')
       ) {
@@ -80,7 +98,10 @@ export function GlobalTitleTooltip() {
 
       hideAndRestore();
 
-      const text = host.getAttribute("title") ?? host.getAttribute("data-sr-native-title") ?? "";
+      const text =
+        host.getAttribute("title") ??
+        host.getAttribute("data-sr-native-title") ??
+        "";
       if (!text.trim()) return;
 
       // Stash native title immediately so the OS tooltip never appears.
@@ -116,11 +137,19 @@ export function GlobalTitleTooltip() {
     };
 
     const bodyObserver = new MutationObserver(() => {
-      if (document.body.hasAttribute("data-inert") && activeHostRef.current && !activeHostRef.current.closest('[role="dialog"]')) {
+      if (
+        isModalBackdropActive() &&
+        activeHostRef.current &&
+        !activeHostRef.current.closest('[role="dialog"]')
+      ) {
         hideAndRestore();
       }
     });
-    bodyObserver.observe(document.body, { attributes: true, attributeFilter: ["data-inert"] });
+    bodyObserver.observe(document.body, {
+      attributes: true,
+      attributeFilter: ["data-inert", "data-scroll-locked"],
+      childList: true,
+    });
 
     document.addEventListener("pointerover", handlePointerOver, true);
     document.addEventListener("pointerout", handlePointerOut, true);
@@ -156,7 +185,10 @@ export function GlobalTitleTooltip() {
 
     let placement: "top" | "bottom" = "top";
     let top = anchorRect.top - rect.height - GAP;
-    if (top < EDGE_MARGIN && anchorRect.bottom + GAP + rect.height <= vh - EDGE_MARGIN) {
+    if (
+      top < EDGE_MARGIN &&
+      anchorRect.bottom + GAP + rect.height <= vh - EDGE_MARGIN
+    ) {
       placement = "bottom";
       top = anchorRect.bottom + GAP;
     } else if (top < EDGE_MARGIN) {
@@ -172,16 +204,12 @@ export function GlobalTitleTooltip() {
     <div
       ref={bubbleRef}
       role="tooltip"
-      className="sr-tooltip"
+      data-slot="global-title-tooltip"
+      className="sr-tooltip pointer-events-none fixed z-[1500] max-w-[min(320px,calc(100vw-24px))] whitespace-pre-line"
       data-placement={coords?.placement ?? "top"}
       style={{
-        position: "fixed",
         left: coords ? `${coords.left}px` : "-9999px",
         top: coords ? `${coords.top}px` : "-9999px",
-        maxWidth: "min(320px, calc(100vw - 24px))",
-        whiteSpace: "pre-line",
-        zIndex: 1500,
-        pointerEvents: "none",
         visibility: coords ? "visible" : "hidden",
       }}
     >

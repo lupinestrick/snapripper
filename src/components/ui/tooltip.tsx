@@ -1,27 +1,38 @@
 "use client";
 
 import React from "react";
-import { Tooltip as ArkTooltip } from "@ark-ui/react/tooltip";
-import { Portal } from "@ark-ui/react/portal";
+import { Tooltip as RadixTooltip } from "radix-ui";
 
-export function Tooltip({ content, children }: {
+export function Tooltip({
+  content,
+  children,
+}: {
   content: React.ReactNode;
   children: React.ReactElement;
 }) {
   return (
-    <ArkTooltip.Root openDelay={160} closeDelay={60} lazyMount unmountOnExit
-      positioning={{ placement: "top", gutter: 8, strategy: "fixed" }}>
-      <ArkTooltip.Trigger asChild>{children}</ArkTooltip.Trigger>
-      <Portal>
-        <ArkTooltip.Positioner style={{ zIndex: 1500 }}>
-          <ArkTooltip.Content className="sr-tooltip">
-            <ArkTooltip.Arrow className="sr-tooltip-arrow">
-              <ArkTooltip.ArrowTip className="sr-tooltip-arrow-tip" />
-            </ArkTooltip.Arrow>
+    <RadixTooltip.Provider delayDuration={160} skipDelayDuration={60}>
+      <RadixTooltip.Root>
+        <RadixTooltip.Trigger asChild data-slot="tooltip-trigger">
+          {children}
+        </RadixTooltip.Trigger>
+        <RadixTooltip.Portal>
+          <RadixTooltip.Content
+            side="top"
+            sideOffset={8}
+            collisionPadding={10}
+            data-slot="tooltip-content"
+            className="sr-tooltip z-[1500]"
+          >
             {content}
-          </ArkTooltip.Content>
-        </ArkTooltip.Positioner>
-      </Portal>
-    </ArkTooltip.Root>
+            <RadixTooltip.Arrow
+              width={10}
+              height={5}
+              className="sr-tooltip-arrow"
+            />
+          </RadixTooltip.Content>
+        </RadixTooltip.Portal>
+      </RadixTooltip.Root>
+    </RadixTooltip.Provider>
   );
 }

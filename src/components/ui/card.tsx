@@ -1,5 +1,5 @@
 import React from "react";
-import { card } from "@/../styled-system/recipes";
+import { cn } from "@/lib/utils";
 
 export interface CardRootProps extends React.HTMLAttributes<HTMLDivElement> {
   surface?: "card" | "surface" | "subtle";
@@ -8,80 +8,75 @@ export interface CardRootProps extends React.HTMLAttributes<HTMLDivElement> {
 
 export const Card = {
   Root: React.forwardRef<HTMLDivElement, CardRootProps>(
-    ({ className = "", style, surface = "card", padding = "1.15rem 1.25rem", ...props }, ref) => {
-      const classes = card();
-      return (
-        <div
-          ref={ref}
-          data-surface={surface}
-          className={[classes.root, "sr-card", className].filter(Boolean).join(" ")}
-          style={{
-            padding,
-            ...style,
-          }}
-          {...props}
-        />
-      );
-    }
+    (
+      {
+        className,
+        style,
+        surface = "card",
+        padding = "1.15rem 1.25rem",
+        ...props
+      },
+      ref
+    ) => (
+      <div
+        ref={ref}
+        data-slot="card"
+        data-surface={surface}
+        className={cn("sr-card", className)}
+        style={{ padding, ...style }}
+        {...props}
+      />
+    )
   ),
-  Header: React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-    ({ className = "", style, ...props }, ref) => {
-      const classes = card();
-      return (
-        <div
-          ref={ref}
-          className={`${classes.header} ${className}`}
-          style={{ marginBottom: "1rem", ...style }}
-          {...props}
-        />
-      );
-    }
-  ),
-  Title: React.forwardRef<HTMLHeadingElement, React.HTMLAttributes<HTMLHeadingElement>>(
-    ({ className = "", style, ...props }, ref) => {
-      const classes = card();
-      return (
-        <h3
-          ref={ref}
-          className={`${classes.title} ${className}`}
-          style={{ fontSize: "1rem", fontWeight: 600, color: "var(--text-main)", ...style }}
-          {...props}
-        />
-      );
-    }
-  ),
-  Description: React.forwardRef<HTMLParagraphElement, React.HTMLAttributes<HTMLParagraphElement>>(
-    ({ className = "", style, ...props }, ref) => {
-      const classes = card();
-      return (
-        <p
-          ref={ref}
-          className={`${classes.description} ${className}`}
-          style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: "0.25rem", ...style }}
-          {...props}
-        />
-      );
-    }
-  ),
+  Header: React.forwardRef<
+    HTMLDivElement,
+    React.HTMLAttributes<HTMLDivElement>
+  >(({ className, ...props }, ref) => (
+    <div
+      ref={ref}
+      data-slot="card-header"
+      className={cn("mb-4", className)}
+      {...props}
+    />
+  )),
+  Title: React.forwardRef<
+    HTMLHeadingElement,
+    React.HTMLAttributes<HTMLHeadingElement>
+  >(({ className, ...props }, ref) => (
+    <h3
+      ref={ref}
+      data-slot="card-title"
+      className={cn("text-[1rem] font-semibold text-[var(--text-main)]", className)}
+      {...props}
+    />
+  )),
+  Description: React.forwardRef<
+    HTMLParagraphElement,
+    React.HTMLAttributes<HTMLParagraphElement>
+  >(({ className, ...props }, ref) => (
+    <p
+      ref={ref}
+      data-slot="card-description"
+      className={cn("mt-1 text-[0.8rem] text-[var(--text-muted)]", className)}
+      {...props}
+    />
+  )),
   Body: React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-    ({ className = "", style, ...props }, ref) => {
-      const classes = card();
-      return <div ref={ref} className={`${classes.body} ${className}`} style={style} {...props} />;
-    }
+    ({ className, ...props }, ref) => (
+      <div ref={ref} data-slot="card-content" className={cn(className)} {...props} />
+    )
   ),
-  Footer: React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-    ({ className = "", style, ...props }, ref) => {
-      const classes = card();
-      return (
-        <div
-          ref={ref}
-          className={`${classes.footer} ${className}`}
-          style={{ marginTop: "1.25rem", display: "flex", justifyContent: "flex-end", gap: "0.5rem", ...style }}
-          {...props}
-        />
-      );
-    }
-  ),
+  Footer: React.forwardRef<
+    HTMLDivElement,
+    React.HTMLAttributes<HTMLDivElement>
+  >(({ className, ...props }, ref) => (
+    <div
+      ref={ref}
+      data-slot="card-footer"
+      className={cn("mt-5 flex justify-end gap-2", className)}
+      {...props}
+    />
+  )),
 };
 
 Card.Root.displayName = "Card.Root";

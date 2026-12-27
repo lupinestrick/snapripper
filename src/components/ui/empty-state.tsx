@@ -1,4 +1,5 @@
 import React from "react";
+import { cn } from "@/lib/utils";
 
 export interface EmptyStateProps {
   icon?: React.ReactNode;
@@ -24,15 +25,16 @@ export function EmptyState({
 }: EmptyStateProps) {
   return (
     <div
+      data-slot="empty-state"
       data-bordered={bordered ? "true" : undefined}
-      className={["sr-empty-state", className].filter(Boolean).join(" ")}
+      className={cn("sr-empty-state", className)}
       style={{
         minHeight,
         ...style,
       }}
     >
-      {icon && <div style={{ display: "inline-flex", opacity: 0.8 }}>{icon}</div>}
-      <div style={{ fontSize: "0.86rem", fontWeight: 500, color: "var(--text-main)" }}>
+      {icon && <div className="inline-flex opacity-80">{icon}</div>}
+      <div className="text-[0.86rem] font-medium text-[var(--text-main)]">
         {title}
       </div>
       {action && <div>{action}</div>}

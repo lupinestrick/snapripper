@@ -10,10 +10,30 @@ import { getToastAriaProps } from "@/utils/feedbackA11y";
 import { CheckCircle2, AlertTriangle, AlertCircle, Info, X } from "lucide-react";
 
 const TOAST_ICON: Record<ToastType, React.ReactNode> = {
-  success: <CheckCircle2 size={15} style={{ color: "var(--success)", flexShrink: 0 }} />,
-  warning: <AlertTriangle size={15} style={{ color: "var(--warning)", flexShrink: 0 }} />,
-  error: <AlertCircle size={15} style={{ color: "var(--danger)", flexShrink: 0 }} />,
-  info: <Info size={15} style={{ color: "var(--accent)", flexShrink: 0 }} />,
+  success: (
+    <CheckCircle2
+      size={15}
+      className="shrink-0"
+      style={{ color: "var(--success)" }}
+    />
+  ),
+  warning: (
+    <AlertTriangle
+      size={15}
+      className="shrink-0"
+      style={{ color: "var(--warning)" }}
+    />
+  ),
+  error: (
+    <AlertCircle
+      size={15}
+      className="shrink-0"
+      style={{ color: "var(--danger)" }}
+    />
+  ),
+  info: (
+    <Info size={15} className="shrink-0" style={{ color: "var(--accent)" }} />
+  ),
 };
 
 const TOAST_BORDER: Record<ToastType, string> = {
@@ -24,71 +44,46 @@ const TOAST_BORDER: Record<ToastType, string> = {
 };
 
 export function FeedbackHost() {
-  const { toasts, dismissToast, pendingConfirm, resolveConfirm } = useFeedbackStore();
-  const toastPosition = useConfigStore((s) => s.uiSettings?.toastPosition || "top-right");
+  const { toasts, dismissToast, pendingConfirm, resolveConfirm } =
+    useFeedbackStore();
+  const toastPosition = useConfigStore(
+    (s) => s.uiSettings?.toastPosition || "top-right"
+  );
 
-  const positionStyle: React.CSSProperties =
+  const positionClass =
     toastPosition === "top-center"
-      ? { top: "1rem", left: "50%", transform: "translateX(-50%)" }
+      ? "top-4 left-1/2 -translate-x-1/2"
       : toastPosition === "bottom-right"
-        ? { bottom: "1.25rem", right: "1rem" }
-        : { top: "1rem", right: "1rem" };
+        ? "bottom-5 right-4"
+        : "top-4 right-4";
 
   return (
     <>
       {/* Lightweight Toast Stack */}
       {toasts.length > 0 && (
         <div
-          style={{
-            position: "fixed",
-            ...positionStyle,
-            zIndex: 1400,
-            display: "flex",
-            flexDirection: "column",
-            gap: "0.45rem",
-            maxWidth: "360px",
-            width: "calc(100vw - 2rem)",
-            pointerEvents: "none",
-          }}
+          data-slot="toast-stack"
+          className={`pointer-events-none fixed z-[1400] flex w-[calc(100vw-2rem)] max-w-[360px] flex-col gap-[0.45rem] ${positionClass}`}
         >
           {toasts.map((t) => (
             <div
               key={t.id}
               {...getToastAriaProps(t.type)}
-              className="sr-toast-in"
-              style={{
-                pointerEvents: "auto",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "0.55rem",
-                padding: "0.6rem 0.8rem",
-                borderRadius: "0.75rem",
-                backgroundColor: "var(--bg-card)",
-                border: `1px solid ${TOAST_BORDER[t.type]}`,
-                color: "var(--text-main)",
-                fontSize: "0.8rem",
-                lineHeight: 1.4,
-                boxShadow: "0 12px 28px rgba(0, 0, 0, 0.28)",
-              }}
+              className="sr-toast-in pointer-events-auto flex items-center justify-between gap-[0.55rem] rounded-[0.75rem] border bg-[var(--bg-card)] px-[0.8rem] py-[0.6rem] text-[0.8rem] leading-[1.4] text-[var(--text-main)] shadow-[0_12px_28px_rgba(0,0,0,0.28)]"
+              style={{ borderColor: TOAST_BORDER[t.type] }}
             >
-              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", minWidth: 0 }}>
-                <span aria-hidden="true" style={{ display: "inline-flex", flexShrink: 0 }}>
+              <div className="flex min-w-0 items-center gap-2">
+                <span aria-hidden="true" className="inline-flex shrink-0">
                   {TOAST_ICON[t.type]}
                 </span>
-                <span style={{ wordBreak: "break-word" }}>{t.message}</span>
+                <span className="break-words">{t.message}</span>
               </div>
               <Button
                 variant="ghost"
                 size="xs"
                 onClick={() => dismissToast(t.id)}
                 aria-label="关闭通知"
-                style={{
-                  padding: "2px",
-                  minHeight: "auto",
-                  color: "var(--text-muted)",
-                  flexShrink: 0,
-                }}
+                className="min-h-0 shrink-0 p-[2px] text-[var(--text-muted)]"
               >
                 <X size={13} aria-hidden="true" />
               </Button>
@@ -119,17 +114,8 @@ export function FeedbackHost() {
                 boxShadow: "0 20px 44px rgba(0, 0, 0, 0.45)",
               }}
             >
-              <div
-                style={{
-                  padding: "0.8rem 1.1rem",
-                  borderBottom: "1px solid var(--border-subtle)",
-                  backgroundColor: "var(--bg-surface)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                }}
-              >
-                <Dialog.Title style={{ fontSize: "0.9rem", fontWeight: 600 }}>
+              <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.1rem] py-[0.8rem]">
+                <Dialog.Title className="text-[0.9rem] font-semibold">
                   {pendingConfirm.title || "确认操作"}
                 </Dialog.Title>
                 <Button
@@ -139,35 +125,23 @@ export function FeedbackHost() {
                   onClick={() => resolveConfirm(false)}
                   aria-label="关闭"
                   title="关闭"
-                  style={{ padding: "4px" }}
+                  className="p-1"
                 >
                   <X size={14} aria-hidden="true" />
                 </Button>
               </div>
 
-              <Dialog.Description
-                style={{
-                  padding: "1rem 1.1rem",
-                  fontSize: "0.82rem",
-                  lineHeight: 1.55,
-                  color: "var(--text-muted)",
-                  margin: 0,
-                }}
-              >
+              <Dialog.Description className="m-0 px-[1.1rem] py-4 text-[0.82rem] leading-[1.55] text-[var(--text-muted)]">
                 {pendingConfirm.message}
               </Dialog.Description>
 
-              <div
-                style={{
-                  padding: "0.7rem 1.1rem",
-                  borderTop: "1px solid var(--border-subtle)",
-                  backgroundColor: "var(--bg-surface)",
-                  display: "flex",
-                  justifyContent: "flex-end",
-                  gap: "0.45rem",
-                }}
-              >
-                <Button variant="ghost" size="xs" pill onClick={() => resolveConfirm(false)}>
+              <div className="flex justify-end gap-[0.45rem] border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.1rem] py-[0.7rem]">
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  pill
+                  onClick={() => resolveConfirm(false)}
+                >
                   {pendingConfirm.cancelLabel || "取消"}
                 </Button>
                 <Button
@@ -177,7 +151,11 @@ export function FeedbackHost() {
                   onClick={() => resolveConfirm(true)}
                   style={
                     pendingConfirm.destructive
-                      ? { backgroundColor: "var(--danger)", color: "var(--danger-fg)" }
+                      ? {
+                          backgroundColor: "var(--danger)",
+                          borderColor: "var(--danger)",
+                          color: "var(--danger-fg)",
+                        }
                       : undefined
                   }
                 >

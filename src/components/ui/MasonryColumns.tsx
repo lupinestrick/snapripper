@@ -50,7 +50,11 @@ export function MasonryColumns<T>({
   const containerRef = useRef<HTMLDivElement>(null);
   const [desiredCols, setDesiredCols] = useState<number>(() => {
     if (typeof window === "undefined") return 2;
-    return window.innerWidth >= 1040 ? Math.min(3, maxColumns) : window.innerWidth >= 640 ? 2 : 1;
+    return window.innerWidth >= 1040
+      ? Math.min(3, maxColumns)
+      : window.innerWidth >= 640
+        ? 2
+        : 1;
   });
 
   useEffect(() => {
@@ -89,26 +93,20 @@ export function MasonryColumns<T>({
   return (
     <div
       ref={containerRef}
-      style={{
-        display: "flex",
-        alignItems: "flex-start",
-        gap,
-        width: "100%",
-      }}
+      data-slot="masonry-columns"
+      className="flex w-full items-start"
+      style={{ gap }}
     >
       {columns.map((colItems, colIdx) => (
         <div
           key={colIdx}
-          style={{
-            flex: 1,
-            minWidth: 0,
-            display: "flex",
-            flexDirection: "column",
-            gap,
-          }}
+          className="flex min-w-0 flex-1 flex-col"
+          style={{ gap }}
         >
           {colItems.map((item) => (
-            <React.Fragment key={getKey(item)}>{renderItem(item)}</React.Fragment>
+            <React.Fragment key={getKey(item)}>
+              {renderItem(item)}
+            </React.Fragment>
           ))}
         </div>
       ))}

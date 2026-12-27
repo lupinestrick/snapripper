@@ -23,7 +23,7 @@ npm run dev
 ```
 
 ```bash
-npm run build            # 生成 Panda CSS tokens 并执行 Next.js 生产构建
+npm run build            # 执行 Next.js 生产构建
 npx tsx tests/runAll.ts  # 运行单元测试套件
 ```
 

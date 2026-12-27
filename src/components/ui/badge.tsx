@@ -1,68 +1,52 @@
 import React from "react";
-import { badge, type BadgeVariantProps } from "@/../styled-system/recipes";
+import { cva, type VariantProps } from "class-variance-authority";
+import { cn } from "@/lib/utils";
+
+export const badgeVariants = cva(
+  "inline-flex items-center gap-1 rounded-[var(--radius-control,6px)] border font-semibold tabular-nums",
+  {
+    variants: {
+      variant: {
+        subtle:
+          "border-[var(--accent-border)] bg-[var(--accent-subtle)] text-[var(--accent-text)]",
+        solid:
+          "border-[var(--accent-solid)] bg-[var(--accent-solid)] text-[var(--accent-fg)]",
+        outline:
+          "border-[var(--border-subtle)] bg-transparent text-[var(--text-muted)]",
+      },
+      size: {
+        sm: "px-[0.48rem] py-[0.12rem] text-[0.7rem]",
+        md: "px-[0.58rem] py-[0.18rem] text-[0.75rem]",
+        lg: "px-[0.8rem] py-[0.28rem] text-[0.85rem]",
+      },
+    },
+    defaultVariants: {
+      variant: "subtle",
+      size: "md",
+    },
+  }
+);
+
+export type BadgeVariantProps = VariantProps<typeof badgeVariants>;
 
 export interface BadgeProps
   extends React.HTMLAttributes<HTMLSpanElement>,
     BadgeVariantProps {}
 
 export const Badge = React.forwardRef<HTMLSpanElement, BadgeProps>(
-  ({ variant = "subtle", size = "md", className = "", style, ...props }, ref) => {
-    const classes = badge({ variant, size });
-
-    let bg = "var(--accent-subtle)";
-    let borderColor = "var(--accent-border)";
-    let color = "var(--accent-text)";
-
-    if (variant === "solid") {
-      bg = "var(--accent-solid)";
-      borderColor = "var(--accent-solid)";
-      color = "var(--accent-fg, #ffffff)";
-    } else if (variant === "outline") {
-      bg = "transparent";
-      borderColor = "var(--border-subtle)";
-      color = "var(--text-muted)";
-    }
-
-    const padding =
-      size === "sm"
-        ? "0.12rem 0.48rem"
-        : size === "lg"
-        ? "0.28rem 0.8rem"
-        : "0.18rem 0.58rem";
-
-    const fontSize =
-      size === "sm"
-        ? "0.7rem"
-        : size === "lg"
-        ? "0.85rem"
-        : "0.75rem";
-
-    const borderStyleProps = style?.border
-      ? {}
-      : {
-          borderWidth: "1px",
-          borderStyle: "solid",
-          borderColor,
-        };
+  ({ variant = "subtle", size = "md", className, style, ...props }, ref) => {
+    const cleanStyle = style
+      ? (Object.fromEntries(
+          Object.entries(style).filter(([, v]) => v !== undefined)
+        ) as React.CSSProperties)
+      : undefined;
 
     return (
       <span
         ref={ref}
-        className={`${classes} ${className}`}
-        style={{
-          borderRadius: "var(--radius-control, 6px)",
-          display: "inline-flex",
-          alignItems: "center",
-          gap: "0.25rem",
-          fontWeight: 600,
-          fontVariantNumeric: "tabular-nums",
-          backgroundColor: bg,
-          ...borderStyleProps,
-          color,
-          padding,
-          fontSize,
-          ...style,
-        }}
+        data-slot="badge"
+        className={cn(badgeVariants({ variant, size }), className)}
+        style={cleanStyle}
         {...props}
       />
     );

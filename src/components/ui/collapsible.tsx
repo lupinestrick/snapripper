@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Collapsible as ArkCollapsible } from "@ark-ui/react/collapsible";
+import { Collapsible as RadixCollapsible } from "radix-ui";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { collapsible as collapsibleRecipe } from "@/../styled-system/recipes";
+import { cn } from "@/lib/utils";
 
 export interface CollapsibleSectionProps {
   open: boolean;
@@ -21,7 +21,7 @@ export interface CollapsibleSectionProps {
 }
 
 /**
- * 统一可折叠区块（基于 Ark UI Collapsible + Park UI collapsible recipe）
+ * 统一可折叠区块（基于 Radix UI Collapsible + Tailwind v4）
  */
 export function CollapsibleSection({
   open,
@@ -37,7 +37,6 @@ export function CollapsibleSection({
   showChevron = true,
   chevronPosition = "right",
 }: CollapsibleSectionProps) {
-  const classes = collapsibleRecipe();
   const [contentOverflowVisible, setContentOverflowVisible] = useState(false);
 
   // The grid-row collapse animation needs overflow:hidden while closed or
@@ -61,59 +60,33 @@ export function CollapsibleSection({
   ) : null;
 
   return (
-    <ArkCollapsible.Root
+    <RadixCollapsible.Root
       open={open}
-      onOpenChange={(details) => onOpenChange(details.open)}
-      className={[classes.root, "sr-collapsible", className]
-        .filter(Boolean)
-        .join(" ")}
-      style={{ flexShrink: 0, ...style }}
+      onOpenChange={onOpenChange}
+      data-slot="collapsible"
+      className={cn("sr-collapsible shrink-0", className)}
+      style={style}
     >
       <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "0.5rem",
-          ...headerStyle,
-        }}
+        className="flex items-center justify-between gap-2"
+        style={headerStyle}
       >
-        <ArkCollapsible.Trigger
-          className={classes.trigger}
-          style={{
-            flex: 1,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "0.5rem",
-            width: "100%",
-            background: "transparent",
-            border: "none",
-            padding: 0,
-            color: "inherit",
-            textAlign: "left",
-            cursor: "pointer",
-            ...triggerStyle,
-          }}
+        <RadixCollapsible.Trigger
+          data-slot="collapsible-trigger"
+          className="flex w-full flex-1 cursor-pointer items-center justify-between gap-2 border-0 bg-transparent p-0 text-left text-inherit"
+          style={triggerStyle}
         >
-          <span
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "0.55rem",
-              flex: 1,
-              minWidth: 0,
-            }}
-          >
+          <span className="flex min-w-0 flex-1 items-center gap-[0.55rem]">
             {chevronPosition === "left" && chevron}
             {trigger}
           </span>
           {chevronPosition === "right" && chevron}
-        </ArkCollapsible.Trigger>
+        </RadixCollapsible.Trigger>
         {headerActions}
       </div>
       <div
         aria-hidden={!open}
+        data-slot="collapsible-content"
         onTransitionEnd={(e) => {
           if (open && e.propertyName === "grid-template-rows") {
             setContentOverflowVisible(true);
@@ -129,12 +102,15 @@ export function CollapsibleSection({
           pointerEvents: open ? "auto" : "none",
         }}
       >
-        <div style={{ overflow: contentOverflowVisible ? "visible" : "hidden", minHeight: 0 }}>
-          <div style={contentStyle}>
-            {children}
-          </div>
+        <div
+          style={{
+            overflow: contentOverflowVisible ? "visible" : "hidden",
+            minHeight: 0,
+          }}
+        >
+          <div style={contentStyle}>{children}</div>
         </div>
       </div>
-    </ArkCollapsible.Root>
+    </RadixCollapsible.Root>
   );
 }

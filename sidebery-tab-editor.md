@@ -1,6 +1,6 @@
 # Sidebery 快照智能整理工具 (SnapRipper) 实施计划书
 
-> **更新日期**：2026-11-27 ｜ **架构定位**：Local-First Firefox Sidebery 快照编辑与结构重构工具
+> **更新日期**：2026-12-27 ｜ **架构定位**：Local-First Firefox Sidebery 快照编辑与结构重构工具
 
 ---
 
@@ -9,7 +9,7 @@
 | 层次 | 选型 | 说明 |
 | :--- | :--- | :--- |
 | **应用框架** | Next.js 15 + React 19 + TypeScript | App Router，本地静态交互为主，辅以 `/api/ai/proxy` 转发模型请求 |
-| **界面与样式** | Ark UI (`@ark-ui/react`) + Panda CSS + Lucide | 基于 Design Tokens 与主题变量（零 Tailwind） |
+| **界面与样式** | shadcn/ui（Radix UI + Tailwind CSS v4）+ Lucide | 通过 CSS 变量桥接 14 套主题与 Design Tokens（`cva` + `cn()`，保留 `classic` 确认弹窗与 WCAG AA ≥ 4.5:1 对比度） |
 | **状态持久化** | Zustand (`persist`) + Cookie 元数据同步 | 快照树、撤销栈、规则与模型配置均本地存储，不依赖外部数据库 |
 | **模型协议层** | OpenAI / Anthropic / Gemini 原生多协议驱动 | 支持多供应商独立槽位、自定义兼容端点及会话级模型列表缓存 |
 
@@ -52,4 +52,4 @@
 
 - **类型检查**：`npx tsc --noEmit` 0 错误
 - **自动化测试**：`npx tsx tests/runAll.ts` 177/177 通过（覆盖解析、树操作、域名合并、规则 DSL、微簇聚类、Prompt 解析、基线导出等）
-- **生产构建**：`npm run build` 正常生成 Panda tokens 与打包输出
+- **生产构建**：`npm run build` 正常执行 Next.js 生产构建与打包输出

@@ -1,8 +1,16 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Input, Textarea, type InputProps, type TextareaProps } from "@/components/ui/input";
-import { createDebouncedCommitter, type DebouncedCommitter } from "@/utils/debouncedCommit";
+import {
+  Input,
+  Textarea,
+  type InputProps,
+  type TextareaProps,
+} from "@/components/ui/input";
+import {
+  createDebouncedCommitter,
+  type DebouncedCommitter,
+} from "@/utils/debouncedCommit";
 
 export const DEFAULT_DRAFT_DEBOUNCE_MS = 400;
 
@@ -84,27 +92,31 @@ export interface DebouncedInputProps
   debounceMs?: number;
 }
 
-export const DebouncedInput = React.forwardRef<HTMLInputElement, DebouncedInputProps>(
-  function DebouncedInput({ value, onCommit, debounceMs, onBlur, ...rest }, ref) {
-    const { draft, setDraft, flush } = useDebouncedDraft({
-      value,
-      onCommit,
-      debounceMs,
-    });
-    return (
-      <Input
-        {...rest}
-        ref={ref}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={(e) => {
-          flush();
-          onBlur?.(e);
-        }}
-      />
-    );
-  }
-);
+export const DebouncedInput = React.forwardRef<
+  HTMLInputElement,
+  DebouncedInputProps
+>(function DebouncedInput(
+  { value, onCommit, debounceMs, onBlur, ...rest },
+  ref
+) {
+  const { draft, setDraft, flush } = useDebouncedDraft({
+    value,
+    onCommit,
+    debounceMs,
+  });
+  return (
+    <Input
+      {...rest}
+      ref={ref}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={(e) => {
+        flush();
+        onBlur?.(e);
+      }}
+    />
+  );
+});
 
 export interface DebouncedTextareaProps
   extends Omit<TextareaProps, "value" | "onChange"> {
@@ -113,24 +125,28 @@ export interface DebouncedTextareaProps
   debounceMs?: number;
 }
 
-export const DebouncedTextarea = React.forwardRef<HTMLTextAreaElement, DebouncedTextareaProps>(
-  function DebouncedTextarea({ value, onCommit, debounceMs, onBlur, ...rest }, ref) {
-    const { draft, setDraft, flush } = useDebouncedDraft({
-      value,
-      onCommit,
-      debounceMs,
-    });
-    return (
-      <Textarea
-        {...rest}
-        ref={ref}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={(e) => {
-          flush();
-          onBlur?.(e);
-        }}
-      />
-    );
-  }
-);
+export const DebouncedTextarea = React.forwardRef<
+  HTMLTextAreaElement,
+  DebouncedTextareaProps
+>(function DebouncedTextarea(
+  { value, onCommit, debounceMs, onBlur, ...rest },
+  ref
+) {
+  const { draft, setDraft, flush } = useDebouncedDraft({
+    value,
+    onCommit,
+    debounceMs,
+  });
+  return (
+    <Textarea
+      {...rest}
+      ref={ref}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={(e) => {
+        flush();
+        onBlur?.(e);
+      }}
+    />
+  );
+});

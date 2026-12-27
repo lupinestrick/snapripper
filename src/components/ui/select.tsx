@@ -1,7 +1,15 @@
-import React, { useMemo } from "react";
-import { createListCollection, Select as ArkSelect } from "@ark-ui/react/select";
-import { Portal } from "@ark-ui/react/portal";
+"use client";
+
+import React, { useId, useMemo } from "react";
+import { Select as RadixSelect } from "radix-ui";
 import { Check, ChevronDown } from "lucide-react";
+import { useDialogPortalContainer } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
+
+// Radix Select.Item forbids empty string values; encode "" transparently.
+const EMPTY_VALUE_SENTINEL = "__sr_empty__";
+const encodeValue = (v: string) => (v === "" ? EMPTY_VALUE_SENTINEL : v);
+const decodeValue = (v: string) => (v === EMPTY_VALUE_SENTINEL ? "" : v);
 
 export interface UnifiedSelectOption {
   label: string;
@@ -25,7 +33,7 @@ interface UnifiedSelectProps {
 }
 
 /**
- * 统一样式的 Ark UI 下拉选择器（复用 .sr-container-select 主题样式）
+ * 统一样式的 Radix UI 下拉选择器（复用 .sr-container-select 主题样式）
  */
 export function UnifiedSelect({
   label,
@@ -40,62 +48,119 @@ export function UnifiedSelect({
   labelAction,
   contentMaxHeight,
 }: UnifiedSelectProps) {
-  const collection = useMemo(() => createListCollection({ items: options }), [options]);
+  const dialogContainer = useDialogPortalContainer();
+  const labelId = useId();
+  const hasEmptyOption = useMemo(
+    () => options.some((opt) => opt.value === ""),
+    [options]
+  );
+
+  const rootValue =
+    value === "" ? (hasEmptyOption ? EMPTY_VALUE_SENTINEL : "") : value;
 
   return (
-    <ArkSelect.Root
-      className="sr-container-select"
-      collection={collection}
-      value={[value]}
-      disabled={disabled}
-      onValueChange={({ value: [next] }) => {
-        if (next !== undefined) onChange(next);
-      }}
-      positioning={{ placement: "bottom-end", sameWidth: true, gutter: 6, strategy: "fixed" }}
-      lazyMount
-      unmountOnExit
-      style={
-        stackVertical
-          ? { flexDirection: "column", alignItems: "stretch", gap: "0.35rem" }
-          : undefined
-      }
+    <div
+      data-slot="select-field"
+      className={cn(
+        "sr-container-select",
+        stackVertical && "flex-col items-stretch gap-[0.35rem]"
+      )}
     >
       {labelAction ? (
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "0.15rem" }}>
-          {label && <ArkSelect.Label>{label}</ArkSelect.Label>}
+        <div className="flex flex-col items-start gap-[0.15rem]">
+          {label && (
+            <span id={labelId} data-slot="select-label" className="sr-select-label">
+              {label}
+            </span>
+          )}
           {labelAction}
         </div>
       ) : (
-        label && <ArkSelect.Label>{label}</ArkSelect.Label>
+        label && (
+          <span id={labelId} data-slot="select-label" className="sr-select-label">
+            {label}
+          </span>
+        )
       )}
-      <ArkSelect.Control style={stackVertical ? { width: "100%" } : controlWidth ? { width: controlWidth } : undefined}>
-        <ArkSelect.Trigger type="button" disabled={disabled} aria-label={ariaLabel}>
-          <ArkSelect.ValueText placeholder={placeholder || label} />
-          <ArkSelect.Indicator>
-            <ChevronDown size={14} aria-hidden="true" />
-          </ArkSelect.Indicator>
-        </ArkSelect.Trigger>
-      </ArkSelect.Control>
-      <Portal>
-        <ArkSelect.Positioner className="sr-container-select-positioner" style={{ zIndex: 1300 }}>
-          <ArkSelect.Content
-            style={
-              contentMaxHeight
-                ? { maxHeight: contentMaxHeight, overflowY: "auto" }
-                : undefined
-            }
+
+      <div
+        data-slot="select-control"
+        className="sr-select-control"
+        style={
+          stackVertical
+            ? { width: "100%" }
+            : controlWidth
+              ? { width: controlWidth }
+              : undefined
+        }
+      >
+        <RadixSelect.Root
+          value={rootValue}
+          disabled={disabled}
+          onValueChange={(next) => {
+            onChange(decodeValue(next));
+          }}
+        >
+          <RadixSelect.Trigger
+            type="button"
+            disabled={disabled}
+            aria-label={ariaLabel}
+            aria-labelledby={!ariaLabel && label ? labelId : undefined}
+            data-slot="select-trigger"
+            className="sr-select-trigger"
           >
-            {collection.items.map((item) => (
-              <ArkSelect.Item key={item.value} item={item}>
-                <ArkSelect.ItemText>{item.label}</ArkSelect.ItemText>
-                <ArkSelect.ItemIndicator>
-                  <Check size={14} aria-hidden="true" />
-                </ArkSelect.ItemIndicator>
-              </ArkSelect.Item>
-            ))}
-          </ArkSelect.Content>
-        </ArkSelect.Positioner>
-      </Portal>
-    </ArkSelect.Root>
+            <RadixSelect.Value placeholder={placeholder || label} />
+            <RadixSelect.Icon
+              data-slot="select-indicator"
+              className="sr-select-indicator"
+            >
+              <ChevronDown size={14} aria-hidden="true" />
+            </RadixSelect.Icon>
+          </RadixSelect.Trigger>
+
+          <RadixSelect.Portal
+            container={dialogContainer?.current ?? undefined}
+          >
+            <RadixSelect.Content
+              position="popper"
+              side="bottom"
+              align="end"
+              sideOffset={6}
+              collisionPadding={8}
+              data-slot="select-content"
+              className="sr-container-select-positioner sr-select-content"
+              style={{
+                zIndex: 1300,
+                minWidth: "var(--radix-select-trigger-width)",
+                maxHeight:
+                  contentMaxHeight ||
+                  "min(220px, var(--radix-select-content-available-height, 220px))",
+              }}
+            >
+              <RadixSelect.Viewport className="p-1">
+                {options.map((item) => (
+                  <RadixSelect.Item
+                    key={item.value}
+                    value={encodeValue(item.value)}
+                    data-slot="select-item"
+                    className="sr-select-item"
+                  >
+                    <RadixSelect.ItemText className="sr-select-item-text">
+                      {item.label}
+                    </RadixSelect.ItemText>
+                    <RadixSelect.ItemIndicator
+                      data-slot="select-item-indicator"
+                      className="sr-select-item-indicator"
+                    >
+                      <Check size={14} aria-hidden="true" />
+                    </RadixSelect.ItemIndicator>
+                  </RadixSelect.Item>
+                ))}
+              </RadixSelect.Viewport>
+            </RadixSelect.Content>
+          </RadixSelect.Portal>
+        </RadixSelect.Root>
+      </div>
+    </div>
   );
 }

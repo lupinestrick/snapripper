@@ -1,8 +1,8 @@
 "use client";
 
-import React from "react";
-import { Tabs as ArkTabs } from "@ark-ui/react/tabs";
-import { tabs as tabsRecipe } from "@/../styled-system/recipes";
+import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { Tabs as RadixTabs } from "radix-ui";
+import { cn } from "@/lib/utils";
 
 export interface TabOption<T extends string = string> {
   value: T;
@@ -24,7 +24,7 @@ export interface UnifiedTabsProps<T extends string = string> {
 }
 
 /**
- * 统一页签导航栏（基于 Ark UI Tabs + Park UI line tabs recipe）
+ * 统一页签导航栏（基于 Radix UI Tabs + 平滑滑动 Indicator）
  */
 export function UnifiedTabs<T extends string = string>({
   value,
@@ -36,37 +36,84 @@ export function UnifiedTabs<T extends string = string>({
   listStyle,
   triggerStyle,
 }: UnifiedTabsProps<T>) {
-  const classes = tabsRecipe({ variant: "line", size });
+  const listRef = useRef<HTMLDivElement>(null);
+  const [indicator, setIndicator] = useState<{
+    left: number;
+    width: number;
+  } | null>(null);
+
+  const measureIndicator = useCallback(() => {
+    const list = listRef.current;
+    if (!list) {
+      setIndicator(null);
+      return;
+    }
+    const activeEl = list.querySelector<HTMLElement>(
+      '[data-slot="tabs-trigger"][data-state="active"]'
+    );
+    if (!activeEl) {
+      setIndicator(null);
+      return;
+    }
+    setIndicator({
+      left: activeEl.offsetLeft,
+      width: activeEl.offsetWidth,
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    measureIndicator();
+    const list = listRef.current;
+    if (!list || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => measureIndicator());
+    ro.observe(list);
+    return () => ro.disconnect();
+  }, [value, items, size, measureIndicator]);
 
   return (
-    <ArkTabs.Root
+    <RadixTabs.Root
       value={value}
-      onValueChange={(details) => {
-        if (details.value) {
-          onChange(details.value as T);
-        }
+      onValueChange={(next) => {
+        if (next) onChange(next as T);
       }}
-      className={[classes.root, "sr-tabs", className].filter(Boolean).join(" ")}
+      data-slot="tabs"
+      data-size={size}
+      className={cn("sr-tabs", className)}
     >
-      <ArkTabs.List
-        className={[classes.list, listClassName].filter(Boolean).join(" ")}
+      <RadixTabs.List
+        ref={listRef}
+        data-slot="tabs-list"
+        className={cn("sr-tabs-list", listClassName)}
         style={listStyle}
       >
         {items.map((item) => (
-          <ArkTabs.Trigger
+          <RadixTabs.Trigger
             key={item.value}
             value={item.value}
             disabled={item.disabled}
-            className={classes.trigger}
+            data-slot="tabs-trigger"
+            className="sr-tabs-trigger"
             style={triggerStyle}
           >
             {item.icon}
             <span>{item.label}</span>
             {item.badge}
-          </ArkTabs.Trigger>
+          </RadixTabs.Trigger>
         ))}
-        <ArkTabs.Indicator className={classes.indicator} />
-      </ArkTabs.List>
-    </ArkTabs.Root>
+        {indicator && (
+          <span
+            aria-hidden="true"
+            data-slot="tabs-indicator"
+            className="sr-tabs-indicator"
+            style={
+              {
+                "--left": `${indicator.left}px`,
+                "--width": `${indicator.width}px`,
+              } as React.CSSProperties
+            }
+          />
+        )}
+      </RadixTabs.List>
+    </RadixTabs.Root>
   );
 }
