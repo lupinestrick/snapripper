@@ -348,8 +348,8 @@ export function LedgerWorkbenchView({ data, openFilter, openSettings }: VariantP
           onFocus={kb.onFocus}
           onBlur={kb.onBlur}
         >
-          <div style={{ height: virtual.totalHeight, position: "relative" }}>
-            <div style={{ position: "absolute", top: virtual.offsetTop, left: 0, right: 0 }}>
+          <div className="relative" style={{ height: virtual.totalHeight }}>
+            <div className="absolute inset-x-0" style={{ top: virtual.offsetTop }}>
               {visible.map(({ node, depth, hasChildren, isExpanded }) => (
                 <LedgerRow
                   key={node.id}
@@ -538,7 +538,7 @@ function LedgerRow({
         </span>
         {duplicate && <span className="wb-l-flag">重复</span>}
         {node.tab.pinned && (
-          <Pin size={11} style={{ color: "var(--warning)", flexShrink: 0 }} aria-label="置顶" />
+          <Pin size={11} className="shrink-0 text-[var(--warning)]" aria-label="置顶" />
         )}
       </div>
 

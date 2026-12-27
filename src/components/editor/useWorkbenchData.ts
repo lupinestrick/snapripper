@@ -324,12 +324,13 @@ export function useWorkbenchData() {
 export type WorkbenchData = ReturnType<typeof useWorkbenchData>;
 
 /**
- * Whether a dialog is really on screen. Ark UI keeps a closed popover mounted
- * (`role="dialog"` plus `hidden`), so a bare `[role="dialog"]` test stays true
- * for the rest of the session once any popup has been opened.
+ * Whether a dialog is really on screen. Checks open Radix dialogs and ignores
+ * any hidden or closed popup nodes that remain mounted.
  */
 export function hasOpenDialog(): boolean {
-  return Boolean(document.querySelector('[role="dialog"]:not([hidden]):not([data-state="closed"])'));
+  return Boolean(
+    document.querySelector('[role="dialog"][data-state="open"], [role="dialog"]:not([hidden]):not([data-state="closed"])')
+  );
 }
 
 /** Ctrl/Cmd+F, undo/redo and Escape, shared by the ledger and board styles. */

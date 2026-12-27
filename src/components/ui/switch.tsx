@@ -17,6 +17,7 @@ export interface SwitchRowProps {
    */
   variant?: "card" | "inline";
   fontSize?: string;
+  className?: string;
   style?: React.CSSProperties;
 }
 
@@ -32,6 +33,7 @@ export function SwitchRow({
   ariaLabel,
   variant = "card",
   fontSize,
+  className,
   style,
 }: SwitchRowProps) {
   const isCard = variant === "card";
@@ -47,7 +49,8 @@ export function SwitchRow({
         "sr-switch",
         isCard &&
           "rounded-[var(--radius-control,6px)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-[0.8rem] py-[0.6rem]",
-        !isCard && "bg-transparent py-[0.18rem]"
+        !isCard && "bg-transparent py-[0.18rem]",
+        className
       )}
       style={style}
     >

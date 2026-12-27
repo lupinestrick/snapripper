@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SegmentGroup } from "@/components/ui/segment-group";
+import { cn } from "@/lib/utils";
 import { useConfigStore } from "@/store/useConfigStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { toast } from "@/store/useFeedbackStore";
@@ -178,33 +179,13 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
       <Dialog.Backdrop style={{ zIndex: 130 }} />
       <Dialog.Positioner data-dialog-layout="classic" style={{ zIndex: 140 }}>
         <Dialog.Content
-          style={{
-            width: "min(620px, 94vw)",
-            maxHeight: "86vh",
-            display: "flex",
-            flexDirection: "column",
-            overflow: "hidden",
-            backgroundColor: "var(--bg-card)",
-            color: "var(--text-main)",
-            border: "1px solid var(--border-card)",
-            borderRadius: "1rem",
-            boxShadow: "0 20px 40px rgba(0, 0, 0, 0.45)",
-          }}
+          className="w-[min(620px,94vw)] max-h-[86vh]"
+          style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}
         >
-          <header
-            style={{
-              padding: "0.85rem 1.15rem",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              borderBottom: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-surface)",
-              flexShrink: 0,
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-              <Upload size={16} style={{ color: "var(--accent)" }} />
-              <Dialog.Title style={{ fontSize: "0.95rem", fontWeight: 600, margin: 0 }}>
+          <header className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.15rem] py-[0.85rem]">
+            <div className="flex items-center gap-2">
+              <Upload size={16} className="text-[var(--accent)]" />
+              <Dialog.Title className="m-0 text-[0.95rem] font-semibold">
                 {headerTitle}
               </Dialog.Title>
             </div>
@@ -215,7 +196,7 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
                 pill
                 aria-label="关闭导入"
                 onClick={onClose}
-                style={{ width: 28, height: 28, padding: 0, color: "var(--text-muted)" }}
+                className="h-7 w-7 p-0 text-muted-foreground"
               >
                 <X size={15} aria-hidden="true" />
               </Button>
@@ -233,51 +214,29 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
               setIsDragOver(false);
               void handleReplaceFile(e.dataTransfer.files?.[0]);
             }}
-            style={{
-              padding: "1rem 1.15rem",
-              overflowY: "auto",
-              display: "flex",
-              flexDirection: "column",
-              gap: "0.8rem",
-              fontSize: "0.8rem",
-              outline: isDragOver ? "2px dashed var(--accent)" : "none",
-              outlineOffset: "-6px",
-              transition: "outline 0.12s ease",
-            }}
+            className={cn(
+              "flex flex-col gap-[0.8rem] overflow-y-auto px-[1.15rem] py-4 text-[0.8rem] -outline-offset-[6px] transition-[outline] duration-150",
+              isDragOver ? "outline-2 outline-dashed outline-[var(--accent)]" : "outline-none"
+            )}
           >
             <input
               ref={fileInputRef}
               type="file"
               accept=".json,application/json"
-              style={{ display: "none" }}
+              className="hidden"
               onChange={(e) => {
                 void handleReplaceFile(e.target.files?.[0]);
                 e.target.value = "";
               }}
             />
-            <Dialog.Description
-              style={{
-                margin: 0,
-                padding: "0.55rem 0.75rem",
-                borderRadius: "0.6rem",
-                backgroundColor: "var(--bg-subtle)",
-                border: "1px solid var(--border-subtle)",
-                color: "var(--text-muted)",
-                lineHeight: 1.55,
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: "0.5rem",
-                flexWrap: "wrap",
-              }}
-            >
-              <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", minWidth: 0, overflowWrap: "anywhere", fontWeight: 500 }}>
-                <FileJson size={14} style={{ color: "var(--accent)", flexShrink: 0 }} />
+            <Dialog.Description className="m-0 flex flex-wrap items-center justify-between gap-2 rounded-[0.6rem] border border-[var(--border-subtle)] bg-muted px-3 py-[0.55rem] leading-[1.55] text-muted-foreground">
+              <span className="inline-flex min-w-0 items-center gap-[0.4rem] font-medium [overflow-wrap:anywhere]">
+                <FileJson size={14} className="shrink-0 text-[var(--accent)]" />
                 <span>{activeSource.fileName}</span>
               </span>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
+              <span className="inline-flex flex-wrap items-center gap-[0.45rem]">
                 {envelope && (
-                  <span style={{ fontSize: "0.72rem" }}>
+                  <span className="text-[0.72rem]">
                     版本 v{envelope.version}
                     {envelope.exportedAt ? ` · 导出于 ${envelope.exportedAt}` : ""}
                   </span>
@@ -287,7 +246,7 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
                   size="xs"
                   pill
                   onClick={() => fileInputRef.current?.click()}
-                  style={{ fontSize: "0.7rem", height: 22, padding: "0 8px" }}
+                  className="h-[22px] px-2 text-[0.7rem]"
                 >
                   重新选择文件
                 </Button>
@@ -297,36 +256,27 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
             {parsed.kind === "unknown" && (
               <div
                 role="alert"
+                className="flex flex-col gap-[0.35rem] rounded-[0.6rem] border border-[var(--danger-border)] px-[0.8rem] py-[0.65rem]"
                 style={{
-                  padding: "0.65rem 0.8rem",
-                  borderRadius: "0.6rem",
                   backgroundColor: "var(--danger-subtle)",
-                  border: "1px solid var(--danger-border)",
                   color: "var(--danger)",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "0.35rem",
                 }}
               >
-                <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontWeight: 600 }}>
+                <div className="flex items-center gap-[0.4rem] font-semibold">
                   <AlertTriangle size={14} />
                   <span>无法识别此文件</span>
                 </div>
-                <div style={{ fontSize: "0.75rem" }}>{parsed.error}</div>
+                <div className="text-[0.75rem]">{parsed.error}</div>
               </div>
             )}
 
             {parsed.kind === "credentials" && (
               <div
                 role="note"
+                className="rounded-[0.6rem] border border-[var(--warning-border)] px-[0.8rem] py-[0.65rem] text-[0.78rem] leading-[1.55]"
                 style={{
-                  padding: "0.65rem 0.8rem",
-                  borderRadius: "0.6rem",
                   backgroundColor: "var(--warning-subtle)",
-                  border: "1px solid var(--warning-border)",
                   color: "var(--warning)",
-                  fontSize: "0.78rem",
-                  lineHeight: 1.55,
                 }}
               >
                 这是加密凭据备份，请使用凭据导入功能（需要设置密码）。
@@ -336,14 +286,10 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
             {parsed.kind === "snapshot-data" && (
               <div
                 role="note"
+                className="rounded-[0.6rem] border border-[var(--warning-border)] px-[0.8rem] py-[0.65rem] text-[0.78rem] leading-[1.55]"
                 style={{
-                  padding: "0.65rem 0.8rem",
-                  borderRadius: "0.6rem",
                   backgroundColor: "var(--warning-subtle)",
-                  border: "1px solid var(--warning-border)",
                   color: "var(--warning)",
-                  fontSize: "0.78rem",
-                  lineHeight: 1.55,
                 }}
               >
                 这是快照数据备份，请在工作台文件菜单中导入。
@@ -353,18 +299,7 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
             {(parsed.kind === "legacy-rules" || parsed.kind === "rules") && (
               <div
                 role="note"
-                style={{
-                  padding: "0.65rem 0.8rem",
-                  borderRadius: "0.6rem",
-                  backgroundColor: "var(--accent-subtle)",
-                  border: "1px solid var(--accent-border)",
-                  color: "var(--accent-text)",
-                  fontSize: "0.78rem",
-                  lineHeight: 1.55,
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "0.5rem",
-                }}
+                className="flex flex-col gap-2 rounded-[0.6rem] border border-[var(--accent-border)] bg-accent px-[0.8rem] py-[0.65rem] text-[0.78rem] leading-[1.55] text-accent-foreground"
               >
                 <span>
                   这是仅含规则的备份文件（{rulesCountOf(parsed.kind === "legacy-rules" ? parsed.settings : parsed.envelope.settings)} 条规则），
@@ -384,20 +319,12 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
 
             {preview && envelope && (
               <>
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: "0.5rem",
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <span style={{ fontWeight: 600, color: "var(--text-main)" }}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-foreground">
                     选择要导入的分区
                   </span>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
-                    <Badge variant="outline" size="sm" style={{ fontSize: "0.68rem" }}>
+                  <div className="flex items-center gap-[0.4rem]">
+                    <Badge variant="outline" size="sm" className="text-[0.68rem]">
                       {selectedSections.length} / {preview.available.length}
                     </Badge>
                     <Button
@@ -419,55 +346,35 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
                   </div>
                 </div>
 
-                <div
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    borderRadius: "0.65rem",
-                    border: "1px solid var(--border-subtle)",
-                    overflow: "hidden",
-                  }}
-                >
+                <div className="flex flex-col overflow-hidden rounded-[0.65rem] border border-[var(--border-subtle)]">
                   {preview.available.map((id, index) => {
                     const info = CONFIG_SECTION_INFO[id];
                     const summary = preview.summaries[id];
                     return (
                       <div
                         key={id}
-                        style={{
-                          display: "flex",
-                          alignItems: "flex-start",
-                          gap: "0.6rem",
-                          padding: "0.6rem 0.75rem",
-                          borderTop: index === 0 ? "none" : "1px solid var(--border-subtle)",
-                          backgroundColor: selectedSet.has(id) ? "var(--bg-subtle)" : "transparent",
-                        }}
+                        className={cn(
+                          "flex items-start gap-[0.6rem] px-3 py-[0.6rem]",
+                          index > 0 && "border-t border-[var(--border-subtle)]",
+                          selectedSet.has(id) ? "bg-muted" : "bg-transparent"
+                        )}
                       >
                         <Checkbox
                           checked={selectedSet.has(id)}
                           onChange={() => toggleSection(id)}
                           ariaLabel={`导入${info.label}`}
-                          style={{ marginTop: 1 }}
+                          className="mt-px"
                         />
-                        <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
-                          <span
-                            style={{
-                              fontWeight: 550,
-                              color: "var(--text-main)",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "0.4rem",
-                              flexWrap: "wrap",
-                            }}
-                          >
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <span className="inline-flex flex-wrap items-center gap-[0.4rem] font-[550] text-foreground">
                             {info.label}
                             {summary && (
-                              <Badge variant="outline" size="sm" style={{ fontSize: "0.66rem" }}>
+                              <Badge variant="outline" size="sm" className="text-[0.66rem]">
                                 {summary}
                               </Badge>
                             )}
                           </span>
-                          <span style={{ color: "var(--text-muted)", lineHeight: 1.45 }}>
+                          <span className="leading-[1.45] text-muted-foreground">
                             {info.description}
                           </span>
                         </div>
@@ -477,8 +384,8 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
                 </div>
 
                 {selectedSet.has("rules") && (
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-                    <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 500 }}>
+                  <div className="flex flex-col gap-[0.35rem]">
+                    <span className="text-[0.78rem] font-medium text-muted-foreground">
                       规则导入方式
                     </span>
                     <SegmentGroup
@@ -492,7 +399,7 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
                         { value: "replace", label: "替换 · 使用文件规则" },
                       ]}
                     />
-                    <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", lineHeight: 1.5 }}>
+                    <span className="text-[0.72rem] leading-[1.5] text-muted-foreground">
                       {ruleMode === "merge"
                         ? "仅新增文件中不存在的规则 ID；已有规则保留，优先级不变。"
                         : "用文件中的规则替换现有规则列表（全局设置以文件为准）。"}
@@ -503,24 +410,19 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
                 {preview.errors.length > 0 && (
                   <div
                     role="alert"
+                    className="flex flex-col gap-[0.35rem] rounded-[0.6rem] border border-[var(--danger-border)] px-[0.8rem] py-[0.65rem]"
                     style={{
-                      padding: "0.65rem 0.8rem",
-                      borderRadius: "0.6rem",
                       backgroundColor: "var(--danger-subtle)",
-                      border: "1px solid var(--danger-border)",
                       color: "var(--danger)",
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "0.35rem",
                     }}
                   >
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontWeight: 600 }}>
+                    <div className="flex items-center gap-[0.4rem] font-semibold">
                       <AlertTriangle size={14} />
                       <span>校验未通过（{preview.errors.length} 项），暂时无法导入</span>
                     </div>
-                    <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem", fontSize: "0.75rem" }}>
+                    <div className="flex flex-col gap-0.5 text-[0.75rem]">
                       {preview.errors.map((message, i) => (
-                        <div key={i} style={{ overflowWrap: "anywhere" }}>· {message}</div>
+                        <div key={i} className="[overflow-wrap:anywhere]">· {message}</div>
                       ))}
                     </div>
                   </div>
@@ -529,24 +431,19 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
                 {preview.warnings.length > 0 && (
                   <div
                     role="status"
+                    className="flex flex-col gap-[0.35rem] rounded-[0.6rem] border border-[var(--warning-border)] px-[0.8rem] py-[0.65rem]"
                     style={{
-                      padding: "0.65rem 0.8rem",
-                      borderRadius: "0.6rem",
                       backgroundColor: "var(--warning-subtle)",
-                      border: "1px solid var(--warning-border)",
                       color: "var(--warning)",
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "0.35rem",
                     }}
                   >
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontWeight: 600 }}>
+                    <div className="flex items-center gap-[0.4rem] font-semibold">
                       <AlertTriangle size={14} />
                       <span>注意（{preview.warnings.length} 项）</span>
                     </div>
-                    <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem", fontSize: "0.75rem" }}>
+                    <div className="flex flex-col gap-0.5 text-[0.75rem]">
                       {preview.warnings.map((message, i) => (
-                        <div key={i} style={{ overflowWrap: "anywhere" }}>· {message}</div>
+                        <div key={i} className="[overflow-wrap:anywhere]">· {message}</div>
                       ))}
                     </div>
                   </div>
@@ -554,21 +451,12 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
 
                 <div
                   role="note"
-                  style={{
-                    display: "flex",
-                    alignItems: "flex-start",
-                    gap: "0.5rem",
-                    padding: "0.6rem 0.75rem",
-                    borderRadius: "0.6rem",
-                    border: "1px solid var(--border-subtle)",
-                    backgroundColor: "var(--bg-subtle)",
-                    color: "var(--text-muted)",
-                    lineHeight: 1.5,
-                  }}
+                  className="flex items-start gap-2 rounded-[0.6rem] border border-[var(--border-subtle)] bg-muted px-3 py-[0.6rem] leading-[1.5] text-muted-foreground"
                 >
                   <ShieldCheck
                     size={14}
-                    style={{ color: "var(--success, var(--accent))", flexShrink: 0, marginTop: 1 }}
+                    className="mt-px shrink-0"
+                    style={{ color: "var(--success, var(--accent))" }}
                   />
                   <span>
                     本机 API 密钥不会被文件覆盖；规则导入后可通过规则页的撤销按钮一次撤回。
@@ -578,18 +466,7 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
             )}
           </div>
 
-          <footer
-            style={{
-              padding: "0.75rem 1.15rem",
-              borderTop: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-surface)",
-              display: "flex",
-              justifyContent: "flex-end",
-              alignItems: "center",
-              gap: "0.5rem",
-              flexShrink: 0,
-            }}
-          >
+          <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.15rem] py-3">
             <Button variant="ghost" size="sm" onClick={onClose}>
               取消
             </Button>

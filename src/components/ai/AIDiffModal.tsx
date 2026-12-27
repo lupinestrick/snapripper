@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { UnifiedSelect } from "@/components/ui/select";
 import { MasonryColumns } from "@/components/ui/MasonryColumns";
 import { SegmentGroup } from "@/components/ui/segment-group";
+import { cn } from "@/lib/utils";
 import { buildTabTree } from "@/services/snapshotParser";
 import { isSyntheticHeaderId, isSyntheticHeaderTab } from "@/services/treeOperations";
 import { TabTreeNode, SideberyTab } from "@/types/sidebery";
@@ -285,36 +286,25 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
           }}
         >
           {/* Top Header */}
-          <div
-            style={{
-              padding: "0.8rem 1.25rem",
-              borderBottom: "1px solid var(--border-subtle)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              backgroundColor: "var(--bg-surface)",
-              gap: "0.75rem",
-              flexWrap: "wrap",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.65rem", flexWrap: "wrap" }}>
-              <Sparkles size={16} style={{ color: "var(--accent)" }} />
-              <Dialog.Title style={{ fontSize: "0.95rem", fontWeight: 700 }}>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.8rem]">
+            <div className="flex flex-wrap items-center gap-[0.65rem]">
+              <Sparkles size={16} className="text-[var(--accent)]" />
+              <Dialog.Title className="text-[0.95rem] font-bold">
                 AI 方案变更确认
               </Dialog.Title>
               <Badge
                 variant="subtle"
                 size="sm"
-                style={{ backgroundColor: "var(--success-subtle)", color: "var(--success)", fontSize: "0.7rem" }}
+                className="bg-[var(--success-subtle)] text-[0.7rem] text-[var(--success)]"
               >
                 已归类 {summary.categorizedCount} ({categorizedPercent}%)
               </Badge>
               {summary.uncategorizedCount > 0 && (
-                <Badge variant="subtle" size="sm" style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
+                <Badge variant="subtle" size="sm" className="text-[0.7rem] text-muted-foreground">
                   保持原位 {summary.uncategorizedCount}
                 </Badge>
               )}
-              <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+              <span className="text-[0.72rem] text-muted-foreground">
                 {changedPanelsCount} / {panelList.length} 个面板有变更
               </span>
             </div>
@@ -325,7 +315,7 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
                 size="xs"
                 pill
                 onClick={onClose}
-                style={{ color: "var(--text-muted)", padding: "4px" }}
+                className="p-1 text-muted-foreground"
                 title="关闭"
               >
                 <X size={16} aria-hidden="true" />
@@ -334,19 +324,10 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
           </div>
 
           {/* Toolbar: Separated Rows (Strategy/View | Dedicated Panel Strip | Search) */}
-          <div
-            style={{
-              padding: "0.6rem 1.25rem",
-              borderBottom: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-surface)",
-              display: "flex",
-              flexDirection: "column",
-              gap: "0.55rem",
-            }}
-          >
+          <div className="flex flex-col gap-[0.55rem] border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.6rem]">
             {/* Row 1: Fixed Strategy Controls + View Mode Switcher */}
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.65rem", flexWrap: "wrap" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
+            <div className="flex flex-wrap items-center justify-between gap-[0.65rem]">
+              <div className="flex flex-wrap items-center gap-[0.45rem]">
                 <SegmentGroup
                   value={strategy}
                   onChange={handleStrategyChange}
@@ -354,7 +335,7 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
                     {
                       value: "keep" as const,
                       label: (
-                        <span title="不跨面板，仅在各原面板内按分类建组" style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+                        <span title="不跨面板，仅在各原面板内按分类建组" className="inline-flex items-center gap-[0.3rem]">
                           <FolderTree size={12} />
                           <span>原地建组</span>
                         </span>
@@ -363,7 +344,7 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
                     {
                       value: "merge" as const,
                       label: (
-                        <span title="在现有面板中按类智能归并或集中至指定面板" style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+                        <span title="在现有面板中按类智能归并或集中至指定面板" className="inline-flex items-center gap-[0.3rem]">
                           <Folder size={12} />
                           <span>跨面板归并</span>
                         </span>
@@ -372,7 +353,7 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
                     {
                       value: "panel" as const,
                       label: (
-                        <span title="抛弃旧面板划分，按每个分类新建顶层面板" style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+                        <span title="抛弃旧面板划分，按每个分类新建顶层面板" className="inline-flex items-center gap-[0.3rem]">
                           <PanelsTopLeft size={12} />
                           <span>新建面板</span>
                         </span>
@@ -406,7 +387,7 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
                   {
                     value: "changes" as const,
                     label: (
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+                      <span className="inline-flex items-center gap-[0.3rem]">
                         <GitCommit size={13} />
                         <span>变更摘要</span>
                       </span>
@@ -415,7 +396,7 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
                   {
                     value: "tree" as const,
                     label: (
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+                      <span className="inline-flex items-center gap-[0.3rem]">
                         <ListTree size={13} />
                         <span>左右树对比</span>
                       </span>
@@ -429,7 +410,7 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
 
             {/* Row 2: Dedicated Panel Strip (hidden in New-Panel Summary mode where global waterfall shows all new panels at once) */}
             {(strategy !== "panel" || viewMode === "tree") && (
-              <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", minWidth: 0 }}>
+              <div className="flex min-w-0 items-center gap-[0.4rem]">
                 {isNarrowScreen ? (
                   <UnifiedSelect
                     value={effectivePanelId}
@@ -445,7 +426,7 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
                     })}
                   />
                 ) : (
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", overflowX: "auto", paddingBottom: "2px", width: "100%" }}>
+                  <div className="flex w-full items-center gap-[0.35rem] overflow-x-auto pb-0.5">
                     {displayedPanelList.map((p) => {
                       const isActive = p.id === effectivePanelId;
                       const s = panelSummaries.get(p.id);
@@ -456,38 +437,25 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
                           type="button"
                           aria-pressed={isActive}
                           onClick={() => setActivePanelId(p.id)}
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "0.35rem",
-                            padding: "0.26rem 0.65rem",
-                            borderRadius: "9999px",
-                            border: "1px solid",
-                            borderColor: isActive ? "var(--accent-solid)" : "var(--border-subtle)",
-                            backgroundColor: isActive ? "var(--accent-subtle)" : "var(--bg-card)",
-                            color: isActive ? "var(--accent-text)" : chg > 0 ? "var(--text-main)" : "var(--text-muted)",
-                            fontSize: "0.73rem",
-                            fontWeight: isActive || chg > 0 ? 600 : 400,
-                            whiteSpace: "nowrap",
-                            flexShrink: 0,
-                            cursor: "pointer",
-                          }}
+                          className={cn(
+                            "inline-flex shrink-0 cursor-pointer items-center gap-[0.35rem] whitespace-nowrap rounded-full border px-[0.65rem] py-[0.26rem] text-[0.73rem]",
+                            isActive
+                              ? "border-[var(--accent-solid)] bg-accent font-semibold text-accent-foreground"
+                              : cn(
+                                  "border-[var(--border-subtle)] bg-card",
+                                  chg > 0
+                                    ? "font-semibold text-foreground"
+                                    : "font-normal text-muted-foreground"
+                                )
+                          )}
                         >
                           <span>{p.name}</span>
                           {chg > 0 ? (
-                            <span
-                              style={{
-                                fontSize: "0.66rem",
-                                padding: "0 5px",
-                                borderRadius: "9999px",
-                                backgroundColor: "var(--accent-solid)",
-                                color: "var(--accent-fg)",
-                              }}
-                            >
+                            <span className="rounded-full bg-primary px-[5px] text-[0.66rem] text-primary-foreground">
                               {chg}
                             </span>
                           ) : (
-                            <span style={{ fontSize: "0.68rem", opacity: 0.6 }}>{s?.afterTabs.length || 0}</span>
+                            <span className="text-[0.68rem] opacity-60">{s?.afterTabs.length || 0}</span>
                           )}
                         </button>
                       );
@@ -498,17 +466,11 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
             )}
 
             {/* Row 3: Search + Quick Toggles */}
-            <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
-              <div style={{ position: "relative", flex: 1, minWidth: "200px" }}>
+            <div className="flex flex-wrap items-center gap-[0.6rem]">
+              <div className="relative min-w-[200px] flex-1">
                 <Search
                   size={13}
-                  style={{
-                    position: "absolute",
-                    left: "0.65rem",
-                    top: "50%",
-                    transform: "translateY(-50%)",
-                    color: "var(--text-muted)",
-                  }}
+                  className="absolute left-[0.65rem] top-1/2 -translate-y-1/2 text-muted-foreground"
                 />
                 <Input
                   type="text"
@@ -516,7 +478,7 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
                   onChange={(e) => setSearchQuery(e.target.value)}
                   aria-label={strategy === "panel" && viewMode === "changes" ? "搜索新建面板名、标签标题或来源面板" : "搜索标签标题、域名或新建分类"}
                   placeholder={strategy === "panel" && viewMode === "changes" ? "搜索新建面板名、标签标题或来源面板..." : "搜索标签标题、域名或新建分类..."}
-                  style={{ paddingLeft: "1.9rem", fontSize: "0.76rem", paddingTop: "0.28rem", paddingBottom: "0.28rem" }}
+                  className="py-[0.28rem] pl-[1.9rem] text-[0.76rem]"
                 />
               </div>
 
@@ -526,7 +488,7 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
                   onChange={setOnlyChangedPanels}
                   label={<span>仅看有变更面板</span>}
                   ariaLabel="仅看有变更面板"
-                  style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.73rem", color: "var(--text-muted)" }}
+                  className="inline-flex items-center gap-[0.35rem] text-[0.73rem] text-muted-foreground"
                 />
               )}
 
@@ -537,7 +499,7 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
                   pill
                   aria-pressed={expandAllTree}
                   onClick={() => setExpandAllTree((prev) => !prev)}
-                  style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}
+                  className="text-[0.72rem] text-muted-foreground"
                 >
                   <ChevronsUpDown size={12} />
                   <span>{expandAllTree ? "全部折叠" : "全部展开"}</span>
@@ -548,7 +510,7 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
 
           {/* Main Diff Content Area */}
           {viewMode === "changes" ? (
-            <div style={{ flex: 1, overflowY: "auto", padding: "1rem 1.25rem", backgroundColor: "var(--bg-canvas)" }}>
+            <div className="flex-1 overflow-y-auto bg-background px-5 py-4">
               {strategy === "panel" ? (
                 <PanelModeGlobalSummaryView
                   panelList={panelList}
@@ -564,36 +526,28 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
               )}
             </div>
           ) : (
-            <div style={{ flex: 1, display: "grid", gridTemplateColumns: diffLayout.gridTemplateColumns, gridTemplateRows: diffLayout.gridTemplateRows, overflow: "hidden" }}>
+            <div
+              className="grid flex-1 overflow-hidden"
+              style={{
+                gridTemplateColumns: diffLayout.gridTemplateColumns,
+                gridTemplateRows: diffLayout.gridTemplateRows,
+              }}
+            >
               {/* Left: Before */}
               <div
-                style={{
-                  borderRight: diffLayout.stacked ? "none" : "1px solid var(--border-subtle)",
-                  borderBottom: diffLayout.stacked ? "1px solid var(--border-subtle)" : "none",
-                  display: "flex",
-                  flexDirection: "column",
-                  overflow: "hidden",
-                  backgroundColor: "var(--bg-canvas)",
-                }}
+                className={cn(
+                  "flex flex-col overflow-hidden bg-background",
+                  diffLayout.stacked
+                    ? "border-b border-[var(--border-subtle)] border-r-0"
+                    : "border-b-0 border-r border-[var(--border-subtle)]"
+                )}
               >
-                <div
-                  style={{
-                    padding: "0.45rem 1rem",
-                    backgroundColor: "var(--bg-surface)",
-                    borderBottom: "1px solid var(--border-subtle)",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    fontSize: "0.78rem",
-                    fontWeight: 600,
-                    color: "var(--text-muted)",
-                  }}
-                >
+                <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-[0.45rem] text-[0.78rem] font-semibold text-muted-foreground">
                   <span>重构前</span>
                   <Badge variant="outline" size="sm">{currentSummary?.beforeTabs.length || 0} 标签</Badge>
                 </div>
 
-                <div style={{ flex: 1, overflowY: "auto", padding: "0.75rem" }}>
+                <div className="flex-1 overflow-y-auto p-3">
                   <DiffTreeColumn
                     nodes={currentSummary?.beforeTree || []}
                     isBefore
@@ -605,32 +559,13 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
               </div>
 
               {/* Right: After */}
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  overflow: "hidden",
-                  backgroundColor: "var(--bg-canvas)",
-                }}
-              >
-                <div
-                  style={{
-                    padding: "0.45rem 1rem",
-                    backgroundColor: "var(--bg-surface)",
-                    borderBottom: "1px solid var(--border-subtle)",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    fontSize: "0.78rem",
-                    fontWeight: 600,
-                    color: "var(--accent-text)",
-                  }}
-                >
+              <div className="flex flex-col overflow-hidden bg-background">
+                <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-[0.45rem] text-[0.78rem] font-semibold text-accent-foreground">
                   <span>重构后</span>
                   <Badge variant="subtle" size="sm">{currentSummary?.afterTabs.length || 0} 标签</Badge>
                 </div>
 
-                <div style={{ flex: 1, overflowY: "auto", padding: "0.75rem" }}>
+                <div className="flex-1 overflow-y-auto p-3">
                   <DiffTreeColumn
                     nodes={currentSummary?.afterTree || []}
                     isBefore={false}
@@ -644,23 +579,12 @@ export function AIDiffModal({ isOpen, onClose }: AIDiffModalProps) {
           )}
 
           {/* Footer */}
-          <div
-            style={{
-              padding: "0.75rem 1.25rem",
-              borderTop: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-surface)",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: "0.75rem",
-              flexWrap: "wrap",
-            }}
-          >
-            <div style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-3">
+            <div className="text-[0.76rem] text-muted-foreground">
               确认应用后将写入快照树，并自动生成可搜索的合并变更报告。
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+            <div className="flex items-center gap-[0.45rem]">
               <Button variant="ghost" size="xs" pill onClick={onClose}>
                 取消
               </Button>
@@ -751,37 +675,27 @@ function PanelModeGlobalSummaryView({
   );
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+    <div className="flex flex-col gap-4">
       {/* Top Compact Overview of Panel Reconstruction */}
-      <div
-        style={{
-          padding: "0.7rem 0.9rem",
-          borderRadius: "0.75rem",
-          backgroundColor: "var(--bg-surface)",
-          border: "1px solid var(--border-subtle)",
-          display: "flex",
-          flexDirection: "column",
-          gap: "0.45rem",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.78rem", fontWeight: 700, color: "var(--accent-text)" }}>
+      <div className="flex flex-col gap-[0.45rem] rounded-[0.75rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.9rem] py-[0.7rem]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-[0.45rem] text-[0.78rem] font-bold text-accent-foreground">
             <PanelsTopLeft size={14} />
             <span>全局重建 {newPanels.length} 个顶层面板（迁入 {totalMovedTabs} 个标签）</span>
           </div>
           {retainedOldTabs > 0 && (
-            <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+            <span className="text-[0.72rem] text-muted-foreground">
               原面板留守 {retainedOldTabs} 个固定/豁免或未归类标签
             </span>
           )}
         </div>
 
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+        <div className="flex flex-wrap gap-[0.35rem]">
           {legacyPanels.map((lp) => {
             const s = panelSummaries.get(lp.id);
             if (!s || (s.beforeTabs.length === 0 && s.afterTabs.length === 0)) return null;
             return (
-              <Badge key={lp.id} variant="outline" size="sm" style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
+              <Badge key={lp.id} variant="outline" size="sm" className="text-[0.68rem] text-muted-foreground">
                 {lp.name}: {s.beforeTabs.length} → {s.afterTabs.length}
               </Badge>
             );
@@ -791,7 +705,7 @@ function PanelModeGlobalSummaryView({
 
       {/* Waterfall Cards for Each Newly Created Panel */}
       {filteredNewPanels.length === 0 ? (
-        <div style={{ padding: "2rem", textAlign: "center", fontSize: "0.8rem", color: "var(--text-muted)" }}>
+        <div className="p-8 text-center text-[0.8rem] text-muted-foreground">
           {q ? `未匹配到 “${searchQuery}” 相关新建面板或标签` : "当前方案暂无新建分类面板"}
         </div>
       ) : (
@@ -823,81 +737,47 @@ function PanelModeGlobalSummaryView({
               .join(" · ");
 
             return (
-              <div
-                style={{
-                  borderRadius: "0.65rem",
-                  border: "1px solid var(--accent-border)",
-                  backgroundColor: "var(--bg-card)",
-                  overflow: "hidden",
-                }}
-              >
+              <div className="overflow-hidden rounded-[0.65rem] border border-[var(--accent-border)] bg-card">
                 <button
                   type="button"
                   aria-expanded={isExpanded}
                   aria-label={`${isExpanded ? "折叠" : "展开"}面板 ${panel.name}`}
                   onClick={() => togglePanelCard(panel.id)}
-                  style={{
-                    width: "100%",
-                    padding: "0.55rem 0.75rem",
-                    backgroundColor: "var(--accent-subtle)",
-                    border: "none",
-                    color: "var(--text-main)",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.2rem",
-                    cursor: "pointer",
-                    textAlign: "left",
-                  }}
+                  className="flex w-full cursor-pointer flex-col gap-[0.2rem] border-0 bg-accent px-3 py-[0.55rem] text-left text-foreground"
                 >
-                  <div style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.4rem" }}>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", minWidth: 0, fontSize: "0.78rem", fontWeight: 700, color: "var(--accent-text)" }}>
+                  <div className="flex w-full items-center justify-between gap-[0.4rem]">
+                    <span className="inline-flex min-w-0 items-center gap-[0.4rem] text-[0.78rem] font-bold text-accent-foreground">
                       {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                      <PanelsTopLeft size={13} style={{ flexShrink: 0 }} />
-                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      <PanelsTopLeft size={13} className="shrink-0" />
+                      <span className="overflow-hidden text-ellipsis whitespace-nowrap">
                         {panel.name}
                       </span>
                     </span>
-                    <Badge variant="subtle" size="sm" style={{ fontSize: "0.66rem", flexShrink: 0 }}>
+                    <Badge variant="subtle" size="sm" className="shrink-0 text-[0.66rem]">
                       {s?.afterTabs.length || 0}
                     </Badge>
                   </div>
                   {sourceHint && (
-                    <div style={{ fontSize: "0.66rem", color: "var(--text-muted)", paddingLeft: "1.1rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    <div className="overflow-hidden text-ellipsis whitespace-nowrap pl-[1.1rem] text-[0.66rem] text-muted-foreground">
                       来自: {sourceHint}
                     </div>
                   )}
                 </button>
 
                 {isExpanded && tabs.length > 0 && (
-                  <div
-                    style={{
-                      padding: "0.45rem 0.7rem",
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "0.25rem",
-                      maxHeight: "260px",
-                      overflowY: "auto",
-                    }}
-                  >
+                  <div className="flex max-h-[260px] flex-col gap-1 overflow-y-auto px-[0.7rem] py-[0.45rem]">
                     {tabs.map((tab) => {
                       const srcName = origTabPanelNameById.get(tab.id);
                       const domain = extractDomain(tab.url);
                       return (
                         <div
                           key={tab.id}
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: "0.45rem",
-                            fontSize: "0.74rem",
-                            color: "var(--text-main)",
-                          }}
+                          className="flex items-center justify-between gap-[0.45rem] text-[0.74rem] text-foreground"
                         >
-                          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          <span className="overflow-hidden text-ellipsis whitespace-nowrap">
                             · {tab.title || tab.url}
                           </span>
-                          <span style={{ fontSize: "0.65rem", color: "var(--text-muted)", flexShrink: 0 }}>
+                          <span className="shrink-0 text-[0.65rem] text-muted-foreground">
                             {srcName ? `${srcName} →` : domain}
                           </span>
                         </div>
@@ -940,16 +820,7 @@ function ChangesSummaryView({
 
   if (summary.changeCount === 0) {
     return (
-      <div
-        style={{
-          padding: "2.5rem 1rem",
-          textAlign: "center",
-          borderRadius: "0.75rem",
-          border: "1px dashed var(--border-subtle)",
-          color: "var(--text-muted)",
-          fontSize: "0.82rem",
-        }}
-      >
+      <div className="rounded-[0.75rem] border border-dashed border-[var(--border-subtle)] px-4 py-10 text-center text-[0.82rem] text-muted-foreground">
         面板「{summary.panelName}」无变更（保持 {summary.afterTabs.length} 个标签原位）
       </div>
     );
@@ -957,7 +828,7 @@ function ChangesSummaryView({
 
   if (q && filteredGroups.length === 0 && filteredMovedIn.length === 0 && filteredRemoved.length === 0) {
     return (
-      <div style={{ padding: "2rem", textAlign: "center", fontSize: "0.8rem", color: "var(--text-muted)" }}>
+      <div className="p-8 text-center text-[0.8rem] text-muted-foreground">
         在「{summary.panelName}」的变更项中未匹配到 “{searchQuery}”
       </div>
     );
@@ -973,10 +844,10 @@ function ChangesSummaryView({
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+    <div className="flex flex-col gap-4">
       {filteredGroups.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
-          <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--success)" }}>
+        <div className="flex flex-col gap-[0.45rem]">
+          <div className="text-[0.76rem] font-bold text-[var(--success)]">
             新建分类 / 分组 ({filteredGroups.length})
           </div>
 
@@ -987,58 +858,28 @@ function ChangesSummaryView({
             renderItem={(group) => {
               const isExpanded = expandedGroups.has(group.id) || Boolean(q);
               return (
-                <div
-                  style={{
-                    borderRadius: "0.65rem",
-                    border: "1px solid var(--success-border)",
-                    backgroundColor: "var(--bg-card)",
-                    overflow: "hidden",
-                  }}
-                >
+                <div className="overflow-hidden rounded-[0.65rem] border border-[var(--success-border)] bg-card">
                   <button
                     type="button"
                     aria-expanded={isExpanded}
                     aria-label={`${isExpanded ? "折叠" : "展开"}${group.tab.title || "未命名分组"}`}
                     onClick={() => toggleGroup(group.id)}
-                    style={{
-                      width: "100%",
-                      padding: "0.55rem 0.75rem",
-                      backgroundColor: "var(--success-subtle)",
-                      border: "none",
-                      color: "var(--text-main)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: "0.4rem",
-                      cursor: "pointer",
-                      fontSize: "0.78rem",
-                      fontWeight: 600,
-                      textAlign: "left",
-                    }}
+                    className="flex w-full cursor-pointer items-center justify-between gap-[0.4rem] border-0 bg-[var(--success-subtle)] px-3 py-[0.55rem] text-left text-[0.78rem] font-semibold text-foreground"
                   >
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", minWidth: 0 }}>
+                    <span className="inline-flex min-w-0 items-center gap-[0.4rem]">
                       {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                      <Folder size={13} style={{ color: "var(--success)", flexShrink: 0 }} />
-                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      <Folder size={13} className="shrink-0 text-[var(--success)]" />
+                      <span className="overflow-hidden text-ellipsis whitespace-nowrap">
                         {group.tab.title || "未命名分类"}
                       </span>
                     </span>
-                    <Badge variant="subtle" size="sm" style={{ fontSize: "0.66rem", color: "var(--success)", flexShrink: 0 }}>
+                    <Badge variant="subtle" size="sm" className="shrink-0 text-[0.66rem] text-[var(--success)]">
                       {group.children.length}
                     </Badge>
                   </button>
 
                   {isExpanded && group.children.length > 0 && (
-                    <div
-                      style={{
-                        padding: "0.45rem 0.7rem",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "0.25rem",
-                        maxHeight: "260px",
-                        overflowY: "auto",
-                      }}
-                    >
+                    <div className="flex max-h-[260px] flex-col gap-1 overflow-y-auto px-[0.7rem] py-[0.45rem]">
                       {group.children
                         .filter((c) => !q || matchesSearch(c.tab, q) || matchesSearch(group.tab, q))
                         .map((child) => {
@@ -1046,20 +887,13 @@ function ChangesSummaryView({
                           return (
                             <div
                               key={child.id}
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "space-between",
-                                gap: "0.45rem",
-                                fontSize: "0.74rem",
-                                color: "var(--text-main)",
-                              }}
+                              className="flex items-center justify-between gap-[0.45rem] text-[0.74rem] text-foreground"
                             >
-                              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              <span className="overflow-hidden text-ellipsis whitespace-nowrap">
                                 · {child.tab.title || child.tab.url}
                               </span>
                               {domain && (
-                                <span style={{ fontSize: "0.66rem", color: "var(--text-muted)", flexShrink: 0 }}>
+                                <span className="shrink-0 text-[0.66rem] text-muted-foreground">
                                   {domain}
                                 </span>
                               )}
@@ -1076,31 +910,26 @@ function ChangesSummaryView({
       )}
 
       {filteredMovedIn.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-          <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--accent-text)" }}>
+        <div className="flex flex-col gap-[0.35rem]">
+          <div className="text-[0.76rem] font-bold text-accent-foreground">
             跨面板移入标签 ({filteredMovedIn.length})
           </div>
-          <div style={{ borderRadius: "0.65rem", border: "1px solid var(--accent-border)", overflow: "hidden" }}>
+          <div className="overflow-hidden rounded-[0.65rem] border border-[var(--accent-border)]">
             {filteredMovedIn.map((tab, idx) => {
               const domain = extractDomain(tab.url);
               return (
                 <div
                   key={tab.id}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.5rem",
-                    padding: "0.42rem 0.7rem",
-                    borderTop: idx === 0 ? "none" : "1px solid var(--border-subtle)",
-                    backgroundColor: "var(--accent-subtle)",
-                    fontSize: "0.76rem",
-                  }}
+                  className={cn(
+                    "flex items-center gap-2 bg-accent px-[0.7rem] py-[0.42rem] text-[0.76rem]",
+                    idx === 0 ? "border-t-0" : "border-t border-[var(--border-subtle)]"
+                  )}
                 >
-                  <span style={{ fontWeight: 700, color: "var(--accent)", flexShrink: 0 }}>+</span>
-                  <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <span className="shrink-0 font-bold text-[var(--accent)]">+</span>
+                  <span className="flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
                     {tab.title || tab.url}
                   </span>
-                  {domain && <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", flexShrink: 0 }}>{domain}</span>}
+                  {domain && <span className="shrink-0 text-[0.68rem] text-muted-foreground">{domain}</span>}
                 </div>
               );
             })}
@@ -1109,40 +938,26 @@ function ChangesSummaryView({
       )}
 
       {filteredRemoved.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-          <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--danger)" }}>
+        <div className="flex flex-col gap-[0.35rem]">
+          <div className="text-[0.76rem] font-bold text-[var(--danger)]">
             移出此面板 ({filteredRemoved.length})
           </div>
-          <div style={{ borderRadius: "0.65rem", border: "1px solid var(--danger-border)", overflow: "hidden" }}>
+          <div className="overflow-hidden rounded-[0.65rem] border border-[var(--danger-border)]">
             {filteredRemoved.map((tab, idx) => {
               const domain = extractDomain(tab.url);
               return (
                 <div
                   key={tab.id}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.5rem",
-                    padding: "0.42rem 0.7rem",
-                    borderTop: idx === 0 ? "none" : "1px solid var(--border-subtle)",
-                    backgroundColor: "var(--danger-subtle)",
-                    fontSize: "0.76rem",
-                  }}
+                  className={cn(
+                    "flex items-center gap-2 bg-[var(--danger-subtle)] px-[0.7rem] py-[0.42rem] text-[0.76rem]",
+                    idx === 0 ? "border-t-0" : "border-t border-[var(--border-subtle)]"
+                  )}
                 >
-                  <span style={{ fontWeight: 700, color: "var(--danger)", flexShrink: 0 }}>−</span>
-                  <span
-                    style={{
-                      flex: 1,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                      textDecoration: "line-through",
-                      opacity: 0.85,
-                    }}
-                  >
+                  <span className="shrink-0 font-bold text-[var(--danger)]">−</span>
+                  <span className="flex-1 overflow-hidden text-ellipsis whitespace-nowrap line-through opacity-85">
                     {tab.title || tab.url}
                   </span>
-                  {domain && <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", flexShrink: 0 }}>{domain}</span>}
+                  {domain && <span className="shrink-0 text-[0.68rem] text-muted-foreground">{domain}</span>}
                 </div>
               );
             })}
@@ -1189,14 +1004,14 @@ function DiffTreeColumn({
 
   if (visibleNodes.length === 0) {
     return (
-      <div style={{ padding: "1.5rem", textAlign: "center", fontSize: "0.76rem", color: "var(--text-muted)" }}>
+      <div className="p-6 text-center text-[0.76rem] text-muted-foreground">
         无匹配节点
       </div>
     );
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
+    <div className="flex flex-col gap-1">
       {visibleNodes.map((node) => (
         <DiffNodeItem
           key={node.id}
@@ -1240,29 +1055,13 @@ function DiffNodeItem({
   const isRemoved = isBefore && Boolean(removedIds?.has(node.tab.id));
   const isMovedIn = !isBefore && Boolean(movedInIds?.has(node.tab.id));
 
-  const bgColor = isRemoved
-    ? "var(--danger-subtle)"
+  const stateClasses = isRemoved
+    ? "bg-[var(--danger-subtle)] border-[var(--danger-border)] text-[var(--danger)]"
     : isNewlyAddedGroup
-      ? "var(--success-subtle)"
+      ? "bg-[var(--success-subtle)] border-[var(--success-border)] text-[var(--success)]"
       : isMovedIn
-        ? "var(--accent-subtle)"
-        : "var(--bg-subtle)";
-
-  const borderColor = isRemoved
-    ? "var(--danger-border)"
-    : isNewlyAddedGroup
-      ? "var(--success-border)"
-      : isMovedIn
-        ? "var(--accent-border)"
-        : "var(--border-subtle)";
-
-  const textColor = isRemoved
-    ? "var(--danger)"
-    : isNewlyAddedGroup
-      ? "var(--success)"
-      : isMovedIn
-        ? "var(--accent-text)"
-        : "var(--text-main)";
+        ? "bg-accent border-[var(--accent-border)] text-accent-foreground"
+        : "bg-muted border-[var(--border-subtle)] text-foreground";
 
   const visibleChildren = filterTreeByMatchIds(node.children, matchIds);
 
@@ -1279,60 +1078,41 @@ function DiffNodeItem({
             onToggle();
           }
         }}
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "0.35rem",
-          padding: "0.28rem 0.5rem",
-          borderRadius: "0.375rem",
-          backgroundColor: bgColor,
-          border: `1px solid ${borderColor}`,
-          fontSize: "0.78rem",
-          color: textColor,
-          cursor: visibleChildren.length > 0 ? "pointer" : "default",
-        }}
+        className={cn(
+          "flex items-center gap-[0.35rem] rounded-md border px-2 py-[0.28rem] text-[0.78rem]",
+          stateClasses,
+          visibleChildren.length > 0 ? "cursor-pointer" : "cursor-default"
+        )}
       >
         {visibleChildren.length > 0 && (
-          <span aria-hidden="true" style={{ display: "inline-flex", color: "var(--text-muted)", flexShrink: 0 }}>
+          <span aria-hidden="true" className="inline-flex shrink-0 text-muted-foreground">
             {collapsed && !searchQuery ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
           </span>
         )}
         {isGroup && (
-          <span style={{ padding: "0 5px", borderRadius: "9999px", backgroundColor: "var(--bg-card)", border: "1px solid var(--border-subtle)", fontSize: "0.62rem", color: "var(--text-muted)", flexShrink: 0 }}>
+          <span className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-card px-[5px] text-[0.62rem] text-muted-foreground">
             {String(node.id).startsWith("cat_") || Boolean((node as any).categoryName) ? "分类" : "Group"}
           </span>
         )}
-        {isRemoved && <span style={{ fontWeight: 700, flexShrink: 0 }}>−</span>}
-        {isMovedIn && <span style={{ fontWeight: 700, flexShrink: 0 }}>+</span>}
+        {isRemoved && <span className="shrink-0 font-bold">−</span>}
+        {isMovedIn && <span className="shrink-0 font-bold">+</span>}
         <span
-          style={{
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-            flex: 1,
-            textDecoration: isRemoved ? "line-through" : undefined,
-          }}
+          className={cn(
+            "flex-1 overflow-hidden text-ellipsis whitespace-nowrap",
+            isRemoved && "line-through"
+          )}
         >
           {node.tab.title || node.tab.url}
         </span>
         {node.children.length > 0 && (
-          <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", flexShrink: 0 }}>
+          <span className="shrink-0 text-[0.68rem] text-muted-foreground">
             ({node.children.length})
           </span>
         )}
       </div>
 
       {visibleChildren.length > 0 && (!collapsed || Boolean(searchQuery)) && (
-        <div
-          style={{
-            paddingLeft: "1.1rem",
-            borderLeft: "1px solid var(--border-subtle)",
-            marginTop: "0.22rem",
-            display: "flex",
-            flexDirection: "column",
-            gap: "0.22rem",
-          }}
-        >
+        <div className="mt-[0.22rem] flex flex-col gap-[0.22rem] border-l border-[var(--border-subtle)] pl-[1.1rem]">
           {visibleChildren.map((child) => (
             <DiffNodeItem
               key={child.id}

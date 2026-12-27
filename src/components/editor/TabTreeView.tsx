@@ -28,6 +28,7 @@ import { extractDomain, getFaviconUrl } from "@/utils/urlHelper";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { EmptyState } from "@/components/ui/empty-state";
+import { cn } from "@/lib/utils";
 
 const ROW_HEIGHT_COMPACT = 32;
 const ROW_HEIGHT_COMFORTABLE = 40;
@@ -338,13 +339,13 @@ export function TabTreeView({
 
   if (rootNodes.length === 0) {
     return (
-      <div style={{ display: "flex", flex: 1, minHeight: "50vh", alignItems: "center", justifyContent: "center" }}>
+      <div className="flex min-h-[50vh] flex-1 items-center justify-center">
         <input
           ref={fileInputRef}
           type="file"
           accept=".json,application/json"
           onChange={handleFileUpload}
-          style={{ display: "none" }}
+          className="hidden"
         />
         <EmptyState
           icon={<Layers size={40} strokeWidth={1.4} color="var(--border-card)" />}
@@ -355,13 +356,7 @@ export function TabTreeView({
               size="sm"
               pill
               onClick={() => fileInputRef.current?.click()}
-              style={{
-                backgroundColor: "var(--accent-solid)",
-                color: "var(--accent-fg)",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "0.4rem",
-              }}
+              className="inline-flex items-center gap-[0.4rem] bg-primary text-primary-foreground"
             >
               <Upload size={14} />
               <span>导入 JSON</span>
@@ -377,7 +372,7 @@ export function TabTreeView({
       <EmptyState
         title="无匹配标签"
         minHeight="40vh"
-        style={{ flex: 1 }}
+        className="flex-1"
         action={
           <Button
             variant="outline"
@@ -426,23 +421,18 @@ export function TabTreeView({
           treeFocusedRef.current = false;
         }
       }}
+      className="min-h-0 flex-1 overflow-y-auto px-3 pb-20 pt-2"
       style={
         {
           "--tree-row-height": `${rowHeight}px`,
-          padding: "0.5rem 0.75rem 5rem 0.75rem",
-          overflowY: "auto",
-          flex: 1,
-          minHeight: 0,
         } as React.CSSProperties
       }
     >
-      <div style={{ height: totalHeight, position: "relative" }}>
+      <div className="relative" style={{ height: totalHeight }}>
         <div
+          className="absolute inset-x-0"
           style={{
-            position: "absolute",
             top: startIndex * rowHeight,
-            left: 0,
-            right: 0,
           }}
         >
           {visibleSlice.map(({ node, depth, hasChildren, isExpanded }) => (
@@ -548,7 +538,13 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
       aria-level={depth + 1}
       data-row-id={node.id}
       tabIndex={isActive ? 0 : -1}
-      className={`sr-tree-row${isRecentlyChanged && showChangedRowHighlight ? " sr-row-flash" : ""}`}
+      className={cn(
+        "sr-tree-row relative box-border flex h-[var(--tree-row-height)] cursor-pointer select-none items-center gap-[0.45rem] rounded-md border pr-2 text-[0.82rem] transition-[background-color,border-color,opacity] duration-150",
+        density === "comfortable" ? "py-[0.42rem]" : "py-[0.26rem]",
+        isSelected ? "border-[var(--accent-border)] bg-accent" : "border-transparent",
+        dimExempt && (node.isExempt || node.tab.pinned) && !isGroupNode ? "opacity-[0.62]" : "opacity-100",
+        isRecentlyChanged && showChangedRowHighlight && "sr-row-flash"
+      )}
       onFocus={() => onActivate(node.id)}
       onClick={(e) => {
         selectTab(node.id, e.ctrlKey || e.metaKey, e.shiftKey);
@@ -561,24 +557,7 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
         }
       }}
       style={{
-        position: "relative",
-        display: "flex",
-        alignItems: "center",
-        gap: "0.45rem",
-        height: "var(--tree-row-height)",
-        boxSizing: "border-box",
-        paddingTop: density === "comfortable" ? "0.42rem" : "0.26rem",
-        paddingBottom: density === "comfortable" ? "0.42rem" : "0.26rem",
-        paddingRight: "0.5rem",
         paddingLeft: `${visualDepth * 1.2 + 0.45}rem`,
-        borderRadius: "0.375rem",
-        backgroundColor: isSelected ? "var(--accent-subtle)" : undefined,
-        border: isSelected ? "1px solid var(--accent-border)" : "1px solid transparent",
-        cursor: "pointer",
-        transition: "background-color 0.12s ease, border-color 0.12s ease, opacity 0.12s ease",
-        fontSize: "0.82rem",
-        userSelect: "none",
-        opacity: dimExempt && (node.isExempt || node.tab.pinned) && !isGroupNode ? 0.62 : 1,
       }}
     >
       {showIndentGuides &&
@@ -587,18 +566,13 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
           <span
             key={level}
             aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 w-px bg-[var(--border-subtle)]"
             style={{
-              position: "absolute",
               left: `${level * 1.2 + 0.92}rem`,
-              top: 0,
-              bottom: 0,
-              width: "1px",
-              backgroundColor: "var(--border-subtle)",
-              pointerEvents: "none",
             }}
           />
         ))}
-      <div style={{ width: "1rem", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+      <div className="flex w-4 shrink-0 items-center justify-center">
         {hasChildren ? (
           <button
             type="button"
@@ -608,15 +582,7 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
               e.stopPropagation();
               toggleExpand(node.id);
             }}
-            style={{
-              background: "transparent",
-              border: "none",
-              cursor: "pointer",
-              color: "var(--text-muted)",
-              display: "flex",
-              alignItems: "center",
-              padding: 0,
-            }}
+            className="flex cursor-pointer items-center border-0 bg-transparent p-0 text-muted-foreground"
           >
             <ChevronRight
               size={14}
@@ -627,7 +593,7 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
             />
           </button>
         ) : (
-          <div style={{ width: "14px" }} />
+          <div className="w-[14px]" />
         )}
       </div>
 
@@ -637,19 +603,19 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
         checked={isSelected}
         onChange={() => selectTab(node.id, true)}
         onClick={(e) => e.stopPropagation()}
-        style={{ flexShrink: 0 }}
+        className="shrink-0"
       />
 
-      <div style={{ display: "flex", alignItems: "center", width: "1rem", flexShrink: 0 }}>
+      <div className="flex w-4 shrink-0 items-center">
         {isGroupNode ? (
-          <Folder size={15} style={{ color: "var(--accent)" }} />
+          <Folder size={15} className="text-[var(--accent)]" />
         ) : favicon ? (
           <img
             src={favicon}
             alt=""
             loading="lazy"
             decoding="async"
-            style={{ width: 15, height: 15, borderRadius: 2 }}
+            className="h-[15px] w-[15px] rounded-[2px]"
             onError={(e) => (e.currentTarget.style.display = "none")}
           />
         ) : (
@@ -658,62 +624,30 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
       </div>
 
       <span
-        style={{
-          flex: 1,
-          minWidth: "48px",
-          whiteSpace: "nowrap",
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-          fontWeight: isGroupNode ? 600 : 400,
-          color: isGroupNode ? "var(--accent-text)" : "var(--text-main)",
-        }}
+        className={cn(
+          "min-w-[48px] flex-1 truncate",
+          isGroupNode ? "font-semibold text-accent-foreground" : "font-normal text-foreground"
+        )}
         title={`${node.tab.title}\n${node.tab.url}`}
       >
         {node.tab.title || "无标题"}
         {isGroupNode && hasChildren && (
-          <span
-            style={{
-              marginLeft: "0.4rem",
-              fontSize: "var(--font-caption)",
-              fontWeight: 400,
-              color: "var(--text-muted)",
-            }}
-          >
+          <span className="ml-[0.4rem] text-[var(--font-caption)] font-normal text-muted-foreground">
             ({node.children.length})
           </span>
         )}
       </span>
 
-      <div style={{ display: "flex", alignItems: "center", gap: "0.3rem", minWidth: 0, flexShrink: 1, overflow: "hidden" }}>
+      <div className="flex min-w-0 shrink items-center gap-[0.3rem] overflow-hidden">
         {isDuplicate && (
-          <span
-            style={{
-              fontSize: "var(--font-caption)",
-              padding: "0.08rem 0.35rem",
-              borderRadius: "9999px",
-              backgroundColor: "var(--danger-subtle)",
-              color: "var(--danger)",
-              fontWeight: 600,
-              flexShrink: 0,
-              whiteSpace: "nowrap",
-            }}
-          >
+          <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--danger-subtle)] px-[0.35rem] py-[0.08rem] text-[var(--font-caption)] font-semibold text-destructive">
             重复
           </span>
         )}
 
         {node.tab.pinned && (
           <span
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              fontSize: "var(--font-caption)",
-              padding: "0.12rem 0.3rem",
-              borderRadius: "9999px",
-              backgroundColor: "var(--warning-subtle)",
-              color: "var(--warning)",
-              flexShrink: 0,
-            }}
+            className="inline-flex shrink-0 items-center rounded-full bg-[var(--warning-subtle)] p-[0.12rem_0.3rem] text-[var(--font-caption)] text-[var(--warning)]"
             title="置顶"
           >
             <Pin size={10} />
@@ -738,22 +672,12 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
                         onToggleAiTag(tag);
                       }}
                       title={isTagActive ? `点击取消筛选 #${tag}` : `点击按 #${tag} 筛选`}
-                      style={{
-                        fontSize: "var(--font-caption)",
-                        padding: "0.08rem 0.4rem",
-                        borderRadius: "9999px",
-                        border: "1px solid",
-                        borderColor: isTagActive ? "var(--accent-border)" : "var(--border-subtle)",
-                        backgroundColor: isTagActive ? "var(--accent-subtle)" : "var(--bg-subtle)",
-                        color: isTagActive ? "var(--accent-text)" : "var(--text-muted)",
-                        fontWeight: isTagActive ? 600 : 400,
-                        cursor: "pointer",
-                        maxWidth: "110px",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                        minWidth: 0,
-                      }}
+                      className={cn(
+                        "min-w-0 max-w-[110px] cursor-pointer truncate rounded-full border px-[0.4rem] py-[0.08rem] text-[var(--font-caption)]",
+                        isTagActive
+                          ? "border-[var(--accent-border)] bg-accent font-semibold text-accent-foreground"
+                          : "border-[var(--border-subtle)] bg-secondary font-normal text-muted-foreground"
+                      )}
                     >
                       #{tag}
                     </button>
@@ -762,15 +686,7 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
                 {overflowTags.length > 0 && (
                   <span
                     title={overflowTags.map((t) => `#${t}`).join(" · ")}
-                    style={{
-                      fontSize: "var(--font-caption)",
-                      padding: "0.08rem 0.35rem",
-                      borderRadius: "9999px",
-                      backgroundColor: "var(--bg-subtle)",
-                      color: "var(--text-muted)",
-                      whiteSpace: "nowrap",
-                      flexShrink: 0,
-                    }}
+                    className="shrink-0 whitespace-nowrap rounded-full bg-secondary px-[0.35rem] py-[0.08rem] text-[var(--font-caption)] text-muted-foreground"
                   >
                     +{overflowTags.length}
                   </span>
@@ -782,18 +698,9 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
         {container && (
           <span
             title={container.name}
+            className="min-w-0 max-w-[110px] truncate rounded-[4px] border-l-2 bg-secondary px-[0.38rem] py-[0.08rem] text-[var(--font-caption)] text-muted-foreground"
             style={{
-              fontSize: "var(--font-caption)",
-              padding: "0.08rem 0.38rem",
-              borderRadius: "4px",
-              backgroundColor: "var(--bg-subtle)",
-              color: "var(--text-muted)",
-              borderLeft: `2px solid ${container.color || "var(--accent)"}`,
-              maxWidth: "110px",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-              minWidth: 0,
+              borderLeftColor: container.color || "var(--accent)",
             }}
           >
             {container.name}
@@ -802,20 +709,11 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
 
         {urlDisplay !== "hidden" && domain && !isGroupNode && (
           <span
-            className="sr-row-domain"
+            className={cn(
+              "sr-row-domain min-w-0 truncate rounded-[4px] bg-secondary px-[0.4rem] py-[0.08rem] text-[var(--font-caption)] text-muted-foreground",
+              urlDisplay === "full" ? "max-w-[240px]" : "max-w-[150px]"
+            )}
             title={urlDisplay === "full" ? node.tab.url : domain}
-            style={{
-              fontSize: "var(--font-caption)",
-              padding: "0.08rem 0.4rem",
-              borderRadius: "4px",
-              backgroundColor: "var(--bg-subtle)",
-              color: "var(--text-muted)",
-              maxWidth: urlDisplay === "full" ? "240px" : "150px",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-              minWidth: 0,
-            }}
           >
             {urlDisplay === "full" ? node.tab.url : domain}
           </span>
@@ -823,27 +721,13 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
       </div>
 
       {/* Row Actions */}
-      <div
-        className="sr-row-actions"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "0.1rem",
-          flexShrink: 0,
-        }}
-      >
+      <div className="sr-row-actions flex shrink-0 items-center gap-[0.1rem]">
         <button
           type="button"
           onClick={handleCopyUrl}
           title="复制 URL"
           aria-label={`复制网址：${node.tab.title}`}
-          style={{
-            background: "transparent",
-            border: "none",
-            color: "var(--text-muted)",
-            cursor: "pointer",
-            padding: "0.18rem",
-          }}
+          className="cursor-pointer border-0 bg-transparent p-[0.18rem] text-muted-foreground"
         >
           <Copy size={12} />
         </button>
@@ -854,13 +738,7 @@ const TreeNodeRow = React.memo(function TreeNodeRow({
             onClick={handleOpenUrl}
             title="新窗口打开"
             aria-label={`打开：${node.tab.title}`}
-            style={{
-              background: "transparent",
-              border: "none",
-              color: "var(--text-muted)",
-              cursor: "pointer",
-              padding: "0.18rem",
-            }}
+            className="cursor-pointer border-0 bg-transparent p-[0.18rem] text-muted-foreground"
           >
             <ExternalLink size={12} />
           </button>

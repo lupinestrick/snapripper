@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import { SwitchRow } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
 import {
   DEFAULT_CLUSTER_POLICY,
   applyGranularityPreset,
@@ -65,24 +66,8 @@ const PATH_BUCKET_OPTIONS: Array<{ value: ClusterPathBucketMode; label: string }
 
 function SectionTitle({ children, extra }: { children: React.ReactNode; extra?: React.ReactNode }) {
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: "0.5rem",
-        marginBottom: "0.6rem",
-      }}
-    >
-      <h3
-        style={{
-          margin: 0,
-          fontSize: "0.8rem",
-          fontWeight: 700,
-          color: "var(--text-main)",
-          letterSpacing: "0.01em",
-        }}
-      >
+    <div className="mb-[0.6rem] flex items-center justify-between gap-2">
+      <h3 className="m-0 text-[0.8rem] font-bold tracking-[0.01em] text-foreground">
         {children}
       </h3>
       {extra}
@@ -115,24 +100,13 @@ function StepperRow({
   };
 
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: "0.75rem",
-        padding: "0.55rem 0.75rem",
-        borderRadius: "0.65rem",
-        backgroundColor: "var(--bg-surface)",
-        border: "1px solid var(--border-subtle)",
-      }}
-    >
-      <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--text-main)" }}>{label}</div>
-        <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginTop: "1px" }}>{hint}</div>
+    <div className="flex items-center justify-between gap-3 rounded-[0.65rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-[0.55rem]">
+      <div className="min-w-0">
+        <div className="text-[0.8rem] font-semibold text-foreground">{label}</div>
+        <div className="mt-px text-[0.7rem] text-muted-foreground">{hint}</div>
       </div>
 
-      <div className="sr-stepper" style={{ flexShrink: 0 }}>
+      <div className="sr-stepper shrink-0">
         <button
           type="button"
           className="sr-stepper-btn"
@@ -142,18 +116,7 @@ function StepperRow({
         >
           −
         </button>
-        <span
-          className="sr-stepper-input"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-            minWidth: "46px",
-            fontSize: "0.8rem",
-            fontWeight: 600,
-            fontVariantNumeric: "tabular-nums",
-          }}
-        >
+        <span className="sr-stepper-input inline-flex min-w-[46px] items-center justify-center text-[0.8rem] font-semibold tabular-nums">
           {display ?? value}
         </span>
         <button
@@ -195,81 +158,31 @@ export function ClusterSettingsModal(props: ClusterSettingsModalProps) {
       <Dialog.Backdrop style={{ zIndex: 130 }} />
       <Dialog.Positioner style={{ zIndex: 140 }}>
         <Dialog.Content
-          style={{
-            width: "min(560px, 94vw)",
-            maxHeight: "88vh",
-            borderRadius: "1rem",
-            display: "flex",
-            flexDirection: "column",
-            overflow: "hidden",
-            border: "1px solid var(--border-card)",
-            backgroundColor: "var(--bg-card)",
-            boxShadow: "0 18px 48px rgba(0, 0, 0, 0.2)",
-          }}
+          className="w-[min(560px,94vw)] max-h-[88vh]"
+          style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}
         >
           {/* Header */}
-          <header
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "0.65rem",
-              padding: "0.9rem 1.25rem",
-              background: "var(--bg-surface)",
-              borderBottom: "1px solid var(--border-subtle)",
-            }}
-          >
-            <div
-              style={{
-                width: 30,
-                height: 30,
-                borderRadius: "0.6rem",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                backgroundColor: "color-mix(in srgb, var(--accent) 12%, transparent)",
-                color: "var(--accent)",
-                flexShrink: 0,
-              }}
-            >
+          <header className="flex items-center gap-[0.65rem] border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.9rem]">
+            <div className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[0.6rem] bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] text-[var(--accent)]">
               <Settings size={15} />
             </div>
-            <Dialog.Title
-              style={{
-                flex: 1,
-                fontSize: "0.95rem",
-                fontWeight: 700,
-                color: "var(--text-main)",
-                margin: 0,
-              }}
-            >
+            <Dialog.Title className="m-0 flex-1 text-[0.95rem] font-bold text-foreground">
               微簇聚拢设置
             </Dialog.Title>
             {matchedPreset === "custom" && (
-              <Badge
-                variant="subtle"
-                size="sm"
-                style={{ backgroundColor: "var(--accent-subtle)", color: "var(--accent-text)" }}
-              >
+              <Badge variant="subtle" size="sm" className="bg-accent text-accent-foreground">
                 自定义
               </Badge>
             )}
             <Dialog.CloseTrigger asChild>
-              <Button variant="ghost" size="xs" title="关闭设置" style={{ width: 28, height: 28, padding: 0 }}>
+              <Button variant="ghost" size="xs" title="关闭设置" className="h-7 w-7 p-0">
                 <X size={16} aria-hidden="true" />
               </Button>
             </Dialog.CloseTrigger>
           </header>
 
           {/* Body: 4 structured sections */}
-          <div
-            style={{
-              padding: "1.15rem 1.25rem",
-              overflowY: "auto",
-              display: "flex",
-              flexDirection: "column",
-              gap: "1.15rem",
-            }}
-          >
+          <div className="flex flex-col gap-[1.15rem] overflow-y-auto px-5 py-[1.15rem]">
             {/* 1. 基础聚拢 */}
             <section>
               <SectionTitle
@@ -286,7 +199,7 @@ export function ClusterSettingsModal(props: ClusterSettingsModalProps) {
                 基础聚拢
               </SectionTitle>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+              <div className="flex flex-col gap-2">
                 <StepperRow
                   label="最小成组页数"
                   hint="低于此数量的散页不单独成组，避免产生碎组"
@@ -316,24 +229,12 @@ export function ClusterSettingsModal(props: ClusterSettingsModalProps) {
                   onChange={(maxClusters) => updatePolicy({ maxClusters })}
                 />
 
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    flexWrap: "wrap",
-                    gap: "0.5rem",
-                    padding: "0.55rem 0.75rem",
-                    borderRadius: "0.65rem",
-                    backgroundColor: "var(--bg-surface)",
-                    border: "1px solid var(--border-subtle)",
-                  }}
-                >
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[0.65rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-[0.55rem]">
                   <div>
-                    <div style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--text-main)" }}>
+                    <div className="text-[0.8rem] font-semibold text-foreground">
                       路径分桶策略
                     </div>
-                    <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginTop: "1px" }}>
+                    <div className="mt-px text-[0.7rem] text-muted-foreground">
                       控制 URL 路径如何参与初步分桶
                     </div>
                   </div>
@@ -349,9 +250,9 @@ export function ClusterSettingsModal(props: ClusterSettingsModalProps) {
             </section>
 
             {/* 2. 结构保护 */}
-            <section style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "1rem" }}>
+            <section className="border-t border-[var(--border-subtle)] pt-4">
               <SectionTitle>结构保护</SectionTitle>
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
+              <div className="flex flex-col gap-[0.65rem]">
                 <SwitchRow
                   label="保护原生折叠组"
                   description="保持用户已建立的折叠组完整，不参与重新聚拢。"
@@ -367,22 +268,11 @@ export function ClusterSettingsModal(props: ClusterSettingsModalProps) {
               </div>
 
               {tailClusters.length > 0 && (
-                <div
-                  style={{
-                    marginTop: "0.85rem",
-                    padding: "0.7rem 0.8rem",
-                    borderRadius: "0.65rem",
-                    backgroundColor: "var(--bg-surface)",
-                    border: "1px solid var(--border-subtle)",
-                    display: "grid",
-                    gap: "0.5rem",
-                    fontSize: "0.78rem",
-                  }}
-                >
-                  <div style={{ fontWeight: 600, color: "var(--text-main)" }}>
+                <div className="mt-[0.85rem] grid gap-2 rounded-[0.65rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.8rem] py-[0.7rem] text-[0.78rem]">
+                  <div className="font-semibold text-foreground">
                     单独细分零散长尾簇（本地）
                   </div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                  <div className="flex flex-wrap gap-1.5">
                     {tailClusters.map((c) => {
                       const selected = !!props.tailReport && props.tailSelectionId === c.id;
                       return (
@@ -402,10 +292,10 @@ export function ClusterSettingsModal(props: ClusterSettingsModalProps) {
                   {props.tailReport && (
                     <>
                       <details>
-                        <summary style={{ cursor: "pointer", color: "var(--text-muted)" }}>
+                        <summary className="cursor-pointer text-muted-foreground">
                           查看本地细分：{props.tailReport.clusters.length} 簇 · {props.tailReport.totalTabs} 项
                         </summary>
-                        <ul style={{ maxHeight: 140, overflowY: "auto", color: "var(--text-muted)", margin: "0.4rem 0 0", paddingLeft: "1.1rem" }}>
+                        <ul className="m-0 mt-[0.4rem] max-h-[140px] overflow-y-auto pl-[1.1rem] text-muted-foreground">
                           {props.tailReport.clusters.map((c) => (
                             <li key={c.id}>
                               {c.labelHint} · {c.tabCount} 项
@@ -433,9 +323,9 @@ export function ClusterSettingsModal(props: ClusterSettingsModalProps) {
             </section>
 
             {/* 3. AI 聚拢 */}
-            <section style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "1rem" }}>
+            <section className="border-t border-[var(--border-subtle)] pt-4">
               <SectionTitle>AI 聚拢</SectionTitle>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.55rem", marginBottom: "0.75rem" }}>
+              <div className="mb-3 grid grid-cols-2 gap-[0.55rem]">
                 {(
                   [
                     { key: "names", title: "仅命名", desc: "优化微簇名称，保持原分组" },
@@ -449,22 +339,22 @@ export function ClusterSettingsModal(props: ClusterSettingsModalProps) {
                       type="button"
                       aria-pressed={active}
                       onClick={() => props.onChangeRefineGoal(goal.key)}
-                      style={{
-                        textAlign: "left",
-                        padding: "0.65rem 0.8rem",
-                        borderRadius: "0.7rem",
-                        border: active ? "1.5px solid var(--accent)" : "1px solid var(--border-subtle)",
-                        backgroundColor: active ? "color-mix(in srgb, var(--accent) 8%, transparent)" : "var(--bg-surface)",
-                        cursor: "pointer",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "0.2rem",
-                      }}
+                      className={cn(
+                        "flex cursor-pointer flex-col gap-[0.2rem] rounded-[0.7rem] px-[0.8rem] py-[0.65rem] text-left",
+                        active
+                          ? "border-[1.5px] border-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_8%,transparent)]"
+                          : "border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+                      )}
                     >
-                      <span style={{ fontSize: "0.8rem", fontWeight: 600, color: active ? "var(--accent)" : "var(--text-main)" }}>
+                      <span
+                        className={cn(
+                          "text-[0.8rem] font-semibold",
+                          active ? "text-[var(--accent)]" : "text-foreground"
+                        )}
+                      >
                         {goal.title}
                       </span>
-                      <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", lineHeight: 1.35 }}>
+                      <span className="text-[0.7rem] leading-[1.35] text-muted-foreground">
                         {goal.desc}
                       </span>
                     </button>
@@ -472,7 +362,7 @@ export function ClusterSettingsModal(props: ClusterSettingsModalProps) {
                 })}
               </div>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
+              <div className="flex flex-col gap-[0.65rem]">
                 <SwitchRow
                   label="发送样例页面标题"
                   description="关闭后仅发送域名、数量和面板名，进一步保护隐私并省 Token。"
@@ -489,9 +379,9 @@ export function ClusterSettingsModal(props: ClusterSettingsModalProps) {
             </section>
 
             {/* 4. 跨模块联动 */}
-            <section style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "1rem" }}>
+            <section className="border-t border-[var(--border-subtle)] pt-4">
               <SectionTitle>跨模块联动</SectionTitle>
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
+              <div className="flex flex-col gap-[0.65rem]">
                 <SwitchRow
                   label="耦合 AI 主题标签先验"
                   description="开启后，已有主题标签会参与本地长尾捞回和 AI 精炼上下文。"
@@ -515,31 +405,15 @@ export function ClusterSettingsModal(props: ClusterSettingsModalProps) {
           </div>
 
           {/* Footer with live telemetry readout */}
-          <footer
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              flexWrap: "wrap",
-              gap: "0.65rem",
-              padding: "0.8rem 1.25rem",
-              background: "var(--bg-surface)",
-              borderTop: "1px solid var(--border-subtle)",
-            }}
-          >
+          <footer className="flex flex-wrap items-center justify-between gap-[0.65rem] border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.8rem]">
             <Dialog.Description
               aria-live="polite"
-              style={{
-                margin: 0,
-                fontSize: "0.73rem",
-                color: "var(--text-muted)",
-                fontVariantNumeric: "tabular-nums",
-              }}
+              className="m-0 text-[0.73rem] text-muted-foreground tabular-nums"
             >
               预计 {props.clusterReport?.clusters.length ?? 0} 簇 · 多标签 {props.multiTabClustersCount} 组 · 长尾 {props.tailTabCount} 页 · AI 摘要 {props.refineCount} 个
             </Dialog.Description>
 
-            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+            <div className="flex items-center gap-[0.45rem]">
               <Button variant="ghost" size="xs" pill onClick={handleResetDefaults}>
                 <RotateCcw size={12} />
                 <span>恢复默认</span>

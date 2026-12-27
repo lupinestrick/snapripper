@@ -105,6 +105,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { UnifiedTabs } from "@/components/ui/tabs";
 import { SegmentGroup } from "@/components/ui/segment-group";
+import { cn } from "@/lib/utils";
 import { INITIAL_ARCHITECT_ANALYSIS_PROMPT } from "@/constants/aiPrompts";
 import {
   Bot,
@@ -148,11 +149,11 @@ const ARCHITECT_DIRECTION_ICONS: Partial<Record<string, LucideIcon>> = {
   rules: ListFilter,
 };
 
-function schemeGradeColor(grade: SchemeGrade): string {
-  if (grade === "excellent") return "var(--success)";
-  if (grade === "good") return "var(--accent-text)";
-  if (grade === "fair") return "var(--warning)";
-  return "var(--danger)";
+function schemeGradeColorClass(grade: SchemeGrade): string {
+  if (grade === "excellent") return "text-[var(--success)]";
+  if (grade === "good") return "text-accent-foreground";
+  if (grade === "fair") return "text-[var(--warning)]";
+  return "text-[var(--danger)]";
 }
 
 const EMPTY_SCHEMES: ReorganizationScheme[] = [];
@@ -166,19 +167,7 @@ const LiveTracePanel = React.memo(function LiveTracePanel({ sessionId }: { sessi
       {liveTrace ? (
         <ThinkingTraceView trace={liveTrace} isLive />
       ) : (
-        <div
-          style={{
-            padding: "0.45rem 0.85rem",
-            borderRadius: "1rem",
-            backgroundColor: "var(--bg-surface)",
-            border: "1px solid var(--border-subtle)",
-            fontSize: "0.78rem",
-            color: "var(--text-muted)",
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "0.4rem",
-          }}
-        >
+        <div className="inline-flex items-center gap-[0.4rem] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.85rem] py-[0.45rem] text-[0.78rem] text-muted-foreground">
           <Loader2 size={13} className="animate-spin" />
           <span>{statusText || "思考中..."}</span>
         </div>
@@ -304,15 +293,9 @@ const SchemeTabsGroup = React.memo(function SchemeTabsGroup({
   if (!activeScheme) return null;
 
   return (
-    <div style={{ marginTop: "0.75rem" }}>
+    <div className="mt-3">
       {schemes.length > 1 && (
-        <div
-          style={{
-            marginBottom: "0.65rem",
-            borderRadius: "var(--radius-card, 8px) var(--radius-card, 8px) 0 0",
-            overflow: "hidden",
-          }}
-        >
+        <div className="mb-[0.65rem] overflow-hidden rounded-t-[var(--radius-card,8px)]">
           <UnifiedTabs
             size="sm"
             value={String(activeIdx)}
@@ -331,40 +314,30 @@ const SchemeTabsGroup = React.memo(function SchemeTabsGroup({
                 value: String(idx),
                 label: s.name,
                 badge: (
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: "0.25rem" }}>
+                  <span className="inline-flex items-center gap-1">
                     {quality && (
                       <Badge
                         variant="subtle"
                         size="sm"
-                        style={{
-                          fontSize: "0.66rem",
-                          color: quality.localEvaluable
-                            ? schemeGradeColor(quality.grade)
-                            : "var(--text-muted)",
-                        }}
+                        className={cn(
+                          "text-[0.66rem]",
+                          quality.localEvaluable
+                            ? schemeGradeColorClass(quality.grade)
+                            : "text-muted-foreground"
+                        )}
                       >
                         {quality.localEvaluable ? `${quality.healthScore}` : "规则"}
                       </Badge>
                     )}
                     {idx === recommendedIdx && schemes.length > 1 && (
-                      <span
-                        style={{
-                          fontSize: "0.62rem",
-                          fontWeight: 600,
-                          color: "var(--accent-text)",
-                        }}
-                      >
+                      <span className="text-[0.62rem] font-semibold text-accent-foreground">
                         推荐
                       </span>
                     )}
                     {tabErrorCount > 0 && (
                       <span
                         title={`${tabErrorCount} 项结构错误，需修正后才能预览`}
-                        style={{
-                          fontSize: "0.66rem",
-                          fontWeight: 700,
-                          color: "var(--danger)",
-                        }}
+                        className="text-[0.66rem] font-bold text-[var(--danger)]"
                       >
                         ⚠{tabErrorCount}
                       </span>
@@ -1954,35 +1927,10 @@ export function AIPage() {
   );
 
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        height: "100%",
-        width: "100%",
-        overflow: "hidden",
-        backgroundColor: "var(--bg-canvas)",
-        color: "var(--text-main)",
-        position: "relative",
-      }}
-    >
+    <div className="relative flex h-full w-full flex-col overflow-hidden bg-background text-foreground">
       {/* Minimal Top Bar */}
-      <header
-        className="sr-page-toolbar"
-        style={{
-          minHeight: "52px",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "0.55rem 1.25rem",
-          borderBottom: "1px solid var(--border-subtle)",
-          backgroundColor: "var(--bg-surface)",
-          flexShrink: 0,
-          zIndex: 10,
-          gap: "0.5rem",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", minWidth: 0 }}>
+      <header className="sr-page-toolbar z-10 flex min-h-[52px] shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.55rem]">
+        <div className="flex min-w-0 items-center gap-[0.45rem]">
           <SidebarDrawerTrigger />
 
           {/* Provider & Model Dropdown Trigger */}
@@ -1999,15 +1947,7 @@ export function AIPage() {
               size="xs"
               pill
               onClick={() => setClusterInspectorOpen(true)}
-              style={{
-                gap: "0.3rem",
-                fontSize: "0.7rem",
-                padding: "2px 9px",
-                minHeight: "auto",
-                fontWeight: 500,
-                whiteSpace: "nowrap",
-                flexShrink: 0,
-              }}
+              className="min-h-0 shrink-0 gap-[0.3rem] whitespace-nowrap px-[9px] py-0.5 text-[0.7rem] font-medium"
               title="点击查看与调整预聚类微簇"
             >
               <Layers size={11} />
@@ -2019,7 +1959,7 @@ export function AIPage() {
           )}
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "0.25rem", flexShrink: 0 }}>
+        <div className="flex shrink-0 items-center gap-1">
           {rawSnapshot && (
             <Tooltip content="撤销 (Undo)">
               <Button
@@ -2030,12 +1970,10 @@ export function AIPage() {
                 disabled={undoStack.length === 0}
                 aria-label="撤销"
                 title="撤销"
-                style={{
-                  width: "30px",
-                  height: "30px",
-                  padding: 0,
-                  color: undoStack.length > 0 ? "var(--text-main)" : "var(--text-muted)",
-                }}
+                className={cn(
+                  "h-[30px] w-[30px] p-0",
+                  undoStack.length > 0 ? "text-foreground" : "text-muted-foreground"
+                )}
               >
                 <Undo2 size={14} aria-hidden="true" />
               </Button>
@@ -2048,10 +1986,10 @@ export function AIPage() {
             pill
             onClick={handleStartNewChat}
             title="新对话"
-            style={{ color: "var(--text-muted)", padding: "0.3rem 0.6rem" }}
+            className="px-[0.6rem] py-[0.3rem] text-muted-foreground"
           >
             <Plus size={14} />
-            <span style={{ fontSize: "0.74rem" }}>新对话</span>
+            <span className="text-[0.74rem]">新对话</span>
           </Button>
 
           {/* Chat History Dropdown (when layout === "dropdown", or sidebar is collapsed in "sidebar" mode) */}
@@ -2074,10 +2012,10 @@ export function AIPage() {
                   pill
                   title="对话历史"
                   aria-label="对话历史"
-                  style={{
-                    color: historyMenuOpen ? "var(--accent)" : "var(--text-muted)",
-                    padding: "0.3rem 0.4rem",
-                  }}
+                  className={cn(
+                    "px-[0.4rem] py-[0.3rem]",
+                    historyMenuOpen ? "text-[var(--accent)]" : "text-muted-foreground"
+                  )}
                 >
                   <History size={14} />
                   <ChevronDown size={11} />
@@ -2085,49 +2023,14 @@ export function AIPage() {
               </Popover.Trigger>
 
               <Popover.Positioner>
-                <Popover.Content
-                  style={{
-                    width: "290px",
-                    maxWidth: "88vw",
-                    overflow: "hidden",
-                    display: "flex",
-                    flexDirection: "column",
-                  }}
-                >
-                <div
-                  style={{
-                    padding: "0.55rem 0.75rem",
-                    borderBottom: "1px solid var(--border-subtle)",
-                    fontSize: "0.72rem",
-                    fontWeight: 600,
-                    color: "var(--text-muted)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                  }}
-                >
+                <Popover.Content className="flex w-[290px] max-w-[88vw] flex-col overflow-hidden">
+                <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-3 py-[0.55rem] text-[0.72rem] font-semibold text-muted-foreground">
                   <span>对话历史 ({(aiChatSessions || []).length})</span>
                 </div>
 
-                <div
-                  style={{
-                    maxHeight: "280px",
-                    overflowY: "auto",
-                    padding: "0.35rem",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.2rem",
-                  }}
-                >
+                <div className="flex max-h-[280px] flex-col gap-[0.2rem] overflow-y-auto p-[0.35rem]">
                   {!aiChatSessions || aiChatSessions.length === 0 ? (
-                    <div
-                      style={{
-                        padding: "1rem 0.5rem",
-                        textAlign: "center",
-                        fontSize: "0.75rem",
-                        color: "var(--text-muted)",
-                      }}
-                    >
+                    <div className="px-2 py-4 text-center text-xs text-muted-foreground">
                       暂无历史对话
                     </div>
                   ) : (
@@ -2138,17 +2041,12 @@ export function AIPage() {
                       return (
                         <div
                           key={session.id}
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: "0.35rem",
-                            padding: "0.4rem 0.5rem",
-                            borderRadius: "0.5rem",
-                            backgroundColor: isActive ? "var(--accent-subtle)" : "transparent",
-                            color: isActive ? "var(--accent-text)" : "var(--text-main)",
-                            fontSize: "0.76rem",
-                          }}
+                          className={cn(
+                            "flex items-center justify-between gap-[0.35rem] rounded-lg px-2 py-[0.4rem] text-[0.76rem]",
+                            isActive
+                              ? "bg-accent text-accent-foreground"
+                              : "bg-transparent text-foreground"
+                          )}
                         >
                           {isEditing ? (
                             <input
@@ -2166,17 +2064,7 @@ export function AIPage() {
                                   setEditingSessionId(null);
                                 }
                               }}
-                              style={{
-                                flex: 1,
-                                minWidth: 0,
-                                padding: "2px 6px",
-                                borderRadius: "4px",
-                                border: "1px solid var(--accent-border)",
-                                backgroundColor: "var(--bg-card)",
-                                color: "var(--text-main)",
-                                fontSize: "0.74rem",
-                                outline: "none",
-                              }}
+                              className="min-w-0 flex-1 rounded border border-[var(--accent-border)] bg-card px-1.5 py-0.5 text-[0.74rem] text-foreground outline-none"
                             />
                           ) : (
                             <button
@@ -2187,34 +2075,17 @@ export function AIPage() {
                                 selectAiChatSession(session.id);
                                 setHistoryMenuOpen(false);
                               }}
-                              style={{
-                                flex: 1,
-                                minWidth: 0,
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "0.3rem",
-                                background: "transparent",
-                                border: "none",
-                                color: "inherit",
-                                cursor: "pointer",
-                                padding: 0,
-                                textAlign: "left",
-                                font: "inherit",
-                              }}
+                              className="flex min-w-0 flex-1 cursor-pointer items-center gap-[0.3rem] border-0 bg-transparent p-0 text-left font-[inherit] text-[inherit]"
                               title={session.title}
                             >
                               {isSessionGenerating && (
-                                <Loader2 size={11} className="animate-spin" aria-hidden="true" style={{ color: "var(--accent)", flexShrink: 0 }} />
+                                <Loader2 size={11} className="shrink-0 animate-spin text-[var(--accent)]" aria-hidden="true" />
                               )}
                               <span
-                                style={{
-                                  flex: 1,
-                                  minWidth: 0,
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
-                                  whiteSpace: "nowrap",
-                                  fontWeight: isActive ? 600 : 400,
-                                }}
+                                className={cn(
+                                  "min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap",
+                                  isActive ? "font-semibold" : "font-normal"
+                                )}
                               >
                                 {session.title}
                               </span>
@@ -2222,7 +2093,7 @@ export function AIPage() {
                           )}
 
                           <div
-                            style={{ display: "flex", alignItems: "center", gap: "0.15rem", flexShrink: 0 }}
+                            className="flex shrink-0 items-center gap-[0.15rem]"
                             onClick={(e) => e.stopPropagation()}
                           >
                             {isEditing ? (
@@ -2235,7 +2106,7 @@ export function AIPage() {
                                 }}
                                 title="保存名称"
                                 aria-label="保存名称"
-                                style={{ padding: "2px", minHeight: "auto", color: "var(--success)" }}
+                                className="min-h-0 p-0.5 text-[var(--success)]"
                               >
                                 <Check size={13} aria-hidden="true" />
                               </Button>
@@ -2249,7 +2120,7 @@ export function AIPage() {
                                 }}
                                 title="编辑名称"
                                 aria-label="编辑名称"
-                                style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)" }}
+                                className="min-h-0 p-0.5 text-muted-foreground"
                               >
                                 <Edit3 size={12} aria-hidden="true" />
                               </Button>
@@ -2263,7 +2134,7 @@ export function AIPage() {
                               }}
                               title={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
                               aria-label={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
-                              style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)" }}
+                              className="min-h-0 p-0.5 text-muted-foreground"
                             >
                               <Trash2 size={12} aria-hidden="true" />
                             </Button>
@@ -2288,7 +2159,7 @@ export function AIPage() {
                 setModelSettingsHopupOpen(true);
               }}
               aria-label="AI 架构师设置"
-              style={{ color: "var(--text-muted)", padding: "0.35rem" }}
+              className="p-[0.35rem] text-muted-foreground"
             >
               <Settings size={15} />
             </Button>
@@ -2317,7 +2188,7 @@ export function AIPage() {
           }
         >
           {(!aiChatSessions || aiChatSessions.length === 0) ? (
-            <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", paddingInline: "0.25rem" }}>
+            <span className="px-1 text-[0.72rem] text-muted-foreground">
               暂无历史对话
             </span>
           ) : (
@@ -2335,26 +2206,12 @@ export function AIPage() {
                     onClick={() => selectAiChatSession(session.id)}
                     aria-pressed={isActive}
                     title={session.title}
-                    style={{
-                      background: "transparent",
-                      border: "none",
-                      color: "inherit",
-                      font: "inherit",
-                      cursor: "pointer",
-                      padding: 0,
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "0.3rem",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                      maxWidth: "160px",
-                    }}
+                    className="inline-flex max-w-[160px] cursor-pointer items-center gap-[0.3rem] overflow-hidden text-ellipsis whitespace-nowrap border-0 bg-transparent p-0 font-[inherit] text-[inherit]"
                   >
                     {isSessionGenerating && (
-                      <Loader2 size={11} className="animate-spin" aria-hidden="true" style={{ color: "var(--accent)", flexShrink: 0 }} />
+                      <Loader2 size={11} className="shrink-0 animate-spin text-[var(--accent)]" aria-hidden="true" />
                     )}
-                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    <span className="overflow-hidden text-ellipsis whitespace-nowrap">
                       {session.title}
                     </span>
                   </button>
@@ -2379,43 +2236,27 @@ export function AIPage() {
       {/* Scrollable Chat Stream */}
       <div
         ref={streamRef}
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-5"
         style={{
-          flex: 1,
-          minHeight: 0,
-          overflowY: "auto",
-          display: "flex",
-          flexDirection: "column",
-          paddingTop: "1.25rem",
-          paddingLeft: "1rem",
-          paddingRight: "1rem",
           paddingBottom: `${composerOverlayHeight + 12}px`,
           scrollPaddingBottom: `${composerOverlayHeight + 12}px`,
         }}
       >
-        <div
-          style={{
-            maxWidth: "820px",
-            width: "100%",
-            margin: "0 auto",
-            display: "flex",
-            flexDirection: "column",
-            gap: "1.15rem",
-          }}
-        >
+        <div className="mx-auto flex w-full max-w-[820px] flex-col gap-[1.15rem]">
           {/* Phase 1: Launchpad (Scope -> Direction -> Flow -> Launch) */}
           {aiChatMessages.length === 0 && !isGenerating && (
-            <div className="sr-msg-in" style={{ paddingTop: "0.75rem" }}>
+            <div className="sr-msg-in pt-3">
               {rawSnapshot && clusterReport ? (
                 <div className="sr-cq">
                   <div className="sr-launchpad">
                     <div className="sr-launchpad-meta">
                       <div className="sr-launchpad-facts">
                         {launchpadScope.facts.map((fact) => (
-                          <div key={fact.label} style={{ display: "flex", alignItems: "baseline", gap: "0.3rem", minWidth: 0 }}>
-                            <span style={{ fontSize: "0.86rem", fontWeight: 700, fontVariantNumeric: "tabular-nums", color: "var(--text-main)" }}>
+                          <div key={fact.label} className="flex min-w-0 items-baseline gap-[0.3rem]">
+                            <span className="text-[0.86rem] font-bold tabular-nums text-foreground">
                               {fact.value}
                             </span>
-                            <span style={{ fontSize: "0.66rem", color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+                            <span className="whitespace-nowrap text-[0.66rem] text-muted-foreground">
                               {fact.label}
                             </span>
                           </div>
@@ -2438,7 +2279,7 @@ export function AIPage() {
                       <div className="sr-launchpad-meta-actions">
                         {hasNoProvider ? (
                           <>
-                            <span id="sr-no-provider-note" style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
+                            <span id="sr-no-provider-note" className="text-[0.68rem] text-muted-foreground">
                               尚未配置 AI 供应商
                             </span>
                             <Button
@@ -2447,7 +2288,7 @@ export function AIPage() {
                               pill
                               onClick={() => setAddProviderModalOpen(true)}
                               aria-label="添加 AI 供应商"
-                              style={{ fontSize: "0.68rem", minHeight: "24px", padding: "0.12rem 0.4rem" }}
+                              className="min-h-[24px] px-[0.4rem] py-[0.12rem] text-[0.68rem]"
                             >
                               <Plus size={10} />
                               <span>添加</span>
@@ -2465,7 +2306,7 @@ export function AIPage() {
                                   !quickIsTagging && quickTaggedCount > 0 && quickUntaggedCount > 0
                                 )
                               }
-                              style={{ fontSize: "0.68rem", minHeight: "24px", padding: "0.18rem 0.55rem" }}
+                              className="min-h-[24px] px-[0.55rem] py-[0.18rem] text-[0.68rem]"
                             >
                               {quickIsTagging ? <Loader2 size={10} className="animate-spin" /> : <Tag size={10} />}
                               <span>
@@ -2484,7 +2325,7 @@ export function AIPage() {
                                 size="xs"
                                 pill
                                 onClick={() => setUISettings({ aiArchitectUseAiTags: !architectUseAiTags })}
-                                style={{ fontSize: "0.68rem", minHeight: "24px", padding: "0.18rem 0.5rem" }}
+                                className="min-h-[24px] px-2 py-[0.18rem] text-[0.68rem]"
                               >
                                 {architectUseAiTags ? "标签联动：开" : "标签联动：关"}
                               </Button>
@@ -2503,7 +2344,7 @@ export function AIPage() {
                       </div>
                     </div>
 
-                    <div className="sr-grid-2" style={{ gap: "0.5rem" }}>
+                    <div className="sr-grid-2 gap-2">
                       {DEFAULT_ARCHITECT_DIRECTION_CHIPS.map((chip) => {
                         const selected = selectedDirectionId === chip.id;
                         const Icon = ARCHITECT_DIRECTION_ICONS[chip.id] ?? FileText;
@@ -2518,10 +2359,10 @@ export function AIPage() {
                             <span className="sr-direction-icon">
                               <Icon size={15} />
                             </span>
-                            <span style={{ display: "flex", flexDirection: "column", gap: "0.12rem", minWidth: 0 }}>
+                            <span className="flex min-w-0 flex-col gap-[0.12rem]">
                               <span className="sr-direction-title">{chip.label}</span>
                               {chip.description && (
-                                <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", lineHeight: 1.4 }}>
+                                <span className="text-[0.68rem] leading-[1.4] text-muted-foreground">
                                   {chip.description}
                                 </span>
                               )}
@@ -2540,7 +2381,7 @@ export function AIPage() {
                         onChange={(val) => setArchitectFlowMode(val)}
                         options={ARCHITECT_FLOW_MODE_OPTIONS}
                       />
-                      <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap", marginLeft: "auto" }}>
+                      <div className="ml-auto flex flex-wrap items-center gap-[0.4rem]">
                         {hasNoProvider && (
                           <Button variant="outline" size="xs" pill onClick={handleInstantLocalSchemes}>
                             <Zap size={12} />
@@ -2556,7 +2397,7 @@ export function AIPage() {
                           aria-label={launchLabel}
                           aria-describedby={hasNoProvider ? "sr-no-provider-note" : undefined}
                           onClick={() => handleLaunch(architectFlowMode)}
-                          style={{ minWidth: "12rem", justifyContent: "center" }}
+                          className="min-w-[12rem] justify-center"
                         >
                           <Sparkles size={12} />
                           <span>{launchLabel}</span>
@@ -2580,7 +2421,7 @@ export function AIPage() {
             aria-live="polite"
             aria-relevant="additions text"
             aria-busy={isGenerating}
-            style={{ display: "flex", flexDirection: "column", gap: "1.15rem" }}
+            className="flex flex-col gap-[1.15rem]"
           >
           {aiChatMessages.map((msg) => {
             const isUser = msg.sender === "user";
@@ -2588,19 +2429,8 @@ export function AIPage() {
 
             if (isSystem) {
               return (
-                <div key={msg.id} className="sr-msg-in" style={{ display: "flex", justifyContent: "center" }}>
-                  <div
-                    style={{
-                      padding: "0.3rem 0.8rem",
-                      borderRadius: "9999px",
-                      backgroundColor: "var(--accent-subtle)",
-                      color: "var(--accent-text)",
-                      fontSize: "0.72rem",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "0.35rem",
-                    }}
-                  >
+                <div key={msg.id} className="sr-msg-in flex justify-center">
+                  <div className="inline-flex items-center gap-[0.35rem] rounded-full bg-accent px-[0.8rem] py-[0.3rem] text-[0.72rem] text-accent-foreground">
                     <Sparkles size={12} />
                     <span>{msg.text}</span>
                   </div>
@@ -2611,59 +2441,45 @@ export function AIPage() {
             return (
               <div
                 key={msg.id}
-                className="sr-msg-in"
+                className={cn(
+                  "sr-msg-in flex items-start gap-[0.7rem]",
+                  isUser ? "flex-row-reverse" : "flex-row"
+                )}
                 role={!isUser && msg.text.startsWith("⚠️") ? "alert" : undefined}
-                style={{
-                  display: "flex",
-                  flexDirection: isUser ? "row-reverse" : "row",
-                  gap: "0.7rem",
-                  alignItems: "flex-start",
-                }}
               >
                 <div
-                  style={{
-                    width: "28px",
-                    height: "28px",
-                    borderRadius: "50%",
-                    backgroundColor: isUser ? "var(--accent-solid)" : "var(--bg-card)",
-                    color: isUser ? "var(--accent-fg, #ffffff)" : "var(--accent)",
-                    border: isUser ? "none" : "1px solid var(--border-card)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    flexShrink: 0,
-                    marginTop: "2px",
-                  }}
+                  className={cn(
+                    "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full",
+                    isUser
+                      ? "border-0 bg-primary text-primary-foreground"
+                      : "border border-border bg-card text-[var(--accent)]"
+                  )}
                 >
                   {isUser ? <User size={14} /> : <Bot size={15} />}
                 </div>
 
                 <div
-                  style={{
-                    maxWidth: isUser ? "78%" : "100%",
-                    flex: isUser ? "none" : 1,
-                    backgroundColor: isUser ? "var(--bg-surface)" : "transparent",
-                    border: isUser ? "1px solid var(--border-card)" : "none",
-                    borderRadius: isUser ? "1.15rem 1.15rem 0.3rem 1.15rem" : "0",
-                    padding: isUser ? "0.6rem 0.95rem" : "0",
-                    minWidth: 0,
-                    overflowWrap: "anywhere",
-                  }}
+                  className={cn(
+                    "min-w-0 [overflow-wrap:anywhere]",
+                    isUser
+                      ? "max-w-[78%] flex-none rounded-[1.15rem_1.15rem_0.3rem_1.15rem] border border-border bg-[var(--bg-surface)] px-[0.95rem] py-[0.6rem]"
+                      : "max-w-full flex-1 rounded-none border-0 bg-transparent p-0"
+                  )}
                 >
                   {msg.thinkingTrace && <ThinkingTraceView trace={msg.thinkingTrace} />}
                   <MarkdownView content={msg.text} />
 
                   {msg.directionChips && msg.directionChips.length > 0 && (
-                    <div className="sr-cq" style={{ marginTop: "0.7rem" }}>
+                    <div className="sr-cq mt-[0.7rem]">
                       <div
-                        className={
+                        className={cn(
+                          "gap-2",
                           msg.directionChips.length === 3
                             ? "sr-grid-3"
                             : msg.directionChips.length >= 5
                               ? "sr-grid-balanced"
                               : "sr-grid-2"
-                        }
-                        style={{ gap: "0.5rem" }}
+                        )}
                       >
                         {msg.directionChips.map((chip) => (
                         <button
@@ -2671,27 +2487,17 @@ export function AIPage() {
                           type="button"
                           disabled={isGenerating}
                           onClick={() => handleSendMessage(chip.prompt, `按「${chip.label}」方向生成重构方案`)}
-                          style={{
-                            display: "flex",
-                            flexDirection: "column",
-                            alignItems: "flex-start",
-                            gap: "0.2rem",
-                            padding: "0.6rem 0.75rem",
-                            borderRadius: "0.7rem",
-                            border: "1px solid var(--border-card)",
-                            backgroundColor: "var(--bg-surface)",
-                            color: "var(--text-main)",
-                            cursor: isGenerating ? "not-allowed" : "pointer",
-                            textAlign: "left",
-                            transition: "border-color 0.12s ease",
-                          }}
+                          className={cn(
+                            "flex flex-col items-start gap-[0.2rem] rounded-[0.7rem] border border-border bg-[var(--bg-surface)] px-3 py-[0.6rem] text-left text-foreground transition-[border-color] duration-[120ms] ease-in-out",
+                            isGenerating ? "cursor-not-allowed" : "cursor-pointer"
+                          )}
                         >
-                          <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", fontSize: "0.78rem", fontWeight: 600, color: "var(--accent-text)" }}>
+                          <div className="flex items-center gap-[0.35rem] text-[0.78rem] font-semibold text-accent-foreground">
                             <Compass size={13} />
                             <span>{chip.label}</span>
                           </div>
                           {chip.description && (
-                            <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", lineHeight: 1.35 }}>
+                            <span className="text-[0.7rem] leading-[1.35] text-muted-foreground">
                               {chip.description}
                             </span>
                           )}
@@ -2706,29 +2512,23 @@ export function AIPage() {
                     const isCurrentActiveOutline = activeOutlineMsg?.id === msg.id;
                     return (
                     <div
-                      style={{
-                        marginTop: "0.65rem",
-                        padding: "0.75rem 0.85rem",
-                        borderRadius: "0.75rem",
-                        border: `1px solid ${isCurrentActiveOutline ? "var(--accent-border)" : "var(--border-card)"}`,
-                        backgroundColor: "var(--bg-subtle)",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "0.5rem",
-                      }}
+                      className={cn(
+                        "mt-[0.65rem] flex flex-col gap-2 rounded-[0.75rem] border bg-muted px-[0.85rem] py-3",
+                        isCurrentActiveOutline ? "border-[var(--accent-border)]" : "border-border"
+                      )}
                     >
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
-                          <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-[0.45rem]">
+                          <span className="text-[0.78rem] font-semibold">
                             分类大纲预览（{(isEditingThisOutline ? editingOutlineDraft : msg.outline).categories.length} 个大类）
                           </span>
                           {isCurrentActiveOutline && !isEditingThisOutline && (
-                            <span style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
+                            <span className="text-[0.68rem] text-muted-foreground">
                               可直接编辑，或在下方输入框提要求修订此大纲
                             </span>
                           )}
                         </div>
-                        <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
+                        <div className="flex flex-wrap items-center gap-[0.35rem]">
                           {isEditingThisOutline ? (
                             <>
                               <Button
@@ -2739,7 +2539,7 @@ export function AIPage() {
                                   setEditingOutlineMsgId(null);
                                   setEditingOutlineDraft(null);
                                 }}
-                                style={{ fontSize: "0.7rem" }}
+                                className="text-[0.7rem]"
                               >
                                 取消
                               </Button>
@@ -2771,7 +2571,7 @@ export function AIPage() {
                                   setEditingOutlineDraft(null);
                                   toast.success("已更新分类大纲");
                                 }}
-                                style={{ fontSize: "0.72rem" }}
+                                className="text-[0.72rem]"
                               >
                                 保存大纲
                               </Button>
@@ -2793,7 +2593,7 @@ export function AIPage() {
                                     })),
                                   });
                                 }}
-                                style={{ fontSize: "0.7rem" }}
+                                className="text-[0.7rem]"
                               >
                                 <Edit3 size={11} />
                                 <span>编辑大纲</span>
@@ -2811,7 +2611,7 @@ export function AIPage() {
                                     msg.outline
                                   )
                                 }
-                                style={{ fontSize: "0.72rem" }}
+                                className="text-[0.72rem]"
                               >
                                 按此大纲映射全量微簇
                               </Button>
@@ -2821,16 +2621,11 @@ export function AIPage() {
                       </div>
 
                       {isEditingThisOutline ? (
-                        <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
+                        <div className="flex flex-col gap-[0.4rem]">
                           {editingOutlineDraft.categories.map((cat, idx) => (
                             <div
                               key={idx}
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "0.35rem",
-                                flexWrap: "wrap",
-                              }}
+                              className="flex flex-wrap items-center gap-[0.35rem]"
                             >
                               <input
                                 type="text"
@@ -2841,17 +2636,7 @@ export function AIPage() {
                                   next[idx] = { ...next[idx], name: e.target.value };
                                   setEditingOutlineDraft({ ...editingOutlineDraft, categories: next });
                                 }}
-                                style={{
-                                  flex: "0 1 150px",
-                                  minWidth: "110px",
-                                  padding: "0.28rem 0.5rem",
-                                  borderRadius: "0.45rem",
-                                  border: "1px solid var(--border-subtle)",
-                                  backgroundColor: "var(--bg-surface)",
-                                  color: "var(--text-main)",
-                                  fontSize: "0.73rem",
-                                  outline: "none",
-                                }}
+                                className="min-w-[110px] shrink basis-[150px] rounded-[0.45rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-[0.28rem] text-[0.73rem] text-foreground outline-none"
                               />
                               <input
                                 type="text"
@@ -2862,17 +2647,7 @@ export function AIPage() {
                                   next[idx] = { ...next[idx], description: e.target.value };
                                   setEditingOutlineDraft({ ...editingOutlineDraft, categories: next });
                                 }}
-                                style={{
-                                  flex: "1 1 180px",
-                                  minWidth: "140px",
-                                  padding: "0.28rem 0.5rem",
-                                  borderRadius: "0.45rem",
-                                  border: "1px solid var(--border-subtle)",
-                                  backgroundColor: "var(--bg-surface)",
-                                  color: "var(--text-main)",
-                                  fontSize: "0.72rem",
-                                  outline: "none",
-                                }}
+                                className="min-w-[140px] flex-[1_1_180px] rounded-[0.45rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-[0.28rem] text-[0.72rem] text-foreground outline-none"
                               />
                               <Button
                                 variant="ghost"
@@ -2882,7 +2657,7 @@ export function AIPage() {
                                   const next = editingOutlineDraft.categories.filter((_, i) => i !== idx);
                                   setEditingOutlineDraft({ ...editingOutlineDraft, categories: next });
                                 }}
-                                style={{ width: 24, height: 24, padding: 0, color: "var(--text-muted)" }}
+                                className="h-6 w-6 p-0 text-muted-foreground"
                               >
                                 <X size={12} aria-hidden="true" />
                               </Button>
@@ -2902,7 +2677,7 @@ export function AIPage() {
                                   ],
                                 })
                               }
-                              style={{ fontSize: "0.7rem" }}
+                              className="text-[0.7rem]"
                             >
                               <Plus size={12} />
                               <span>新增分类</span>
@@ -2910,22 +2685,16 @@ export function AIPage() {
                           </div>
                         </div>
                       ) : (
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                        <div className="flex flex-wrap gap-[0.35rem]">
                           {msg.outline.categories.map((cat, idx) => (
                             <div
                               key={`${cat.name}_${idx}`}
-                              style={{
-                                fontSize: "0.72rem",
-                                padding: "0.28rem 0.55rem",
-                                borderRadius: "0.5rem",
-                                border: "1px solid var(--border-subtle)",
-                                backgroundColor: "var(--bg-surface)",
-                              }}
+                              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.55rem] py-[0.28rem] text-[0.72rem]"
                             >
                               <strong>{cat.name}</strong>
-                              {cat.description ? <span style={{ color: "var(--text-muted)" }}> · {cat.description}</span> : null}
+                              {cat.description ? <span className="text-muted-foreground"> · {cat.description}</span> : null}
                               {cat.expectedThemes.length > 0 ? (
-                                <span style={{ color: "var(--text-muted)" }}>（{cat.expectedThemes.slice(0, 3).join("、")}）</span>
+                                <span className="text-muted-foreground">（{cat.expectedThemes.slice(0, 3).join("、")}）</span>
                               ) : null}
                             </div>
                           ))}
@@ -2956,7 +2725,7 @@ export function AIPage() {
                   )}
 
                   {msg.mergeReport && (
-                    <div style={{ marginTop: "0.6rem" }}>
+                    <div className="mt-[0.6rem]">
                       <Button
                         variant="outline"
                         size="xs"
@@ -2979,26 +2748,13 @@ export function AIPage() {
             <div
               role="status"
               aria-live="polite"
-              style={{ display: "flex", gap: "0.7rem", alignItems: "flex-start" }}
+              className="flex items-start gap-[0.7rem]"
             >
-              <div
-                style={{
-                  width: "28px",
-                  height: "28px",
-                  borderRadius: "50%",
-                  backgroundColor: "var(--bg-card)",
-                  color: "var(--accent)",
-                  border: "1px solid var(--border-card)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  flexShrink: 0,
-                }}
-              >
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border bg-card text-[var(--accent)]">
                 <Loader2 size={14} className="animate-spin" />
               </div>
 
-              <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="min-w-0 flex-1">
                 <LiveTracePanel sessionId={activeChatSessionId} />
               </div>
             </div>
@@ -3012,65 +2768,31 @@ export function AIPage() {
       {/* Floating transparent composer with dynamic bottom padding on the scroll stream so text is never covered. */}
       <div
         ref={composerOverlayRef}
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          bottom: 0,
-          zIndex: 10,
-          padding: "0.65rem 1rem 0.75rem",
-          backgroundColor: "transparent",
-          pointerEvents: "none",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-        }}
+        className="pointer-events-none absolute bottom-0 left-0 right-0 z-10 flex flex-col items-center bg-transparent px-4 pb-3 pt-[0.65rem]"
       >
-        <div
-          style={{
-            maxWidth: "820px",
-            width: "100%",
-            pointerEvents: "auto",
-            display: "flex",
-            flexDirection: "column",
-            gap: "0.45rem",
-          }}
-        >
+        <div className="pointer-events-auto flex w-full max-w-[820px] flex-col gap-[0.45rem]">
           {activeGrillMsg?.grillRound && (
-            <div
-              style={{
-                backgroundColor: "var(--bg-card)",
-                border: "1px solid var(--border-card)",
-                borderRadius: "0.75rem",
-                padding: "0.65rem 0.85rem",
-                boxShadow: "var(--shadow-sm)",
-                display: "flex",
-                flexDirection: "column",
-                gap: "0.5rem",
-                maxHeight: "260px",
-                overflowY: "auto",
-              }}
-            >
+            <div className="flex max-h-[260px] flex-col gap-2 overflow-y-auto rounded-[0.75rem] border border-border bg-card px-[0.85rem] py-[0.65rem] shadow-[var(--shadow-sm)]">
               {activeGrillMsg.grillRound.done ? (
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.15rem", minWidth: 0, flex: 1 }}>
-                    <span style={{ fontSize: "0.78rem", fontWeight: 600, color: "var(--accent-text)" }}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-1 flex-col gap-[0.15rem]">
+                    <span className="text-[0.78rem] font-semibold text-accent-foreground">
                       已达成共识 · 可开始生成
                     </span>
                     {activeGrillMsg.grillRound.summary && (
-                      <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                      <span className="text-[0.72rem] text-muted-foreground">
                         {activeGrillMsg.grillRound.summary}
                       </span>
                     )}
                   </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
+                  <div className="flex flex-wrap items-center gap-[0.35rem]">
                     <Button
                       variant="ghost"
                       size="xs"
                       pill
                       disabled={isGenerating}
                       onClick={() => handleRunDiagnosis("我想补充更多边界细节，请再追问 1~2 个尚未确认的关键问题。", true)}
-                      style={{ fontSize: "0.7rem" }}
+                      className="text-[0.7rem]"
                     >
                       再追问一轮
                     </Button>
@@ -3079,7 +2801,7 @@ export function AIPage() {
                       size="xs"
                       pill
                       onClick={() => setDismissedGrillMsgId(activeGrillMsg.id)}
-                      style={{ fontSize: "0.7rem" }}
+                      className="text-[0.7rem]"
                     >
                       暂不生成
                     </Button>
@@ -3107,7 +2829,7 @@ export function AIPage() {
                           false
                         );
                       }}
-                      style={{ fontSize: "0.72rem" }}
+                      className="text-[0.72rem]"
                     >
                       直出完整方案
                     </Button>
@@ -3135,7 +2857,7 @@ export function AIPage() {
                           true
                         );
                       }}
-                      style={{ fontSize: "0.72rem" }}
+                      className="text-[0.72rem]"
                     >
                       先生成大纲
                     </Button>
@@ -3143,12 +2865,12 @@ export function AIPage() {
                 </div>
               ) : (
                 <>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.45rem", flexWrap: "wrap" }}>
-                    <span style={{ fontSize: "0.76rem", fontWeight: 600 }}>
+                  <div className="flex flex-wrap items-center justify-between gap-[0.45rem]">
+                    <span className="text-[0.76rem] font-semibold">
                       第 {activeGrillMsg.grillRound.round} / {MAX_ARCHITECT_GRILL_ROUNDS} 轮诊断反问
                       {activeGrillMsg.grillRound.round >= 2 ? " · 信息已基本对齐，可随时生成" : "（点击选项快选，或点复制图标填入输入框微调）"}
                     </span>
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
+                    <div className="flex flex-wrap items-center gap-[0.35rem]">
                       {activeGrillMsg.grillRound.round >= 2 && (
                         <Button
                           variant="solid"
@@ -3165,7 +2887,7 @@ export function AIPage() {
                               true
                             );
                           }}
-                          style={{ fontSize: "0.7rem", minHeight: "auto", padding: "0.18rem 0.6rem" }}
+                          className="min-h-0 px-[0.6rem] py-[0.18rem] text-[0.7rem]"
                         >
                           按当前共识先出大纲
                         </Button>
@@ -3182,7 +2904,7 @@ export function AIPage() {
                           });
                           handleRunDiagnosis(recLines.join("\n"));
                         }}
-                        style={{ fontSize: "0.7rem", minHeight: "auto", padding: "0.18rem 0.55rem" }}
+                        className="min-h-0 px-[0.55rem] py-[0.18rem] text-[0.7rem]"
                       >
                         全部采纳推荐
                       </Button>
@@ -3204,7 +2926,7 @@ export function AIPage() {
                               handleRunDiagnosis(lines.join("\n"));
                             }
                           }}
-                          style={{ fontSize: "0.7rem", minHeight: "auto", padding: "0.18rem 0.55rem" }}
+                          className="min-h-0 px-[0.55rem] py-[0.18rem] text-[0.7rem]"
                         >
                           提交已选 ({Object.values(selectedGrillOptions).filter(Boolean).length})
                         </Button>
@@ -3221,48 +2943,37 @@ export function AIPage() {
                             "结束反问，直接生成"
                           );
                         }}
-                        style={{ fontSize: "0.7rem", minHeight: "auto", padding: "0.18rem 0.5rem", color: "var(--text-muted)" }}
+                        className="min-h-0 px-2 py-[0.18rem] text-[0.7rem] text-muted-foreground"
                       >
                         结束反问，直接生成
                       </Button>
                     </div>
                   </div>
 
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
+                  <div className="flex flex-col gap-[0.45rem]">
                     {activeGrillMsg.grillRound.questions.map((q) => (
                       <div
                         key={q.id}
-                        style={{
-                          padding: "0.45rem 0.6rem",
-                          borderRadius: "0.65rem",
-                          backgroundColor: "var(--bg-subtle)",
-                          border: "1px solid var(--border-subtle)",
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: "0.35rem",
-                        }}
+                        className="flex flex-col gap-[0.35rem] rounded-[0.65rem] border border-[var(--border-subtle)] bg-muted px-[0.6rem] py-[0.45rem]"
                       >
-                        <div style={{ fontSize: "0.74rem", fontWeight: 600, color: "var(--text-main)" }}>
+                        <div className="text-[0.74rem] font-semibold text-foreground">
                           {q.id} · {q.title}
-                          <span style={{ fontWeight: 400, color: "var(--text-muted)", marginLeft: "0.35rem" }}>
+                          <span className="ml-[0.35rem] font-normal text-muted-foreground">
                             {q.question}
                           </span>
                         </div>
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                        <div className="flex flex-wrap gap-[0.35rem]">
                           {q.options.map((opt) => {
                             const isSelected = selectedGrillOptions[q.id] === opt.id;
                             return (
                               <div
                                 key={opt.id}
-                                style={{
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  gap: "0.25rem",
-                                  borderRadius: "9999px",
-                                  border: isSelected ? "1px solid var(--accent)" : "1px solid var(--border-card)",
-                                  backgroundColor: isSelected ? "var(--accent-subtle)" : "var(--bg-surface)",
-                                  padding: "0.18rem 0.35rem 0.18rem 0.55rem",
-                                }}
+                                className={cn(
+                                  "inline-flex items-center gap-1 rounded-full border py-[0.18rem] pl-[0.55rem] pr-[0.35rem]",
+                                  isSelected
+                                    ? "border-[var(--accent)] bg-accent"
+                                    : "border-border bg-[var(--bg-surface)]"
+                                )}
                               >
                                 <button
                                   type="button"
@@ -3272,22 +2983,16 @@ export function AIPage() {
                                       [q.id]: prev[q.id] === opt.id ? "" : opt.id,
                                     }))
                                   }
-                                  style={{
-                                    border: "none",
-                                    background: "transparent",
-                                    padding: 0,
-                                    cursor: "pointer",
-                                    fontSize: "0.72rem",
-                                    color: isSelected ? "var(--accent-text)" : "var(--text-main)",
-                                    fontWeight: isSelected ? 600 : 400,
-                                    display: "inline-flex",
-                                    alignItems: "center",
-                                    gap: "0.25rem",
-                                  }}
+                                  className={cn(
+                                    "inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-[0.72rem]",
+                                    isSelected
+                                      ? "font-semibold text-accent-foreground"
+                                      : "font-normal text-foreground"
+                                  )}
                                 >
                                   <span>{opt.label}</span>
                                   {opt.isRecommended && (
-                                    <span style={{ fontSize: "0.64rem", color: "var(--accent-text)", opacity: 0.9 }}>
+                                    <span className="text-[0.64rem] text-accent-foreground opacity-90">
                                       推荐
                                     </span>
                                   )}
@@ -3300,16 +3005,7 @@ export function AIPage() {
                                     e.stopPropagation();
                                     appendAnswerToInput(opt.answerText);
                                   }}
-                                  style={{
-                                    border: "none",
-                                    background: "transparent",
-                                    padding: "0.12rem",
-                                    cursor: "pointer",
-                                    color: "var(--text-muted)",
-                                    display: "inline-flex",
-                                    alignItems: "center",
-                                    borderRadius: "9999px",
-                                  }}
+                                  className="inline-flex cursor-pointer items-center rounded-full border-0 bg-transparent p-[0.12rem] text-muted-foreground"
                                 >
                                   <Copy size={11} />
                                 </button>
@@ -3325,19 +3021,7 @@ export function AIPage() {
             </div>
           )}
 
-          <div
-            className="sr-ai-composer-shell"
-            style={{
-              display: "flex",
-              alignItems: "flex-end",
-              gap: "0.5rem",
-              backgroundColor: "var(--bg-card)",
-              border: "1px solid var(--border-card)",
-              borderRadius: "1.5rem",
-              padding: "0.5rem 0.65rem 0.5rem 0.7rem",
-              boxShadow: "var(--shadow-sm)",
-            }}
-          >
+          <div className="sr-ai-composer-shell flex items-end gap-2 rounded-3xl border border-border bg-card py-2 pl-[0.7rem] pr-[0.65rem] shadow-[var(--shadow-sm)]">
             <Popover.Root
               open={composerControlsOpen}
               onOpenChange={(d) => setComposerControlsOpen(d.open)}
@@ -3353,45 +3037,22 @@ export function AIPage() {
                   disabled={!rawSnapshot}
                   title="本次会话范围与快捷工具"
                   aria-label="本次会话范围与快捷工具"
-                  style={{
-                    width: "30px",
-                    height: "30px",
-                    padding: 0,
-                    position: "relative",
-                    color: excludedPanelIds.length > 0 ? "var(--accent-text)" : "var(--text-muted)",
-                    flexShrink: 0,
-                  }}
+                  className={cn(
+                    "relative h-[30px] w-[30px] shrink-0 p-0",
+                    excludedPanelIds.length > 0 ? "text-accent-foreground" : "text-muted-foreground"
+                  )}
                 >
                   <SlidersHorizontal size={15} />
                   {excludedPanelIds.length > 0 && (
-                    <span
-                      style={{
-                        position: "absolute",
-                        top: 4,
-                        right: 4,
-                        width: 6,
-                        height: 6,
-                        borderRadius: "9999px",
-                        backgroundColor: "var(--accent-solid)",
-                      }}
-                    />
+                    <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-primary" />
                   )}
                 </Button>
               </Popover.Trigger>
               <Popover.Positioner>
-                <Popover.Content
-                  style={{
-                    width: "320px",
-                    maxWidth: "88vw",
-                    padding: "0.75rem",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.6rem",
-                  }}
-                >
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
-                      <span style={{ fontSize: "0.71rem", color: "var(--text-muted)" }}>思考强度</span>
+                <Popover.Content className="flex w-[320px] max-w-[88vw] flex-col gap-[0.6rem] p-3">
+                  <div className="flex flex-col gap-[0.35rem]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[0.71rem] text-muted-foreground">思考强度</span>
                       <SegmentGroup
                         size="sm"
                         ariaLabel="思考强度"
@@ -3400,17 +3061,17 @@ export function AIPage() {
                         options={THINKING_EFFORT_OPTIONS}
                       />
                     </div>
-                    <span style={{ fontSize: "0.66rem", color: "var(--text-muted)", lineHeight: 1.4 }}>
+                    <span className="text-[0.66rem] leading-[1.4] text-muted-foreground">
                       与设置 → 调用参数与限制同步，影响全部 AI 调用
                     </span>
                   </div>
 
                   {clusterReport && clusterReport.activePanels.length > 0 && (
-                    <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-                      <span style={{ fontSize: "0.71rem", color: "var(--text-muted)" }}>
+                    <div className="flex flex-col gap-[0.35rem]">
+                      <span className="text-[0.71rem] text-muted-foreground">
                         作用范围（点击锁定排除面板）
                       </span>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}>
+                      <div className="flex flex-wrap gap-[0.3rem]">
                         {clusterReport.activePanels.map((p) => {
                           const isLocked = excludedPanelIds.includes(p.id);
                           return (
@@ -3421,18 +3082,14 @@ export function AIPage() {
                               pill
                               aria-pressed={isLocked}
                               onClick={() => toggleExcludedPanel(p.id)}
-                              style={{
-                                gap: "0.25rem",
-                                padding: "0.18rem 0.5rem",
-                                minHeight: "auto",
-                                fontSize: "0.7rem",
-                                textDecoration: isLocked ? "line-through" : "none",
-                                opacity: isLocked ? 0.72 : 1,
-                              }}
+                              className={cn(
+                                "min-h-0 gap-1 px-2 py-[0.18rem] text-[0.7rem]",
+                                isLocked ? "line-through opacity-[0.72]" : "opacity-100"
+                              )}
                             >
                               {isLocked ? <Lock size={10} /> : <Unlock size={10} />}
                               <span>{p.name}</span>
-                              <span style={{ opacity: 0.75 }}>{p.count}</span>
+                              <span className="opacity-75">{p.count}</span>
                             </Button>
                           );
                         })}
@@ -3440,7 +3097,7 @@ export function AIPage() {
                     </div>
                   )}
 
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.35rem", flexWrap: "wrap", borderTop: "1px solid var(--border-subtle)", paddingTop: "0.5rem" }}>
+                  <div className="flex flex-wrap items-center justify-between gap-[0.35rem] border-t border-[var(--border-subtle)] pt-2">
                     <Button
                       variant="ghost"
                       size="xs"
@@ -3450,9 +3107,9 @@ export function AIPage() {
                         setComposerControlsOpen(false);
                         handleInstantLocalSchemes();
                       }}
-                      style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}
+                      className="text-[0.72rem] text-muted-foreground"
                     >
-                      <Zap size={12} style={{ color: "var(--accent)" }} />
+                      <Zap size={12} className="text-[var(--accent)]" />
                       <span>离线快速方案 (0 Token)</span>
                     </Button>
                   </div>
@@ -3461,7 +3118,7 @@ export function AIPage() {
             </Popover.Root>
 
             <textarea
-              className="sr-ai-composer-input"
+              className="sr-ai-composer-input max-h-[150px] flex-1 resize-none overflow-y-auto border-0 bg-transparent py-1 font-[inherit] text-[0.875rem] leading-[1.45] text-foreground outline-none"
               ref={textareaRef}
               rows={1}
               value={inputPrompt}
@@ -3474,20 +3131,6 @@ export function AIPage() {
               }}
               placeholder={composerPlaceholder}
               disabled={isGenerating || !rawSnapshot}
-              style={{
-                flex: 1,
-                backgroundColor: "transparent",
-                border: "none",
-                outline: "none",
-                resize: "none",
-                overflowY: "auto",
-                fontSize: "0.875rem",
-                color: "var(--text-main)",
-                lineHeight: 1.45,
-                maxHeight: "150px",
-                fontFamily: "inherit",
-                padding: "4px 0",
-              }}
             />
 
             <Button
@@ -3507,25 +3150,14 @@ export function AIPage() {
               disabled={!isGenerating && (!rawSnapshot || !inputPrompt.trim())}
               title={isGenerating ? "停止生成" : "发送"}
               aria-label={isGenerating ? "停止生成" : "发送"}
-              style={{
-                width: "32px",
-                height: "32px",
-                minWidth: "32px",
-                padding: 0,
-                borderRadius: "50%",
-                backgroundColor: isGenerating
-                  ? "var(--danger-subtle)"
+              className={cn(
+                "h-8 w-8 min-w-8 shrink-0 rounded-full p-0",
+                isGenerating
+                  ? "border border-[var(--danger-border)] bg-[var(--danger-subtle)] text-[var(--danger)]"
                   : inputPrompt.trim()
-                    ? "var(--accent-solid)"
-                    : "var(--bg-subtle)",
-                color: isGenerating
-                  ? "var(--danger)"
-                  : inputPrompt.trim()
-                    ? "var(--accent-fg, #ffffff)"
-                    : "var(--text-muted)",
-                border: isGenerating ? "1px solid var(--danger-border)" : "none",
-                flexShrink: 0,
-              }}
+                    ? "border-0 bg-primary text-primary-foreground"
+                    : "border-0 bg-muted text-muted-foreground"
+              )}
             >
               {isGenerating ? <Square size={12} fill="currentColor" /> : <ArrowUp size={16} />}
             </Button>

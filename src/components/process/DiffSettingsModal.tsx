@@ -5,6 +5,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SwitchRow } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
 import { useConfigStore } from "@/store/useConfigStore";
 import { X, SlidersHorizontal, Check, Globe } from "lucide-react";
 import {
@@ -158,59 +159,30 @@ export function DiffSettingsModal({
       <Dialog.Backdrop style={{ zIndex: 110 }} />
       <Dialog.Positioner style={{ zIndex: 120 }}>
         <Dialog.Content
-          style={{
-            maxWidth: "540px",
-            width: "92vw",
-            maxHeight: "85vh",
-            backgroundColor: "var(--bg-card)",
-            border: "1px solid var(--border-card)",
-            borderRadius: "1rem",
-            color: "var(--text-main)",
-            display: "flex",
-            flexDirection: "column",
-            overflow: "hidden",
-            boxShadow: "0 20px 40px rgba(0,0,0,0.5)",
-          }}
+          className="w-[92vw] max-w-[540px] max-h-[85vh]"
+          style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}
         >
           {/* Header */}
-          <div
-            style={{
-              padding: "0.85rem 1.25rem",
-              borderBottom: "1px solid var(--border-subtle)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              backgroundColor: "var(--bg-surface)",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-              <SlidersHorizontal size={16} style={{ color: "var(--accent)" }} />
-              <Dialog.Title style={{ fontSize: "0.95rem", fontWeight: 600 }}>处理与整理设置</Dialog.Title>
+          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.85rem]">
+            <div className="flex items-center gap-2">
+              <SlidersHorizontal size={16} className="text-[var(--accent)]" />
+              <Dialog.Title className="text-[0.95rem] font-semibold">处理与整理设置</Dialog.Title>
             </div>
             <Dialog.CloseTrigger asChild>
-              <Button variant="ghost" size="xs" pill onClick={onClose} style={{ color: "var(--text-muted)", padding: "4px" }}>
+              <Button variant="ghost" size="xs" pill onClick={onClose} className="p-1 text-muted-foreground">
                 <X size={16} aria-hidden="true" />
               </Button>
             </Dialog.CloseTrigger>
           </div>
 
           {/* Body */}
-          <div
-            style={{
-              flex: 1,
-              overflowY: "auto",
-              padding: "1.25rem",
-              display: "flex",
-              flexDirection: "column",
-              gap: "1.25rem",
-            }}
-          >
+          <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-5">
             {/* 1. Scope Option */}
             <div>
-              <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: "var(--text-main)", marginBottom: "0.5rem" }}>
+              <label className="mb-2 block text-[0.8rem] font-semibold text-foreground">
                 应用范围
               </label>
-              <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", marginBottom: "0.6rem" }}>
+              <div className="mb-[0.6rem] flex flex-wrap gap-[0.4rem]">
                 {(
                   [
                     { id: "current", label: "当前面板" },
@@ -233,21 +205,9 @@ export function DiffSettingsModal({
               </div>
 
               {localScope === "selected" && panels.length > 0 && (
-                <div
-                  style={{
-                    padding: "0.65rem 0.85rem",
-                    borderRadius: "0.65rem",
-                    backgroundColor: "var(--bg-subtle)",
-                    border: "1px solid var(--border-subtle)",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.45rem",
-                    maxHeight: "130px",
-                    overflowY: "auto",
-                  }}
-                >
-                  <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>选择要参与处理的面板:</div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                <div className="flex max-h-[130px] flex-col gap-[0.45rem] overflow-y-auto rounded-[0.65rem] border border-[var(--border-subtle)] bg-muted px-[0.85rem] py-[0.65rem]">
+                  <div className="text-[0.72rem] text-muted-foreground">选择要参与处理的面板:</div>
+                  <div className="flex flex-wrap gap-[0.35rem]">
                     {panels.map((p) => {
                       const isChecked = localSelectedPanels.includes(p.id);
                       return (
@@ -256,21 +216,14 @@ export function DiffSettingsModal({
                           type="button"
                           aria-pressed={isChecked}
                           onClick={() => handleTogglePanelSelect(p.id)}
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "0.3rem",
-                            padding: "0.26rem 0.65rem",
-                            borderRadius: "9999px",
-                            fontSize: "0.74rem",
-                            border: "1px solid",
-                            borderColor: isChecked ? "var(--accent-border)" : "var(--border-subtle)",
-                            backgroundColor: isChecked ? "var(--accent-subtle)" : "var(--bg-card)",
-                            color: isChecked ? "var(--accent-text)" : "var(--text-muted)",
-                            cursor: "pointer",
-                          }}
+                          className={cn(
+                            "inline-flex cursor-pointer items-center gap-[0.3rem] rounded-full border px-[0.65rem] py-[0.26rem] text-[0.74rem]",
+                            isChecked
+                              ? "border-[var(--accent-border)] bg-accent text-accent-foreground"
+                              : "border-[var(--border-subtle)] bg-card text-muted-foreground"
+                          )}
                         >
-                          <Check size={11} style={{ opacity: isChecked ? 1 : 0.25 }} />
+                          <Check size={11} className={isChecked ? "opacity-100" : "opacity-25"} />
                           <span>{p.name || p.id}</span>
                         </button>
                       );
@@ -281,11 +234,11 @@ export function DiffSettingsModal({
             </div>
 
             {/* 2. Organization Settings */}
-            <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "1rem" }}>
-              <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: "var(--text-main)", marginBottom: "0.6rem" }}>
+            <div className="border-t border-[var(--border-subtle)] pt-4">
+              <label className="mb-[0.6rem] block text-[0.8rem] font-semibold text-foreground">
                 标签整理常规设置
               </label>
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
+              <div className="flex flex-col gap-[0.45rem]">
                 <SwitchRow
                   variant="inline"
                   fontSize="0.78rem"
@@ -339,15 +292,15 @@ export function DiffSettingsModal({
             </div>
 
             {/* 3. Domain Merge Scheme */}
-            <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "1rem" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", marginBottom: "0.5rem" }}>
-                <Globe size={14} style={{ color: "var(--accent)" }} />
-                <label style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--text-main)" }}>
+            <div className="border-t border-[var(--border-subtle)] pt-4">
+              <div className="mb-2 flex items-center gap-[0.4rem]">
+                <Globe size={14} className="text-[var(--accent)]" />
+                <label className="text-[0.8rem] font-semibold text-foreground">
                   同域名合并方案
                 </label>
               </div>
 
-              <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", marginBottom: "0.6rem" }}>
+              <div className="mb-[0.6rem] flex flex-wrap gap-[0.4rem]">
                 {(
                   [
                     { id: "full", label: "匹配完整域名" },
@@ -371,7 +324,7 @@ export function DiffSettingsModal({
               </div>
 
               {localMatchMode === "custom" && (
-                <div style={{ marginBottom: "0.6rem" }}>
+                <div className="mb-[0.6rem]">
                   <Input
                     type="text"
                     size="sm"
@@ -379,13 +332,13 @@ export function DiffSettingsModal({
                     placeholder="自定义正则提取规则，如 (?:https?:\/\/)?([^\/]+)"
                     value={localCustomPattern}
                     onChange={(e) => setLocalCustomPattern(e.target.value)}
-                    style={{ fontSize: "0.78rem" }}
+                    className="text-[0.78rem]"
                   />
                 </div>
               )}
 
-              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>同域名成组阈值:</span>
+              <div className="flex items-center gap-2">
+                <span className="text-[0.75rem] text-muted-foreground">同域名成组阈值:</span>
                 <Input
                   type="number"
                   size="sm"
@@ -394,30 +347,15 @@ export function DiffSettingsModal({
                   max={50}
                   value={localMinThreshold}
                   onChange={(e) => setLocalMinThreshold(Math.max(1, parseInt(e.target.value) || 2))}
-                  style={{
-                    width: "60px",
-                    padding: "0.25rem 0.4rem",
-                    fontSize: "0.75rem",
-                    textAlign: "center",
-                  }}
+                  className="w-[60px] px-[0.4rem] py-1 text-center text-[0.75rem]"
                 />
-                <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>个标签</span>
+                <span className="text-[0.75rem] text-muted-foreground">个标签</span>
               </div>
             </div>
           </div>
 
           {/* Footer */}
-          <div
-            style={{
-              padding: "0.85rem 1.25rem",
-              borderTop: "1px solid var(--border-subtle)",
-              display: "flex",
-              justifyContent: "flex-end",
-              alignItems: "center",
-              gap: "0.5rem",
-              backgroundColor: "var(--bg-surface)",
-            }}
-          >
+          <div className="flex items-center justify-end gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.85rem]">
             <Button variant="ghost" size="xs" pill onClick={onClose}>
               取消
             </Button>

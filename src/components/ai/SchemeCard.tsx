@@ -15,6 +15,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Popover } from "@/components/ui/popover";
 import { ProgressBar } from "@/components/ui/progress";
 import { Tooltip } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
 import { toast } from "@/store/useFeedbackStore";
@@ -341,54 +342,17 @@ export const SchemeCard = React.memo(function SchemeCard({
   };
 
   return (
-    <div
-      style={{
-        marginTop: "0.75rem",
-        marginBottom: "0.75rem",
-        borderRadius: "var(--radius-card, 8px)",
-        border: "1px solid var(--border-card)",
-        backgroundColor: "var(--bg-surface)",
-        overflow: "hidden",
-        boxShadow: "var(--shadow-sm)",
-        transition: "border-color 0.15s, box-shadow 0.15s",
-      }}
-    >
+    <div className="my-3 overflow-hidden rounded-[var(--radius-card,8px)] border border-border bg-[var(--bg-surface)] shadow-[var(--shadow-sm)] transition-[border-color,box-shadow] duration-150">
       {/* Unified Header: Metrics + Coverage Bar + Issues Popover + Action Buttons */}
-      <div
-        className="sr-scheme-header"
-        style={{
-          padding: "0.7rem 1rem",
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: "0.65rem",
-          borderBottom: "1px solid var(--border-subtle)",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: "0.6rem",
-            minWidth: 0,
-            flex: 1,
-          }}
-        >
-          <span style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--text-main)" }}>
+      <div className="sr-scheme-header flex flex-wrap items-center justify-between gap-[0.65rem] border-b border-[var(--border-subtle)] px-4 py-[0.7rem]">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-[0.6rem]">
+          <span className="text-[0.8rem] font-bold text-foreground">
             {scheme.categories.length} 个分类
           </span>
 
           {clusterReport && quality?.localEvaluable !== false && (
             <div
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "0.45rem",
-                fontSize: "0.74rem",
-                color: "var(--text-muted)",
-              }}
+              className="inline-flex items-center gap-[0.45rem] text-[0.74rem] text-muted-foreground"
               title={`已覆盖 ${coverage.coveredTabs} 项，未覆盖 ${Math.max(0, coverage.totalNonExemptTabs - coverage.coveredTabs)} 项`}
             >
               <ProgressBar
@@ -398,13 +362,13 @@ export const SchemeCard = React.memo(function SchemeCard({
                 style={{ width: "54px", flexShrink: 0 }}
               />
               <span>
-                覆盖 <strong style={{ color: "var(--text-main)" }}>{coverage.coveragePct}%</strong> ({coverage.coveredTabs}/{coverage.totalNonExemptTabs})
+                覆盖 <strong className="text-foreground">{coverage.coveragePct}%</strong> ({coverage.coveredTabs}/{coverage.totalNonExemptTabs})
               </span>
             </div>
           )}
 
           {quality?.localEvaluable === false && (
-            <span style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>
+            <span className="text-[0.74rem] text-muted-foreground">
               按规则匹配 · 应用时计算覆盖
             </span>
           )}
@@ -422,39 +386,21 @@ export const SchemeCard = React.memo(function SchemeCard({
                   variant="outline"
                   size="xs"
                   pill
-                  style={{
-                    gap: "0.28rem",
-                    padding: "0.16rem 0.55rem",
-                    minHeight: "auto",
-                    borderColor: hasErrors
-                      ? "var(--danger-border)"
-                      : "var(--warning-border)",
-                    backgroundColor: hasErrors
-                      ? "var(--danger-subtle)"
-                      : "var(--warning-subtle)",
-                    color: hasErrors
-                      ? "var(--danger)"
-                      : "var(--accent-secondary, var(--warning))",
-                    fontSize: "0.7rem",
-                    fontWeight: 600,
-                  }}
+                  className={cn(
+                    "min-h-0 gap-[0.28rem] px-[0.55rem] py-[0.16rem] text-[0.7rem] font-semibold",
+                    hasErrors
+                      ? "border-[var(--danger-border)] bg-[var(--danger-subtle)] text-[var(--danger)]"
+                      : "border-[var(--warning-border)] bg-[var(--warning-subtle)] text-[var(--accent-secondary,var(--warning))]"
+                  )}
                 >
                   <AlertTriangle size={11} />
                   <span>{hasErrors ? `${errorCount} 项错误` : `${displayIssues.length} 项提示`}</span>
                 </Button>
               </Popover.Trigger>
               <Popover.Positioner style={{ zIndex: 1300 }}>
-                <Popover.Content
-                  style={{
-                    width: "min(360px, 88vw)",
-                    padding: "0.75rem 0.85rem",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.45rem",
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                    <span style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--text-main)" }}>
+                <Popover.Content className="flex w-[min(360px,88vw)] flex-col gap-[0.45rem] px-[0.85rem] py-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[0.76rem] font-bold text-foreground">
                       方案诊断详情 ({displayIssues.length})
                     </span>
                     <Button
@@ -462,39 +408,33 @@ export const SchemeCard = React.memo(function SchemeCard({
                       size="xs"
                       onClick={() => setIssuesExpanded(false)}
                       aria-label="关闭方案诊断详情"
-                      style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)" }}
+                      className="min-h-0 p-0.5 text-muted-foreground"
                     >
                       <X size={13} aria-hidden="true" />
                     </Button>
                   </div>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem", maxHeight: "220px", overflowY: "auto" }}>
+                  <div className="flex max-h-[220px] flex-col gap-[0.35rem] overflow-y-auto">
                     {displayIssues.map((issue, idx) => {
-                      const color =
+                      const toneClass =
                         issue.severity === "error"
-                          ? "var(--danger)"
+                          ? "text-[var(--danger)]"
                           : issue.severity === "warning"
-                            ? "var(--accent-secondary, var(--warning))"
-                            : "var(--text-muted)";
+                            ? "text-[var(--accent-secondary,var(--warning))]"
+                            : "text-muted-foreground";
                       return (
                         <div
                           key={`${issue.code}_${idx}`}
-                          style={{
-                            display: "flex",
-                            alignItems: "flex-start",
-                            gap: "0.35rem",
-                            fontSize: "0.73rem",
-                            color,
-                            padding: "0.32rem 0.45rem",
-                            borderRadius: "0.45rem",
-                            backgroundColor: "var(--bg-subtle)",
-                          }}
+                          className={cn(
+                            "flex items-start gap-[0.35rem] rounded-[0.45rem] bg-muted px-[0.45rem] py-[0.32rem] text-[0.73rem]",
+                            toneClass
+                          )}
                         >
                           {issue.severity === "info" ? (
-                            <Info size={12} style={{ flexShrink: 0, marginTop: 2 }} />
+                            <Info size={12} className="mt-0.5 shrink-0" />
                           ) : (
-                            <AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 2 }} />
+                            <AlertTriangle size={12} className="mt-0.5 shrink-0" />
                           )}
-                          <span style={{ lineHeight: 1.45, flex: 1 }}>{issue.message}</span>
+                          <span className="flex-1 leading-[1.45]">{issue.message}</span>
                           {issue.code === "mixed_topic_category" && onBatchSplitLargeClusters && (
                             <Button
                               variant="subtle"
@@ -504,7 +444,7 @@ export const SchemeCard = React.memo(function SchemeCard({
                                 setIssuesExpanded(false);
                                 onBatchSplitLargeClusters(scheme);
                               }}
-                              style={{ fontSize: "0.68rem", minHeight: "auto", padding: "0.14rem 0.45rem", flexShrink: 0 }}
+                              className="min-h-0 shrink-0 px-[0.45rem] py-[0.14rem] text-[0.68rem]"
                             >
                               {isBatchSplitting ? "拆分中..." : "按骨架拆簇重分"}
                             </Button>
@@ -519,7 +459,7 @@ export const SchemeCard = React.memo(function SchemeCard({
           )}
         </div>
 
-        <div className="sr-scheme-actions" style={{ display: "flex", alignItems: "center", gap: "0.38rem", flexShrink: 0 }}>
+        <div className="sr-scheme-actions flex shrink-0 items-center gap-[0.38rem]">
           {onBatchSplitLargeClusters &&
             clusterReport?.clusters.some(
               (c) =>
@@ -535,7 +475,7 @@ export const SchemeCard = React.memo(function SchemeCard({
                 disabled={Boolean(isBatchSplitting || splittingClusterId)}
                 onClick={() => onBatchSplitLargeClusters(scheme)}
                 title="自动展开长尾并 AI 细分超大微簇"
-                style={{ fontSize: "0.72rem" }}
+                className="text-[0.72rem]"
               >
                 {isBatchSplitting ? <Loader2 size={12} className="animate-spin" /> : <Scissors size={12} />}
                 <span>{isBatchSplitting ? "细分中…" : "细化大簇"}</span>
@@ -549,7 +489,7 @@ export const SchemeCard = React.memo(function SchemeCard({
               pill
               onClick={() => onOpenBlueprint(scheme)}
               title="打开拖拽式蓝图画布微调微簇分配"
-              style={{ fontSize: "0.72rem" }}
+              className="text-[0.72rem]"
             >
               <LayoutGrid size={12} />
               <span>蓝图画布</span>
@@ -562,7 +502,7 @@ export const SchemeCard = React.memo(function SchemeCard({
             pill
             onClick={() => onTweak(scheme)}
             title="以此方案为基础在聊天中调整"
-            style={{ fontSize: "0.72rem" }}
+            className="text-[0.72rem]"
           >
             <MessageSquare size={12} />
             <span>AI 微调</span>
@@ -575,12 +515,7 @@ export const SchemeCard = React.memo(function SchemeCard({
             onClick={() => onApply(scheme)}
             disabled={isApplying || hasErrors}
             title={hasErrors ? "方案存在结构错误，请先修正再预览" : "生成差分预览（确认后才会修改快照）"}
-            style={{
-              backgroundColor: "var(--accent-solid)",
-              color: "var(--accent-fg, #fff)",
-              fontWeight: 600,
-              fontSize: "0.72rem",
-            }}
+            className="bg-primary text-[0.72rem] font-semibold text-primary-foreground"
           >
             {isApplying ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
             <span>{isApplying ? "生成预览中…" : "预览方案变更"}</span>
@@ -590,7 +525,7 @@ export const SchemeCard = React.memo(function SchemeCard({
       </div>
 
       {/* Body: Optional distinct strategy + Interactive Categories Grid */}
-      <div style={{ padding: "0.75rem 1rem" }}>
+      <div className="px-4 py-3">
         {(() => {
           const cleanStrategy = (scheme.strategy || "").trim();
           const hasDistinctStrategy =
@@ -598,20 +533,14 @@ export const SchemeCard = React.memo(function SchemeCard({
             !scheme.name.toLowerCase().includes(cleanStrategy.toLowerCase());
           if (!hasDistinctStrategy) return null;
           return (
-            <p style={{ fontSize: "0.76rem", color: "var(--text-muted)", lineHeight: 1.4, margin: "0 0 0.55rem" }}>
+            <p className="mb-[0.55rem] mt-0 text-[0.76rem] leading-[1.4] text-muted-foreground">
               {cleanStrategy}
             </p>
           );
         })()}
 
         {/* Categories Grid */}
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(225px, 1fr))",
-            gap: "0.5rem",
-          }}
-        >
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(225px,1fr))] gap-2">
           {scheme.categories.map((cat, idx) => {
             const catClusterIds = (cat.clusterIds || []).filter((cid) => !excludedSet.has(cid));
             const tabCount = coverage.categoryTabCounts[cat.name];
@@ -619,68 +548,32 @@ export const SchemeCard = React.memo(function SchemeCard({
             return (
               <div
                 key={idx}
+                className="flex flex-col gap-[0.35rem] rounded-[0.6rem] border border-[var(--border-subtle)] bg-card px-[0.7rem] py-[0.55rem]"
                 style={{
-                  padding: "0.55rem 0.7rem",
-                  borderRadius: "0.6rem",
-                  backgroundColor: "var(--bg-card)",
-                  border: "1px solid var(--border-subtle)",
                   borderLeft: `3px solid ${cat.color || "#38bdf8"}`,
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "0.35rem",
                 }}
               >
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.35rem" }}>
-                  <span
-                    style={{
-                      fontSize: "0.78rem",
-                      fontWeight: 600,
-                      color: "var(--text-main)",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "0.35rem",
-                      minWidth: 0,
-                    }}
-                  >
+                <div className="flex items-center justify-between gap-[0.35rem]">
+                  <span className="flex min-w-0 items-center gap-[0.35rem] text-[0.78rem] font-semibold text-foreground">
                     <span
+                      className="h-[7px] w-[7px] shrink-0 rounded-full"
                       style={{
-                        width: "7px",
-                        height: "7px",
-                        borderRadius: "50%",
                         backgroundColor: cat.color || "#38bdf8",
-                        flexShrink: 0,
                       }}
                     />
-                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    <span className="overflow-hidden text-ellipsis whitespace-nowrap">
                       {cat.name}
                     </span>
                   </span>
 
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.25rem", flexShrink: 0 }}>
+                  <div className="flex shrink-0 items-center gap-1">
                     {typeof tabCount === "number" && (
-                      <span
-                        style={{
-                          fontSize: "0.64rem",
-                          padding: "1px 5px",
-                          borderRadius: "9999px",
-                          backgroundColor: "var(--bg-subtle)",
-                          color: "var(--text-muted)",
-                          fontWeight: 600,
-                        }}
-                      >
+                      <span className="rounded-full bg-muted px-[5px] py-px text-[0.64rem] font-semibold text-muted-foreground">
                         {tabCount}
                       </span>
                     )}
                     {cat.createGroup && (
-                      <span
-                        style={{
-                          fontSize: "0.62rem",
-                          padding: "1px 4px",
-                          borderRadius: "3px",
-                          backgroundColor: "var(--accent-subtle)",
-                          color: "var(--accent-text)",
-                        }}
-                      >
+                      <span className="rounded-[3px] bg-accent px-1 py-px text-[0.62rem] text-accent-foreground">
                         折叠组
                       </span>
                     )}
@@ -689,7 +582,7 @@ export const SchemeCard = React.memo(function SchemeCard({
 
                 {/* Option B Micro-Cluster Chips */}
                 {catClusterIds.length > 0 && clusterById.size > 0 ? (
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.25rem" }}>
+                  <div className="flex flex-wrap gap-1">
                     {catClusterIds.map((cid) => {
                       const clu = clusterById.get(cid);
                       if (!clu) return null;
@@ -700,42 +593,21 @@ export const SchemeCard = React.memo(function SchemeCard({
                           aria-pressed={isSelected}
                           onPointerDown={() => handleClusterChipPointerDown(cid)}
                           onClick={(e) => handleClusterChipClick(e, cid, idx)}
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "0.25rem",
-                            fontSize: "var(--font-caption)",
-                            padding: "2px 6px",
-                            borderRadius: "9999px",
-                            backgroundColor: isSelected ? "var(--accent-subtle)" : "var(--bg-subtle)",
-                            color: isSelected ? "var(--accent-text)" : "var(--text-main)",
-                            border: "1px solid",
-                            borderColor: isSelected ? "var(--accent-border)" : "transparent",
-                            cursor: onChangeScheme ? "pointer" : "default",
-                            maxWidth: "100%",
-                            transition: "all 0.12s ease",
-                          }}
+                          className={cn(
+                            "inline-flex max-w-full items-center gap-1 rounded-full border px-1.5 py-0.5 text-[length:var(--font-caption)] transition-all duration-[120ms] ease-in-out",
+                            isSelected
+                              ? "border-[var(--accent-border)] bg-accent text-accent-foreground"
+                              : "border-transparent bg-muted text-foreground",
+                            onChangeScheme ? "cursor-pointer" : "cursor-default"
+                          )}
                         >
-                          <span
-                            style={{
-                              color: "var(--text-muted)",
-                              fontFamily: "monospace",
-                              fontSize: "0.6rem",
-                            }}
-                          >
+                          <span className="font-mono text-[0.6rem] text-muted-foreground">
                             {cid}
                           </span>
-                          <span
-                            style={{
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                              maxWidth: "130px",
-                            }}
-                          >
+                          <span className="max-w-[130px] overflow-hidden text-ellipsis whitespace-nowrap">
                             {clu.labelHint}
                           </span>
-                          <span style={{ color: "var(--text-muted)", fontSize: "0.6rem" }}>
+                          <span className="text-[0.6rem] text-muted-foreground">
                             ({clu.tabCount})
                           </span>
                         </button>
@@ -756,23 +628,17 @@ export const SchemeCard = React.memo(function SchemeCard({
                 ) : (
                   cat.matchDomains &&
                   cat.matchDomains.length > 0 && (
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.2rem" }}>
+                    <div className="flex flex-wrap gap-[0.2rem]">
                       {cat.matchDomains.slice(0, 3).map((dom, dIdx) => (
                         <span
                           key={dIdx}
-                          style={{
-                            fontSize: "0.63rem",
-                            padding: "1px 4px",
-                            borderRadius: "3px",
-                            backgroundColor: "var(--bg-subtle)",
-                            color: "var(--text-muted)",
-                          }}
+                          className="rounded-[3px] bg-muted px-1 py-px text-[0.63rem] text-muted-foreground"
                         >
                           {dom}
                         </span>
                       ))}
                       {cat.matchDomains.length > 3 && (
-                        <span style={{ fontSize: "0.62rem", color: "var(--text-muted)" }}>
+                        <span className="text-[0.62rem] text-muted-foreground">
                           +{cat.matchDomains.length - 3}
                         </span>
                       )}
@@ -786,19 +652,10 @@ export const SchemeCard = React.memo(function SchemeCard({
 
         {/* Unassigned & Excluded Strips */}
         {((localEvaluable && unassignedClusters.length > 0) || excludedClusters.length > 0) && (
-          <div
-            style={{
-              marginTop: "0.6rem",
-              paddingTop: "0.5rem",
-              borderTop: "1px dashed var(--border-subtle)",
-              display: "flex",
-              flexDirection: "column",
-              gap: "0.35rem",
-            }}
-          >
+          <div className="mt-[0.6rem] flex flex-col gap-[0.35rem] border-t border-dashed border-[var(--border-subtle)] pt-2">
             {localEvaluable && unassignedClusters.length > 0 && (
-              <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.25rem" }}>
-                <span style={{ fontSize: "var(--font-caption)", color: "var(--warning)", fontWeight: 600 }}>
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="text-[length:var(--font-caption)] font-semibold text-[var(--warning)]">
                   待分配微簇 ({unassignedClusters.length})：
                 </span>
                 {unassignedClusters.map((clu) => (
@@ -807,15 +664,10 @@ export const SchemeCard = React.memo(function SchemeCard({
                     type="button"
                     onPointerDown={() => handleClusterChipPointerDown(clu.id)}
                     onClick={(e) => handleClusterChipClick(e, clu.id, null)}
-                    style={{
-                      fontSize: "0.64rem",
-                      padding: "1px 6px",
-                      borderRadius: "9999px",
-                      border: "1px dashed var(--border-card)",
-                      backgroundColor: "transparent",
-                      color: "var(--text-muted)",
-                      cursor: onChangeScheme ? "pointer" : "default",
-                    }}
+                    className={cn(
+                      "rounded-full border border-dashed border-border bg-transparent px-1.5 py-px text-[0.64rem] text-muted-foreground",
+                      onChangeScheme ? "cursor-pointer" : "cursor-default"
+                    )}
                   >
                     {clu.id} · {clu.labelHint} ({clu.tabCount})
                   </button>
@@ -824,8 +676,8 @@ export const SchemeCard = React.memo(function SchemeCard({
             )}
 
             {excludedClusters.length > 0 && (
-              <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.25rem" }}>
-                <span style={{ fontSize: "var(--font-caption)", color: "var(--text-muted)" }}>
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="text-[length:var(--font-caption)] text-muted-foreground">
                   已跳过 ({excludedClusters.length})：
                 </span>
                 {excludedClusters.map((clu) => (
@@ -834,16 +686,10 @@ export const SchemeCard = React.memo(function SchemeCard({
                     type="button"
                     onClick={() => handleRestoreCluster(clu.id)}
                     title="点击恢复纳入方案"
-                    style={{
-                      fontSize: "0.64rem",
-                      padding: "1px 6px",
-                      borderRadius: "9999px",
-                      border: "1px solid var(--border-subtle)",
-                      backgroundColor: "var(--bg-subtle)",
-                      color: "var(--text-muted)",
-                      textDecoration: "line-through",
-                      cursor: onChangeScheme ? "pointer" : "default",
-                    }}
+                    className={cn(
+                      "rounded-full border border-[var(--border-subtle)] bg-muted px-1.5 py-px text-[0.64rem] text-muted-foreground line-through",
+                      onChangeScheme ? "cursor-pointer" : "cursor-default"
+                    )}
                   >
                     {clu.id} · {clu.labelHint}
                   </button>
@@ -855,25 +701,14 @@ export const SchemeCard = React.memo(function SchemeCard({
 
         {/* Concise Pros / Cons Strip */}
         {((scheme.pros && scheme.pros.length > 0) || (scheme.cons && scheme.cons.length > 0)) && (
-          <div
-            style={{
-              marginTop: "0.65rem",
-              paddingTop: "0.55rem",
-              borderTop: "1px solid var(--border-subtle)",
-              display: "flex",
-              flexWrap: "wrap",
-              gap: "0.4rem 1rem",
-              fontSize: "var(--font-caption)",
-              color: "var(--text-muted)",
-            }}
-          >
+          <div className="mt-[0.65rem] flex flex-wrap gap-x-4 gap-y-[0.4rem] border-t border-[var(--border-subtle)] pt-[0.55rem] text-[length:var(--font-caption)] text-muted-foreground">
             {scheme.pros?.slice(0, 2).map((p, i) => (
-              <span key={`p_${i}`} style={{ color: "var(--success)" }}>
+              <span key={`p_${i}`} className="text-[var(--success)]">
                 + {p}
               </span>
             ))}
             {scheme.cons?.slice(0, 1).map((c, i) => (
-              <span key={`c_${i}`} style={{ color: "var(--text-muted)" }}>
+              <span key={`c_${i}`} className="text-muted-foreground">
                 − {c}
               </span>
             ))}
@@ -881,7 +716,7 @@ export const SchemeCard = React.memo(function SchemeCard({
         )}
       </div>
 
-      {/* Floating Cluster Popover Card (Ark UI Popover) */}
+      {/* Floating Cluster Popover Card (Radix Popover) */}
       {activeCluster && activeClusterInfo && onChangeScheme && (
         <Popover.Root
           open={true}
@@ -901,44 +736,15 @@ export const SchemeCard = React.memo(function SchemeCard({
           }}
         >
           <Popover.Positioner>
-            <Popover.Content
-              style={{
-                width: "min(372px, calc(100vw - 24px))",
-                maxHeight: "min(460px, 82vh)",
-                overflowY: "auto",
-                padding: "0.8rem 0.9rem",
-                display: "flex",
-                flexDirection: "column",
-                gap: "0.6rem",
-              }}
-            >
+            <Popover.Content className="flex max-h-[min(460px,82vh)] w-[min(372px,calc(100vw-24px))] flex-col gap-[0.6rem] overflow-y-auto px-[0.9rem] py-[0.8rem]">
               {/* Header */}
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", minWidth: 0, flex: 1 }}>
-                  <Layers size={13} style={{ color: "var(--accent)", flexShrink: 0 }} />
-                  <span
-                    style={{
-                      fontSize: "0.78rem",
-                      fontWeight: 700,
-                      color: "var(--text-main)",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-1 items-center gap-[0.4rem]">
+                  <Layers size={13} className="shrink-0 text-[var(--accent)]" />
+                  <span className="overflow-hidden text-ellipsis whitespace-nowrap text-[0.78rem] font-bold text-foreground">
                     [{activeCluster.id}] {activeCluster.labelHint}
                   </span>
-                  <span
-                    style={{
-                      fontSize: "0.66rem",
-                      fontWeight: 600,
-                      padding: "0.1rem 0.42rem",
-                      borderRadius: "9999px",
-                      backgroundColor: "var(--bg-subtle)",
-                      color: "var(--text-muted)",
-                      flexShrink: 0,
-                    }}
-                  >
+                  <span className="shrink-0 rounded-full bg-muted px-[0.42rem] py-[0.1rem] text-[0.66rem] font-semibold text-muted-foreground">
                     {activeCluster.tabCount} 标签
                   </span>
                 </div>
@@ -948,7 +754,7 @@ export const SchemeCard = React.memo(function SchemeCard({
                     size="xs"
                     onClick={() => setActiveClusterInfo(null)}
                     aria-label="关闭微簇详情"
-                    style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)", flexShrink: 0 }}
+                    className="min-h-0 shrink-0 p-0.5 text-muted-foreground"
                   >
                     <X size={13} aria-hidden="true" />
                   </Button>
@@ -957,24 +763,17 @@ export const SchemeCard = React.memo(function SchemeCard({
 
               {/* Domain Pills */}
               {activeCluster.domains.length > 0 && (
-                <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.3rem" }}>
+                <div className="flex flex-wrap items-center gap-[0.3rem]">
                   {activeCluster.domains.slice(0, 3).map((dom) => (
                     <span
                       key={dom}
-                      style={{
-                        fontSize: "0.68rem",
-                        padding: "0.12rem 0.45rem",
-                        borderRadius: "0.38rem",
-                        backgroundColor: "var(--accent-subtle)",
-                        color: "var(--accent-text)",
-                        border: "1px solid var(--accent-border)",
-                      }}
+                      className="rounded-[0.38rem] border border-[var(--accent-border)] bg-accent px-[0.45rem] py-[0.12rem] text-[0.68rem] text-accent-foreground"
                     >
                       {dom}
                     </span>
                   ))}
                   {activeCluster.domains.length > 3 && (
-                    <span style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
+                    <span className="text-[0.68rem] text-muted-foreground">
                       +{activeCluster.domains.length - 3}
                     </span>
                   )}
@@ -996,51 +795,15 @@ export const SchemeCard = React.memo(function SchemeCard({
                       }));
                 if (previewItems.length === 0) return null;
                 return (
-                  <div
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "0.28rem",
-                      padding: "0.45rem 0.6rem",
-                      borderRadius: "0.5rem",
-                      backgroundColor: "var(--bg-subtle)",
-                      border: "1px solid var(--border-subtle)",
-                      maxHeight: "112px",
-                      overflowY: "auto",
-                      flexShrink: 0,
-                    }}
-                  >
+                  <div className="flex max-h-[112px] shrink-0 flex-col gap-[0.28rem] overflow-y-auto rounded-lg border border-[var(--border-subtle)] bg-muted px-[0.6rem] py-[0.45rem]">
                     {previewItems.map((item) => (
                       <div
                         key={item.key}
                         title={item.title}
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "0.38rem",
-                          fontSize: "0.72rem",
-                          color: "var(--text-muted)",
-                          minWidth: 0,
-                          flexShrink: 0,
-                        }}
+                        className="flex min-w-0 shrink-0 items-center gap-[0.38rem] text-[0.72rem] text-muted-foreground"
                       >
-                        <span
-                          style={{
-                            width: "4px",
-                            height: "4px",
-                            borderRadius: "50%",
-                            backgroundColor: "var(--border-card)",
-                            flexShrink: 0,
-                          }}
-                        />
-                        <span
-                          style={{
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                            flex: 1,
-                          }}
-                        >
+                        <span className="h-1 w-1 shrink-0 rounded-full bg-border" />
+                        <span className="flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
                           {item.title}
                         </span>
                       </div>
@@ -1050,7 +813,7 @@ export const SchemeCard = React.memo(function SchemeCard({
               })()}
 
               {/* Unified Action Bar */}
-              <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.38rem" }}>
+              <div className="flex flex-wrap items-center gap-[0.38rem]">
                 {onSplitCluster && (activeCluster.tabCount >= 2 || activeCluster.members?.length > 0) && (
                   <Button
                     size="xs"
@@ -1058,7 +821,7 @@ export const SchemeCard = React.memo(function SchemeCard({
                     pill
                     disabled={splittingClusterId === activeCluster.id}
                     onClick={() => onSplitCluster(scheme, activeCluster)}
-                    style={{ fontSize: "0.7rem" }}
+                    className="text-[0.7rem]"
                   >
                     {splittingClusterId === activeCluster.id ? (
                       <Loader2 size={11} className="animate-spin" />
@@ -1085,7 +848,7 @@ export const SchemeCard = React.memo(function SchemeCard({
                     setActiveClusterInfo(null);
                     useConfigStore.getState().setActivePage("rules");
                   }}
-                  style={{ fontSize: "0.7rem" }}
+                  className="text-[0.7rem]"
                   title="将此微簇沉淀为固定规则"
                 >
                   <BookmarkPlus size={11} />
@@ -1099,7 +862,7 @@ export const SchemeCard = React.memo(function SchemeCard({
                     setAllTabsClusterId(activeCluster.id);
                     setActiveClusterInfo(null);
                   }}
-                  style={{ fontSize: "0.7rem" }}
+                  className="text-[0.7rem]"
                 >
                   查看全部 ({activeCluster.tabCount})
                 </Button>
@@ -1118,26 +881,9 @@ export const SchemeCard = React.memo(function SchemeCard({
                     ? otherTargets.slice(0, COLLAPSE_LIMIT)
                     : otherTargets;
                 return (
-                  <div
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "0.35rem",
-                      paddingTop: "0.5rem",
-                      borderTop: "1px solid var(--border-subtle)",
-                    }}
-                  >
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                      <span
-                        style={{
-                          fontSize: "0.69rem",
-                          fontWeight: 600,
-                          color: "var(--text-muted)",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "0.25rem",
-                        }}
-                      >
+                  <div className="flex flex-col gap-[0.35rem] border-t border-[var(--border-subtle)] pt-2">
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1 text-[0.69rem] font-semibold text-muted-foreground">
                         <ArrowRightLeft size={11} />
                         <span>移至其他分类</span>
                       </span>
@@ -1147,7 +893,7 @@ export const SchemeCard = React.memo(function SchemeCard({
                           size="xs"
                           onClick={() => setMoveTargetsExpanded((prev) => !prev)}
                           aria-expanded={moveTargetsExpanded}
-                          style={{ padding: "0 2px", minHeight: "auto", color: "var(--accent-text)", fontSize: "0.68rem", fontWeight: 600 }}
+                          className="min-h-0 px-0.5 py-0 text-[0.68rem] font-semibold text-accent-foreground"
                         >
                           {moveTargetsExpanded
                             ? "收起"
@@ -1155,7 +901,7 @@ export const SchemeCard = React.memo(function SchemeCard({
                         </Button>
                       )}
                     </div>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.32rem" }}>
+                    <div className="flex flex-wrap gap-[0.32rem]">
                       {visibleTargets.map(({ targetCat, tIdx }) => (
                         <Button
                           key={tIdx}
@@ -1163,7 +909,7 @@ export const SchemeCard = React.memo(function SchemeCard({
                           size="xs"
                           pill
                           onClick={() => handleMoveCluster(activeCluster.id, tIdx)}
-                          style={{ fontSize: "0.69rem", padding: "0.18rem 0.55rem" }}
+                          className="px-[0.55rem] py-[0.18rem] text-[0.69rem]"
                         >
                           {targetCat.name}
                         </Button>
@@ -1174,11 +920,7 @@ export const SchemeCard = React.memo(function SchemeCard({
                           size="xs"
                           pill
                           onClick={() => setMoveTargetsExpanded(true)}
-                          style={{
-                            fontSize: "0.68rem",
-                            color: "var(--text-muted)",
-                            padding: "0.18rem 0.45rem",
-                          }}
+                          className="px-[0.45rem] py-[0.18rem] text-[0.68rem] text-muted-foreground"
                         >
                           +{otherTargets.length - COLLAPSE_LIMIT}
                         </Button>
@@ -1189,21 +931,14 @@ export const SchemeCard = React.memo(function SchemeCard({
               })()}
 
               {/* Footer: Exclude / Restore */}
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "flex-end",
-                  paddingTop: "0.4rem",
-                  borderTop: "1px solid var(--border-subtle)",
-                }}
-              >
+              <div className="flex justify-end border-t border-[var(--border-subtle)] pt-[0.4rem]">
                 {!excludedSet.has(activeCluster.id) ? (
                   <Button
                     variant="ghost"
                     size="xs"
                     pill
                     onClick={() => handleExcludeCluster(activeCluster.id)}
-                    style={{ fontSize: "0.69rem", color: "var(--danger)", padding: "0.14rem 0.5rem" }}
+                    className="px-2 py-[0.14rem] text-[0.69rem] text-[var(--danger)]"
                   >
                     <X size={11} aria-hidden="true" />
                     <span>暂不整理此微簇</span>
@@ -1214,7 +949,7 @@ export const SchemeCard = React.memo(function SchemeCard({
                     size="xs"
                     pill
                     onClick={() => handleRestoreCluster(activeCluster.id)}
-                    style={{ fontSize: "0.69rem", padding: "0.14rem 0.5rem" }}
+                    className="px-2 py-[0.14rem] text-[0.69rem]"
                   >
                     <RotateCcw size={11} />
                     <span>恢复纳入整理</span>
@@ -1271,18 +1006,8 @@ export const SchemeCard = React.memo(function SchemeCard({
         };
         if (followUpChips.length === 0 && !isLoadingMoreChips) return null;
         return (
-          <div
-            style={{
-              padding: "0.55rem 0.95rem 0.7rem",
-              borderTop: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-surface)",
-              display: "flex",
-              alignItems: "center",
-              flexWrap: "wrap",
-              gap: "0.4rem",
-            }}
-          >
-            <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", fontWeight: 600 }}>
+          <div className="flex flex-wrap items-center gap-[0.4rem] border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.95rem] pb-[0.7rem] pt-[0.55rem]">
+            <span className="text-[0.7rem] font-semibold text-muted-foreground">
               快捷微调：
             </span>
             {followUpChips.map((chip) => (
@@ -1293,7 +1018,7 @@ export const SchemeCard = React.memo(function SchemeCard({
                 pill
                 title={`${chip.prompt}（点击直接发送，Shift+点击填入输入框）`}
                 onClick={(e) => onQuickRefine(scheme, chip.prompt, e.shiftKey)}
-                style={{ fontSize: "0.7rem", padding: "0.2rem 0.55rem", minHeight: "auto" }}
+                className="min-h-0 px-[0.55rem] py-[0.2rem] text-[0.7rem]"
               >
                 {chip.label}
               </Button>
@@ -1302,17 +1027,12 @@ export const SchemeCard = React.memo(function SchemeCard({
               type="button"
               disabled={isLoadingMoreChips}
               onClick={() => void handleFetchMoreChips()}
-              style={{
-                border: "none",
-                background: "transparent",
-                padding: "0.18rem 0.35rem",
-                fontSize: "0.7rem",
-                color: isLoadingMoreChips ? "var(--text-muted)" : "var(--accent-text)",
-                cursor: isLoadingMoreChips ? "default" : "pointer",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "0.25rem",
-              }}
+              className={cn(
+                "inline-flex items-center gap-1 border-0 bg-transparent px-[0.35rem] py-[0.18rem] text-[0.7rem]",
+                isLoadingMoreChips
+                  ? "cursor-default text-muted-foreground"
+                  : "cursor-pointer text-accent-foreground"
+              )}
             >
               {isLoadingMoreChips && <Loader2 size={11} className="animate-spin" />}
               <span>{isLoadingMoreChips ? "获取中…" : "获取更多"}</span>
@@ -1338,19 +1058,9 @@ export const SchemeCard = React.memo(function SchemeCard({
                 boxShadow: "0 20px 44px rgba(0, 0, 0, 0.45)",
               }}
             >
-              <header
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "0.65rem",
-                  padding: "0.9rem 1.25rem",
-                  background: "var(--bg-surface)",
-                  borderBottom: "1px solid var(--border-subtle)",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", minWidth: 0 }}>
-                  <Dialog.Title style={{ fontSize: "0.95rem", fontWeight: 700, color: "var(--text-main)", margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              <header className="flex items-center justify-between gap-[0.65rem] border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.9rem]">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Dialog.Title className="m-0 overflow-hidden text-ellipsis whitespace-nowrap text-[0.95rem] font-bold text-foreground">
                     {modalCluster.labelHint}
                   </Dialog.Title>
                   <Badge variant="subtle" size="sm">
@@ -1360,21 +1070,13 @@ export const SchemeCard = React.memo(function SchemeCard({
                   </Badge>
                 </div>
                 <Dialog.CloseTrigger asChild>
-                  <Button variant="ghost" size="xs" title="关闭" style={{ width: 28, height: 28, padding: 0 }}>
+                  <Button variant="ghost" size="xs" title="关闭" className="h-7 w-7 p-0">
                     <X size={16} aria-hidden="true" />
                   </Button>
                 </Dialog.CloseTrigger>
               </header>
 
-              <div
-                style={{
-                  padding: "1rem 1.25rem",
-                  overflowY: "auto",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "0.5rem",
-                }}
-              >
+              <div className="flex flex-col gap-2 overflow-y-auto px-5 py-4">
                 {modalCluster.members && <details><summary>原始本地结构 · {modalCluster.members.length} 个微簇</summary>
                   <ul>{modalCluster.members.map(c => <li key={c.id}>{c.labelHint} · {c.tabCount} 页 · {c.sourcePanelNames.join(" / ")}</li>)}</ul>
                 </details>}
@@ -1382,7 +1084,7 @@ export const SchemeCard = React.memo(function SchemeCard({
                   const matchedTabs = selectTabsByIds(flatTabById, modalCluster.tabIds);
                   if (matchedTabs.length === 0) {
                     return (
-                      <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", textAlign: "center", padding: "1.5rem 0" }}>
+                      <div className="py-6 text-center text-[0.8rem] text-muted-foreground">
                         未找到对应标签页详情
                       </div>
                     );
@@ -1393,42 +1095,24 @@ export const SchemeCard = React.memo(function SchemeCard({
                     return (
                       <div
                         key={`${tab.id}_${idx}`}
-                        style={{
-                          padding: "0.65rem 0.85rem",
-                          borderRadius: "0.65rem",
-                          border: `1px solid ${isExcluded ? "var(--border-card)" : "var(--border-subtle)"}`,
-                          backgroundColor: "var(--bg-surface)",
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: "0.2rem",
-                          opacity: isExcluded ? 0.6 : 1,
-                          transition: "opacity 0.12s ease",
-                        }}
+                        className={cn(
+                          "flex flex-col gap-[0.2rem] rounded-[0.65rem] border bg-[var(--bg-surface)] px-[0.85rem] py-[0.65rem] transition-opacity duration-[120ms] ease-in-out",
+                          isExcluded ? "border-border opacity-60" : "border-[var(--border-subtle)] opacity-100"
+                        )}
                       >
                         <div
-                          style={{
-                            fontSize: "0.8rem",
-                            fontWeight: 600,
-                            color: "var(--text-main)",
-                            wordBreak: "break-word",
-                            textDecoration: isExcluded ? "line-through" : "none",
-                          }}
+                          className={cn(
+                            "break-words text-[0.8rem] font-semibold text-foreground",
+                            isExcluded && "line-through"
+                          )}
                         >
                           {tab.title || "(无标题)"}
                         </div>
-                        <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", wordBreak: "break-all" }}>
+                        <div className="break-all text-[0.72rem] text-muted-foreground">
                           {tab.url}
                         </div>
 
-                        <div
-                          style={{
-                            display: "flex",
-                            justifyContent: "flex-end",
-                            alignItems: "center",
-                            gap: "0.35rem",
-                            marginTop: "0.3rem",
-                          }}
-                        >
+                        <div className="mt-[0.3rem] flex items-center justify-end gap-[0.35rem]">
                           <Button
                             size="xs"
                             variant="ghost"
@@ -1439,7 +1123,7 @@ export const SchemeCard = React.memo(function SchemeCard({
                                 ? "在浏览器中打开此页面"
                                 : "非 http(s) 链接不可打开"
                             }
-                            style={{ fontSize: "0.68rem", padding: "0.1rem 0.45rem", height: "22px" }}
+                            className="h-[22px] px-[0.45rem] py-[0.1rem] text-[0.68rem]"
                           >
                             <ExternalLink size={11} />
                             <span>打开</span>
@@ -1454,12 +1138,10 @@ export const SchemeCard = React.memo(function SchemeCard({
                                   ? "移回该微簇，参与本轮整理"
                                   : "移出该微簇，保留在原位并跳过整理"
                               }
-                              style={{
-                                fontSize: "0.68rem",
-                                padding: "0.1rem 0.45rem",
-                                height: "22px",
-                                color: isExcluded ? "var(--accent-text)" : "var(--danger)",
-                              }}
+                              className={cn(
+                                "h-[22px] px-[0.45rem] py-[0.1rem] text-[0.68rem]",
+                                isExcluded ? "text-accent-foreground" : "text-[var(--danger)]"
+                              )}
                             >
                               {isExcluded ? <RotateCcw size={11} /> : <X size={11} aria-hidden="true" />}
                               <span>{isExcluded ? "移回簇" : "移出簇"}</span>

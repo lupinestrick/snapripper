@@ -49,6 +49,7 @@ import { SwitchRow } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SegmentGroup } from "@/components/ui/segment-group";
+import { cn } from "@/lib/utils";
 import { ProcessBentoView } from "./ProcessBentoView";
 import {
   applyClusterOverrides,
@@ -367,40 +368,20 @@ export function ProcessPage() {
 
   if (!rawSnapshot) {
     return (
-      <div
-        style={{
-          height: "100%",
-          width: "100%",
-          display: "flex",
-          flexDirection: "column",
-          overflow: "hidden",
-          color: "var(--text-main)",
-        }}
-      >
-        <div className="sr-page-toolbar"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            padding: "0.55rem 1.25rem",
-            minHeight: "50px",
-            backgroundColor: "var(--bg-surface)",
-            borderBottom: "1px solid var(--border-subtle)",
-            flexShrink: 0,
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+      <div className="flex h-full w-full flex-col overflow-hidden text-foreground">
+        <div className="sr-page-toolbar flex min-h-[50px] shrink-0 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.55rem]">
+          <div className="flex items-center gap-[0.45rem]">
             <SidebarDrawerTrigger />
-            <h1 style={{ fontSize: "1.05rem", fontWeight: 700, letterSpacing: "-0.02em", margin: 0 }}>
+            <h1 className="m-0 text-[1.05rem] font-bold tracking-[-0.02em]">
               处理中心
             </h1>
           </div>
         </div>
 
         <EmptyState
-          icon={<AlertCircle size={36} color="var(--text-muted)" />}
+          icon={<AlertCircle size={36} className="text-muted-foreground" />}
           title="暂无快照数据"
-          style={{ flex: 1 }}
+          className="flex-1"
           action={
             <Button variant="solid" size="sm" pill onClick={() => setActivePage("workbench")}>
               前往工作台导入
@@ -1005,12 +986,12 @@ export function ProcessPage() {
           <Badge
             variant="subtle"
             size="sm"
-            style={{ backgroundColor: "var(--danger-subtle)", color: "var(--danger)" }}
+            className="bg-[var(--danger-subtle)] text-[var(--danger)]"
           >
             {totalDuplicateTabs} 重复
           </Badge>
         ) : (
-          <Badge variant="subtle" size="sm" style={{ color: "var(--success)" }}>
+          <Badge variant="subtle" size="sm" className="text-[var(--success)]">
             无重复
           </Badge>
         ),
@@ -1049,7 +1030,7 @@ export function ProcessPage() {
         <Badge
           variant="subtle"
           size="sm"
-          style={{ backgroundColor: "var(--accent-subtle)", color: "var(--accent-text)" }}
+          className="bg-accent text-accent-foreground"
         >
           {multiTabClustersCount} 组 · 0 Token
         </Badge>
@@ -1081,12 +1062,12 @@ export function ProcessPage() {
         <Badge
           variant="subtle"
           size="sm"
-          style={{ backgroundColor: "var(--success-subtle)", color: "var(--success)" }}
+          className="bg-[var(--success-subtle)] text-[var(--success)]"
         >
           {aiProcessedCache.categoryNames?.length || 0} 分类缓存
         </Badge>
       ) : (
-        <Badge variant="subtle" size="sm" style={{ color: "var(--text-muted)" }}>
+        <Badge variant="subtle" size="sm" className="text-muted-foreground">
           无缓存
         </Badge>
       ),
@@ -1099,7 +1080,7 @@ export function ProcessPage() {
             e.stopPropagation();
             setActivePage("ai");
           }}
-          style={{ fontSize: "var(--font-caption)", color: "var(--accent-text)" }}
+          className="text-[length:var(--font-caption)] text-accent-foreground"
         >
           <span>AI 架构师</span>
           <ArrowRight size={11} />
@@ -1109,39 +1090,17 @@ export function ProcessPage() {
   ];
 
   return (
-    <div
-      style={{
-        height: "100%",
-        width: "100%",
-        display: "flex",
-        flexDirection: "column",
-        overflow: "hidden",
-        color: "var(--text-main)",
-      }}
-    >
+    <div className="flex h-full w-full flex-col overflow-hidden text-foreground">
       {/* Unified Top Navbar for Process Center */}
-      <div className="sr-page-toolbar"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "0.55rem 1.25rem",
-          minHeight: "50px",
-          backgroundColor: "var(--bg-surface)",
-          borderBottom: "1px solid var(--border-subtle)",
-          flexShrink: 0,
-          flexWrap: "wrap",
-          gap: "0.6rem",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+      <div className="sr-page-toolbar flex min-h-[50px] shrink-0 flex-wrap items-center justify-between gap-[0.6rem] border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.55rem]">
+        <div className="flex items-center gap-[0.45rem]">
           <SidebarDrawerTrigger />
-          <h1 style={{ fontSize: "1.05rem", fontWeight: 700, letterSpacing: "-0.02em", margin: 0 }}>
+          <h1 className="m-0 text-[1.05rem] font-bold tracking-[-0.02em]">
             处理中心
           </h1>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+        <div className="flex flex-wrap items-center gap-[0.4rem]">
           <Button
             variant="outline"
             size="xs"
@@ -1182,7 +1141,7 @@ export function ProcessPage() {
             pill
             onClick={() => setPageSettingsOpen(true)}
             title="处理范围与策略设置"
-            style={{ color: "var(--text-muted)", padding: "0.35rem" }}
+            className="p-[0.35rem] text-muted-foreground"
           >
             <Settings size={15} />
           </Button>
@@ -1190,34 +1149,15 @@ export function ProcessPage() {
       </div>
 
       {/* Scrollable Body */}
-      <div style={{ flex: 1, overflowY: "auto", minHeight: 0 }}>
-        <div
-          style={{
-            padding: "1.25rem 2rem 3rem",
-            maxWidth: "1060px",
-            margin: "0 auto",
-          }}
-        >
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-[1060px] px-8 pb-12 pt-5">
           {appliedNotification && (
-            <div
-              className="sr-popover-in"
-              style={{
-                padding: "0.6rem 1rem",
-                borderRadius: "0.75rem",
-                backgroundColor: "var(--success-subtle)",
-                border: "1px solid var(--success-border)",
-                marginBottom: "1rem",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "0.75rem",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.82rem" }}>
-                <CheckCircle2 size={15} style={{ color: "var(--success)" }} />
+            <div className="sr-popover-in mb-4 flex items-center justify-between gap-3 rounded-xl border border-[var(--success-border)] bg-[var(--success-subtle)] px-4 py-[0.6rem]">
+              <div className="flex items-center gap-[0.45rem] text-[0.82rem]">
+                <CheckCircle2 size={15} className="text-[var(--success)]" />
                 <span>{appliedNotification}</span>
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+              <div className="flex items-center gap-[0.35rem]">
                 <Button variant="solid" size="xs" pill onClick={() => setActivePage("workbench")}>
                   查看工作台
                 </Button>
@@ -1228,7 +1168,7 @@ export function ProcessPage() {
                   onClick={() => setAppliedNotification(null)}
                   aria-label="关闭提示"
                   title="关闭提示"
-                  style={{ padding: "4px" }}
+                  className="p-1"
                 >
                   <X size={13} aria-hidden="true" />
                 </Button>
@@ -1332,38 +1272,17 @@ export function ProcessPage() {
         <Dialog.Backdrop style={{ zIndex: 110 }} />
         <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 120 }}>
           <Dialog.Content
-            style={{
-              maxWidth: "700px",
-              width: "94vw",
-              maxHeight: "88vh",
-              backgroundColor: "var(--bg-card)",
-              border: "1px solid var(--border-card)",
-              borderRadius: "1rem",
-              color: "var(--text-main)",
-              display: "flex",
-              flexDirection: "column",
-              overflow: "hidden",
-              boxShadow: "0 20px 44px rgba(0, 0, 0, 0.45)",
-            }}
+            className="w-[94vw] max-w-[700px] max-h-[88vh]"
+            style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}
           >
             {/* Modal Header */}
-            <div
-              style={{
-                padding: "0.85rem 1.2rem",
-                borderBottom: "1px solid var(--border-subtle)",
-                backgroundColor: "var(--bg-surface)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "0.75rem",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                <Workflow size={16} style={{ color: "var(--accent)" }} />
-                <Dialog.Title style={{ fontSize: "0.95rem", fontWeight: 600 }}>
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.2rem] py-[0.85rem]">
+              <div className="flex items-center gap-2">
+                <Workflow size={16} className="text-[var(--accent)]" />
+                <Dialog.Title className="text-[0.95rem] font-semibold">
                   自定义整理流水线
                 </Dialog.Title>
-                <Badge variant="subtle" size="sm" style={{ backgroundColor: "var(--accent-subtle)", color: "var(--accent-text)" }}>
+                <Badge variant="subtle" size="sm" className="bg-accent text-accent-foreground">
                   已选 {activeStepsCount} 步
                 </Badge>
               </div>
@@ -1374,7 +1293,7 @@ export function ProcessPage() {
                   size="xs"
                   pill
                   onClick={() => setPipelineModalOpen(false)}
-                  style={{ color: "var(--text-muted)", padding: "4px" }}
+                  className="p-1 text-muted-foreground"
                 >
                   <X size={15} aria-hidden="true" />
                 </Button>
@@ -1382,7 +1301,7 @@ export function ProcessPage() {
             </div>
 
             {/* Modal Body */}
-            <div style={{ flex: 1, overflowY: "auto", padding: "1rem 1.2rem", display: "flex", flexDirection: "column", gap: "0.9rem" }}>
+            <div className="flex flex-1 flex-col gap-[0.9rem] overflow-y-auto px-[1.2rem] py-4">
               {/* Top Preset Pipeline Cards */}
               <div className="sr-cq">
                 <div className="sr-grid-3" style={{ gap: "0.6rem" }}>
@@ -1394,27 +1313,25 @@ export function ProcessPage() {
                       type="button"
                       aria-pressed={selected}
                       onClick={() => selectPipelinePreset(preset.id)}
-                      style={{
-                        padding: "0.65rem 0.8rem",
-                        borderRadius: "0.75rem",
-                        border: "1.5px solid",
-                        borderColor: selected ? "var(--accent-solid)" : "var(--border-subtle)",
-                        backgroundColor: selected ? "var(--accent-subtle)" : "var(--bg-surface)",
-                        textAlign: "left",
-                        cursor: "pointer",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "0.2rem",
-                        transition: "all 0.12s ease",
-                      }}
+                      className={cn(
+                        "flex cursor-pointer flex-col gap-[0.2rem] rounded-xl border-[1.5px] px-[0.8rem] py-[0.65rem] text-left transition-all duration-150",
+                        selected
+                          ? "border-primary bg-accent"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+                      )}
                     >
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.35rem" }}>
-                        <span style={{ fontSize: "0.82rem", fontWeight: 600, color: selected ? "var(--accent-text)" : "var(--text-main)" }}>
+                      <div className="flex items-center justify-between gap-[0.35rem]">
+                        <span
+                          className={cn(
+                            "text-[0.82rem] font-semibold",
+                            selected ? "text-accent-foreground" : "text-foreground"
+                          )}
+                        >
                           {preset.title}
                         </span>
-                        {selected && <Check size={12} style={{ color: "var(--accent)" }} />}
+                        {selected && <Check size={12} className="text-[var(--accent)]" />}
                       </div>
-                      <span style={{ fontSize: "var(--font-caption)", color: "var(--text-muted)" }}>
+                      <span className="text-[length:var(--font-caption)] text-muted-foreground">
                         {preset.subtitle}
                       </span>
                     </button>
@@ -1424,35 +1341,21 @@ export function ProcessPage() {
               </div>
 
               {/* 5-Step Checklist (Same layout as screenshot) */}
-              <div
-                style={{
-                  borderRadius: "0.85rem",
-                  border: "1px solid var(--border-card)",
-                  backgroundColor: "var(--bg-surface)",
-                  overflow: "hidden",
-                }}
-              >
+              <div className="overflow-hidden rounded-[0.85rem] border border-border bg-[var(--bg-surface)]">
                 {pipelineRows.map((row, idx) => {
                   const isChecked = pipeline[row.key] && !row.disabled;
                   return (
                     <div
                       key={row.key}
                       onClick={() => !row.disabled && toggleStep(row.key)}
-                      style={{
-                        padding: "0.8rem 1.05rem",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        flexWrap: "wrap",
-                        gap: "0.75rem",
-                        borderTop: idx === 0 ? "none" : "1px solid var(--border-subtle)",
-                        backgroundColor: isChecked ? "var(--bg-card)" : "transparent",
-                        opacity: row.disabled ? 0.55 : 1,
-                        cursor: row.disabled ? "default" : "pointer",
-                        transition: "background-color 0.12s ease",
-                      }}
+                      className={cn(
+                        "flex flex-wrap items-center justify-between gap-3 px-[1.05rem] py-[0.8rem] transition-colors duration-150",
+                        idx > 0 && "border-t border-[var(--border-subtle)]",
+                        isChecked ? "bg-card" : "bg-transparent",
+                        row.disabled ? "cursor-default opacity-[0.55]" : "cursor-pointer opacity-100"
+                      )}
                     >
-                      <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", minWidth: 0, flexWrap: "wrap" }}>
+                      <div className="flex min-w-0 flex-wrap items-center gap-3">
                         <Checkbox
                           checked={isChecked}
                           disabled={row.disabled}
@@ -1460,38 +1363,25 @@ export function ProcessPage() {
                           ariaLabel={`${row.key === "enableLocalCluster" ? "微簇处理" : row.title}已${isChecked ? "选中" : "取消"}`}
                           size="md"
                           onClick={(e) => e.stopPropagation()}
-                          style={{ flexShrink: 0 }}
+                          className="shrink-0"
                         />
 
-                        <span
-                          style={{
-                            fontSize: "var(--font-caption)",
-                            fontFamily: "monospace",
-                            color: "var(--text-muted)",
-                            width: "14px",
-                          }}
-                        >
+                        <span className="w-3.5 font-mono text-[length:var(--font-caption)] text-muted-foreground">
                           0{row.order}
                         </span>
 
                         <span
-                          style={{
-                            width: "28px",
-                            height: "28px",
-                            borderRadius: "9999px",
-                            backgroundColor: isChecked ? "var(--accent-subtle)" : "var(--bg-subtle)",
-                            color: isChecked ? "var(--accent)" : "var(--text-muted)",
-                            display: "inline-flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            flexShrink: 0,
-                            transition: "background-color 0.15s ease, color 0.15s ease",
-                          }}
+                          className={cn(
+                            "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors duration-150",
+                            isChecked
+                              ? "bg-accent text-[var(--accent)]"
+                              : "bg-muted text-muted-foreground"
+                          )}
                         >
                           {row.icon}
                         </span>
 
-                        <span style={{ fontWeight: 600, fontSize: "0.88rem", color: "var(--text-main)" }}>
+                        <span className="text-[0.88rem] font-semibold text-foreground">
                           {row.key === "enableLocalCluster" ? "微簇处理" : row.title}
                         </span>
 
@@ -1499,7 +1389,7 @@ export function ProcessPage() {
                       </div>
 
                       <div
-                        style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}
+                        className="flex flex-wrap items-center gap-2"
                         onClick={(e) => e.stopPropagation()}
                       >
                         {row.key === "enableLocalCluster" && (
@@ -1522,7 +1412,7 @@ export function ProcessPage() {
                             title={clusterMode === "ai" ? "微簇精炼设置" : "本地微簇设置"}
                             aria-haspopup="dialog"
                             variant="ghost"
-                            style={{ width: 32, height: 32, padding: 0 }}
+                            className="h-8 w-8 p-0"
                             onClick={() => setClusterSettings(clusterMode === "ai" ? "ai" : "local")}
                           >
                             <Settings size={15} />
@@ -1544,7 +1434,7 @@ export function ProcessPage() {
                               });
                             }}
                             disabled={scopeEmpty || (row.key === "enableLocalCluster" && clusterMode === "ai" && refineUnavailable)}
-                            style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}
+                            className="text-[0.72rem] text-muted-foreground"
                           >
                             单独预览
                           </Button>
@@ -1557,19 +1447,8 @@ export function ProcessPage() {
             </div>
 
             {/* Modal Footer */}
-            <div
-              style={{
-                padding: "0.8rem 1.2rem",
-                borderTop: "1px solid var(--border-subtle)",
-                backgroundColor: "var(--bg-surface)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                flexWrap: "wrap",
-                gap: "0.75rem",
-              }}
-            >
-              <span style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.2rem] py-[0.8rem]">
+              <span className="text-[0.74rem] text-muted-foreground">
                 已选 {activeStepsCount} 步 · {crossPanelMerge ? "跨面板聚合" : "单面板内"} ·{" "}
                 {createGroupTabs ? "原生折叠组" : "虚拟标题组"}
               </span>
@@ -1580,11 +1459,7 @@ export function ProcessPage() {
                 pill
                 disabled={scopeEmpty || activeStepsCount === 0 || (pipeline.enableLocalCluster && clusterMode === "ai" && refineUnavailable)}
                 onClick={() => runPipeline(pipeline)}
-                style={{
-                  backgroundColor: "var(--accent-solid)",
-                  color: "var(--accent-fg)",
-                  fontWeight: 600,
-                }}
+                className="bg-primary font-semibold text-primary-foreground"
               >
                 <Play size={13} />
                 <span>预览自定义流水线 (DIFF)</span>
@@ -1754,64 +1629,34 @@ export function ProcessPage() {
           <Dialog.Backdrop style={{ zIndex: 110 }} />
           <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 120 }}>
             <Dialog.Content
-              style={{
-                width: "min(540px, 92vw)",
-                maxHeight: "84vh",
-                borderRadius: "1rem",
-                display: "flex",
-                flexDirection: "column",
-                overflow: "hidden",
-                border: "1px solid var(--border-card)",
-                backgroundColor: "var(--bg-card)",
-                boxShadow: "0 20px 44px rgba(0, 0, 0, 0.45)",
-              }}
+              className="w-[min(540px,92vw)] max-h-[84vh]"
+              style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}
             >
-              <header
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "0.65rem",
-                  padding: "0.9rem 1.25rem",
-                  background: "var(--bg-surface)",
-                  borderBottom: "1px solid var(--border-subtle)",
-                }}
-              >
-                <div
-                  style={{
-                    width: 30,
-                    height: 30,
-                    borderRadius: "0.6rem",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    backgroundColor: "color-mix(in srgb, var(--accent) 12%, transparent)",
-                    color: "var(--accent)",
-                    flexShrink: 0,
-                  }}
-                >
+              <header className="flex items-center gap-[0.65rem] border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.9rem]">
+                <div className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[0.6rem] bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] text-[var(--accent)]">
                   <Sparkles size={15} />
                 </div>
-                <Dialog.Title style={{ flex: 1, fontSize: "0.95rem", fontWeight: 700, color: "var(--text-main)", margin: 0 }}>
+                <Dialog.Title className="m-0 flex-1 text-[0.95rem] font-bold text-foreground">
                   微簇命名与合并建议
                 </Dialog.Title>
                 <Dialog.CloseTrigger asChild>
-                  <Button variant="ghost" size="xs" title="关闭" style={{ width: 28, height: 28, padding: 0 }}>
+                  <Button variant="ghost" size="xs" title="关闭" className="h-7 w-7 p-0">
                     <X size={16} aria-hidden="true" />
                   </Button>
                 </Dialog.CloseTrigger>
               </header>
 
-              <div style={{ padding: "1.15rem 1.25rem", overflowY: "auto", display: "flex", flexDirection: "column", gap: "1rem" }}>
-                <p style={{ margin: 0, fontSize: "0.78rem", color: "var(--text-muted)", lineHeight: 1.45 }}>
+              <div className="flex flex-col gap-4 overflow-y-auto px-5 py-[1.15rem]">
+                <p className="m-0 text-[0.78rem] leading-[1.45] text-muted-foreground">
                   默认在原面板内按簇建组，同名不会自动合并。
                   {crossPanelMerge ? "勾选的合并可跨面板移动标签。" : "勾选的合并仅在各自面板内生效。"}
                 </p>
 
-                <details open style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-                  <summary style={{ cursor: "pointer", fontSize: "0.8rem", fontWeight: 600, color: "var(--text-main)" }}>
+                <details open className="flex flex-col gap-2">
+                  <summary className="cursor-pointer text-[0.8rem] font-semibold text-foreground">
                     {refineSession.plan.names.size} 个命名建议
                   </summary>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", marginTop: "0.55rem" }}>
+                  <div className="mt-[0.55rem] flex flex-col gap-2">
                     {refineSession.report.clusters
                       .filter((c) => refineSession.plan.names.has(c.id))
                       .map((c) => {
@@ -1823,33 +1668,12 @@ export function ProcessPage() {
                         return (
                           <div
                             key={c.id}
-                            style={{
-                              display: "flex",
-                              flexDirection: "column",
-                              gap: "0.4rem",
-                              padding: "0.6rem 0.75rem",
-                              borderRadius: "0.65rem",
-                              backgroundColor: "var(--bg-surface)",
-                              border: "1px solid var(--border-subtle)",
-                            }}
+                            className="flex flex-col gap-[0.4rem] rounded-[0.65rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-[0.6rem]"
                           >
-                            <div
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                flexWrap: "wrap",
-                                gap: "0.5rem",
-                              }}
-                            >
-                              <label style={{ flex: 1, minWidth: "220px", maxWidth: "100%", display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.78rem", color: "var(--text-muted)" }}>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <label className="flex min-w-[220px] max-w-full flex-1 items-center gap-[0.45rem] text-[0.78rem] text-muted-foreground">
                                 <span
-                                  style={{
-                                    maxWidth: "48%",
-                                    minWidth: 0,
-                                    overflow: "hidden",
-                                    textOverflow: "ellipsis",
-                                    whiteSpace: "nowrap",
-                                  }}
+                                  className="min-w-0 max-w-[48%] truncate"
                                   title={`${c.labelHint} · ${c.tabCount} 项`}
                                 >
                                   {c.labelHint} · {c.tabCount} 项 →
@@ -1862,13 +1686,7 @@ export function ProcessPage() {
                                     const value = e.target.value;
                                     setNameEdits((prev) => new Map(prev).set(c.id, value));
                                   }}
-                                  style={{
-                                    flex: 1,
-                                    minWidth: "120px",
-                                    padding: "0.3rem 0.55rem",
-                                    backgroundColor: "var(--bg-card)",
-                                    fontSize: "0.8rem",
-                                  }}
+                                  className="min-w-[120px] flex-1 bg-card px-[0.55rem] py-[0.3rem] text-[0.8rem]"
                                 />
                               </label>
                               <Button
@@ -1888,13 +1706,13 @@ export function ProcessPage() {
                             </div>
 
                             {couplingEnabled && ((tagProfile?.tagsSummary?.length || 0) > 0 || aiTaggingConfig?.enabled) && (
-                              <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.35rem", fontSize: "0.7rem" }}>
+                              <div className="flex flex-wrap items-center gap-[0.35rem] text-[0.7rem]">
                                 {tagProfile?.tagsSummary?.map((entry) => (
                                   <Badge
                                     key={entry}
                                     variant="outline"
                                     size="sm"
-                                    style={{ fontSize: "0.68rem", backgroundColor: "var(--bg-card)" }}
+                                    className="bg-card text-[0.68rem]"
                                   >
                                     #{entry}
                                   </Badge>
@@ -1903,16 +1721,12 @@ export function ProcessPage() {
                                   <Badge
                                     variant="subtle"
                                     size="sm"
-                                    style={{
-                                      fontSize: "0.68rem",
-                                      backgroundColor: "var(--warning-subtle)",
-                                      color: "var(--warning)",
-                                    }}
+                                    className="bg-[var(--warning-subtle)] text-[0.68rem] text-[var(--warning)]"
                                   >
                                     多主题混杂 · 建议逐页细标
                                   </Badge>
                                 ) : aiTaggingConfig?.enabled ? (
-                                  <span style={{ color: "var(--text-muted)" }}>
+                                  <span className="text-muted-foreground">
                                     {isPureCluster ? "高纯度簇 · 可直写主标签" : "多域/门户站 · 宜逐页细标"}
                                   </span>
                                 ) : null}
@@ -1925,8 +1739,8 @@ export function ProcessPage() {
                 </details>
 
                 {refineSession.plan.merges.length > 0 && (
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-                    <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--text-main)" }}>合并建议</span>
+                  <div className="flex flex-col gap-2">
+                    <span className="text-[0.8rem] font-semibold text-foreground">合并建议</span>
                     {refineSession.plan.merges.map((m, i) => (
                       <Checkbox
                         key={i}
@@ -1937,22 +1751,13 @@ export function ProcessPage() {
                             checked ? [...acceptedMerges, i] : acceptedMerges.filter((n) => n !== i)
                           )
                         }
-                        style={{
-                          alignItems: "flex-start",
-                          gap: "0.6rem",
-                          padding: "0.65rem 0.85rem",
-                          borderRadius: "var(--radius-control, 8px)",
-                          backgroundColor: "var(--bg-surface)",
-                          border: "1px solid var(--border-subtle)",
-                          fontSize: "0.78rem",
-                          width: "100%",
-                        }}
+                        className="w-full items-start gap-[0.6rem] rounded-[var(--radius-control,8px)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.85rem] py-[0.65rem] text-[0.78rem]"
                         label={
-                          <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
-                            <span style={{ fontWeight: 600, color: "var(--text-main)" }}>
+                          <div className="flex flex-col gap-[0.2rem]">
+                            <span className="font-semibold text-foreground">
                               {m.ids.map((id) => `${id} ${nameEdits.get(id) ?? refineSession.plan.names.get(id)}`).join(" + ")} → {m.name}
                             </span>
-                            <span style={{ fontSize: "0.73rem", color: "var(--text-muted)" }}>{m.reason}</span>
+                            <span className="text-[0.73rem] text-muted-foreground">{m.reason}</span>
                           </div>
                         }
                       />
@@ -1960,48 +1765,25 @@ export function ProcessPage() {
                   </div>
                 )}
                 {couplingEnabled && refinePriors && (
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      flexWrap: "wrap",
-                      gap: "0.5rem",
-                      padding: "0.65rem 0.85rem",
-                      borderRadius: "0.65rem",
-                      backgroundColor: "var(--bg-surface)",
-                      border: "1px solid var(--border-subtle)",
-                    }}
-                  >
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-[0.65rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.85rem] py-[0.65rem]">
                     <Checkbox
                       size="sm"
                       checked={syncTagsOnRefineApply}
                       onChange={setSyncTagsOnRefineApply}
                       label={
-                        <span style={{ fontSize: "0.76rem", color: "var(--text-main)" }}>
+                        <span className="text-[0.76rem] text-foreground">
                           应用变更时同步写入高纯度簇标签（增量不覆盖已有标签）
                         </span>
                       }
                     />
-                    <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                    <span className="text-[0.72rem] text-muted-foreground">
                       可直写 {refinePriors.directTaggedTabCount} 页 · 待补标 {refinePriors.phase2CandidateCount} 页
                     </span>
                   </div>
                 )}
               </div>
 
-              <footer
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "flex-end",
-                  flexWrap: "wrap",
-                  gap: "0.55rem",
-                  padding: "0.85rem 1.25rem",
-                  background: "var(--bg-surface)",
-                  borderTop: "1px solid var(--border-subtle)",
-                }}
-              >
+              <footer className="flex flex-wrap items-center justify-end gap-[0.55rem] border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.85rem]">
                 <Button variant="ghost" size="sm" onClick={() => setReviewOpen(false)}>
                   取消
                 </Button>

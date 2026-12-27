@@ -14,6 +14,7 @@ import { SwitchRow } from "@/components/ui/switch";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import { ProgressBar } from "@/components/ui/progress";
 import { CollapsibleSection } from "@/components/ui/collapsible";
+import { cn } from "@/lib/utils";
 import { RotateCcw, AlertTriangle } from "lucide-react";
 
 interface DeferredNumberInputProps {
@@ -26,6 +27,7 @@ interface DeferredNumberInputProps {
   allowEmpty?: boolean;
   fallbackValue?: number;
   placeholder?: string;
+  className?: string;
   style?: React.CSSProperties;
 }
 
@@ -42,6 +44,7 @@ function DeferredNumberInput({
   allowEmpty = false,
   fallbackValue,
   placeholder,
+  className,
   style,
 }: DeferredNumberInputProps) {
   const [draft, setDraft] = useState<string>(value === undefined ? "" : String(value));
@@ -155,6 +158,7 @@ function DeferredNumberInput({
           normalizeAndCommit(draft);
         }
       }}
+      className={className}
       style={style}
     />
   );
@@ -180,7 +184,7 @@ function QuickPillRow({
   onSelect: (val: number | undefined) => void;
 }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: "0.3rem", flexWrap: "wrap", marginTop: "0.1rem" }}>
+    <div className="mt-[0.1rem] flex flex-wrap items-center gap-[0.3rem]">
       {options.map((opt) => {
         const active = isActive(opt.value);
         return (
@@ -188,17 +192,12 @@ function QuickPillRow({
             key={opt.label}
             type="button"
             onClick={() => onSelect(opt.value)}
-            style={{
-              padding: "0.18rem 0.5rem",
-              borderRadius: "9999px",
-              border: "1px solid",
-              borderColor: active ? "var(--accent-border)" : "var(--border-subtle)",
-              backgroundColor: active ? "var(--accent-subtle)" : "var(--bg-card)",
-              color: active ? "var(--accent-text)" : "var(--text-muted)",
-              fontSize: "0.68rem",
-              fontWeight: active ? 600 : 500,
-              cursor: "pointer",
-            }}
+            className={cn(
+              "cursor-pointer rounded-full border px-2 py-[0.18rem] text-[0.68rem]",
+              active
+                ? "border-[var(--accent-border)] bg-accent font-semibold text-accent-foreground"
+                : "border-[var(--border-subtle)] bg-card font-medium text-muted-foreground"
+            )}
           >
             {opt.label}
           </button>
@@ -251,37 +250,20 @@ export function AICallLimitsPanel({
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+    <div className="flex flex-col gap-4">
       {/* 1. Scenario Presets */}
       <div>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            marginBottom: "0.45rem",
-          }}
-        >
-          <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>场景预设</span>
+        <div className="mb-[0.45rem] flex items-center justify-between">
+          <span className="text-[0.78rem] font-semibold">场景预设</span>
           {callCfg.preset === "custom" && (
-            <span
-              style={{
-                fontSize: "0.68rem",
-                padding: "1px 7px",
-                borderRadius: "9999px",
-                backgroundColor: "var(--accent-subtle)",
-                color: "var(--accent-text)",
-                border: "1px solid var(--accent-border)",
-                fontWeight: 600,
-              }}
-            >
+            <span className="rounded-full border border-[var(--accent-border)] bg-accent px-[7px] py-px text-[0.68rem] font-semibold text-accent-foreground">
               已自定义
             </span>
           )}
         </div>
 
         <div className="sr-cq">
-          <div className="sr-grid-3" style={{ gap: "0.45rem" }}>
+          <div className="sr-grid-3 gap-[0.45rem]">
             {CALL_PRESETS.map((p) => {
               const active = callCfg.preset === p.id;
               return (
@@ -289,24 +271,15 @@ export function AICallLimitsPanel({
                   key={p.id}
                   type="button"
                   onClick={() => applyAICallPreset(p.id)}
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    alignItems: "flex-start",
-                    gap: "0.2rem",
-                    padding: "0.6rem 0.65rem",
-                    borderRadius: "0.6rem",
-                    border: "1px solid",
-                    borderColor: active ? "var(--accent-solid)" : "var(--border-subtle)",
-                    backgroundColor: active ? "var(--accent-subtle)" : "var(--bg-surface)",
-                    color: active ? "var(--accent-text)" : "var(--text-main)",
-                    cursor: "pointer",
-                    textAlign: "left",
-                    transition: "all 0.12s ease",
-                  }}
+                  className={cn(
+                    "flex cursor-pointer flex-col items-start gap-[0.2rem] rounded-[0.6rem] border px-[0.65rem] py-[0.6rem] text-left transition-all duration-[120ms] ease-in-out",
+                    active
+                      ? "border-[var(--accent-solid)] bg-accent text-accent-foreground"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-foreground"
+                  )}
                 >
-                  <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>{p.title}</span>
-                  <span style={{ fontSize: "0.66rem", color: "var(--text-muted)", lineHeight: 1.3 }}>
+                  <span className="text-[0.78rem] font-semibold">{p.title}</span>
+                  <span className="text-[0.66rem] leading-[1.3] text-muted-foreground">
                     {p.summary}
                   </span>
                 </button>
@@ -317,27 +290,17 @@ export function AICallLimitsPanel({
       </div>
 
       {/* 2. Today's Usage Strip with Dual Quota Progress Bars */}
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          gap: "0.45rem",
-          padding: "0.65rem 0.8rem",
-          borderRadius: "0.6rem",
-          backgroundColor: "var(--bg-surface)",
-          border: "1px solid var(--border-subtle)",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", fontSize: "0.74rem", flexWrap: "wrap" }}>
+      <div className="flex flex-col gap-[0.45rem] rounded-[0.6rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.8rem] py-[0.65rem]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-3 text-[0.74rem]">
             <span>
               今日调用:{" "}
-              <strong style={{ color: "var(--accent-text)" }}>
+              <strong className="text-accent-foreground">
                 {usage.callsToday}
                 {callCfg.dailyCallLimit > 0 ? ` / ${callCfg.dailyCallLimit}` : ""}
               </strong>
             </span>
-            <span style={{ color: "var(--text-muted)" }}>
+            <span className="text-muted-foreground">
               Tokens: {tokensToday.toLocaleString()}
               {dailyTokenLimit > 0 ? ` / ${Math.round(dailyTokenLimit / 1000).toLocaleString()}K` : ""}
             </span>
@@ -349,7 +312,7 @@ export function AICallLimitsPanel({
             pill
             onClick={resetTodayAIUsage}
             title="重置今日调用与 Token 计数"
-            style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}
+            className="text-[0.7rem] text-muted-foreground"
           >
             <RotateCcw size={11} />
             <span>重置</span>
@@ -369,24 +332,14 @@ export function AICallLimitsPanel({
 
       {/* 2.5 Snapshot Estimated Load & Guardrail */}
       {snapshotLoadStats && (
-        <div
-          style={{
-            padding: "0.65rem 0.8rem",
-            borderRadius: "0.6rem",
-            backgroundColor: "var(--bg-surface)",
-            border: "1px solid var(--border-subtle)",
-            display: "flex",
-            flexDirection: "column",
-            gap: "0.45rem",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap", fontSize: "0.74rem" }}>
+        <div className="flex flex-col gap-[0.45rem] rounded-[0.6rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.8rem] py-[0.65rem]">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[0.74rem]">
             <span>
               当前快照预估负载：
-              <strong style={{ color: "var(--text-main)" }}>{snapshotLoadStats.tabCount}</strong> 标签 → 约{" "}
-              <strong style={{ color: "var(--accent-text)" }}>{snapshotLoadStats.clusterCount}</strong> 个微簇
+              <strong className="text-foreground">{snapshotLoadStats.tabCount}</strong> 标签 → 约{" "}
+              <strong className="text-accent-foreground">{snapshotLoadStats.clusterCount}</strong> 个微簇
             </span>
-            <span style={{ fontSize: "0.69rem", color: "var(--text-muted)" }}>
+            <span className="text-[0.69rem] text-muted-foreground">
               {snapshotLoadStats.tabCount > 600
                 ? "重度体量 · 推荐深度架构"
                 : snapshotLoadStats.tabCount > 200
@@ -396,23 +349,9 @@ export function AICallLimitsPanel({
           </div>
 
           {snapshotLoadStats.tabCount > 600 && callCfg.preset === "eco" && (
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "0.5rem",
-                padding: "0.45rem 0.6rem",
-                borderRadius: "0.5rem",
-                backgroundColor: "var(--warning-subtle)",
-                border: "1px solid var(--warning-border)",
-                color: "var(--warning)",
-                fontSize: "0.71rem",
-                flexWrap: "wrap",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
-                <AlertTriangle size={13} style={{ flexShrink: 0 }} />
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--warning-border)] bg-[var(--warning-subtle)] px-[0.6rem] py-[0.45rem] text-[0.71rem] text-[var(--warning)]">
+              <div className="flex items-center gap-[0.35rem]">
+                <AlertTriangle size={13} className="shrink-0" />
                 <span>当前快照超过 600 个标签，「省流快速」模式可能发生输出截断。</span>
               </div>
               <Button
@@ -421,7 +360,7 @@ export function AICallLimitsPanel({
                 size="xs"
                 pill
                 onClick={() => applyAICallPreset("balanced")}
-                style={{ fontSize: "0.68rem" }}
+                className="text-[0.68rem]"
               >
                 切换均衡
               </Button>
@@ -452,17 +391,17 @@ export function AICallLimitsPanel({
           padding: "0.75rem",
         }}
       >
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+        <div className="flex flex-col gap-[0.85rem]">
           {/* Group 1: Generation Quality & Reasoning Budget */}
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
-            <span style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--text-main)" }}>
+          <div className="flex flex-col gap-[0.65rem]">
+            <span className="text-[0.72rem] font-bold text-foreground">
               生成质量与思考预算
             </span>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.3rem", fontSize: "0.72rem" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
-                <span style={{ color: "var(--text-muted)" }}>思考强度</span>
-                <span style={{ fontSize: "0.67rem", color: "var(--text-muted)" }}>
+            <div className="flex flex-col gap-[0.3rem] text-[0.72rem]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">思考强度</span>
+                <span className="text-[0.67rem] text-muted-foreground">
                   遇 max_tokens 耗尽时可调低
                 </span>
               </div>
@@ -484,9 +423,9 @@ export function AICallLimitsPanel({
             />
 
             <div className="sr-cq">
-              <div className="sr-grid-2" style={{ gap: "0.7rem" }}>
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.72rem" }}>
-                  <span style={{ color: "var(--text-muted)" }}>最大输出 Token (含思考预算)</span>
+              <div className="sr-grid-2 gap-[0.7rem]">
+                <div className="flex flex-col gap-1 text-[0.72rem]">
+                  <span className="text-muted-foreground">最大输出 Token (含思考预算)</span>
                   <DeferredNumberInput
                     integer
                     allowEmpty
@@ -496,7 +435,7 @@ export function AICallLimitsPanel({
                     placeholder="不限制 (推荐)"
                     value={callCfg.maxTokens}
                     onCommit={(next) => setAICallSettings({ maxTokens: next })}
-                    style={{ fontSize: "0.76rem", padding: "0.3rem 0.5rem" }}
+                    className="px-2 py-[0.3rem] text-[0.76rem]"
                   />
                   <QuickPillRow
                     options={[
@@ -510,8 +449,8 @@ export function AICallLimitsPanel({
                   />
                 </div>
 
-                <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.72rem" }}>
-                  <span style={{ color: "var(--text-muted)" }}>Temperature (0 ~ 1.5)</span>
+                <label className="flex flex-col gap-1 text-[0.72rem]">
+                  <span className="text-muted-foreground">Temperature (0 ~ 1.5)</span>
                   <DeferredNumberInput
                     step={0.05}
                     min={0}
@@ -523,9 +462,9 @@ export function AICallLimitsPanel({
                         temperature: next ?? DEFAULT_AI_CALL_SETTINGS.temperature,
                       })
                     }
-                    style={{ fontSize: "0.76rem", padding: "0.3rem 0.5rem" }}
+                    className="px-2 py-[0.3rem] text-[0.76rem]"
                   />
-                  <span style={{ fontSize: "0.66rem", color: "var(--text-muted)", lineHeight: 1.4 }}>
+                  <span className="text-[0.66rem] leading-[1.4] text-muted-foreground">
                     轻任务批处理已自动锁定 ≤0.1；部分思考模型会忽略此参数
                   </span>
                 </label>
@@ -534,23 +473,15 @@ export function AICallLimitsPanel({
           </div>
 
           {/* Group 2: Context & Guardrails (6 balanced fields -> always 2x3 or 1x6) */}
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: "0.65rem",
-              paddingTop: "0.7rem",
-              borderTop: "1px solid var(--border-subtle)",
-            }}
-          >
-            <span style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--text-main)" }}>
+          <div className="flex flex-col gap-[0.65rem] border-t border-[var(--border-subtle)] pt-[0.7rem]">
+            <span className="text-[0.72rem] font-bold text-foreground">
               上下文与安全限流
             </span>
 
             <div className="sr-cq">
-              <div className="sr-grid-2" style={{ gap: "0.7rem" }}>
-                <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.72rem" }}>
-                  <span style={{ color: "var(--text-muted)" }}>请求超时 (10 ~ 300 秒)</span>
+              <div className="sr-grid-2 gap-[0.7rem]">
+                <label className="flex flex-col gap-1 text-[0.72rem]">
+                  <span className="text-muted-foreground">请求超时 (10 ~ 300 秒)</span>
                   <DeferredNumberInput
                     integer
                     min={10}
@@ -563,12 +494,12 @@ export function AICallLimitsPanel({
                         timeoutSeconds: next ?? DEFAULT_AI_CALL_SETTINGS.timeoutSeconds,
                       })
                     }
-                    style={{ fontSize: "0.76rem", padding: "0.3rem 0.5rem" }}
+                    className="px-2 py-[0.3rem] text-[0.76rem]"
                   />
                 </label>
 
-                <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.72rem" }}>
-                  <span style={{ color: "var(--text-muted)" }}>携带历史轮数 (0 ~ 20)</span>
+                <label className="flex flex-col gap-1 text-[0.72rem]">
+                  <span className="text-muted-foreground">携带历史轮数 (0 ~ 20)</span>
                   <DeferredNumberInput
                     integer
                     min={0}
@@ -580,12 +511,12 @@ export function AICallLimitsPanel({
                         maxHistoryTurns: next ?? DEFAULT_AI_CALL_SETTINGS.maxHistoryTurns,
                       })
                     }
-                    style={{ fontSize: "0.76rem", padding: "0.3rem 0.5rem" }}
+                    className="px-2 py-[0.3rem] text-[0.76rem]"
                   />
                 </label>
 
-                <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.72rem" }}>
-                  <span style={{ color: "var(--text-muted)" }}>冷却间隔 (0 ~ 60 秒 · 含批间节流)</span>
+                <label className="flex flex-col gap-1 text-[0.72rem]">
+                  <span className="text-muted-foreground">冷却间隔 (0 ~ 60 秒 · 含批间节流)</span>
                   <DeferredNumberInput
                     integer
                     min={0}
@@ -597,12 +528,12 @@ export function AICallLimitsPanel({
                         minIntervalSeconds: next ?? DEFAULT_AI_CALL_SETTINGS.minIntervalSeconds,
                       })
                     }
-                    style={{ fontSize: "0.76rem", padding: "0.3rem 0.5rem" }}
+                    className="px-2 py-[0.3rem] text-[0.76rem]"
                   />
                 </label>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.72rem" }}>
-                  <span style={{ color: "var(--text-muted)" }}>上下文上限 (K · 默认 128K)</span>
+                <div className="flex flex-col gap-1 text-[0.72rem]">
+                  <span className="text-muted-foreground">上下文上限 (K · 默认 128K)</span>
                   <DeferredNumberInput
                     integer
                     min={8}
@@ -615,7 +546,7 @@ export function AICallLimitsPanel({
                         maxContextTokens: (next ?? 128) * 1024,
                       })
                     }
-                    style={{ fontSize: "0.76rem", padding: "0.3rem 0.5rem" }}
+                    className="px-2 py-[0.3rem] text-[0.76rem]"
                   />
                   <QuickPillRow
                     options={[
@@ -629,8 +560,8 @@ export function AICallLimitsPanel({
                   />
                 </div>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.72rem" }}>
-                  <span style={{ color: "var(--text-muted)" }}>每日调用上限 (0 = 不限)</span>
+                <div className="flex flex-col gap-1 text-[0.72rem]">
+                  <span className="text-muted-foreground">每日调用上限 (0 = 不限)</span>
                   <DeferredNumberInput
                     integer
                     min={0}
@@ -643,7 +574,7 @@ export function AICallLimitsPanel({
                         dailyCallLimit: next ?? 0,
                       })
                     }
-                    style={{ fontSize: "0.76rem", padding: "0.3rem 0.5rem" }}
+                    className="px-2 py-[0.3rem] text-[0.76rem]"
                   />
                   <QuickPillRow
                     options={[
@@ -657,8 +588,8 @@ export function AICallLimitsPanel({
                   />
                 </div>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.72rem" }}>
-                  <span style={{ color: "var(--text-muted)" }}>每日 Token 预算 (K · 0 = 不限)</span>
+                <div className="flex flex-col gap-1 text-[0.72rem]">
+                  <span className="text-muted-foreground">每日 Token 预算 (K · 0 = 不限)</span>
                   <DeferredNumberInput
                     integer
                     min={0}
@@ -671,7 +602,7 @@ export function AICallLimitsPanel({
                         dailyTokenLimit: (next ?? 0) * 1000,
                       })
                     }
-                    style={{ fontSize: "0.76rem", padding: "0.3rem 0.5rem" }}
+                    className="px-2 py-[0.3rem] text-[0.76rem]"
                   />
                   <QuickPillRow
                     options={[

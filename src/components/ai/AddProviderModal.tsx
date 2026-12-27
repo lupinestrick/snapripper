@@ -11,10 +11,11 @@ import {
 } from "@/utils/providerModelFetch";
 import { resolveListboxKeyAction } from "@/utils/listbox";
 import { AI_PROVIDERS, AIProtocolType } from "@/types/ai";
-import { Portal } from "@ark-ui/react/portal";
+import { createPortal } from "react-dom";
 import { Dialog, useDialogPortalContainer } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import { SESSION_MODELS_CACHE_KEY } from "@/constants/storageKeys";
 import { X, Plus, Check, RefreshCw, Loader2, ChevronDown } from "lucide-react";
 
@@ -421,16 +422,16 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
 
   return (
     <>
-      <div style={{ padding: "1.1rem", display: "flex", flexDirection: "column", gap: "0.85rem", overflowY: "auto", flex: 1 }}>
+      <div className="flex flex-1 flex-col gap-[0.85rem] overflow-y-auto p-[1.1rem]">
         {/* Quick Presets */}
         <div>
           <span
             id="add-provider-presets-label"
-            style={{ display: "block", fontSize: "0.72rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}
+            className="mb-[0.3rem] block text-[0.72rem] text-muted-foreground"
           >
             常用快捷模板
           </span>
-          <div role="group" aria-labelledby="add-provider-presets-label" style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}>
+          <div role="group" aria-labelledby="add-provider-presets-label" className="flex flex-wrap gap-[0.3rem]">
             {QUICK_PROVIDER_PRESETS.map((p) => (
               <button
                 key={p.name}
@@ -444,16 +445,12 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
                   setFetchedModels([]);
                   setFetchHint(null);
                 }}
-                style={{
-                  padding: "2px 8px",
-                  borderRadius: "9999px",
-                  fontSize: "0.7rem",
-                  border: "1px solid var(--border-subtle)",
-                  backgroundColor: name === p.name ? "var(--accent-subtle)" : "var(--bg-surface)",
-                  borderColor: name === p.name ? "var(--accent-border)" : "var(--border-subtle)",
-                  color: name === p.name ? "var(--accent-text)" : "var(--text-muted)",
-                  cursor: "pointer",
-                }}
+                className={cn(
+                  "cursor-pointer rounded-full border px-2 py-0.5 text-[0.7rem]",
+                  name === p.name
+                    ? "border-[var(--accent-border)] bg-accent text-accent-foreground"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-muted-foreground"
+                )}
               >
                 {p.name}
               </button>
@@ -462,7 +459,7 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
         </div>
 
         <div>
-          <label htmlFor="add-provider-name" style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.25rem" }}>
+          <label htmlFor="add-provider-name" className="mb-1 block text-xs text-muted-foreground">
             供应商名称
           </label>
           <Input
@@ -477,11 +474,11 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
         <div>
           <span
             id="add-provider-protocol-label"
-            style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}
+            className="mb-[0.3rem] block text-xs text-muted-foreground"
           >
             接口协议
           </span>
-          <div role="group" aria-labelledby="add-provider-protocol-label" style={{ display: "flex", gap: "0.35rem" }}>
+          <div role="group" aria-labelledby="add-provider-protocol-label" className="flex gap-[0.35rem]">
             {(["openai", "anthropic", "gemini"] as AIProtocolType[]).map((p) => (
               <Button
                 key={p}
@@ -499,7 +496,7 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
         </div>
 
         <div>
-          <label htmlFor="add-provider-base-url" style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.25rem" }}>
+          <label htmlFor="add-provider-base-url" className="mb-1 block text-xs text-muted-foreground">
             API Base URL
           </label>
           <Input
@@ -512,7 +509,7 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
         </div>
 
         <div>
-          <label htmlFor="add-provider-api-key" style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.25rem" }}>
+          <label htmlFor="add-provider-api-key" className="mb-1 block text-xs text-muted-foreground">
             API Key
           </label>
           <Input
@@ -525,7 +522,7 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
         </div>
 
         <div
-          style={{ position: "relative" }}
+          className="relative"
           ref={modelFieldRef}
           onBlur={(e) => {
             const nextFocus = e.relatedTarget as Node | null;
@@ -537,38 +534,24 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
             }
           }}
         >
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              marginBottom: "0.25rem",
-            }}
-          >
-            <label htmlFor="add-provider-model" style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+          <div className="mb-1 flex items-center justify-between">
+            <label htmlFor="add-provider-model" className="text-xs text-muted-foreground">
               选择模型
             </label>
             <button
               type="button"
               onClick={() => void handleManualFetchModels()}
               disabled={isFetchingModels}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "0.25rem",
-                background: "transparent",
-                border: "none",
-                color: "var(--accent-text)",
-                fontSize: "0.7rem",
-                cursor: isFetchingModels ? "not-allowed" : "pointer",
-                padding: 0,
-              }}
+              className={cn(
+                "inline-flex items-center gap-1 border-0 bg-transparent p-0 text-[0.7rem] text-accent-foreground",
+                isFetchingModels ? "cursor-not-allowed" : "cursor-pointer"
+              )}
             >
               {isFetchingModels ? <Loader2 size={11} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={11} aria-hidden="true" />}
               <span>{isFetchingModels ? "获取中..." : "获取模型列表"}</span>
             </button>
           </div>
-          <div style={{ position: "relative" }}>
+          <div className="relative">
             <Input
               id="add-provider-model"
               ref={modelInputRef}
@@ -599,7 +582,7 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
                   ? `点击选择模型（已获取 ${fetchedModels.length} 个），或输入筛选`
                   : "点击「获取模型列表」后选择，或手动输入模型 ID"
               }
-              style={{ paddingRight: "2rem" }}
+              className="pr-8"
             />
             {fetchedModels.length > 0 && (
               <button
@@ -614,27 +597,15 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
                 }}
                 onMouseDown={(e) => e.preventDefault()}
                 title="展开/收起模型列表"
-                style={{
-                  position: "absolute",
-                  right: "0.45rem",
-                  top: "50%",
-                  transform: "translateY(-50%)",
-                  background: "transparent",
-                  border: "none",
-                  color: "var(--text-muted)",
-                  cursor: "pointer",
-                  padding: "2px",
-                  display: "flex",
-                  alignItems: "center",
-                }}
+                className="absolute right-[0.45rem] top-1/2 flex -translate-y-1/2 cursor-pointer items-center border-0 bg-transparent p-0.5 text-muted-foreground"
               >
                 <ChevronDown
                   size={14}
                   aria-hidden="true"
-                  style={{
-                    transform: isModelDropdownOpen ? "rotate(180deg)" : "rotate(0deg)",
-                    transition: "transform 0.15s ease",
-                  }}
+                  className={cn(
+                    "transition-transform duration-150 ease-in-out",
+                    isModelDropdownOpen ? "rotate-180" : "rotate-0"
+                  )}
                 />
               </button>
             )}
@@ -642,18 +613,22 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
           {fetchHint && (
             <div
               role="status"
-              style={{ fontSize: "0.7rem", color: fetchedModels.length > 0 ? "var(--success, #10b981)" : "var(--text-muted)", marginTop: "0.25rem" }}
+              className={cn(
+                "mt-1 text-[0.7rem]",
+                fetchedModels.length > 0 ? "text-[var(--success,#10b981)]" : "text-muted-foreground"
+              )}
             >
               {fetchHint}
             </div>
           )}
-          {isModelDropdownOpen && fetchedModels.length > 0 && listboxCoords && (
-            <Portal container={dialogPortalContainer}>
+          {isModelDropdownOpen && fetchedModels.length > 0 && listboxCoords && typeof document !== "undefined" &&
+            createPortal(
               <div
                 ref={modelListboxRef}
                 id="add-provider-model-listbox"
                 role="listbox"
                 aria-label="可用模型"
+                className="z-[1350] flex flex-col gap-0.5 overflow-y-auto rounded-[0.65rem] border border-border bg-card p-[0.35rem] shadow-[var(--shadow-popover)]"
                 style={{
                   position: listboxCoords.position,
                   left: listboxCoords.left,
@@ -661,20 +636,10 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
                   ...(listboxCoords.top !== undefined ? { top: listboxCoords.top } : {}),
                   ...(listboxCoords.bottom !== undefined ? { bottom: listboxCoords.bottom } : {}),
                   maxHeight: listboxCoords.maxHeight,
-                  overflowY: "auto",
-                  backgroundColor: "var(--bg-card)",
-                  border: "1px solid var(--border-card)",
-                  borderRadius: "0.65rem",
-                  boxShadow: "var(--shadow-popover)",
-                  zIndex: 1350,
-                  padding: "0.35rem",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "2px",
                 }}
               >
                 {visibleModels.length === 0 ? (
-                  <div role="presentation" style={{ padding: "0.5rem 0.65rem", fontSize: "0.76rem", color: "var(--text-muted)" }}>
+                  <div role="presentation" className="px-[0.65rem] py-2 text-[0.76rem] text-muted-foreground">
                     无匹配模型
                   </div>
                 ) : (
@@ -692,24 +657,13 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
                         onMouseDown={(e) => e.preventDefault()}
                         onMouseEnter={() => setActiveModelIndex(index)}
                         onClick={() => selectModel(m)}
-                        style={{
-                          width: "100%",
-                          display: "block",
-                          textAlign: "left",
-                          padding: "0.45rem 0.65rem",
-                          borderRadius: "0.45rem",
-                          border: isHighlighted ? "1px solid var(--accent-border)" : "1px solid transparent",
-                          backgroundColor: isHighlighted || isSelected ? "var(--accent-subtle)" : "transparent",
-                          color: isHighlighted || isSelected ? "var(--accent-text)" : "var(--text-main)",
-                          fontSize: "0.8rem",
-                          lineHeight: 1.4,
-                          fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-                          cursor: "pointer",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                          flexShrink: 0,
-                        }}
+                        className={cn(
+                          "block w-full shrink-0 cursor-pointer overflow-hidden text-ellipsis whitespace-nowrap rounded-[0.45rem] border px-[0.65rem] py-[0.45rem] text-left font-[ui-monospace,SFMono-Regular,Menlo,monospace] text-[0.8rem] leading-[1.4]",
+                          isHighlighted ? "border-[var(--accent-border)]" : "border-transparent",
+                          isHighlighted || isSelected
+                            ? "bg-accent text-accent-foreground"
+                            : "bg-transparent text-foreground"
+                        )}
                         title={m}
                       >
                         {m}
@@ -717,22 +671,13 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
                     );
                   })
                 )}
-              </div>
-            </Portal>
-          )}
+              </div>,
+              dialogPortalContainer?.current ?? document.body
+            )}
         </div>
       </div>
 
-      <div
-        style={{
-          padding: "0.75rem 1.15rem",
-          borderTop: "1px solid var(--border-subtle)",
-          backgroundColor: "var(--bg-surface)",
-          display: "flex",
-          justifyContent: "flex-end",
-          gap: "0.45rem",
-        }}
-      >
+      <div className="flex justify-end gap-[0.45rem] border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.15rem] py-3">
         <Button variant="outline" size="xs" pill onClick={onCancel}>
           取消
         </Button>
@@ -765,24 +710,15 @@ export function AddProviderModal({ isOpen, onClose }: AddProviderModalProps) {
             boxShadow: "0 20px 40px rgba(0,0,0,0.28)",
           }}
         >
-          <div
-            style={{
-              padding: "0.8rem 1.15rem",
-              borderBottom: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-surface)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
-              <Plus size={15} style={{ color: "var(--accent)" }} />
-              <Dialog.Title style={{ fontSize: "0.92rem", fontWeight: 600 }}>
+          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.15rem] py-[0.8rem]">
+            <div className="flex items-center gap-[0.4rem]">
+              <Plus size={15} className="text-[var(--accent)]" />
+              <Dialog.Title className="text-[0.92rem] font-semibold">
                 添加自定义供应商
               </Dialog.Title>
             </div>
             <Dialog.CloseTrigger asChild>
-              <Button variant="ghost" size="xs" pill onClick={onClose} style={{ padding: "4px" }}>
+              <Button variant="ghost" size="xs" pill onClick={onClose} className="p-1">
                 <X size={15} aria-hidden="true" />
               </Button>
             </Dialog.CloseTrigger>

@@ -25,6 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Menu } from "@/components/ui/menu";
 import { SegmentGroup, type SegmentOption } from "@/components/ui/segment-group";
 import { UnifiedSelect, type UnifiedSelectOption } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import {
   normalizeRuleToDSL,
   testTabAgainstRules,
@@ -82,7 +83,7 @@ export interface RuleInspectorBodyProps {
 const MIN_THRESHOLD = 1;
 const MAX_THRESHOLD = 100;
 const PORTAL_DROPDOWN_SELECTOR =
-  '[role="listbox"], [role="option"], [role="menuitem"], [data-scope="select"][data-part="content"], [data-scope="select"][data-part="positioner"], [data-scope="menu"][data-part="content"]';
+  '[role="listbox"], [role="option"], [role="menuitem"], [data-slot="select-content"], [data-slot="dropdown-menu-content"], [data-slot="popover-content"], [data-radix-popper-content-wrapper]';
 
 const ACTION_LABELS: Record<RuleActionType, string> = {
   group: "建组",
@@ -161,179 +162,62 @@ function isNegatedOperator(operator: RuleConditionOperator): boolean {
   return operator === "notContains" || operator === "notEquals" || operator === "notStartsWith";
 }
 
-const MONO_FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace';
-
-/* Lightweight inline styles aligned with SettingsPage card surface & hairline hierarchy. */
-const CARD: React.CSSProperties = {
-  backgroundColor: "var(--bg-card)",
-  borderWidth: 1,
-  borderStyle: "solid",
-  borderColor: "var(--border-subtle)",
-  borderRadius: "var(--radius-card, 10px)",
-};
-const HAIRLINE: React.CSSProperties = {
-  borderWidth: 1,
-  borderStyle: "solid",
-  borderColor: "var(--border-subtle)",
-};
-const ELLIPSIS: React.CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
-const ICON_CENTER: React.CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  flexShrink: 0,
-};
-const TINY_MUTED: React.CSSProperties = { fontSize: "0.68rem", color: "var(--text-muted)" };
-const TINY_BTN: React.CSSProperties = {
-  ...ICON_CENTER,
-  width: 22,
-  height: 22,
-  padding: 0,
-  borderRadius: 5,
-  ...HAIRLINE,
-  backgroundColor: "var(--bg-card)",
-  color: "var(--text-muted)",
-  cursor: "pointer",
-};
-const ENABLED_BADGE: React.CSSProperties = {
-  gap: "0.26rem",
-  backgroundColor: "var(--success-subtle)",
-  borderColor: "var(--success-border)",
-  color: "var(--success)",
-};
-const VALIDATION_NOTICE_STYLE: React.CSSProperties = {
-  ...HAIRLINE,
-  borderColor: "var(--warning-border)",
-  backgroundColor: "var(--warning-subtle)",
-  borderRadius: 8,
-  padding: "0.52rem 0.72rem",
-  display: "flex",
-  alignItems: "flex-start",
-  gap: "0.45rem",
-  fontSize: "0.73rem",
-  lineHeight: 1.45,
-  color: "var(--text-main)",
-  minWidth: 0,
-};
-const FIELD_BLOCK_STYLE: React.CSSProperties = {
-  display: "flex",
-  flexDirection: "column",
-  gap: "0.35rem",
-  minWidth: 0,
-};
-const FIELD_LABEL_STYLE: React.CSSProperties = {
-  fontSize: "0.72rem",
-  fontWeight: 600,
-  color: "var(--text-muted)",
-};
-const CONDITION_ROW_STYLE: React.CSSProperties = {
-  minWidth: 0,
-  display: "flex",
-  alignItems: "flex-start",
-  gap: "0.5rem",
-  padding: "0.32rem 0",
-};
-const CONNECTOR_DIVIDER_STYLE: React.CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  gap: "0.45rem",
-  margin: "0.1rem 0",
-};
-const CONNECTOR_LINE_STYLE: React.CSSProperties = {
-  height: 1,
-  backgroundColor: "var(--border-subtle)",
-};
-const CONNECTOR_PILL_STYLE: React.CSSProperties = {
-  padding: "0 6px",
-  borderRadius: 9999,
-  backgroundColor: "var(--bg-subtle)",
-  fontSize: "0.58rem",
-  fontWeight: 700,
-  letterSpacing: "0.06em",
-  lineHeight: 1.6,
-  color: "var(--text-muted)",
-  flexShrink: 0,
-};
-const CONDITION_INDEX_STYLE: React.CSSProperties = {
-  ...ICON_CENTER,
-  width: 20,
-  height: 20,
-  marginTop: 5,
-  borderRadius: 6,
-  fontSize: "0.64rem",
-  fontWeight: 700,
-  fontVariantNumeric: "tabular-nums",
-  backgroundColor: "var(--bg-subtle)",
-  color: "var(--text-muted)",
-};
-const MENU_GROUP_LABEL_STYLE: React.CSSProperties = {
-  padding: "0.22rem 0.55rem 0.14rem",
-  fontSize: "0.62rem",
-  fontWeight: 700,
-  letterSpacing: "0.04em",
-  color: "var(--text-muted)",
-};
-const LINK_BUTTON_STYLE: React.CSSProperties = {
-  border: "none",
-  background: "transparent",
-  padding: 0,
-  margin: 0,
-  color: "var(--accent-text)",
-  fontFamily: "inherit",
-  fontSize: "0.72rem",
-  fontWeight: 600,
-  cursor: "pointer",
-  textDecoration: "underline",
-  textUnderlineOffset: 2,
-};
-const STEPPER_DIVIDER_STYLE: React.CSSProperties = {
-  width: 1,
-  alignSelf: "stretch",
-  backgroundColor: "var(--border-subtle)",
-  flexShrink: 0,
-};
-const TESTER_GRID_STYLE: React.CSSProperties = {
-  display: "grid",
-  gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
-  gap: "0.45rem",
-};
-const TESTER_INPUT_STYLE: React.CSSProperties = {
-  height: "32px",
-  fontSize: "0.75rem",
-  padding: "0 0.65rem",
-  backgroundColor: "var(--bg-card)",
-};
+/* Lightweight Tailwind classes aligned with SettingsPage card surface & hairline hierarchy. */
+const CARD_CLASS =
+  "rounded-[var(--radius-card,10px)] border border-[var(--border-subtle)] bg-card";
+const HAIRLINE_CLASS = "border border-[var(--border-subtle)]";
+const ELLIPSIS_CLASS = "overflow-hidden text-ellipsis whitespace-nowrap";
+const ICON_CENTER_CLASS = "inline-flex shrink-0 items-center justify-center";
+const TINY_MUTED_CLASS = "text-[0.68rem] text-muted-foreground";
+const TINY_BTN_CLASS =
+  "inline-flex h-[22px] w-[22px] shrink-0 cursor-pointer items-center justify-center rounded-[5px] border border-[var(--border-subtle)] bg-card p-0 text-muted-foreground";
+const ENABLED_BADGE_CLASS =
+  "gap-[0.26rem] border-[var(--success-border)] bg-[var(--success-subtle)] text-[var(--success)]";
+const VALIDATION_NOTICE_CLASS =
+  "flex min-w-0 items-start gap-[0.45rem] rounded-[8px] border border-[var(--warning-border)] bg-[var(--warning-subtle)] px-[0.72rem] py-[0.52rem] text-[0.73rem] leading-[1.45] text-foreground";
+const FIELD_BLOCK_CLASS = "flex min-w-0 flex-col gap-[0.35rem]";
+const FIELD_LABEL_CLASS = "text-[0.72rem] font-semibold text-muted-foreground";
+const CONDITION_ROW_CLASS = "flex min-w-0 items-start gap-2 py-[0.32rem]";
+const CONNECTOR_DIVIDER_CLASS = "my-[0.1rem] flex items-center gap-[0.45rem]";
+const CONNECTOR_LINE_CLASS = "h-px bg-[var(--border-subtle)]";
+const CONNECTOR_PILL_CLASS =
+  "shrink-0 rounded-full bg-[var(--bg-subtle)] px-[6px] text-[0.58rem] leading-[1.6] font-bold tracking-[0.06em] text-muted-foreground";
+const CONDITION_INDEX_CLASS =
+  "mt-[5px] inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] bg-[var(--bg-subtle)] text-[0.64rem] font-bold text-muted-foreground tabular-nums";
+const MENU_GROUP_LABEL_CLASS =
+  "px-[0.55rem] pt-[0.22rem] pb-[0.14rem] text-[0.62rem] font-bold tracking-[0.04em] text-muted-foreground";
+const LINK_BUTTON_CLASS =
+  "m-0 cursor-pointer border-0 bg-transparent p-0 font-[inherit] text-[0.72rem] font-semibold text-accent-foreground underline underline-offset-2";
+const STEPPER_DIVIDER_CLASS = "w-px shrink-0 self-stretch bg-[var(--border-subtle)]";
+const TESTER_GRID_CLASS = "grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-[0.45rem]";
+const TESTER_INPUT_CLASS = "h-8 bg-card px-[0.65rem] text-[0.75rem]";
 
 interface SectionCardProps {
   title: string;
   icon?: React.ReactNode;
-  iconColor?: string;
+  iconClassName?: string;
   right?: React.ReactNode;
   children: React.ReactNode;
-  style?: React.CSSProperties;
+  className?: string;
 }
 
-function SectionCard({ title, icon, iconColor, right, children, style }: SectionCardProps) {
+function SectionCard({ title, icon, iconClassName, right, children, className }: SectionCardProps) {
   return (
     <section
-      style={{
-        ...CARD,
-        padding: "0.9rem 1.05rem",
-        display: "flex",
-        flexDirection: "column",
-        gap: "0.68rem",
-        minWidth: 0,
-        ...style,
-      }}
+      className={cn(
+        CARD_CLASS,
+        "flex min-w-0 flex-col gap-[0.68rem] px-[1.05rem] py-[0.9rem]",
+        className
+      )}
     >
-      <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
-        <div style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", minWidth: 0 }}>
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex min-w-0 items-center gap-[0.4rem]">
           {icon && (
-            <span aria-hidden="true" style={{ ...ICON_CENTER, color: iconColor || "var(--accent)" }}>
+            <span aria-hidden="true" className={cn(ICON_CENTER_CLASS, iconClassName || "text-[var(--accent)]")}>
               {icon}
             </span>
           )}
-          <h3 style={{ margin: 0, fontSize: "0.82rem", fontWeight: 700, letterSpacing: "0.01em" }}>{title}</h3>
+          <h3 className="m-0 text-[0.82rem] font-bold tracking-[0.01em]">{title}</h3>
         </div>
         {right}
       </header>
@@ -358,7 +242,6 @@ type InlineCapsuleSelectProps<T extends string> = InlineCapsuleSource<T> & {
 
 function InlineCapsuleSelect<T extends string>(props: InlineCapsuleSelectProps<T>) {
   const { value, label, onChange, ariaLabel, title, tone = "default", dataKind } = props;
-  const [hovered, setHovered] = useState(false);
   const isWarning = tone === "warning";
 
   const flatOptions = useMemo<readonly CapsuleOption<T>[]>(
@@ -372,14 +255,14 @@ function InlineCapsuleSelect<T extends string>(props: InlineCapsuleSelectProps<T
     return (
       <Menu.Item key={option.value} value={option.value}>
         <span
-          style={{
-            fontWeight: active ? 600 : 400,
-            color: itemTone === "warning" ? "var(--warning)" : undefined,
-          }}
+          className={cn(
+            active ? "font-semibold" : "font-normal",
+            itemTone === "warning" && "text-[var(--warning)]"
+          )}
         >
           {option.label}
         </span>
-        {active && <Check size={12} aria-hidden="true" style={{ color: "var(--accent-text)", flexShrink: 0 }} />}
+        {active && <Check size={12} aria-hidden="true" className="shrink-0 text-accent-foreground" />}
       </Menu.Item>
     );
   };
@@ -400,50 +283,26 @@ function InlineCapsuleSelect<T extends string>(props: InlineCapsuleSelectProps<T
           aria-label={ariaLabel}
           title={title || ariaLabel}
           data-capsule-select={dataKind}
-          onMouseEnter={() => setHovered(true)}
-          onMouseLeave={() => setHovered(false)}
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "0.28rem",
-            height: 30,
-            padding: "0 0.56rem",
-            borderRadius: 7,
-            borderWidth: 1,
-            borderStyle: "solid",
-            borderColor: isWarning
-              ? "var(--warning-border)"
-              : hovered
-                ? "var(--border-card)"
-                : "transparent",
-            backgroundColor: isWarning
-              ? "var(--warning-subtle)"
-              : hovered
-                ? "var(--bg-card)"
-                : "var(--bg-subtle)",
-            color: isWarning ? "var(--warning)" : "var(--text-main)",
-            fontFamily: "inherit",
-            fontSize: "0.75rem",
-            fontWeight: 600,
-            whiteSpace: "nowrap",
-            cursor: "pointer",
-            flexShrink: 0,
-            transition: "background-color 120ms ease, border-color 120ms ease",
-          }}
+          className={cn(
+            "inline-flex h-[30px] shrink-0 cursor-pointer items-center gap-[0.28rem] rounded-[7px] border px-[0.56rem] font-[inherit] text-[0.75rem] font-semibold whitespace-nowrap transition-[background-color,border-color] duration-150",
+            isWarning
+              ? "border-[var(--warning-border)] bg-[var(--warning-subtle)] text-[var(--warning)]"
+              : "border-transparent bg-[var(--bg-subtle)] text-foreground hover:border-border hover:bg-card"
+          )}
         >
           <span>{label}</span>
-          <ChevronDown size={12} aria-hidden="true" style={{ opacity: 0.7, flexShrink: 0 }} />
+          <ChevronDown size={12} aria-hidden="true" className="shrink-0 opacity-70" />
         </button>
       </Menu.Trigger>
       <Menu.Positioner>
-        <Menu.Content style={{ minWidth: 146 }}>
+        <Menu.Content className="min-w-[146px]">
           {props.kind === "grouped"
             ? props.groups.map((group, groupIdx) => (
                 <Menu.ItemGroup key={group.label}>
                   {groupIdx > 0 && (
-                    <Menu.Separator style={{ height: 1, backgroundColor: "var(--border-subtle)", margin: "2px 4px" }} />
+                    <Menu.Separator className="mx-1 my-[2px] h-px bg-[var(--border-subtle)]" />
                   )}
-                  <Menu.ItemGroupLabel style={MENU_GROUP_LABEL_STYLE}>{group.label}</Menu.ItemGroupLabel>
+                  <Menu.ItemGroupLabel className={MENU_GROUP_LABEL_CLASS}>{group.label}</Menu.ItemGroupLabel>
                   {group.items.map((option) => renderItem(option, group.tone))}
                 </Menu.ItemGroup>
               ))
@@ -456,12 +315,12 @@ function InlineCapsuleSelect<T extends string>(props: InlineCapsuleSelectProps<T
 
 function ConditionConnectorDivider({ connector }: { connector: "AND" | "OR" }) {
   return (
-    <div style={CONNECTOR_DIVIDER_STYLE}>
-      <span aria-hidden="true" style={{ ...CONNECTOR_LINE_STYLE, width: 16 }} />
-      <span data-condition-connector="" style={CONNECTOR_PILL_STYLE}>
+    <div className={CONNECTOR_DIVIDER_CLASS}>
+      <span aria-hidden="true" className={cn(CONNECTOR_LINE_CLASS, "w-4")} />
+      <span data-condition-connector="" className={CONNECTOR_PILL_CLASS}>
         {connector}
       </span>
-      <span aria-hidden="true" style={{ ...CONNECTOR_LINE_STYLE, flex: 1 }} />
+      <span aria-hidden="true" className={cn(CONNECTOR_LINE_CLASS, "flex-1")} />
     </div>
   );
 }
@@ -529,35 +388,28 @@ function ConditionRow({
       aria-label={deleteAriaLabel}
       onMouseDown={isPending ? (e) => e.preventDefault() : undefined}
       onClick={onDelete}
-      style={{
-        width: 26,
-        height: 26,
-        padding: 0,
-        flexShrink: 0,
-        ...(isNarrowLayout ? { marginLeft: "auto" } : { marginTop: 2 }),
-        color: isPending || deleteDisabled ? "var(--text-muted)" : "var(--danger)",
-      }}
+      className={cn(
+        "h-[26px] w-[26px] shrink-0 p-0",
+        isNarrowLayout ? "ml-auto" : "mt-[2px]",
+        isPending || deleteDisabled ? "text-muted-foreground" : "text-[var(--danger)]"
+      )}
     >
       {isPending ? <X size={13} aria-hidden="true" /> : <Trash2 size={13} aria-hidden="true" />}
     </Button>
   );
 
   return (
-    <div style={CONDITION_ROW_STYLE} data-pending-condition={isPending ? "true" : undefined}>
-      <span aria-hidden="true" style={CONDITION_INDEX_STYLE}>
+    <div className={CONDITION_ROW_CLASS} data-pending-condition={isPending ? "true" : undefined}>
+      <span aria-hidden="true" className={CONDITION_INDEX_CLASS}>
         {indexNumber}
       </span>
       <div
-        style={{
-          flex: 1,
-          minWidth: 0,
-          display: "flex",
-          flexDirection: isNarrowLayout ? "column" : "row",
-          alignItems: isNarrowLayout ? "stretch" : "flex-start",
-          gap: "0.38rem",
-        }}
+        className={cn(
+          "flex min-w-0 flex-1 gap-[0.38rem]",
+          isNarrowLayout ? "flex-col items-stretch" : "flex-row items-start"
+        )}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexShrink: 0 }}>
+        <div className="flex shrink-0 items-center gap-[0.35rem]">
           <InlineCapsuleSelect
             kind="flat"
             value={field}
@@ -585,7 +437,7 @@ function ConditionRow({
           <span
             ref={targetSelect.pendingRef}
             data-pending-condition-target={targetSelect.pending ? "true" : undefined}
-            style={{ display: "flex", flex: "1 1 auto", minWidth: 0 }}
+            className="flex min-w-0 flex-auto"
           >
             <UnifiedSelect
               value={targetSelect.value}
@@ -604,7 +456,7 @@ function ConditionRow({
             ariaLabel={valueAriaLabel}
             placeholder={operator === "regex" ? "正则表达式" : "值（多值用逗号分隔）"}
             resetKey={resetKey}
-            style={{ fontFamily: MONO_FONT, fontSize: "0.74rem", height: 30, padding: "0.26rem 0.52rem" }}
+            className="h-[30px] px-[0.52rem] py-[0.26rem] font-mono text-[0.74rem]"
           />
         )}
         {!isNarrowLayout && removeButton}
@@ -666,10 +518,10 @@ function ThresholdStepper({ ruleId, value, safeValue, onStep, onCommit, onChange
   );
 
   return (
-    <div style={{ display: "inline-flex", flexDirection: "column", gap: "0.18rem", alignItems: "flex-start" }}>
-      <div className="sr-stepper" style={stepError ? { borderColor: "var(--danger)" } : undefined}>
+    <div className="inline-flex flex-col items-start gap-[0.18rem]">
+      <div className={cn("sr-stepper", stepError && "!border-[var(--danger)]")}>
         {renderStepButton(controls[0])}
-        <span aria-hidden="true" style={STEPPER_DIVIDER_STYLE} />
+        <span aria-hidden="true" className={STEPPER_DIVIDER_CLASS} />
         <InlineCommitNumberInput
           key={ruleId}
           value={value}
@@ -680,25 +532,14 @@ function ThresholdStepper({ ruleId, value, safeValue, onStep, onCommit, onChange
           placeholder={`${MIN_THRESHOLD}-${MAX_THRESHOLD}`}
           title={`最低成组数量（${MIN_THRESHOLD}–${MAX_THRESHOLD} 的整数）`}
           resetKey={ruleId}
-          wrapperStyle={{ flex: "0 0 auto", minWidth: 46 }}
-          style={{
-            width: 48,
-            height: 28,
-            padding: "0 0.25rem",
-            textAlign: "center",
-            fontSize: "0.76rem",
-            fontWeight: 600,
-            fontVariantNumeric: "tabular-nums",
-            backgroundColor: "transparent",
-            border: "none",
-            borderRadius: 0,
-          }}
+          wrapperClassName="min-w-[46px] flex-none"
+          className="h-7 w-12 rounded-none border-0 bg-transparent px-1 text-center text-[0.76rem] font-semibold tabular-nums"
         />
-        <span aria-hidden="true" style={STEPPER_DIVIDER_STYLE} />
+        <span aria-hidden="true" className={STEPPER_DIVIDER_CLASS} />
         {renderStepButton(controls[1])}
       </div>
       {stepError && (
-        <span role="alert" style={{ fontSize: "0.66rem", lineHeight: 1.35, color: "var(--danger)" }}>
+        <span role="alert" className="text-[0.66rem] leading-[1.35] text-[var(--danger)]">
           {stepError}
         </span>
       )}
@@ -717,13 +558,13 @@ interface TargetSelectFieldProps {
 
 function TargetSelectField({ label, value, options, isPending, wrapRef, onChange }: TargetSelectFieldProps) {
   return (
-    <div style={FIELD_BLOCK_STYLE}>
-      <span style={FIELD_LABEL_STYLE}>{label}</span>
+    <div className={FIELD_BLOCK_CLASS}>
+      <span className={FIELD_LABEL_CLASS}>{label}</span>
       <span
         ref={wrapRef}
         data-pending-target={isPending ? "true" : undefined}
         title={label}
-        style={{ display: "inline-flex", minWidth: 0 }}
+        className="inline-flex min-w-0"
       >
         <UnifiedSelect value={value} onChange={onChange} options={options} controlWidth="190px" />
       </span>
@@ -756,34 +597,25 @@ function ShadowedSourcesCard({
     <SectionCard
       title="抢占明细"
       icon={<TriangleAlert size={14} aria-hidden="true" />}
-      iconColor="var(--warning)"
-      style={{ borderColor: "var(--warning-border)" }}
+      iconClassName="text-[var(--warning)]"
+      className="border-[var(--warning-border)]"
       right={
-        <div style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-          <span style={{ ...TINY_MUTED, fontVariantNumeric: "tabular-nums" }}>
+        <div className="inline-flex flex-wrap items-center gap-2">
+          <span className={cn(TINY_MUTED_CLASS, "tabular-nums")}>
             被抢占 {shadowedHits} 个
           </span>
           <button
             type="button"
             onClick={onPreviewShadowed}
             title="查看被抢占标签"
-            style={LINK_BUTTON_STYLE}
+            className={LINK_BUTTON_CLASS}
           >
             查看被抢占标签
           </button>
         </div>
       }
     >
-      <ul
-        style={{
-          listStyle: "none",
-          margin: 0,
-          padding: 0,
-          display: "flex",
-          flexDirection: "column",
-          gap: "0.3rem",
-        }}
-      >
+      <ul className="m-0 flex list-none flex-col gap-[0.3rem] p-0">
         {shadowedBy.map((source) => {
           const info = ruleIndexMap.get(source.ruleId);
           const rank = info ? `#${info.index + 1}` : "#?";
@@ -796,88 +628,35 @@ function ShadowedSourcesCard({
             <li
               key={source.ruleId}
               data-shadow-source={source.ruleId}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "0.4rem",
-                minWidth: 0,
-              }}
+              className="flex min-w-0 items-center gap-[0.4rem]"
             >
               <button
                 type="button"
                 onClick={() => onSelectRule(source.ruleId)}
                 title={`选中规则「${source.ruleName}」`}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "0.5rem",
-                  padding: "0.38rem 0.56rem",
-                  border: "none",
-                  borderRadius: 6,
-                  backgroundColor: "var(--bg-subtle)",
-                  color: "var(--text-main)",
-                  fontFamily: "inherit",
-                  fontSize: "0.75rem",
-                  textAlign: "left",
-                  cursor: "pointer",
-                }}
+                className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-[6px] border-0 bg-[var(--bg-subtle)] px-[0.56rem] py-[0.38rem] text-left font-[inherit] text-[0.75rem] text-foreground"
               >
                 <span
                   aria-hidden="true"
-                  style={{
-                    width: 7,
-                    height: 7,
-                    borderRadius: "50%",
-                    flexShrink: 0,
-                    backgroundColor: dotColor,
-                  }}
+                  className="h-[7px] w-[7px] shrink-0 rounded-full"
+                  style={{ backgroundColor: dotColor }}
                 />
-                <span
-                  style={{
-                    fontSize: "0.67rem",
-                    fontWeight: 700,
-                    fontVariantNumeric: "tabular-nums",
-                    color: "var(--text-muted)",
-                    flexShrink: 0,
-                  }}
-                >
+                <span className="shrink-0 text-[0.67rem] font-bold text-muted-foreground tabular-nums">
                   {rank}
                 </span>
-                <span style={{ ...ELLIPSIS, flex: 1, minWidth: 0, fontWeight: 600 }}>{source.ruleName}</span>
+                <span className={cn(ELLIPSIS_CLASS, "min-w-0 flex-1 font-semibold")}>{source.ruleName}</span>
                 {!isNarrowLayout && (
                   <span
                     aria-hidden="true"
-                    style={{
-                      width: 44,
-                      height: 5,
-                      borderRadius: 9999,
-                      backgroundColor: "var(--bg-card)",
-                      overflow: "hidden",
-                      flexShrink: 0,
-                    }}
+                    className="h-[5px] w-11 shrink-0 overflow-hidden rounded-full bg-card"
                   >
                     <span
-                      style={{
-                        display: "block",
-                        width: `${barPct}%`,
-                        height: "100%",
-                        borderRadius: 9999,
-                        backgroundColor: "var(--warning)",
-                      }}
+                      className="block h-full rounded-full bg-[var(--warning)]"
+                      style={{ width: `${barPct}%` }}
                     />
                   </span>
                 )}
-                <span
-                  style={{
-                    fontSize: "0.72rem",
-                    fontWeight: 700,
-                    fontVariantNumeric: "tabular-nums",
-                    color: "var(--warning)",
-                    flexShrink: 0,
-                  }}
-                >
+                <span className="shrink-0 text-[0.72rem] font-bold text-[var(--warning)] tabular-nums">
                   {source.count} 个
                 </span>
               </button>
@@ -889,7 +668,7 @@ function ShadowedSourcesCard({
                   aria-label="移至其上"
                   onClick={() => onMoveAbove?.(source.ruleId)}
                   title={`将当前规则移至「${source.ruleName}」之前`}
-                  style={{ height: 28, padding: "0 0.5rem", gap: "0.22rem", flexShrink: 0 }}
+                  className="h-7 shrink-0 gap-[0.22rem] px-2"
                 >
                   <ArrowUp size={12} aria-hidden="true" />
                   <span>移至其上</span>
@@ -904,43 +683,18 @@ function ShadowedSourcesCard({
 }
 
 function SampleHitButton({ title, enabled, onClick }: { title: string; enabled: boolean; onClick: () => void }) {
-  const [hovered, setHovered] = useState(false);
   return (
     <button
       type="button"
       onClick={onClick}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
       title="查看全部命中标签"
-      style={{
-        border: "none",
-        display: "flex",
-        alignItems: "center",
-        gap: "0.48rem",
-        width: "100%",
-        minWidth: 0,
-        textAlign: "left",
-        padding: "0.38rem 0.58rem",
-        borderRadius: 6,
-        backgroundColor: hovered ? "var(--accent-subtle)" : "var(--bg-subtle)",
-        fontSize: "0.73rem",
-        color: hovered ? "var(--accent-text)" : "var(--text-main)",
-        fontFamily: "inherit",
-        cursor: "pointer",
-        transition: "background-color 120ms ease, color 120ms ease",
-      }}
+      className="flex w-full min-w-0 cursor-pointer items-center gap-[0.48rem] rounded-[6px] border-0 bg-[var(--bg-subtle)] px-[0.58rem] py-[0.38rem] text-left font-[inherit] text-[0.73rem] text-foreground transition-[background-color,color] duration-150 hover:bg-accent hover:text-accent-foreground"
     >
       <span
         aria-hidden="true"
-        style={{
-          width: 4,
-          height: 4,
-          borderRadius: "50%",
-          flexShrink: 0,
-          backgroundColor: enabled ? "var(--accent)" : "var(--text-muted)",
-        }}
+        className={cn("h-1 w-1 shrink-0 rounded-full", enabled ? "bg-[var(--accent)]" : "bg-muted-foreground")}
       />
-      <span style={{ ...ELLIPSIS, flex: 1, minWidth: 0 }}>{title}</span>
+      <span className={cn(ELLIPSIS_CLASS, "min-w-0 flex-1")}>{title}</span>
     </button>
   );
 }
@@ -956,8 +710,8 @@ interface InlineCommitInputProps {
   onCommit: (text: string) => string | null;
   placeholder?: string;
   ariaLabel?: string;
-  style?: React.CSSProperties;
-  wrapperStyle?: React.CSSProperties;
+  className?: string;
+  wrapperClassName?: string;
   type?: string;
   inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
   min?: number;
@@ -975,8 +729,8 @@ function InlineCommitInput({
   onCommit,
   placeholder,
   ariaLabel,
-  style,
-  wrapperStyle,
+  className,
+  wrapperClassName,
   type = "text",
   inputMode,
   min,
@@ -1029,7 +783,7 @@ function InlineCommitInput({
   };
 
   return (
-    <span style={{ display: "flex", flexDirection: "column", gap: "0.15rem", minWidth: 0, flex: "1 1 auto", ...wrapperStyle }}>
+    <span className={cn("flex min-w-0 flex-auto flex-col gap-[0.15rem]", wrapperClassName)}>
       <Input
         ref={inputRef}
         type={type}
@@ -1072,16 +826,14 @@ function InlineCommitInput({
           }
           commit();
         }}
-        style={{
-          height: 30,
-          fontSize: "0.76rem",
-          padding: "0.28rem 0.55rem",
-          ...style,
-          ...(error && !isExternalError ? { borderColor: "var(--danger)" } : null),
-        }}
+        className={cn(
+          "h-[30px] px-[0.55rem] py-[0.28rem] text-[0.76rem]",
+          className,
+          error && !isExternalError && "border-[var(--danger)]"
+        )}
       />
       {error && !isExternalError && (
-        <span role="alert" style={{ fontSize: "0.66rem", lineHeight: 1.35, color: "var(--danger)", overflowWrap: "anywhere" }}>
+        <span role="alert" className="text-[0.66rem] leading-[1.35] text-[var(--danger)] wrap-anywhere">
           {error}
         </span>
       )}
@@ -1097,8 +849,8 @@ interface InlineCommitNumberInputProps {
   ariaLabel?: string;
   placeholder?: string;
   title?: string;
-  style?: React.CSSProperties;
-  wrapperStyle?: React.CSSProperties;
+  className?: string;
+  wrapperClassName?: string;
   resetKey?: string | number;
 }
 
@@ -1110,8 +862,8 @@ function InlineCommitNumberInput({
   ariaLabel,
   placeholder,
   title,
-  style,
-  wrapperStyle,
+  className,
+  wrapperClassName,
   resetKey,
 }: InlineCommitNumberInputProps) {
   return (
@@ -1139,8 +891,8 @@ function InlineCommitNumberInput({
       placeholder={placeholder}
       ariaLabel={ariaLabel}
       title={title}
-      style={style}
-      wrapperStyle={wrapperStyle}
+      className={className}
+      wrapperClassName={wrapperClassName}
       resetKey={resetKey}
     />
   );
@@ -1795,17 +1547,17 @@ export function RuleInspectorBody({
   };
 
   return (
-    <div ref={inspectorRootRef} style={{ display: "flex", flexDirection: "column", gap: "0.75rem", maxWidth: 1120, minWidth: 0 }}>
+    <div ref={inspectorRootRef} className="flex max-w-[1120px] min-w-0 flex-col gap-3">
       {!isDraft && liveIssues.length > 0 && (
-        <div aria-live="polite" style={VALIDATION_NOTICE_STYLE}>
+        <div aria-live="polite" className={VALIDATION_NOTICE_CLASS}>
           <CircleAlert
             size={14}
             aria-hidden="true"
-            style={{ flexShrink: 0, marginTop: 2, color: "var(--warning)" }}
+            className="mt-[2px] shrink-0 text-[var(--warning)]"
           />
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.15rem", minWidth: 0 }}>
+          <div className="flex min-w-0 flex-col gap-[0.15rem]">
             {liveIssues.map((issue, idx) => (
-              <span key={`${issue.path}_${idx}`} style={{ overflowWrap: "anywhere" }}>
+              <span key={`${issue.path}_${idx}`} className="wrap-anywhere">
                 {issue.message}
               </span>
             ))}
@@ -1836,11 +1588,11 @@ export function RuleInspectorBody({
           }
         >
           {conditions.length === 0 && !pendingCondition ? (
-            <span style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>
+            <span className="text-[0.76rem] text-muted-foreground">
               未配置任何条件，此规则不会命中任何标签页。
             </span>
           ) : (
-            <div style={{ display: "flex", flexDirection: "column" }}>
+            <div className="flex flex-col">
               {conditions.map((condition, index) => {
                 const isPendingTarget = !isDraft && pendingFieldEdit?.index === index;
                 const effectiveField: RuleConditionField = isPendingTarget ? pendingFieldEdit.field : condition.field;
@@ -1941,11 +1693,11 @@ export function RuleInspectorBody({
             </div>
           )}
           {conditionError && (
-            <span role="alert" style={{ fontSize: "0.7rem", lineHeight: 1.4, color: "var(--danger)" }}>
+            <span role="alert" className="text-[0.7rem] leading-[1.4] text-[var(--danger)]">
               {conditionError}
             </span>
           )}
-          <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+          <div className="flex flex-wrap items-center gap-[0.4rem]">
             <Button
               type="button"
               variant="outline"
@@ -1971,13 +1723,13 @@ export function RuleInspectorBody({
             setRangeError(null);
           }
         }}
-        style={{ display: "flex", flexDirection: "column", gap: "0.75rem", minWidth: 0 }}
+        className="flex min-w-0 flex-col gap-3"
       >
         <SectionCard title="范围与执行" icon={<ShieldCheck size={14} aria-hidden="true" />}>
-          <div className="sr-cq" style={{ display: "flex", flexDirection: "column", gap: "0.78rem", minWidth: 0 }}>
+          <div className="sr-cq flex min-w-0 flex-col gap-[0.78rem]">
             <div className="sr-range-primary">
-              <div style={FIELD_BLOCK_STYLE}>
-                <span style={FIELD_LABEL_STYLE}>适用范围</span>
+              <div className={FIELD_BLOCK_CLASS}>
+                <span className={FIELD_LABEL_CLASS}>适用范围</span>
                 <SegmentGroup
                   size="sm"
                   fullWidth
@@ -1988,8 +1740,8 @@ export function RuleInspectorBody({
                 />
               </div>
 
-              <div style={FIELD_BLOCK_STYLE}>
-                <span style={FIELD_LABEL_STYLE}>执行动作</span>
+              <div className={FIELD_BLOCK_CLASS}>
+                <span className={FIELD_LABEL_CLASS}>执行动作</span>
                 <SegmentGroup
                   size="sm"
                   fullWidth
@@ -2002,15 +1754,7 @@ export function RuleInspectorBody({
             </div>
 
             {(scopeValue !== "all" || requiresTargetPanel || isGrouping || rangeCaption) && (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "flex-start",
-                  flexWrap: "wrap",
-                  gap: "0.65rem 1rem",
-                  paddingTop: "0.1rem",
-                }}
-              >
+              <div className="flex flex-wrap items-start gap-x-4 gap-y-[0.65rem] pt-[0.1rem]">
                 {scopeValue !== "all" && (
                   <TargetSelectField
                     label={scopeValue === "container" ? "作用域容器" : "作用域面板"}
@@ -2034,8 +1778,8 @@ export function RuleInspectorBody({
                 )}
 
                 {isGrouping && (
-                  <div style={FIELD_BLOCK_STYLE}>
-                    <span style={FIELD_LABEL_STYLE}>成组阈值</span>
+                  <div className={FIELD_BLOCK_CLASS}>
+                    <span className={FIELD_LABEL_CLASS}>成组阈值</span>
                     <ThresholdStepper
                       ruleId={rule.id}
                       value={thresholdValue}
@@ -2049,15 +1793,11 @@ export function RuleInspectorBody({
 
                 {rangeCaption && (
                   <span
-                    style={{
-                      ...TINY_MUTED,
-                      display: "inline-flex",
-                      alignItems: "center",
-                      minHeight: 30,
-                      lineHeight: 1.45,
-                      alignSelf: "flex-end",
-                      marginLeft: isNarrowLayout ? undefined : "auto",
-                    }}
+                    className={cn(
+                      TINY_MUTED_CLASS,
+                      "inline-flex min-h-[30px] items-center self-end leading-[1.45]",
+                      !isNarrowLayout && "ml-auto"
+                    )}
                   >
                     {rangeCaption}
                   </span>
@@ -2067,7 +1807,7 @@ export function RuleInspectorBody({
           </div>
 
           {rangeError && (
-            <span role="alert" style={{ fontSize: "0.67rem", lineHeight: 1.35, color: "var(--danger)" }}>
+            <span role="alert" className="text-[0.67rem] leading-[1.35] text-[var(--danger)]">
               {rangeError}
             </span>
           )}
@@ -2093,10 +1833,10 @@ export function RuleInspectorBody({
             <SectionCard
               title="抢占明细"
               icon={<TriangleAlert size={14} aria-hidden="true" />}
-              iconColor="var(--warning)"
-              style={{ borderColor: "var(--warning-border)" }}
+              iconClassName="text-[var(--warning)]"
+              className="border-[var(--warning-border)]"
             >
-              <span style={{ fontSize: "0.75rem", lineHeight: 1.55, color: "var(--text-main)" }}>
+              <span className="text-[0.75rem] leading-[1.55] text-foreground">
                 创建后将排在列表末尾，预计有 {draftShadowedCount} 个标签会被现有规则抢占
               </span>
             </SectionCard>
@@ -2111,23 +1851,23 @@ export function RuleInspectorBody({
                   type="button"
                   onClick={() => onPreview("all")}
                   title="查看全部命中标签"
-                  style={LINK_BUTTON_STYLE}
+                  className={LINK_BUTTON_CLASS}
                 >
                   查看全部
                 </button>
               ) : hasSnapshot && stats ? (
-                <span style={TINY_MUTED}>来自当前快照</span>
+                <span className={TINY_MUTED_CLASS}>来自当前快照</span>
               ) : undefined
             }
           >
             {!hasSnapshot ? (
-              <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.72rem", color: "var(--text-muted)" }}>
-                <Info size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
+              <div className="flex items-center gap-[0.4rem] text-[0.72rem] text-muted-foreground">
+                <Info size={13} aria-hidden="true" className="shrink-0" />
                 <span>载入快照后显示命中示例</span>
               </div>
             ) : sampleTitles.length > 0 ? (
               <>
-                <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "0.28rem" }}>
+                <ul className="m-0 flex list-none flex-col gap-[0.28rem] p-0">
                   {sampleTitles.map((title, index) => (
                     <li key={`${title}_${index}`}>
                       <SampleHitButton
@@ -2139,12 +1879,12 @@ export function RuleInspectorBody({
                   ))}
                 </ul>
                 {!normalized.enabled && (
-                  <span style={{ ...TINY_MUTED, lineHeight: 1.45 }}>
+                  <span className={cn(TINY_MUTED_CLASS, "leading-[1.45]")}>
                     规则已停用；以上为启用后预计可命中的示例。
                   </span>
                 )}
                 {normalized.enabled && effectiveHits > sampleTitles.length && (
-                  <span style={{ ...TINY_MUTED, lineHeight: 1.45 }}>
+                  <span className={cn(TINY_MUTED_CLASS, "leading-[1.45]")}>
                     {action.type === "exempt"
                       ? `仅展示前 ${sampleTitles.length} 条，共 ${effectiveHits} 个标签被跳过保护（不建组、不移动）。`
                       : `仅展示前 ${sampleTitles.length} 条，共 ${effectiveHits} 条生效命中。`}
@@ -2152,7 +1892,7 @@ export function RuleInspectorBody({
                 )}
               </>
             ) : (
-              <span style={{ fontSize: "0.74rem", color: "var(--text-muted)", lineHeight: 1.45 }}>
+              <span className="text-[0.74rem] leading-[1.45] text-muted-foreground">
                 {potentialHits > 0
                   ? normalized.enabled && effectiveHits === 0
                     ? "匹配到的标签均被更高优先级规则抢占。"
@@ -2164,44 +1904,23 @@ export function RuleInspectorBody({
         </div>
       </div>
 
-      <section style={{ ...CARD, overflow: "hidden" }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "0.5rem",
-            padding: "0.72rem 1.05rem",
-          }}
-        >
+      <section className={cn(CARD_CLASS, "overflow-hidden")}>
+        <div className="flex items-center justify-between gap-2 px-[1.05rem] py-[0.72rem]">
           <button
             type="button"
             onClick={() => setTesterOpen((open) => !open)}
             aria-expanded={testerOpen}
             aria-controls="rule-tester-panel"
-            style={{
-              flex: 1,
-              minWidth: 0,
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "0.4rem",
-              padding: 0,
-              border: "none",
-              background: "transparent",
-              color: "var(--text-main)",
-              cursor: "pointer",
-              textAlign: "left",
-              fontFamily: "inherit",
-            }}
+            className="inline-flex min-w-0 flex-1 cursor-pointer items-center gap-[0.4rem] border-0 bg-transparent p-0 text-left font-[inherit] text-foreground"
           >
-            <span aria-hidden="true" style={{ ...ICON_CENTER, color: "var(--accent)" }}>
+            <span aria-hidden="true" className={cn(ICON_CENTER_CLASS, "text-[var(--accent)]")}>
               {testerOpen ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
             </span>
-            <span aria-hidden="true" style={{ ...ICON_CENTER, color: "var(--accent)" }}>
+            <span aria-hidden="true" className={cn(ICON_CENTER_CLASS, "text-[var(--accent)]")}>
               <FlaskConical size={14} aria-hidden="true" />
             </span>
-            <span style={{ fontSize: "0.82rem", fontWeight: 700, letterSpacing: "0.01em", flexShrink: 0 }}>规则试跑</span>
-            <span style={{ ...TINY_MUTED, ...ELLIPSIS }}>按优先级求值全部已启用规则</span>
+            <span className="shrink-0 text-[0.82rem] font-bold tracking-[0.01em]">规则试跑</span>
+            <span className={cn(TINY_MUTED_CLASS, ELLIPSIS_CLASS)}>按优先级求值全部已启用规则</span>
           </button>
           {testerOpen && testerHasInput && (
             <button
@@ -2209,7 +1928,7 @@ export function RuleInspectorBody({
               onClick={handleClearTester}
               title="清空测试输入"
               aria-label="清空测试输入"
-              style={TINY_BTN}
+              className={TINY_BTN_CLASS}
             >
               <X size={12} aria-hidden="true" />
             </button>
@@ -2219,9 +1938,9 @@ export function RuleInspectorBody({
         {testerOpen && (
           <div
             id="rule-tester-panel"
-            style={{ padding: "0 1.05rem 0.9rem", display: "flex", flexDirection: "column", gap: "0.58rem" }}
+            className="flex flex-col gap-[0.58rem] px-[1.05rem] pb-[0.9rem]"
           >
-            <div style={TESTER_GRID_STYLE}>
+            <div className={TESTER_GRID_CLASS}>
               <Input
                 ref={urlInputRef}
                 type="text"
@@ -2230,7 +1949,7 @@ export function RuleInspectorBody({
                 onChange={(e) => setTestUrl(e.target.value)}
                 placeholder="粘贴测试 URL，例如 https://github.com/vercel/next.js/issues"
                 aria-label="测试 URL"
-                style={{ ...TESTER_INPUT_STYLE, fontSize: "0.74rem" }}
+                className={cn(TESTER_INPUT_CLASS, "text-[0.74rem]")}
               />
               <Input
                 type="text"
@@ -2239,10 +1958,10 @@ export function RuleInspectorBody({
                 onChange={(e) => setTestTitle(e.target.value)}
                 placeholder="可选：测试标题"
                 aria-label="测试标题"
-                style={TESTER_INPUT_STYLE}
+                className={TESTER_INPUT_CLASS}
               />
             </div>
-            <div style={TESTER_GRID_STYLE}>
+            <div className={TESTER_GRID_CLASS}>
               <UnifiedSelect
                 value={effectiveTestPanelId || TARGET_NONE}
                 onChange={(val) => setTestPanelId(val === TARGET_NONE ? "" : val)}
@@ -2268,90 +1987,56 @@ export function RuleInspectorBody({
             {testerContainerHint && (
               <div
                 role="status"
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "0.35rem",
-                  fontSize: "0.7rem",
-                  color: "var(--warning)",
-                  lineHeight: 1.4,
-                }}
+                className="flex items-center gap-[0.35rem] text-[0.7rem] leading-[1.4] text-[var(--warning)]"
               >
-                <Info size={12} aria-hidden="true" style={{ flexShrink: 0 }} />
+                <Info size={12} aria-hidden="true" className="shrink-0" />
                 <span>{testerContainerHint}</span>
               </div>
             )}
 
             {!ruleTestResult ? (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "0.4rem",
-                  fontSize: "0.71rem",
-                  color: "var(--text-muted)",
-                  lineHeight: 1.45,
-                }}
-              >
-                <Info size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
+              <div className="flex items-center gap-[0.4rem] text-[0.71rem] leading-[1.45] text-muted-foreground">
+                <Info size={13} aria-hidden="true" className="shrink-0" />
                 <span>输入 URL 或标题后即时试跑；结果按当前优先级显示优先命中的规则。</span>
               </div>
             ) : ruleTestResult.winningRule ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
-                <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.35rem" }}>
-                  <Badge variant="subtle" size="sm" style={ENABLED_BADGE}>
+              <div className="flex flex-col gap-[0.45rem]">
+                <div className="flex flex-wrap items-center gap-[0.35rem]">
+                  <Badge variant="subtle" size="sm" className={ENABLED_BADGE_CLASS}>
                     <CheckCircle2 size={11} aria-hidden="true" />
                     优先命中
                   </Badge>
-                  <span
-                    style={{
-                      fontSize: "0.78rem",
-                      fontWeight: 600,
-                      color: "var(--text-main)",
-                      fontVariantNumeric: "tabular-nums",
-                      overflowWrap: "anywhere",
-                    }}
-                  >
+                  <span className="text-[0.78rem] font-semibold text-foreground tabular-nums wrap-anywhere">
                     #{ruleTestResult.winningIndex + 1} {ruleTestResult.winningRule.name}
                   </span>
-                  <Badge variant="outline" size="sm" style={{ fontSize: "0.64rem" }}>
+                  <Badge variant="outline" size="sm" className="text-[0.64rem]">
                     {ACTION_LABELS[ruleTestResult.winningRule.action?.type || "group"]}
                   </Badge>
                   {ruleTestResult.winningRule.id === rule.id && (
-                    <Badge variant="subtle" size="sm" style={{ fontSize: "0.65rem" }}>
+                    <Badge variant="subtle" size="sm" className="text-[0.65rem]">
                       当前规则
                     </Badge>
                   )}
                 </div>
                 {ruleTestResult.matchedRules.length > 1 ? (
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
-                    <span style={TINY_MUTED}>
+                  <div className="flex flex-col gap-1">
+                    <span className={TINY_MUTED_CLASS}>
                       同时匹配但被抢占（{ruleTestResult.matchedRules.length - 1} 条）
                     </span>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}>
+                    <div className="flex flex-wrap gap-[0.3rem]">
                       {ruleTestResult.matchedRules.slice(1).map((matched) => (
                         <span
                           key={matched.rule.id}
-                          style={{
-                            ...HAIRLINE,
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "0.28rem",
-                            maxWidth: "100%",
-                            padding: "1px 8px",
-                            borderRadius: 9999,
-                            backgroundColor: "var(--bg-subtle)",
-                            fontSize: "0.69rem",
-                            lineHeight: 1.5,
-                            color: "var(--text-muted)",
-                            fontVariantNumeric: "tabular-nums",
-                          }}
+                          className={cn(
+                            HAIRLINE_CLASS,
+                            "inline-flex max-w-full items-center gap-[0.28rem] rounded-full bg-[var(--bg-subtle)] px-2 py-[1px] text-[0.69rem] leading-[1.5] text-muted-foreground tabular-nums"
+                          )}
                         >
-                          <span style={{ fontWeight: 600, color: "var(--text-main)", flexShrink: 0 }}>
+                          <span className="shrink-0 font-semibold text-foreground">
                             #{matched.index + 1}
                           </span>
-                          <span style={{ ...ELLIPSIS, maxWidth: 180 }}>{matched.rule.name}</span>
-                          <span style={{ flexShrink: 0, opacity: 0.8 }}>
+                          <span className={cn(ELLIPSIS_CLASS, "max-w-[180px]")}>{matched.rule.name}</span>
+                          <span className="shrink-0 opacity-80">
                             · {ACTION_LABELS[matched.rule.action?.type || "group"]}
                           </span>
                         </span>
@@ -2359,23 +2044,14 @@ export function RuleInspectorBody({
                     </div>
                   </div>
                 ) : (
-                  <span style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
+                  <span className="text-[0.68rem] text-muted-foreground">
                     没有其他已启用规则同时匹配此输入。
                   </span>
                 )}
               </div>
             ) : (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "0.4rem",
-                  fontSize: "0.73rem",
-                  color: "var(--text-muted)",
-                  lineHeight: 1.45,
-                }}
-              >
-                <CircleAlert size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
+              <div className="flex items-center gap-[0.4rem] text-[0.73rem] leading-[1.45] text-muted-foreground">
+                <CircleAlert size={13} aria-hidden="true" className="shrink-0" />
                 <span>未命中任何已启用规则</span>
               </div>
             )}

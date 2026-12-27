@@ -55,6 +55,8 @@ import { Menu } from "@/components/ui/menu";
 import { Popover } from "@/components/ui/popover";
 import { UnifiedSelect } from "@/components/ui/select";
 import { SwitchRow } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
+import { shouldSubmitOnEnter } from "@/utils/imeSubmit";
 import {
   X,
   Sparkles,
@@ -842,41 +844,19 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
         <Dialog.Backdrop style={{ zIndex: 110 }} />
         <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 120 }}>
           <Dialog.Content
-            style={{
-              maxWidth: "740px",
-              width: "94vw",
-              height: "84vh",
-              backgroundColor: "var(--bg-card)",
-              border: "1px solid var(--border-card)",
-              borderRadius: "1rem",
-              color: "var(--text-main)",
-              display: "flex",
-              flexDirection: "column",
-              overflow: "hidden",
-              boxShadow: "0 24px 48px rgba(0, 0, 0, 0.45)",
-            }}
+            className="h-[84vh] w-[94vw] max-w-[740px] rounded-2xl border border-border bg-card text-foreground shadow-[0_24px_48px_rgba(0,0,0,0.45)]"
+            style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}
           >
             {/* Header */}
-            <div
-              style={{
-                padding: "0.75rem 1.15rem",
-                borderBottom: "1px solid var(--border-subtle)",
-                backgroundColor: "var(--bg-surface)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "0.6rem",
-                flexWrap: "wrap",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-                <Sparkles size={16} style={{ color: "var(--accent)" }} />
-                <Dialog.Title style={{ fontSize: "0.94rem", fontWeight: 700 }}>
+            <div className="flex flex-wrap items-center justify-between gap-[0.6rem] border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.15rem] py-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Sparkles size={16} className="text-[var(--accent)]" />
+                <Dialog.Title className="text-[0.94rem] font-bold">
                   AI 规则生成助手
                 </Dialog.Title>
               </div>
 
-              <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
+              <div className="flex items-center gap-[0.4rem]">
                 <Popover.Root
                   open={historyMenuOpen}
                   onOpenChange={(d) => {
@@ -893,10 +873,10 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                       size="xs"
                       pill
                       title="对话历史"
-                      style={{
-                        color: historyMenuOpen ? "var(--accent)" : "var(--text-muted)",
-                        padding: "0.3rem 0.45rem",
-                      }}
+                      className={cn(
+                        "px-[0.45rem] py-[0.3rem]",
+                        historyMenuOpen ? "text-[var(--accent)]" : "text-muted-foreground"
+                      )}
                     >
                       <History size={14} />
                       <ChevronDown size={11} />
@@ -905,49 +885,16 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
 
                   <Popover.Positioner>
                     <Popover.Content
-                      style={{
-                        width: "290px",
-                        maxWidth: "88vw",
-                        overflow: "hidden",
-                        display: "flex",
-                        flexDirection: "column",
-                        zIndex: 1300,
-                      }}
+                      className="flex w-[290px] max-w-[88vw] flex-col overflow-hidden"
+                      style={{ zIndex: 1300 }}
                     >
-                      <div
-                        style={{
-                          padding: "0.55rem 0.75rem",
-                          borderBottom: "1px solid var(--border-subtle)",
-                          fontSize: "0.72rem",
-                          fontWeight: 600,
-                          color: "var(--text-muted)",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                        }}
-                      >
+                      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-3 py-[0.55rem] text-[0.72rem] font-semibold text-muted-foreground">
                         <span>对话历史 ({sessions.length})</span>
                       </div>
 
-                      <div
-                        style={{
-                          maxHeight: "280px",
-                          overflowY: "auto",
-                          padding: "0.35rem",
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: "0.2rem",
-                        }}
-                      >
+                      <div className="flex max-h-[280px] flex-col gap-[0.2rem] overflow-y-auto p-[0.35rem]">
                         {sessions.length === 0 ? (
-                          <div
-                            style={{
-                              padding: "1rem 0.5rem",
-                              textAlign: "center",
-                              fontSize: "0.75rem",
-                              color: "var(--text-muted)",
-                            }}
-                          >
+                          <div className="px-2 py-4 text-center text-[0.75rem] text-muted-foreground">
                             暂无历史对话
                           </div>
                         ) : (
@@ -960,21 +907,17 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                                 onClick={() => {
                                   if (!isEditing) handleSelectSession(session);
                                 }}
-                                style={{
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "space-between",
-                                  gap: "0.35rem",
-                                  padding: "0.4rem 0.5rem",
-                                  borderRadius: "0.45rem",
-                                  cursor: isEditing ? "default" : "pointer",
-                                  backgroundColor: isActive ? "var(--accent-subtle)" : "transparent",
-                                  color: isActive ? "var(--accent-text)" : "var(--text-main)",
-                                }}
+                                className={cn(
+                                  "flex items-center justify-between gap-[0.35rem] rounded-[0.45rem] px-2 py-[0.4rem]",
+                                  isEditing ? "cursor-default" : "cursor-pointer",
+                                  isActive
+                                    ? "bg-accent text-accent-foreground"
+                                    : "bg-transparent text-foreground"
+                                )}
                               >
                                 {isEditing ? (
                                   <div
-                                    style={{ display: "flex", alignItems: "center", gap: "0.25rem", flex: 1, minWidth: 0 }}
+                                    className="flex min-w-0 flex-1 items-center gap-1"
                                     onClick={(e) => e.stopPropagation()}
                                   >
                                     <input
@@ -982,50 +925,37 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                                       value={editingTitleValue}
                                       onChange={(e) => setEditingTitleValue(e.target.value)}
                                       onKeyDown={(e) => {
-                                        if (e.key === "Enter") handleRenameSession(session.id, editingTitleValue);
+                                        if (shouldSubmitOnEnter(e)) handleRenameSession(session.id, editingTitleValue);
                                         if (e.key === "Escape") setEditingSessionId(null);
                                       }}
                                       autoFocus
-                                      style={{
-                                        flex: 1,
-                                        minWidth: 0,
-                                        fontSize: "0.74rem",
-                                        padding: "0.15rem 0.35rem",
-                                        borderRadius: "4px",
-                                        border: "1px solid var(--border-subtle)",
-                                        backgroundColor: "var(--bg-card)",
-                                        color: "var(--text-main)",
-                                        outline: "none",
-                                      }}
+                                      className="min-w-0 flex-1 rounded-[4px] border border-[var(--border-subtle)] bg-card px-[0.35rem] py-[0.15rem] text-[0.74rem] text-foreground outline-none"
                                     />
                                     <button
                                       type="button"
                                       onClick={() => handleRenameSession(session.id, editingTitleValue)}
-                                      style={{ background: "transparent", border: "none", color: "var(--accent)", cursor: "pointer", padding: "2px" }}
+                                      className="cursor-pointer border-0 bg-transparent p-[2px] text-[var(--accent)]"
                                     >
                                       <Check size={12} />
                                     </button>
                                   </div>
                                 ) : (
                                   <>
-                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                    <div className="min-w-0 flex-1">
                                       <div
-                                        style={{
-                                          fontSize: "0.75rem",
-                                          fontWeight: isActive ? 600 : 500,
-                                          overflow: "hidden",
-                                          textOverflow: "ellipsis",
-                                          whiteSpace: "nowrap",
-                                        }}
+                                        className={cn(
+                                          "overflow-hidden text-ellipsis whitespace-nowrap text-[0.75rem]",
+                                          isActive ? "font-semibold" : "font-medium"
+                                        )}
                                       >
                                         {session.title}
                                       </div>
-                                      <div style={{ fontSize: "0.66rem", color: "var(--text-muted)" }}>
+                                      <div className="text-[0.66rem] text-muted-foreground">
                                         {session.messages.filter((m) => m.sender === "user").length} 轮对话
                                       </div>
                                     </div>
                                     <div
-                                      style={{ display: "flex", alignItems: "center", gap: "2px", flexShrink: 0 }}
+                                      className="flex shrink-0 items-center gap-[2px]"
                                       onClick={(e) => e.stopPropagation()}
                                     >
                                       <button
@@ -1035,14 +965,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                                           setEditingSessionId(session.id);
                                           setEditingTitleValue(session.title);
                                         }}
-                                        style={{
-                                          background: "transparent",
-                                          border: "none",
-                                          color: "var(--text-muted)",
-                                          cursor: "pointer",
-                                          padding: "3px",
-                                          display: "flex",
-                                        }}
+                                        className="flex cursor-pointer border-0 bg-transparent p-[3px] text-muted-foreground"
                                       >
                                         <Edit3 size={12} />
                                       </button>
@@ -1050,14 +973,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                                         type="button"
                                         title="删除"
                                         onClick={() => handleDeleteSession(session.id)}
-                                        style={{
-                                          background: "transparent",
-                                          border: "none",
-                                          color: "var(--text-muted)",
-                                          cursor: "pointer",
-                                          padding: "3px",
-                                          display: "flex",
-                                        }}
+                                        className="flex cursor-pointer border-0 bg-transparent p-[3px] text-muted-foreground"
                                       >
                                         <Trash2 size={12} />
                                       </button>
@@ -1088,7 +1004,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                 </Button>
 
                 <Dialog.CloseTrigger asChild>
-                  <Button variant="ghost" size="xs" pill onClick={onClose} style={{ padding: "4px" }}>
+                  <Button variant="ghost" size="xs" pill onClick={onClose} className="p-1">
                     <X size={15} aria-hidden="true" />
                   </Button>
                 </Dialog.CloseTrigger>
@@ -1096,75 +1012,43 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
             </div>
 
             {/* Message Stream */}
-            <div
-              style={{
-                flex: 1,
-                minHeight: 0,
-                overflowY: "auto",
-                padding: "1rem 1.15rem",
-                display: "flex",
-                flexDirection: "column",
-                gap: "0.95rem",
-              }}
-            >
+            <div className="flex min-h-0 flex-1 flex-col gap-[0.95rem] overflow-y-auto px-[1.15rem] py-4">
               {messages.map((msg) => {
                 const isUser = msg.sender === "user";
 
                 return (
                   <div
                     key={msg.id}
-                    style={{
-                      display: "flex",
-                      flexDirection: isUser ? "row-reverse" : "row",
-                      alignItems: "flex-start",
-                      gap: "0.65rem",
-                    }}
+                    className={cn(
+                      "flex items-start gap-[0.65rem]",
+                      isUser ? "flex-row-reverse" : "flex-row"
+                    )}
                   >
                     <div
-                      style={{
-                        width: "28px",
-                        height: "28px",
-                        borderRadius: "50%",
-                        backgroundColor: isUser ? "var(--accent-solid)" : "var(--bg-surface)",
-                        border: isUser ? "none" : "1px solid var(--border-card)",
-                        color: isUser ? "var(--accent-fg)" : "var(--accent)",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        flexShrink: 0,
-                      }}
+                      className={cn(
+                        "flex h-7 w-7 shrink-0 items-center justify-center rounded-full",
+                        isUser
+                          ? "bg-primary text-primary-foreground"
+                          : "border border-border bg-[var(--bg-surface)] text-[var(--accent)]"
+                      )}
                     >
                       {isUser ? <User size={14} /> : <Bot size={14} />}
                     </div>
 
                     <div
-                      style={{
-                        maxWidth: isUser ? "78%" : "100%",
-                        flex: isUser ? "none" : 1,
-                        minWidth: 0,
-                        backgroundColor: isUser ? "var(--bg-surface)" : "transparent",
-                        border: isUser ? "1px solid var(--border-card)" : "none",
-                        borderRadius: isUser ? "1rem 1rem 0.25rem 1rem" : "0",
-                        padding: isUser ? "0.55rem 0.9rem" : "0",
-                      }}
+                      className={cn(
+                        "min-w-0",
+                        isUser
+                          ? "max-w-[78%] flex-none rounded-[1rem_1rem_0.25rem_1rem] border border-border bg-[var(--bg-surface)] px-[0.9rem] py-[0.55rem]"
+                          : "max-w-full flex-1 rounded-none border-0 bg-transparent p-0"
+                      )}
                     >
                       {isUser && msg.referencedRuleNames && msg.referencedRuleNames.length > 0 && (
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.28rem", marginBottom: "0.35rem" }}>
+                        <div className="mb-[0.35rem] flex flex-wrap gap-[0.28rem]">
                           {msg.referencedRuleNames.map((rName, idx) => (
                             <span
                               key={`${msg.id}_ref_${idx}`}
-                              style={{
-                                display: "inline-flex",
-                                alignItems: "center",
-                                gap: "0.2rem",
-                                padding: "0.1rem 0.42rem",
-                                borderRadius: "9999px",
-                                fontSize: "0.66rem",
-                                fontWeight: 600,
-                                backgroundColor: "var(--accent-subtle)",
-                                color: "var(--accent-text)",
-                                border: "1px solid var(--accent-border)",
-                              }}
+                              className="inline-flex items-center gap-[0.2rem] rounded-full border border-[var(--accent-border)] bg-accent px-[0.42rem] py-[0.1rem] text-[0.66rem] font-semibold text-accent-foreground"
                             >
                               <Paperclip size={10} />
                               <span>{rName}</span>
@@ -1174,12 +1058,12 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                       )}
                       <MarkdownView content={msg.text} />
                       {!isUser && msg.thinkingTrace && (
-                        <div style={{ marginTop: "0.45rem" }}>
+                        <div className="mt-[0.45rem]">
                           <ThinkingTraceView trace={msg.thinkingTrace} />
                         </div>
                       )}
                       {!isUser && msg.validationErrorSummary && !isGenerating && (
-                        <div style={{ marginTop: "0.45rem" }}>
+                        <div className="mt-[0.45rem]">
                           <Button
                             variant="outline"
                             size="xs"
@@ -1189,7 +1073,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                                 `请修正上一轮规则草案中的以下校验错误，并重新输出完整合法的 Rule DSL JSON：\n${msg.validationErrorSummary}`
                               )
                             }
-                            style={{ gap: "0.3rem", fontSize: "0.72rem" }}
+                            className="gap-[0.3rem] text-[0.72rem]"
                           >
                             <Wrench size={11} />
                             <span>让 AI 自动修正</span>
@@ -1204,7 +1088,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
 
               {/* Quick Prompts on Empty Conversation */}
               {messages.length <= 1 && !isGenerating && (
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem", paddingLeft: "2.35rem" }}>
+                <div className="flex flex-wrap gap-[0.45rem] pl-[2.35rem]">
                   {includeSnapshotContext && snapshotContext && snapshotContext.unmatchedCount > 0 && (
                     <button
                       type="button"
@@ -1213,16 +1097,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                           `请根据摘要中的未命中高频域名（共 ${snapshotContext.unmatchedCount} 个未命中标签），提炼最实用的自动化归类规则。`
                         )
                       }
-                      style={{
-                        padding: "0.42rem 0.8rem",
-                        borderRadius: "9999px",
-                        border: "1px solid var(--accent-border)",
-                        backgroundColor: "var(--accent-subtle)",
-                        color: "var(--accent-text)",
-                        fontSize: "0.75rem",
-                        fontWeight: 600,
-                        cursor: "pointer",
-                      }}
+                      className="cursor-pointer rounded-full border border-[var(--accent-border)] bg-accent px-[0.8rem] py-[0.42rem] text-[0.75rem] font-semibold text-accent-foreground"
                     >
                       ✨ 为当前 {snapshotContext.unmatchedCount} 个未命中标签推荐规则
                     </button>
@@ -1233,15 +1108,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                       key={item.label}
                       type="button"
                       onClick={() => handleSendMessage(item.prompt)}
-                      style={{
-                        padding: "0.4rem 0.75rem",
-                        borderRadius: "9999px",
-                        border: "1px solid var(--border-subtle)",
-                        backgroundColor: "var(--bg-surface)",
-                        color: "var(--text-muted)",
-                        fontSize: "0.74rem",
-                        cursor: "pointer",
-                      }}
+                      className="cursor-pointer rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-[0.4rem] text-[0.74rem] text-muted-foreground"
                     >
                       {item.label}
                     </button>
@@ -1250,24 +1117,11 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
               )}
 
               {isGenerating && (
-                <div style={{ display: "flex", gap: "0.65rem", alignItems: "flex-start" }}>
-                  <div
-                    style={{
-                      width: "28px",
-                      height: "28px",
-                      borderRadius: "50%",
-                      backgroundColor: "var(--bg-surface)",
-                      border: "1px solid var(--border-card)",
-                      color: "var(--accent)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      flexShrink: 0,
-                    }}
-                  >
+                <div className="flex items-start gap-[0.65rem]">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border bg-[var(--bg-surface)] text-[var(--accent)]">
                     <Loader2 size={14} className="animate-spin" />
                   </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="min-w-0 flex-1">
                     {liveTrace && liveTraceTiming ? (
                       <LiveRuleThinkingTrace
                         trace={liveTrace}
@@ -1275,7 +1129,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                         modelStartedAt={liveTraceTiming.modelStartedAt}
                       />
                     ) : (
-                      <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.78rem", color: "var(--text-muted)", paddingTop: "0.35rem" }}>
+                      <div className="flex items-center gap-2 pt-[0.35rem] text-[0.78rem] text-muted-foreground">
                         <span>正在生成 Rule DSL 规则...</span>
                       </div>
                     )}
@@ -1286,13 +1140,13 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
               {drafts.length > 0 && (() => {
                 const includedCount = visibleDrafts.filter((r) => !addedRuleKeys.has(r.id) && !excluded.has(r.id)).length;
                 return (
-                <section aria-label="最新规则草案" style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
-                    <div style={{ display: "flex", alignItems: "baseline", gap: "0.5rem", flexWrap: "wrap" }}>
-                      <h3 style={{ margin: 0, fontSize: "0.84rem", fontWeight: 700, color: "var(--text-main)" }}>
+                <section aria-label="最新规则草案" className="flex flex-col gap-[0.55rem]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <h3 className="m-0 text-[0.84rem] font-bold text-foreground">
                         最新规则草案 · {drafts.length} 条
                       </h3>
-                      <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                      <span className="text-[0.72rem] text-muted-foreground">
                         已有规则优先，勾选后按顺序试算
                       </span>
                     </div>
@@ -1317,24 +1171,19 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                           </Button>
                         </Menu.Trigger>
                         <Menu.Positioner style={{ zIndex: 1400 }}>
-                          <Menu.Content style={{ maxHeight: "260px", overflowY: "auto", minWidth: "200px" }}>
+                          <Menu.Content className="max-h-[260px] min-w-[200px] overflow-y-auto">
                             <Menu.Item value="__new_group__">
-                              <span style={{ fontWeight: 600, color: "var(--accent-text)" }}>
+                              <span className="font-semibold text-accent-foreground">
                                 + 合并为新规则分组…
                               </span>
                             </Menu.Item>
                             {rulesSettings.rules.length > 0 && <Menu.Separator />}
                             {rulesSettings.rules.map((existingRule) => (
                               <Menu.Item key={existingRule.id} value={existingRule.id}>
-                                <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
+                                <span className="inline-flex items-center gap-[0.4rem]">
                                   <span
-                                    style={{
-                                      width: 7,
-                                      height: 7,
-                                      borderRadius: "50%",
-                                      backgroundColor: existingRule.color || "var(--accent)",
-                                      flexShrink: 0,
-                                    }}
+                                    className="h-[7px] w-[7px] shrink-0 rounded-full"
+                                    style={{ backgroundColor: existingRule.color || "var(--accent)" }}
                                   />
                                   <span>{existingRule.name || existingRule.id}</span>
                                 </span>
@@ -1347,32 +1196,21 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                   </div>
 
                   {newMergedGroupOpen && includedCount > 0 && (
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "0.45rem",
-                        padding: "0.5rem 0.7rem",
-                        borderRadius: "0.6rem",
-                        border: "1px solid var(--accent-border)",
-                        backgroundColor: "var(--bg-surface)",
-                        flexWrap: "wrap",
-                      }}
-                    >
+                    <div className="flex flex-wrap items-center gap-[0.45rem] rounded-[0.6rem] border border-[var(--accent-border)] bg-[var(--bg-surface)] px-[0.7rem] py-2">
                       <Input
                         autoFocus
                         value={newMergedGroupName}
                         onChange={(e) => setNewMergedGroupName(e.target.value)}
                         placeholder={`输入新规则分组名称（将合并 ${includedCount} 条草案）`}
                         onKeyDown={(e) => {
-                          if (e.key === "Enter") {
+                          if (shouldSubmitOnEnter(e)) {
                             e.preventDefault();
                             handleMergeSelectedDraftsIntoNewRule(newMergedGroupName);
                           } else if (e.key === "Escape") {
                             setNewMergedGroupOpen(false);
                           }
                         }}
-                        style={{ flex: 1, minWidth: "180px", fontSize: "0.78rem" }}
+                        className="min-w-[180px] flex-1 text-[0.78rem]"
                       />
                       <Button
                         variant="ghost"
@@ -1394,7 +1232,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                   )}
 
                   {visibleDrafts.length === 0 && (
-                    <p style={{ margin: 0, fontSize: "0.78rem", color: "var(--text-muted)" }}>
+                    <p className="m-0 text-[0.78rem] text-muted-foreground">
                       当前筛选下没有可显示的草案。可在齿轮设置中关闭筛选。
                     </p>
                   )}
@@ -1409,19 +1247,13 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                     return (
                       <article
                         key={rule.id}
-                        style={{
-                          padding: "0.75rem 0.9rem",
-                          borderRadius: "0.75rem",
-                          border: "1px solid",
-                          borderColor: included ? "var(--accent-border)" : "var(--border-card)",
-                          background: "var(--bg-surface)",
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: "0.5rem",
-                          opacity: saved ? 0.72 : 1,
-                        }}
+                        className={cn(
+                          "flex flex-col gap-2 rounded-xl border bg-[var(--bg-surface)] px-[0.9rem] py-3",
+                          included ? "border-[var(--accent-border)]" : "border-border",
+                          saved && "opacity-[0.72]"
+                        )}
                       >
-                        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
+                        <div className="flex flex-wrap items-center gap-2">
                           <Checkbox
                             checked={included}
                             disabled={saved || isGenerating}
@@ -1434,26 +1266,24 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                               })
                             }
                             label={
-                              <span style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", minWidth: 0 }}>
+                              <span className="inline-flex min-w-0 items-center gap-[0.45rem]">
                                 <span
-                                  style={{
-                                    width: 8,
-                                    height: 8,
-                                    borderRadius: "50%",
-                                    backgroundColor: rule.color || "var(--accent)",
-                                    flexShrink: 0,
-                                  }}
+                                  className="h-2 w-2 shrink-0 rounded-full"
+                                  style={{ backgroundColor: rule.color || "var(--accent)" }}
                                 />
-                                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                <span className="overflow-hidden text-ellipsis whitespace-nowrap">
                                   {rule.name}
                                 </span>
                               </span>
                             }
                             ariaLabel={`包含规则 ${rule.name}`}
-                            style={{ flex: 1, minWidth: "160px", display: "inline-flex", alignItems: "center", gap: "0.45rem", cursor: saved ? "default" : "pointer", fontSize: "0.82rem", fontWeight: 600, color: "var(--text-main)" }}
+                            className={cn(
+                              "inline-flex min-w-[160px] flex-1 items-center gap-[0.45rem] text-[0.82rem] font-semibold text-foreground",
+                              saved ? "cursor-default" : "cursor-pointer"
+                            )}
                           />
 
-                          <Badge variant="subtle" size="sm" style={{ fontSize: "0.68rem" }}>
+                          <Badge variant="subtle" size="sm" className="text-[0.68rem]">
                             {actionLabel}
                           </Badge>
 
@@ -1468,30 +1298,14 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                                 ? `点击预览匹配的标签页 · ${getRuleEffectiveHitTooltip(rule)}`
                                 : undefined
                             }
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "0.25rem",
-                              padding: "0.14rem 0.5rem",
-                              borderRadius: "9999px",
-                              border: "1px solid",
-                              borderColor:
-                                previewRuleId === rule.id
-                                  ? "var(--accent-border)"
-                                  : "transparent",
-                              fontSize: "0.68rem",
-                              fontWeight: 600,
-                              color:
-                                hits && hits.effectiveHits > 0
-                                  ? "var(--accent-text)"
-                                  : "var(--text-muted)",
-                              backgroundColor:
-                                hits && hits.effectiveHits > 0
-                                  ? "var(--accent-subtle)"
-                                  : "var(--bg-card)",
-                              cursor:
-                                hits && hits.potentialHits > 0 ? "pointer" : "default",
-                            }}
+                            className={cn(
+                              "inline-flex items-center gap-1 rounded-full border px-2 py-[0.14rem] text-[0.68rem] font-semibold",
+                              previewRuleId === rule.id ? "border-[var(--accent-border)]" : "border-transparent",
+                              hits && hits.effectiveHits > 0
+                                ? "bg-accent text-accent-foreground"
+                                : "bg-card text-muted-foreground",
+                              hits && hits.potentialHits > 0 ? "cursor-pointer" : "cursor-default"
+                            )}
                           >
                             {hits && hits.potentialHits > 0 && <Eye size={11} />}
                             <span>
@@ -1508,7 +1322,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                           </button>
 
                           {!saved && (
-                            <div style={{ display: "flex", alignItems: "center", gap: "0.2rem" }}>
+                            <div className="flex items-center gap-[0.2rem]">
                               {rulesSettings.rules.length > 0 && (
                                 <Menu.Root
                                   open={mergeMenuRuleId === rule.id}
@@ -1536,19 +1350,14 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                                   <Menu.Positioner style={{ zIndex: 1400 }}>
                                     <Menu.Content
                                       data-sr-merge-menu="true"
-                                      style={{ maxHeight: "220px", overflowY: "auto" }}
+                                      className="max-h-[220px] overflow-y-auto"
                                     >
                                       {rulesSettings.rules.map((existingRule) => (
                                         <Menu.Item key={existingRule.id} value={existingRule.id}>
-                                          <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
+                                          <span className="inline-flex items-center gap-[0.4rem]">
                                             <span
-                                              style={{
-                                                width: 7,
-                                                height: 7,
-                                                borderRadius: "50%",
-                                                backgroundColor: existingRule.color || "var(--accent)",
-                                                flexShrink: 0,
-                                              }}
+                                              className="h-[7px] w-[7px] shrink-0 rounded-full"
+                                              style={{ backgroundColor: existingRule.color || "var(--accent)" }}
                                             />
                                             <span>{existingRule.name || existingRule.id}</span>
                                           </span>
@@ -1571,25 +1380,17 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                           )}
                         </div>
 
-                        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.35rem" }}>
+                        <div className="flex flex-wrap items-center gap-[0.35rem]">
                           {chips.map((chipText, idx) => (
                             <span
                               key={`${rule.id}_chip_${idx}`}
-                              style={{
-                                fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-                                fontSize: "0.7rem",
-                                padding: "0.15rem 0.45rem",
-                                borderRadius: "0.4rem",
-                                border: "1px solid var(--border-subtle)",
-                                backgroundColor: "var(--bg-card)",
-                                color: "var(--text-main)",
-                              }}
+                              className="rounded-[0.4rem] border border-[var(--border-subtle)] bg-card px-[0.45rem] py-[0.15rem] font-mono text-[0.7rem] text-foreground"
                             >
                               {chipText}
                             </span>
                           ))}
                           {!!hits?.shadowedHits && (
-                            <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap", fontSize: "0.7rem", color: "var(--warning)" }}>
+                            <span className="inline-flex flex-wrap items-center gap-[0.35rem] text-[0.7rem] text-[var(--warning)]">
                               <span>
                                 ⚠ {hits.shadowedHits} 页已被更靠前规则优先命中
                                 {hits.shadowedBy && hits.shadowedBy.length > 0 && `：${hits.shadowedBy.map(s => `${s.ruleName} (${s.count})`).join("、")}`}
@@ -1604,22 +1405,13 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                                   <Menu.Trigger asChild>
                                     <button
                                       type="button"
-                                      style={{
-                                        background: "var(--warning-subtle)",
-                                        border: "1px solid var(--warning-border)",
-                                        color: "var(--warning)",
-                                        borderRadius: "9999px",
-                                        padding: "0.08rem 0.45rem",
-                                        fontSize: "0.66rem",
-                                        fontWeight: 600,
-                                        cursor: "pointer",
-                                      }}
+                                      className="cursor-pointer rounded-full border border-[var(--warning-border)] bg-[var(--warning-subtle)] px-[0.45rem] py-[0.08rem] text-[0.66rem] font-semibold text-[var(--warning)]"
                                     >
                                       选择重叠规则合并…
                                     </button>
                                   </Menu.Trigger>
                                   <Menu.Positioner style={{ zIndex: 1400 }}>
-                                    <Menu.Content style={{ maxHeight: "220px", overflowY: "auto" }}>
+                                    <Menu.Content className="max-h-[220px] overflow-y-auto">
                                       {hits.shadowedBy.map((s) => (
                                         <Menu.Item key={s.ruleId} value={s.ruleId}>
                                           <span>{s.ruleName} ({s.count})</span>
@@ -1632,16 +1424,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                                 <button
                                   type="button"
                                   onClick={() => handleMergeDraftIntoRule(rule.id, rule, hits.shadowedBy![0].ruleId)}
-                                  style={{
-                                    background: "var(--warning-subtle)",
-                                    border: "1px solid var(--warning-border)",
-                                    color: "var(--warning)",
-                                    borderRadius: "9999px",
-                                    padding: "0.08rem 0.45rem",
-                                    fontSize: "0.66rem",
-                                    fontWeight: 600,
-                                    cursor: "pointer",
-                                  }}
+                                  className="cursor-pointer rounded-full border border-[var(--warning-border)] bg-[var(--warning-subtle)] px-[0.45rem] py-[0.08rem] text-[0.66rem] font-semibold text-[var(--warning)]"
                                 >
                                   合并到「{hits.shadowedBy[0].ruleName}」
                                 </button>
@@ -1659,26 +1442,13 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                           );
                           const sample = matchedTabs.slice(0, 15);
                           return (
-                            <div
-                              style={{
-                                marginTop: "0.2rem",
-                                padding: "0.5rem 0.65rem",
-                                borderRadius: "0.5rem",
-                                backgroundColor: "var(--bg-card)",
-                                border: "1px solid var(--border-subtle)",
-                                display: "flex",
-                                flexDirection: "column",
-                                gap: "0.28rem",
-                                maxHeight: "170px",
-                                overflowY: "auto",
-                              }}
-                            >
-                              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "0.68rem", color: "var(--text-muted)", marginBottom: "0.1rem" }}>
+                            <div className="mt-[0.2rem] flex max-h-[170px] flex-col gap-[0.28rem] overflow-y-auto rounded-lg border border-[var(--border-subtle)] bg-card px-[0.65rem] py-2">
+                              <div className="mb-[0.1rem] flex items-center justify-between text-[0.68rem] text-muted-foreground">
                                 <span>命中标签预览（共 {matchedTabs.length} 项，展示前 {sample.length} 项）</span>
                                 <button
                                   type="button"
                                   onClick={() => setPreviewRuleId(null)}
-                                  style={{ background: "transparent", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: "0.68rem" }}
+                                  className="cursor-pointer border-0 bg-transparent text-[0.68rem] text-muted-foreground"
                                 >
                                   收起
                                 </button>
@@ -1686,19 +1456,12 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                               {sample.map((tab) => (
                                 <div
                                   key={tab.id}
-                                  style={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "space-between",
-                                    gap: "0.5rem",
-                                    fontSize: "0.71rem",
-                                    color: "var(--text-main)",
-                                  }}
+                                  className="flex items-center justify-between gap-2 text-[0.71rem] text-foreground"
                                 >
-                                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>
+                                  <span className="flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
                                     {tab.title || tab.url}
                                   </span>
-                                  <span style={{ fontSize: "0.65rem", color: "var(--text-muted)", maxWidth: "42%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flexShrink: 0 }}>
+                                  <span className="max-w-[42%] shrink-0 overflow-hidden text-ellipsis whitespace-nowrap text-[0.65rem] text-muted-foreground">
                                     {tab.url}
                                   </span>
                                 </div>
@@ -1716,43 +1479,22 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
             </div>
 
             {/* Bottom Composer (normal flex flow so it never covers messages or drafts) */}
-            <div
-              style={{
-                flexShrink: 0,
-                padding: "0.5rem 1.15rem 0.75rem",
-                backgroundColor: "var(--bg-card)",
-                display: "flex",
-                flexDirection: "column",
-                gap: "0.4rem",
-              }}
-            >
+            <div className="flex shrink-0 flex-col gap-[0.4rem] bg-card px-[1.15rem] pt-2 pb-3">
               {pendingApply && pendingApply.overwrites.length > 0 && (
                 <div
                   role="alertdialog"
                   aria-label="确认覆盖同名规则"
-                  style={{
-                    pointerEvents: "auto",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.4rem",
-                    padding: "0.55rem 0.75rem",
-                    borderRadius: "0.75rem",
-                    backgroundColor: "var(--bg-surface)",
-                    border: "1px solid var(--warning-border, var(--border-card))",
-                    fontSize: "0.72rem",
-                    color: "var(--text-main)",
-                    boxShadow: "0 2px 10px rgba(0, 0, 0, 0.08)",
-                  }}
+                  className="pointer-events-auto flex flex-col gap-[0.4rem] rounded-xl border border-[var(--warning-border,var(--border-card))] bg-[var(--bg-surface)] px-3 py-[0.55rem] text-[0.72rem] text-foreground shadow-[0_2px_10px_rgba(0,0,0,0.08)]"
                 >
-                  <div style={{ fontWeight: 600 }}>以下同名规则将被覆盖，请确认字段差异：</div>
-                  <div style={{ maxHeight: 150, overflowY: "auto", display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+                  <div className="font-semibold">以下同名规则将被覆盖，请确认字段差异：</div>
+                  <div className="flex max-h-[150px] flex-col gap-[0.35rem] overflow-y-auto">
                     {pendingApply.overwrites.map((overwrite) => (
-                      <div key={overwrite.draft.id} style={{ display: "flex", flexDirection: "column", gap: "0.15rem" }}>
-                        <strong style={{ color: "var(--warning)" }}>{overwrite.ruleName}</strong>
+                      <div key={overwrite.draft.id} className="flex flex-col gap-[0.15rem]">
+                        <strong className="text-[var(--warning)]">{overwrite.ruleName}</strong>
                         {overwrite.diffs.length === 0 ? (
-                          <span style={{ color: "var(--text-muted)" }}>无字段差异</span>
+                          <span className="text-muted-foreground">无字段差异</span>
                         ) : (
-                          <ul style={{ margin: 0, paddingLeft: "1.1rem", color: "var(--text-muted)" }}>
+                          <ul className="m-0 pl-[1.1rem] text-muted-foreground">
                             {overwrite.diffs.map((diff) => (
                               <li key={diff.field}>
                                 {diff.label}：{diff.before || "（空）"} → {diff.after || "（空）"}
@@ -1763,7 +1505,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                       </div>
                     ))}
                   </div>
-                  <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.4rem" }}>
+                  <div className="flex justify-end gap-[0.4rem]">
                     <Button variant="outline" size="xs" pill onClick={() => setPendingApply(null)}>
                       取消
                     </Button>
@@ -1775,23 +1517,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
               )}
 
               {(drafts.length > 0 || hiddenSelected > 0) && (
-                <div
-                  style={{
-                    pointerEvents: "auto",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    flexWrap: "wrap",
-                    gap: 8,
-                    padding: "0.35rem 0.75rem",
-                    borderRadius: "9999px",
-                    backgroundColor: "var(--bg-surface)",
-                    border: "1px solid var(--border-subtle)",
-                    fontSize: "0.74rem",
-                    color: "var(--text-muted)",
-                    boxShadow: "0 2px 10px rgba(0, 0, 0, 0.06)",
-                  }}
-                >
+                <div className="pointer-events-auto flex flex-wrap items-center justify-between gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-[0.35rem] text-[0.74rem] text-muted-foreground shadow-[0_2px_10px_rgba(0,0,0,0.06)]">
                   <span>
                     {[
                       includeSnapshotContext && snapshotContext ? "附带快照摘要" : "",
@@ -1813,49 +1539,19 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
               )}
 
               {referencedRules.length > 0 && (
-                <div
-                  style={{
-                    pointerEvents: "auto",
-                    display: "flex",
-                    alignItems: "center",
-                    flexWrap: "wrap",
-                    gap: "0.35rem",
-                    padding: "0.25rem 0.6rem",
-                    borderRadius: "0.75rem",
-                    backgroundColor: "var(--bg-surface)",
-                    border: "1px solid var(--border-subtle)",
-                    fontSize: "0.71rem",
-                  }}
-                >
-                  <span style={{ color: "var(--text-muted)", fontWeight: 600 }}>已引用规则:</span>
+                <div className="pointer-events-auto flex flex-wrap items-center gap-[0.35rem] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.6rem] py-1 text-[0.71rem]">
+                  <span className="font-semibold text-muted-foreground">已引用规则:</span>
                   {referencedRules.map((r) => (
                     <span
                       key={r.id}
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "0.25rem",
-                        padding: "0.14rem 0.48rem",
-                        borderRadius: "9999px",
-                        backgroundColor: "var(--accent-subtle)",
-                        color: "var(--accent-text)",
-                        border: "1px solid var(--accent-border)",
-                        fontWeight: 600,
-                      }}
+                      className="inline-flex items-center gap-1 rounded-full border border-[var(--accent-border)] bg-accent px-[0.48rem] py-[0.14rem] font-semibold text-accent-foreground"
                     >
                       <span>{r.name || r.id}</span>
                       <button
                         type="button"
                         onClick={() => toggleReferencedRule(r.id)}
                         title="取消引用"
-                        style={{
-                          background: "transparent",
-                          border: "none",
-                          color: "inherit",
-                          cursor: "pointer",
-                          padding: 0,
-                          display: "inline-flex",
-                        }}
+                        className="inline-flex cursor-pointer border-0 bg-transparent p-0 text-inherit"
                       >
                         <X size={11} aria-hidden="true" />
                       </button>
@@ -1864,33 +1560,14 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                   <button
                     type="button"
                     onClick={() => setReferencedRuleIds([])}
-                    style={{
-                      background: "transparent",
-                      border: "none",
-                      color: "var(--text-muted)",
-                      cursor: "pointer",
-                      fontSize: "0.68rem",
-                      marginLeft: "auto",
-                    }}
+                    className="ml-auto cursor-pointer border-0 bg-transparent text-[0.68rem] text-muted-foreground"
                   >
                     清空
                   </button>
                 </div>
               )}
 
-              <div
-                style={{
-                  pointerEvents: "auto",
-                  display: "flex",
-                  alignItems: "flex-end",
-                  gap: "0.5rem",
-                  backgroundColor: "var(--bg-card)",
-                  border: "1px solid var(--border-card)",
-                  borderRadius: "1.5rem",
-                  padding: "0.45rem 0.55rem 0.45rem 0.7rem",
-                  boxShadow: "0 4px 16px rgba(0, 0, 0, 0.08)",
-                }}
-              >
+              <div className="pointer-events-auto flex items-end gap-2 rounded-3xl border border-border bg-card py-[0.45rem] pr-[0.55rem] pl-[0.7rem] shadow-[0_4px_16px_rgba(0,0,0,0.08)]">
                 {rulesSettings.rules.length > 0 && (
                   <Popover.Root
                     open={refMenuOpen}
@@ -1904,68 +1581,35 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                         type="button"
                         disabled={isGenerating}
                         title="引用已有规则发送给 AI（用于定向扩充、精简或合并）"
-                        style={{
-                          height: "32px",
-                          padding: referencedRules.length > 0 ? "0 0.55rem" : "0 0.45rem",
-                          borderRadius: "9999px",
-                          border: "1px solid",
-                          borderColor:
-                            referencedRules.length > 0
-                              ? "var(--accent-border)"
-                              : "var(--border-subtle)",
-                          backgroundColor:
-                            referencedRules.length > 0
-                              ? "var(--accent-subtle)"
-                              : "var(--bg-surface)",
-                          color:
-                            referencedRules.length > 0
-                              ? "var(--accent-text)"
-                              : "var(--text-muted)",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "0.25rem",
-                          fontSize: "0.72rem",
-                          fontWeight: 600,
-                          cursor: isGenerating ? "not-allowed" : "pointer",
-                          flexShrink: 0,
-                        }}
+                        className={cn(
+                          "inline-flex h-8 shrink-0 items-center gap-1 rounded-full border text-[0.72rem] font-semibold",
+                          referencedRules.length > 0
+                            ? "border-[var(--accent-border)] bg-accent px-[0.55rem] text-accent-foreground"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.45rem] text-muted-foreground",
+                          isGenerating ? "cursor-not-allowed" : "cursor-pointer"
+                        )}
                       >
                         <Paperclip size={13} />
                         {referencedRules.length > 0 && <span>{referencedRules.length}</span>}
                       </button>
                     </Popover.Trigger>
                     <Popover.Positioner style={{ zIndex: 1300 }}>
-                      <Popover.Content
-                        style={{
-                          width: "300px",
-                          maxWidth: "min(300px, 86vw)",
-                          padding: "0.7rem",
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: "0.45rem",
-                        }}
-                      >
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                          <span style={{ fontSize: "0.78rem", fontWeight: 700 }}>
+                      <Popover.Content className="flex w-[300px] max-w-[min(300px,86vw)] flex-col gap-[0.45rem] p-[0.7rem]">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[0.78rem] font-bold">
                             引用已有规则 ({rulesSettings.rules.length})
                           </span>
                           {referencedRuleIds.length > 0 && (
                             <button
                               type="button"
                               onClick={() => setReferencedRuleIds([])}
-                              style={{
-                                background: "transparent",
-                                border: "none",
-                                color: "var(--text-muted)",
-                                fontSize: "0.7rem",
-                                cursor: "pointer",
-                              }}
+                              className="cursor-pointer border-0 bg-transparent text-[0.7rem] text-muted-foreground"
                             >
                               清空已选
                             </button>
                           )}
                         </div>
-                        <div style={{ maxHeight: "220px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "0.25rem" }}>
+                        <div className="flex max-h-[220px] flex-col gap-1 overflow-y-auto">
                           {rulesSettings.rules.map((r) => {
                             const checked = referencedRuleIds.includes(r.id);
                             return (
@@ -1974,37 +1618,31 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                                 checked={checked}
                                 onChange={() => toggleReferencedRule(r.id)}
                                 label={
-                                  <span style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", minWidth: 0, flex: 1 }}>
+                                  <span className="inline-flex min-w-0 flex-1 items-center gap-[0.45rem]">
                                     <span
-                                      style={{
-                                        width: "7px",
-                                        height: "7px",
-                                        borderRadius: "50%",
-                                        backgroundColor: r.color || "var(--accent)",
-                                        flexShrink: 0,
-                                      }}
+                                      className="h-[7px] w-[7px] shrink-0 rounded-full"
+                                      style={{ backgroundColor: r.color || "var(--accent)" }}
                                     />
                                     <span
-                                      style={{
-                                        flex: 1,
-                                        overflow: "hidden",
-                                        textOverflow: "ellipsis",
-                                        whiteSpace: "nowrap",
-                                        color: "var(--text-main)",
-                                        fontWeight: checked ? 600 : 400,
-                                      }}
+                                      className={cn(
+                                        "flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-foreground",
+                                        checked ? "font-semibold" : "font-normal"
+                                      )}
                                     >
                                       {r.name || r.id}
                                     </span>
                                     {!r.enabled && (
-                                      <span style={{ fontSize: "0.65rem", color: "var(--text-muted)", flexShrink: 0 }}>
+                                      <span className="shrink-0 text-[0.65rem] text-muted-foreground">
                                         已停用
                                       </span>
                                     )}
                                   </span>
                                 }
                                 ariaLabel={`引用规则 ${r.name || r.id}`}
-                                style={{ display: "flex", alignItems: "center", gap: "0.45rem", padding: "0.35rem 0.45rem", borderRadius: "0.45rem", backgroundColor: checked ? "var(--accent-subtle)" : "transparent", cursor: "pointer", fontSize: "0.74rem" }}
+                                className={cn(
+                                  "flex cursor-pointer items-center gap-[0.45rem] rounded-[0.45rem] px-[0.45rem] py-[0.35rem] text-[0.74rem]",
+                                  checked ? "bg-accent" : "bg-transparent"
+                                )}
                               />
                             );
                           })}
@@ -2014,31 +1652,17 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                   </Popover.Root>
                 )}
                 <textarea
-                  className="sr-ai-composer-input"
+                  className="sr-ai-composer-input max-h-[120px] flex-1 resize-none overflow-y-auto border-0 bg-transparent py-1 font-[inherit] text-[0.84rem] leading-[1.45] text-foreground outline-none"
                   rows={1}
                   value={inputPrompt}
                   onChange={(e) => setInputPrompt(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    if (shouldSubmitOnEnter(e)) {
                       e.preventDefault();
                       handleSendMessage();
                     }
                   }}
                   placeholder="描述你的分类规则需求，支持多轮追问调整（Enter 发送，Shift+Enter 换行）..."
-                  style={{
-                    flex: 1,
-                    resize: "none",
-                    padding: "4px 0",
-                    border: "none",
-                    backgroundColor: "transparent",
-                    color: "var(--text-main)",
-                    fontSize: "0.84rem",
-                    lineHeight: 1.45,
-                    maxHeight: "120px",
-                    overflowY: "auto",
-                    outline: "none",
-                    fontFamily: "inherit",
-                  }}
                 />
                 <Button
                   variant={isGenerating ? "outline" : "solid"}
@@ -2052,18 +1676,10 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                       handleSendMessage();
                     }
                   }}
-                  style={{
-                    height: "34px",
-                    padding: "0 0.9rem",
-                    flexShrink: 0,
-                    ...(isGenerating
-                      ? {
-                          color: "var(--danger)",
-                          borderColor: "var(--danger-border)",
-                          backgroundColor: "var(--danger-subtle)",
-                        }
-                      : {}),
-                  }}
+                  className={cn(
+                    "h-[34px] shrink-0 px-[0.9rem]",
+                    isGenerating && "border-[var(--danger-border)] bg-[var(--danger-subtle)] text-[var(--danger)]"
+                  )}
                 >
                   {isGenerating ? (
                     <>
@@ -2115,66 +1731,36 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
         <Dialog.Backdrop style={{ zIndex: 130 }} />
         <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 140 }}>
           <Dialog.Content
-            style={{
-              width: "min(480px, 92vw)",
-              maxHeight: "85vh",
-              borderRadius: "1rem",
-              display: "flex",
-              flexDirection: "column",
-              overflow: "hidden",
-              border: "1px solid var(--border-card)",
-              backgroundColor: "var(--bg-card)",
-              boxShadow: "0 18px 48px rgba(0, 0, 0, 0.16)",
-            }}
+            className="max-h-[85vh] w-[min(480px,92vw)] rounded-2xl border border-border bg-card shadow-[0_18px_48px_rgba(0,0,0,0.16)]"
+            style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}
           >
-            <header
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "0.65rem",
-                padding: "0.9rem 1.25rem",
-                background: "var(--bg-surface)",
-                borderBottom: "1px solid var(--border-subtle)",
-              }}
-            >
-              <div
-                style={{
-                  width: 30,
-                  height: 30,
-                  borderRadius: "0.6rem",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: "color-mix(in srgb, var(--accent) 12%, transparent)",
-                  color: "var(--accent)",
-                  flexShrink: 0,
-                }}
-              >
+            <header className="flex items-center gap-[0.65rem] border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.9rem]">
+              <div className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[0.6rem] bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] text-[var(--accent)]">
                 <Settings size={15} />
               </div>
-              <Dialog.Title style={{ flex: 1, fontSize: "0.95rem", fontWeight: 700, color: "var(--text-main)", margin: 0 }}>
+              <Dialog.Title className="m-0 flex-1 text-[0.95rem] font-bold text-foreground">
                 规则助手设置
               </Dialog.Title>
               <Dialog.CloseTrigger asChild>
-                <Button variant="ghost" size="xs" title="关闭设置" style={{ width: 28, height: 28, padding: 0 }}>
+                <Button variant="ghost" size="xs" title="关闭设置" className="h-7 w-7 p-0">
                   <X size={16} aria-hidden="true" />
                 </Button>
               </Dialog.CloseTrigger>
             </header>
 
-            <div style={{ padding: "1.25rem", overflowY: "auto", display: "flex", flexDirection: "column", gap: "1.15rem" }}>
+            <div className="flex flex-col gap-[1.15rem] overflow-y-auto p-5">
               {/* Section: Next Generation */}
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", flexWrap: "wrap" }}>
-                  <span style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--text-main)", flexShrink: 0 }}>使用模型:</span>
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="shrink-0 text-[0.8rem] font-bold text-foreground">使用模型:</span>
                   <AIModelDropdown placement="bottom-end" compact />
                 </div>
 
-                <fieldset style={{ border: "none", padding: 0, margin: 0 }}>
-                  <legend style={{ fontSize: "0.76rem", fontWeight: 600, color: "var(--text-muted)", marginBottom: "0.45rem" }}>
+                <fieldset className="m-0 border-0 p-0">
+                  <legend className="mb-[0.45rem] text-[0.76rem] font-semibold text-muted-foreground">
                     允许生成的动作（至少一项）
                   </legend>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
+                  <div className="flex flex-wrap gap-[0.45rem]">
                     {(Object.keys(ACTION_LABELS) as RuleActionType[]).map((action) => (
                       <Button
                         key={action}
@@ -2197,7 +1783,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                   </div>
                 </fieldset>
 
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.65rem" }}>
+                <div className="grid grid-cols-2 gap-[0.65rem]">
                   <UnifiedSelect
                     label="每次最多生成"
                     stackVertical
@@ -2240,21 +1826,9 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                 />
 
                 {includeSnapshotContext && snapshotContext && (
-                  <details style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>
-                    <summary style={{ cursor: "pointer", fontWeight: 600 }}>查看本次附带的摘要</summary>
-                    <pre
-                      style={{
-                        marginTop: "0.45rem",
-                        padding: "0.65rem",
-                        borderRadius: "0.55rem",
-                        backgroundColor: "var(--bg-surface)",
-                        border: "1px solid var(--border-subtle)",
-                        whiteSpace: "pre-wrap",
-                        overflowWrap: "anywhere",
-                        maxHeight: "140px",
-                        overflowY: "auto",
-                      }}
-                    >
+                  <details className="text-[0.74rem] text-muted-foreground">
+                    <summary className="cursor-pointer font-semibold">查看本次附带的摘要</summary>
+                    <pre className="mt-[0.45rem] max-h-[140px] overflow-y-auto rounded-[0.55rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-[0.65rem] whitespace-pre-wrap wrap-anywhere">
                       {snapshotContext.contextText}
                     </pre>
                   </details>
@@ -2262,8 +1836,8 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
               </div>
 
               {/* Section: Review & Save */}
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem", paddingTop: "0.85rem", borderTop: "1px solid var(--border-subtle)" }}>
-                <span style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--text-main)" }}>审核与入库</span>
+              <div className="flex flex-col gap-[0.6rem] border-t border-[var(--border-subtle)] pt-[0.85rem]">
+                <span className="text-[0.8rem] font-bold text-foreground">审核与入库</span>
 
                 {[
                   {
@@ -2289,30 +1863,17 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                     disabled={item.disabled}
                     onChange={item.onChange}
                     fontSize="0.8rem"
-                    style={{
-                      padding: "0.75rem 0.9rem",
-                      borderRadius: "0.75rem",
-                      border: "1px solid var(--border-subtle)",
-                      backgroundColor: "var(--bg-surface)",
-                      opacity: item.disabled ? 0.6 : 1,
-                    }}
+                    className={cn(
+                      "rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.9rem] py-3",
+                      item.disabled ? "opacity-60" : "opacity-100"
+                    )}
                   />
                 ))}
               </div>
             </div>
 
-            <footer
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 12,
-                padding: "0.85rem 1.25rem",
-                background: "var(--bg-surface)",
-                borderTop: "1px solid var(--border-subtle)",
-              }}
-            >
-              <Dialog.Description style={{ margin: 0, fontSize: "0.74rem", color: "var(--text-muted)" }}>
+            <footer className="flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.85rem]">
+              <Dialog.Description className="m-0 text-[0.74rem] text-muted-foreground">
                 设置自动保存在本机。
               </Dialog.Description>
               <Button variant="solid" size="sm" onClick={() => setSettingsOpen(false)}>

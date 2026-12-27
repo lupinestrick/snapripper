@@ -637,7 +637,7 @@ export function BoardWorkbenchView({
                   }}
                 >
                   <span>筛选：「{boardFilterQuery}」</span>
-                  <X size={11} style={{ marginLeft: 4 }} />
+                  <X size={11} className="ml-1" />
                 </button>
                 <button
                   type="button"
@@ -1201,8 +1201,8 @@ function BoardColumn({
             onFocus={kb.onFocus}
             onBlur={kb.onBlur}
           >
-            <div style={{ height: virtual.totalHeight, position: "relative" }}>
-              <div style={{ position: "absolute", top: virtual.offsetTop, left: 0, right: 0 }}>
+            <div className="relative" style={{ height: virtual.totalHeight }}>
+              <div className="absolute inset-x-0" style={{ top: virtual.offsetTop }}>
                 {visible.map(({ node, depth, hasChildren, isExpanded }) => (
                   <BoardCard
                     key={node.id}
@@ -1341,7 +1341,7 @@ function BoardCard({
             {group && hasChildren && <em> ({node.children.length})</em>}
           </span>
           {node.tab.pinned && (
-            <Pin size={11} style={{ color: "var(--warning)", flexShrink: 0 }} aria-label="置顶" />
+            <Pin size={11} className="shrink-0 text-[var(--warning)]" aria-label="置顶" />
           )}
           {duplicate && <span className="wb-c-dup">重复</span>}
         </div>

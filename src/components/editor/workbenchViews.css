@@ -73,7 +73,8 @@
 }
 
 .wb-ledger .sr-btn,
-.wb-ledger .sr-checkbox [data-part="control"] {
+.wb-ledger .sr-checkbox .sr-checkbox-control,
+.wb-ledger .sr-checkbox [data-slot="checkbox"] {
   border-radius: 2px !important;
   box-shadow: none !important;
 }

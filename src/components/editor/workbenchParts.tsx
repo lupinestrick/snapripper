@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/store/useFeedbackStore";
 import { extractDomain, safeOpenUrl } from "@/utils/urlHelper";
+import { shouldSubmitOnEnter } from "@/utils/imeSubmit";
 import type { TabTreeNode } from "@/types/sidebery";
 
 const CONTAINER_COLORS: Record<string, string> = {
@@ -60,19 +61,13 @@ export function LetterAvatar({ domain, size = 16 }: { domain: string; size?: num
   return (
     <span
       aria-hidden="true"
+      className="inline-flex shrink-0 items-center justify-center font-bold leading-none text-foreground"
       style={{
         width: size,
         height: size,
         borderRadius: Math.round(size / 4),
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        flexShrink: 0,
         fontSize: Math.round(size * 0.62),
-        fontWeight: 700,
-        lineHeight: 1,
         background: `hsl(${hue} 60% 50% / 0.18)`,
-        color: "var(--text-main)",
       }}
     >
       {(clean[0] || "?").toUpperCase()}
@@ -82,7 +77,7 @@ export function LetterAvatar({ domain, size = 16 }: { domain: string; size?: num
 
 export function NodeIcon({ node, size = 15 }: { node: TabTreeNode; size?: number }) {
   if (isGroupNode(node)) {
-    return <Folder size={size} style={{ color: "var(--accent)", flexShrink: 0 }} />;
+    return <Folder size={size} className="shrink-0 text-[var(--accent)]" />;
   }
   return <LetterAvatar domain={extractDomain(node.tab.url)} size={size} />;
 }
@@ -154,24 +149,24 @@ export function GroupNamePopover({
     <Popover.Root open={open} onOpenChange={(details) => setOpen(details.open)} positioning={{ placement, gutter: 6 }}>
       <Popover.Trigger asChild>{children}</Popover.Trigger>
       <Popover.Positioner>
-        <Popover.Content style={{ width: "220px", padding: "0.65rem" }}>
-          <div style={{ fontSize: "0.74rem", fontWeight: 600, marginBottom: "0.4rem", color: "var(--text-main)" }}>
+        <Popover.Content className="w-[220px] p-[0.65rem]">
+          <div className="mb-[0.4rem] text-[0.74rem] font-semibold text-foreground">
             分组名称
           </div>
-          <div style={{ display: "flex", gap: "0.35rem" }}>
+          <div className="flex gap-[0.35rem]">
             <Input
               type="text"
               autoFocus
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") {
+                if (shouldSubmitOnEnter(e)) {
                   e.preventDefault();
                   submit();
                 }
               }}
               aria-label="分组名称"
-              style={{ flex: 1, minWidth: 0, padding: "0.28rem 0.5rem", fontSize: "0.75rem" }}
+              className="min-w-0 flex-1 px-2 py-[0.28rem] text-[0.75rem]"
             />
             <Button size="xs" variant="solid" onClick={submit}>
               确定
@@ -210,7 +205,7 @@ export function ImportSnapshotButton({
         ref={inputRef}
         type="file"
         accept=".json,application/json"
-        style={{ display: "none" }}
+        className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
           if (file) onFile(file);

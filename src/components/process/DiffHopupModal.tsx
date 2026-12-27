@@ -12,6 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { UnifiedSelect } from "@/components/ui/select";
 import { MasonryColumns } from "@/components/ui/MasonryColumns";
+import { cn } from "@/lib/utils";
 import {
   X,
   Check,
@@ -178,40 +179,18 @@ export function DiffHopupModal({
       <Dialog.Backdrop style={{ zIndex: 110 }} />
       <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 120 }}>
         <Dialog.Content
-          style={{
-            width: "94vw",
-            maxWidth: "1100px",
-            height: "88vh",
-            display: "flex",
-            flexDirection: "column",
-            backgroundColor: "var(--bg-card)",
-            border: "1px solid var(--border-card)",
-            borderRadius: "1rem",
-            color: "var(--text-main)",
-            overflow: "hidden",
-            boxShadow: "0 24px 48px rgba(0,0,0,0.45)",
-          }}
+          className="h-[88vh] w-[94vw] max-w-[1100px]"
+          style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}
         >
           {/* Top Header */}
-          <div
-            style={{
-              padding: "0.8rem 1.25rem",
-              borderBottom: "1px solid var(--border-subtle)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              backgroundColor: "var(--bg-surface)",
-              gap: "0.75rem",
-              flexWrap: "wrap",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.65rem", flexWrap: "wrap" }}>
-              <Dialog.Title style={{ fontSize: "0.95rem", fontWeight: 700 }}>变更确认</Dialog.Title>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.8rem]">
+            <div className="flex flex-wrap items-center gap-[0.65rem]">
+              <Dialog.Title className="text-[0.95rem] font-bold">变更确认</Dialog.Title>
               {totalDeduped > 0 && (
                 <Badge
                   variant="subtle"
                   size="sm"
-                  style={{ backgroundColor: "var(--danger-subtle)", color: "var(--danger)", fontSize: "var(--font-caption)" }}
+                  className="bg-[var(--danger-subtle)] text-[length:var(--font-caption)] text-[var(--danger)]"
                 >
                   去重 -{totalDeduped}
                 </Badge>
@@ -220,17 +199,17 @@ export function DiffHopupModal({
                 <Badge
                   variant="subtle"
                   size="sm"
-                  style={{ backgroundColor: "var(--success-subtle)", color: "var(--success)", fontSize: "var(--font-caption)" }}
+                  className="bg-[var(--success-subtle)] text-[length:var(--font-caption)] text-[var(--success)]"
                 >
                   新建分组 +{totalGroupsCreated}
                 </Badge>
               )}
-              <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+              <span className="text-[0.72rem] text-muted-foreground">
                 共 {changedPanelsCount} / {panelDiffs.length} 个面板有变更
               </span>
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+            <div className="flex items-center gap-[0.45rem]">
               <Button
                 variant="outline"
                 size="xs"
@@ -248,7 +227,7 @@ export function DiffHopupModal({
                   size="xs"
                   pill
                   onClick={onClose}
-                  style={{ color: "var(--text-muted)", padding: "4px" }}
+                  className="p-1 text-muted-foreground"
                   title="关闭"
                 >
                   <X size={16} aria-hidden="true" />
@@ -259,25 +238,16 @@ export function DiffHopupModal({
 
           {/* Toolbar: Panel Selector + Search + View Mode */}
           <div className="sr-result-strip" role="status">
-            <span style={{ color: "var(--success)" }}>新增 {summary.added}</span>
-            <span style={{ color: "var(--accent-text)" }}>跨面板移动 {summary.moved}</span>
-            <span style={{ color: "var(--danger)" }}>移除 {summary.removed}</span>
+            <span className="text-[var(--success)]">新增 {summary.added}</span>
+            <span className="text-accent-foreground">跨面板移动 {summary.moved}</span>
+            <span className="text-[var(--danger)]">移除 {summary.removed}</span>
             <span>层级调整 {summary.reparented}</span>
-            <span style={{ marginLeft: "auto" }}>先预览，再写入 · 支持撤销</span>
+            <span className="ml-auto">先预览，再写入 · 支持撤销</span>
           </div>
-          <div
-            style={{
-              padding: "0.6rem 1.25rem",
-              borderBottom: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-surface)",
-              display: "flex",
-              flexDirection: "column",
-              gap: "0.55rem",
-            }}
-          >
+          <div className="flex flex-col gap-[0.55rem] border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.6rem]">
             {/* Row 1: Panels + Filter */}
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", flexWrap: "wrap" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flex: 1, minWidth: 0, overflowX: "auto" }}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 flex-1 items-center gap-[0.45rem] overflow-x-auto">
                 {isNarrowScreen ? (
                   <UnifiedSelect
                     value={currentDiff.panelId}
@@ -292,7 +262,7 @@ export function DiffHopupModal({
                     })}
                   />
                 ) : (
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", overflowX: "auto" }}>
+                  <div className="flex items-center gap-[0.35rem] overflow-x-auto">
                     {displayedPanelDiffs.map((p) => {
                       const isActive = p.panelId === currentDiff.panelId;
                       const chg = panelSummaries.get(p.panelId)?.changeCount || 0;
@@ -301,37 +271,22 @@ export function DiffHopupModal({
                           key={p.panelId}
                           type="button"
                           onClick={() => setActivePanelId(p.panelId)}
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "0.35rem",
-                            padding: "0.28rem 0.68rem",
-                            borderRadius: "9999px",
-                            border: "1px solid",
-                            borderColor: isActive ? "var(--accent-solid)" : "var(--border-subtle)",
-                            backgroundColor: isActive ? "var(--accent-subtle)" : "var(--bg-card)",
-                            color: isActive ? "var(--accent-text)" : chg > 0 ? "var(--text-main)" : "var(--text-muted)",
-                            fontSize: "0.74rem",
-                            fontWeight: isActive || chg > 0 ? 600 : 400,
-                            whiteSpace: "nowrap",
-                            cursor: "pointer",
-                          }}
+                          className={cn(
+                            "inline-flex cursor-pointer items-center gap-[0.35rem] whitespace-nowrap rounded-full border px-[0.68rem] py-[0.28rem] text-[0.74rem]",
+                            isActive
+                              ? "border-primary bg-accent font-semibold text-accent-foreground"
+                              : chg > 0
+                                ? "border-[var(--border-subtle)] bg-card font-semibold text-foreground"
+                                : "border-[var(--border-subtle)] bg-card font-normal text-muted-foreground"
+                          )}
                         >
                           <span>{p.panelName}</span>
                           {chg > 0 ? (
-                            <span
-                              style={{
-                                fontSize: "var(--font-caption)",
-                                padding: "0 5px",
-                                borderRadius: "9999px",
-                                backgroundColor: "var(--accent-solid)",
-                                color: "var(--accent-fg)",
-                              }}
-                            >
+                            <span className="rounded-full bg-primary px-[5px] text-[length:var(--font-caption)] text-primary-foreground">
                               {chg}
                             </span>
                           ) : (
-                            <span style={{ fontSize: "var(--font-caption)", opacity: 0.6 }}>{p.afterTabs.length}</span>
+                            <span className="text-[length:var(--font-caption)] opacity-60">{p.afterTabs.length}</span>
                           )}
                         </button>
                       );
@@ -340,7 +295,7 @@ export function DiffHopupModal({
                 )}
               </div>
 
-              <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexShrink: 0 }}>
+              <div className="flex shrink-0 items-center gap-[0.4rem]">
                 <Button
                   variant={viewMode === "changes" ? "solid" : "outline"}
                   size="xs"
@@ -365,17 +320,11 @@ export function DiffHopupModal({
             </div>
 
             {/* Row 2: Search + Quick Toggles */}
-            <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
-              <div style={{ position: "relative", flex: 1, minWidth: "200px" }}>
+            <div className="flex flex-wrap items-center gap-[0.6rem]">
+              <div className="relative min-w-[200px] flex-1">
                 <Search
                   size={13}
-                  style={{
-                    position: "absolute",
-                    left: "0.65rem",
-                    top: "50%",
-                    transform: "translateY(-50%)",
-                    color: "var(--text-muted)",
-                  }}
+                  className="absolute left-[0.65rem] top-1/2 -translate-y-1/2 text-muted-foreground"
                 />
                 <Input
                   type="text"
@@ -383,7 +332,7 @@ export function DiffHopupModal({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   aria-label="搜索标签标题、域名或新建分组"
                   placeholder="搜索标签标题、域名或新建分组..."
-                  style={{ paddingLeft: "1.9rem", fontSize: "0.76rem", paddingTop: "0.28rem", paddingBottom: "0.28rem" }}
+                  className="py-[0.28rem] pl-[1.9rem] text-[0.76rem]"
                 />
               </div>
 
@@ -393,7 +342,7 @@ export function DiffHopupModal({
                   onChange={setOnlyChangedPanels}
                   label={<span>仅看有变更面板</span>}
                   ariaLabel="仅看有变更面板"
-                  style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.73rem", color: "var(--text-muted)" }}
+                  className="inline-flex items-center gap-[0.35rem] text-[0.73rem] text-muted-foreground"
                 />
               )}
 
@@ -407,14 +356,14 @@ export function DiffHopupModal({
                     }}
                     label={<span>跨面板去重</span>}
                     ariaLabel="跨面板去重"
-                    style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.73rem", color: "var(--text-muted)" }}
+                    className="inline-flex items-center gap-[0.35rem] text-[0.73rem] text-muted-foreground"
                   />
                 </span>
               )}
 
               {clusterGranularity && onChangeClusterGranularity && (
-                <div style={{ display: "inline-flex", alignItems: "center", gap: "0.25rem", marginLeft: "0.2rem" }}>
-                  <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>微簇粒度：</span>
+                <div className="ml-[0.2rem] inline-flex items-center gap-1">
+                  <span className="text-[0.72rem] text-muted-foreground">微簇粒度：</span>
                   {(
                     [
                       { id: "coarse", label: "粗略" },
@@ -427,19 +376,12 @@ export function DiffHopupModal({
                       type="button"
                       aria-pressed={clusterGranularity === g.id}
                       onClick={() => onChangeClusterGranularity(g.id)}
-                      style={{
-                        padding: "2px 8px",
-                        borderRadius: "9999px",
-                        fontSize: "var(--font-caption)",
-                        border: "1px solid",
-                        borderColor:
-                          clusterGranularity === g.id ? "var(--accent-border)" : "var(--border-subtle)",
-                        backgroundColor:
-                          clusterGranularity === g.id ? "var(--accent-subtle)" : "var(--bg-card)",
-                        color:
-                          clusterGranularity === g.id ? "var(--accent-text)" : "var(--text-muted)",
-                        cursor: "pointer",
-                      }}
+                      className={cn(
+                        "cursor-pointer rounded-full border px-2 py-0.5 text-[length:var(--font-caption)]",
+                        clusterGranularity === g.id
+                          ? "border-[var(--accent-border)] bg-accent text-accent-foreground"
+                          : "border-[var(--border-subtle)] bg-card text-muted-foreground"
+                      )}
                     >
                       {g.label}
                     </button>
@@ -454,7 +396,7 @@ export function DiffHopupModal({
                   pill
                   aria-pressed={expandAllTree}
                   onClick={() => setExpandAllTree((prev) => !prev)}
-                  style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}
+                  className="text-[0.72rem] text-muted-foreground"
                 >
                   <ChevronsUpDown size={12} />
                   <span>{expandAllTree ? "全部折叠" : "全部展开"}</span>
@@ -465,7 +407,7 @@ export function DiffHopupModal({
 
           {/* Main Diff Content Area */}
           {viewMode === "changes" ? (
-            <div style={{ flex: 1, overflowY: "auto", padding: "1rem 1.25rem", backgroundColor: "var(--bg-canvas)" }}>
+            <div className="flex-1 overflow-y-auto bg-background px-5 py-4">
               {currentSummary && (
                 <ChangesSummaryView
                   summary={currentSummary}
@@ -474,36 +416,28 @@ export function DiffHopupModal({
               )}
             </div>
           ) : (
-            <div style={{ flex: 1, display: "grid", gridTemplateColumns: diffLayout.gridTemplateColumns, gridTemplateRows: diffLayout.gridTemplateRows, overflow: "hidden" }}>
+            <div
+              className="grid flex-1 overflow-hidden"
+              style={{
+                gridTemplateColumns: diffLayout.gridTemplateColumns,
+                gridTemplateRows: diffLayout.gridTemplateRows,
+              }}
+            >
               {/* Left: Before */}
               <div
-                style={{
-                  borderRight: diffLayout.stacked ? "none" : "1px solid var(--border-subtle)",
-                  borderBottom: diffLayout.stacked ? "1px solid var(--border-subtle)" : "none",
-                  display: "flex",
-                  flexDirection: "column",
-                  overflow: "hidden",
-                  backgroundColor: "var(--bg-canvas)",
-                }}
+                className={cn(
+                  "flex flex-col overflow-hidden bg-background",
+                  diffLayout.stacked
+                    ? "border-b border-[var(--border-subtle)]"
+                    : "border-r border-[var(--border-subtle)]"
+                )}
               >
-                <div
-                  style={{
-                    padding: "0.45rem 1rem",
-                    backgroundColor: "var(--bg-surface)",
-                    borderBottom: "1px solid var(--border-subtle)",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    fontSize: "0.78rem",
-                    fontWeight: 600,
-                    color: "var(--text-muted)",
-                  }}
-                >
+                <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-[0.45rem] text-[0.78rem] font-semibold text-muted-foreground">
                   <span>处理前</span>
                   <Badge variant="outline" size="sm">{currentDiff.beforeTabs.length} 标签</Badge>
                 </div>
 
-                <div style={{ flex: 1, overflowY: "auto", padding: "0.75rem" }}>
+                <div className="flex-1 overflow-y-auto p-3">
                   <DiffTreeColumn
                     nodes={currentDiff.beforeTree}
                     isBefore
@@ -516,32 +450,13 @@ export function DiffHopupModal({
               </div>
 
               {/* Right: After */}
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  overflow: "hidden",
-                  backgroundColor: "var(--bg-canvas)",
-                }}
-              >
-                <div
-                  style={{
-                    padding: "0.45rem 1rem",
-                    backgroundColor: "var(--bg-surface)",
-                    borderBottom: "1px solid var(--border-subtle)",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    fontSize: "0.78rem",
-                    fontWeight: 600,
-                    color: "var(--accent-text)",
-                  }}
-                >
+              <div className="flex flex-col overflow-hidden bg-background">
+                <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-[0.45rem] text-[0.78rem] font-semibold text-accent-foreground">
                   <span>处理后</span>
                   <Badge variant="subtle" size="sm">{currentDiff.afterTabs.length} 标签</Badge>
                 </div>
 
-                <div style={{ flex: 1, overflowY: "auto", padding: "0.75rem" }}>
+                <div className="flex-1 overflow-y-auto p-3">
                   <DiffTreeColumn
                     nodes={currentDiff.afterTree}
                     isBefore={false}
@@ -556,23 +471,12 @@ export function DiffHopupModal({
           )}
 
           {/* Footer */}
-          <div
-            style={{
-              padding: "0.75rem 1.25rem",
-              borderTop: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-surface)",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: "0.75rem",
-              flexWrap: "wrap",
-            }}
-          >
-            <div style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-3">
+            <div className="text-[0.76rem] text-muted-foreground">
               确认应用后写入快照树，支持随时撤销回滚。
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+            <div className="flex items-center gap-[0.45rem]">
               <Button variant="ghost" size="xs" pill onClick={onClose}>
                 取消
               </Button>
@@ -628,16 +532,7 @@ function ChangesSummaryView({
 
   if (summary.changeCount === 0) {
     return (
-      <div
-        style={{
-          padding: "2.5rem 1rem",
-          textAlign: "center",
-          borderRadius: "0.75rem",
-          border: "1px dashed var(--border-subtle)",
-          color: "var(--text-muted)",
-          fontSize: "0.82rem",
-        }}
-      >
+      <div className="rounded-xl border border-dashed border-[var(--border-subtle)] px-4 py-10 text-center text-[0.82rem] text-muted-foreground">
         面板「{summary.panelName}」无增删或新建分组变更（保持 {summary.afterCount} 个标签原位）
       </div>
     );
@@ -651,7 +546,7 @@ function ChangesSummaryView({
     filteredRemoved.length === 0
   ) {
     return (
-      <div style={{ padding: "2rem", textAlign: "center", fontSize: "0.8rem", color: "var(--text-muted)" }}>
+      <div className="p-8 text-center text-[0.8rem] text-muted-foreground">
         在「{summary.panelName}」的变更项中未匹配到 “{searchQuery}”
       </div>
     );
@@ -667,21 +562,23 @@ function ChangesSummaryView({
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+    <div className="flex flex-col gap-4">
       {filteredHierarchy.length > 0 && (
-        <details style={{ padding: 12, border: "1px solid var(--border-subtle)", borderRadius: 8 }}>
-          <summary style={{ cursor: "pointer", fontSize: 13, color: "var(--text-main)" }}>层级调整 · {filteredHierarchy.length} 项</summary>
-          <div style={{ maxHeight: 240, overflowY: "auto", paddingTop: 8 }}>
-            {filteredHierarchy.map(tab => <div key={tab.id} style={{ padding: "5px 0", fontSize: 12, color: "var(--text-muted)" }}>
-              {tab.title || tab.url} <span style={{ marginLeft: 8 }}>→ 第 {(tab.lvl || 0) + 1} 层</span>
-            </div>)}
+        <details className="rounded-lg border border-[var(--border-subtle)] p-3">
+          <summary className="cursor-pointer text-[13px] text-foreground">层级调整 · {filteredHierarchy.length} 项</summary>
+          <div className="max-h-[240px] overflow-y-auto pt-2">
+            {filteredHierarchy.map(tab => (
+              <div key={tab.id} className="py-[5px] text-[12px] text-muted-foreground">
+                {tab.title || tab.url} <span className="ml-2">→ 第 {(tab.lvl || 0) + 1} 层</span>
+              </div>
+            ))}
           </div>
         </details>
       )}
       {/* 1. Newly Created Groups */}
       {filteredGroups.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
-          <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--success)" }}>
+        <div className="flex flex-col gap-[0.45rem]">
+          <div className="text-[0.76rem] font-bold text-[var(--success)]">
             新建分组 / 归类 ({filteredGroups.length})
           </div>
 
@@ -692,58 +589,28 @@ function ChangesSummaryView({
             renderItem={(group) => {
               const isExpanded = expandedGroups.has(group.id) || Boolean(q);
               return (
-                <div
-                  style={{
-                    borderRadius: "0.65rem",
-                    border: "1px solid var(--success-border)",
-                    backgroundColor: "var(--bg-card)",
-                    overflow: "hidden",
-                  }}
-                >
+                <div className="overflow-hidden rounded-[0.65rem] border border-[var(--success-border)] bg-card">
                   <button
                     type="button"
                     aria-expanded={isExpanded}
                     aria-label={`${isExpanded ? "折叠" : "展开"}${group.tab.title || "未命名分组"}`}
                     onClick={() => toggleGroup(group.id)}
-                    style={{
-                      width: "100%",
-                      padding: "0.55rem 0.75rem",
-                      backgroundColor: "var(--success-subtle)",
-                      border: "none",
-                      color: "var(--text-main)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: "0.4rem",
-                      cursor: "pointer",
-                      fontSize: "0.78rem",
-                      fontWeight: 600,
-                      textAlign: "left",
-                    }}
+                    className="flex w-full cursor-pointer items-center justify-between gap-[0.4rem] border-none bg-[var(--success-subtle)] px-3 py-[0.55rem] text-left text-[0.78rem] font-semibold text-foreground"
                   >
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", minWidth: 0 }}>
+                    <span className="inline-flex min-w-0 items-center gap-[0.4rem]">
                       {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                      <Folder size={13} style={{ color: "var(--success)", flexShrink: 0 }} />
-                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      <Folder size={13} className="shrink-0 text-[var(--success)]" />
+                      <span className="truncate">
                         {group.tab.title || "未命名分组"}
                       </span>
                     </span>
-                    <Badge variant="subtle" size="sm" style={{ fontSize: "var(--font-caption)", color: "var(--success)", flexShrink: 0 }}>
+                    <Badge variant="subtle" size="sm" className="shrink-0 text-[length:var(--font-caption)] text-[var(--success)]">
                       {group.children.length}
                     </Badge>
                   </button>
 
                   {isExpanded && group.children.length > 0 && (
-                    <div
-                      style={{
-                        padding: "0.45rem 0.7rem",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "0.25rem",
-                        maxHeight: "260px",
-                        overflowY: "auto",
-                      }}
-                    >
+                    <div className="flex max-h-[260px] flex-col gap-1 overflow-y-auto px-[0.7rem] py-[0.45rem]">
                       {group.children
                         .filter((c) => !q || matchesSearch(c.tab, q) || matchesSearch(group.tab, q))
                         .map((child) => {
@@ -751,20 +618,13 @@ function ChangesSummaryView({
                           return (
                             <div
                               key={child.id}
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "space-between",
-                                gap: "0.45rem",
-                                fontSize: "0.74rem",
-                                color: "var(--text-main)",
-                              }}
+                              className="flex items-center justify-between gap-[0.45rem] text-[0.74rem] text-foreground"
                             >
-                              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              <span className="truncate">
                                 · {child.tab.title || child.tab.url}
                               </span>
                               {domain && (
-                                <span style={{ fontSize: "var(--font-caption)", color: "var(--text-muted)", flexShrink: 0 }}>
+                                <span className="shrink-0 text-[length:var(--font-caption)] text-muted-foreground">
                                   {domain}
                                 </span>
                               )}
@@ -782,31 +642,26 @@ function ChangesSummaryView({
 
       {/* 2. Moved In Tabs */}
       {filteredMovedIn.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-          <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--accent-text)" }}>
+        <div className="flex flex-col gap-[0.35rem]">
+          <div className="text-[0.76rem] font-bold text-accent-foreground">
             跨面板移入标签 ({filteredMovedIn.length})
           </div>
-          <div style={{ borderRadius: "0.65rem", border: "1px solid var(--accent-border)", overflow: "hidden" }}>
+          <div className="overflow-hidden rounded-[0.65rem] border border-[var(--accent-border)]">
             {filteredMovedIn.map((tab, idx) => {
               const domain = extractDomain(tab.url);
               return (
                 <div
                   key={tab.id}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.5rem",
-                    padding: "0.42rem 0.7rem",
-                    borderTop: idx === 0 ? "none" : "1px solid var(--border-subtle)",
-                    backgroundColor: "var(--accent-subtle)",
-                    fontSize: "0.76rem",
-                  }}
+                  className={cn(
+                    "flex items-center gap-2 bg-accent px-[0.7rem] py-[0.42rem] text-[0.76rem]",
+                    idx > 0 && "border-t border-[var(--border-subtle)]"
+                  )}
                 >
-                  <span style={{ fontWeight: 700, color: "var(--accent)", flexShrink: 0 }}>+</span>
-                  <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <span className="shrink-0 font-bold text-[var(--accent)]">+</span>
+                  <span className="flex-1 truncate">
                     {tab.title || tab.url}
                   </span>
-                  {domain && <span style={{ fontSize: "var(--font-caption)", color: "var(--text-muted)", flexShrink: 0 }}>{domain}</span>}
+                  {domain && <span className="shrink-0 text-[length:var(--font-caption)] text-muted-foreground">{domain}</span>}
                 </div>
               );
             })}
@@ -816,40 +671,26 @@ function ChangesSummaryView({
 
       {/* 3. Removed / Deduped Tabs */}
       {filteredRemoved.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-          <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--danger)" }}>
+        <div className="flex flex-col gap-[0.35rem]">
+          <div className="text-[0.76rem] font-bold text-[var(--danger)]">
             去重 / 移出标签 ({filteredRemoved.length})
           </div>
-          <div style={{ borderRadius: "0.65rem", border: "1px solid var(--danger-border)", overflow: "hidden" }}>
+          <div className="overflow-hidden rounded-[0.65rem] border border-[var(--danger-border)]">
             {filteredRemoved.map((tab, idx) => {
               const domain = extractDomain(tab.url);
               return (
                 <div
                   key={tab.id}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.5rem",
-                    padding: "0.42rem 0.7rem",
-                    borderTop: idx === 0 ? "none" : "1px solid var(--border-subtle)",
-                    backgroundColor: "var(--danger-subtle)",
-                    fontSize: "0.76rem",
-                  }}
+                  className={cn(
+                    "flex items-center gap-2 bg-[var(--danger-subtle)] px-[0.7rem] py-[0.42rem] text-[0.76rem]",
+                    idx > 0 && "border-t border-[var(--border-subtle)]"
+                  )}
                 >
-                  <span style={{ fontWeight: 700, color: "var(--danger)", flexShrink: 0 }}>−</span>
-                  <span
-                    style={{
-                      flex: 1,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                      textDecoration: "line-through",
-                      opacity: 0.85,
-                    }}
-                  >
+                  <span className="shrink-0 font-bold text-[var(--danger)]">−</span>
+                  <span className="flex-1 truncate line-through opacity-85">
                     {tab.title || tab.url}
                   </span>
-                  {domain && <span style={{ fontSize: "var(--font-caption)", color: "var(--text-muted)", flexShrink: 0 }}>{domain}</span>}
+                  {domain && <span className="shrink-0 text-[length:var(--font-caption)] text-muted-foreground">{domain}</span>}
                 </div>
               );
             })}
@@ -894,14 +735,14 @@ function DiffTreeColumn({
 
   if (visibleNodes.length === 0) {
     return (
-      <div style={{ padding: "1.5rem", textAlign: "center", fontSize: "0.76rem", color: "var(--text-muted)" }}>
+      <div className="p-6 text-center text-[0.76rem] text-muted-foreground">
         无匹配节点
       </div>
     );
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
+    <div className="flex flex-col gap-1">
       {visibleNodes.map((node) => (
         <DiffNodeItem
           key={node.id}
@@ -941,35 +782,18 @@ function DiffNodeItem({
   collapsed: boolean;
   onToggle: () => void;
 }) {
-
   const isGroup = node.isGroup;
   const isNewlyAddedGroup = isNewlyAddedGroupNode(node, isBefore, originalIds);
   const isRemoved = isBefore && Boolean(removedIds?.has(node.tab.id));
   const isMovedIn = !isBefore && Boolean(movedInIds?.has(node.tab.id));
 
-  const bgColor = isRemoved
-    ? "var(--danger-subtle)"
+  const stateClass = isRemoved
+    ? "bg-[var(--danger-subtle)] border-[var(--danger-border)] text-[var(--danger)]"
     : isNewlyAddedGroup
-      ? "var(--success-subtle)"
+      ? "bg-[var(--success-subtle)] border-[var(--success-border)] text-[var(--success)]"
       : isMovedIn
-        ? "var(--accent-subtle)"
-        : "var(--bg-subtle)";
-
-  const borderColor = isRemoved
-    ? "var(--danger-border)"
-    : isNewlyAddedGroup
-      ? "var(--success-border)"
-      : isMovedIn
-        ? "var(--accent-border)"
-        : "var(--border-subtle)";
-
-  const textColor = isRemoved
-    ? "var(--danger)"
-    : isNewlyAddedGroup
-      ? "var(--success)"
-      : isMovedIn
-        ? "var(--accent-text)"
-        : "var(--text-main)";
+        ? "bg-accent border-[var(--accent-border)] text-accent-foreground"
+        : "bg-muted border-[var(--border-subtle)] text-foreground";
 
   const visibleChildren = filterTreeByMatchIds(node.children, matchIds);
 
@@ -986,60 +810,36 @@ function DiffNodeItem({
             onToggle();
           }
         }}
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "0.35rem",
-          padding: "0.28rem 0.5rem",
-          borderRadius: "0.375rem",
-          backgroundColor: bgColor,
-          border: `1px solid ${borderColor}`,
-          fontSize: "0.78rem",
-          color: textColor,
-          cursor: visibleChildren.length > 0 ? "pointer" : "default",
-        }}
+        className={cn(
+          "flex items-center gap-[0.35rem] rounded-[0.375rem] border px-2 py-[0.28rem] text-[0.78rem]",
+          stateClass,
+          visibleChildren.length > 0 ? "cursor-pointer" : "cursor-default"
+        )}
       >
         {visibleChildren.length > 0 && (
-          <span aria-hidden="true" style={{ display: "inline-flex", color: "var(--text-muted)", flexShrink: 0 }}>
+          <span aria-hidden="true" className="inline-flex shrink-0 text-muted-foreground">
             {collapsed && !searchQuery ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
           </span>
         )}
         {isGroup && (
-          <span style={{ padding: "0 5px", borderRadius: "9999px", backgroundColor: "var(--bg-card)", border: "1px solid var(--border-subtle)", fontSize: "0.62rem", color: "var(--text-muted)", flexShrink: 0 }}>
+          <span className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-card px-[5px] text-[0.62rem] text-muted-foreground">
             Group
           </span>
         )}
-        {isRemoved && <span style={{ fontWeight: 700, flexShrink: 0 }}>−</span>}
-        {isMovedIn && <span style={{ fontWeight: 700, flexShrink: 0 }}>+</span>}
-        <span
-          style={{
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-            flex: 1,
-            textDecoration: isRemoved ? "line-through" : undefined,
-          }}
-        >
+        {isRemoved && <span className="shrink-0 font-bold">−</span>}
+        {isMovedIn && <span className="shrink-0 font-bold">+</span>}
+        <span className={cn("flex-1 truncate", isRemoved && "line-through")}>
           {node.tab.title || node.tab.url}
         </span>
         {node.children.length > 0 && (
-          <span style={{ fontSize: "var(--font-caption)", color: "var(--text-muted)", flexShrink: 0 }}>
+          <span className="shrink-0 text-[length:var(--font-caption)] text-muted-foreground">
             ({node.children.length})
           </span>
         )}
       </div>
 
       {visibleChildren.length > 0 && (!collapsed || Boolean(searchQuery)) && (
-        <div
-          style={{
-            paddingLeft: "1.1rem",
-            borderLeft: "1px solid var(--border-subtle)",
-            marginTop: "0.22rem",
-            display: "flex",
-            flexDirection: "column",
-            gap: "0.22rem",
-          }}
-        >
+        <div className="mt-[0.22rem] flex flex-col gap-[0.22rem] border-l border-[var(--border-subtle)] pl-[1.1rem]">
           {visibleChildren.map((child) => (
             <DiffNodeItem
               key={child.id}

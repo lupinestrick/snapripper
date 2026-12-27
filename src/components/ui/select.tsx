@@ -30,6 +30,7 @@ interface UnifiedSelectProps {
   labelAction?: React.ReactNode;
   /** Max height for the dropdown content. */
   contentMaxHeight?: string;
+  className?: string;
 }
 
 /**
@@ -47,6 +48,7 @@ export function UnifiedSelect({
   stackVertical,
   labelAction,
   contentMaxHeight,
+  className,
 }: UnifiedSelectProps) {
   const dialogContainer = useDialogPortalContainer();
   const labelId = useId();
@@ -63,7 +65,8 @@ export function UnifiedSelect({
       data-slot="select-field"
       className={cn(
         "sr-container-select",
-        stackVertical && "flex-col items-stretch gap-[0.35rem]"
+        stackVertical && "flex-col items-stretch gap-[0.35rem]",
+        className
       )}
     >
       {labelAction ? (

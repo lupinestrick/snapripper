@@ -22,6 +22,7 @@ import { Badge } from "@/components/ui/badge";
 import { UnifiedTabs } from "@/components/ui/tabs";
 import { Input, Textarea } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
+import { cn } from "@/lib/utils";
 import {
   buildSnapshotDataBackupFilename,
   buildCurrentSnapshotDataBackup,
@@ -438,15 +439,9 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
       <Dialog.Backdrop style={{ zIndex: 110 }} />
       <Dialog.Positioner data-dialog-layout="classic" style={{ zIndex: 120 }}>
         <Dialog.Content
-          className="sr-dialog-content"
+          className="sr-dialog-content w-[94vw] max-w-[880px] max-h-[88vh] border border-border bg-card text-foreground"
           style={{
-            width: "94vw",
-            maxWidth: "880px",
             height: "min(660px, 86vh)",
-            maxHeight: "88vh",
-            backgroundColor: "var(--bg-card)",
-            border: "1px solid var(--border-card)",
-            color: "var(--text-main)",
             display: "flex",
             flexDirection: "column",
             overflow: "hidden",
@@ -456,71 +451,38 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
             ref={fileInputRef}
             type="file"
             accept=".json"
-            style={{ display: "none" }}
+            className="hidden"
             onChange={handleFileChange}
           />
           <input
             ref={snapshotDataFileInputRef}
             type="file"
             accept=".json"
-            style={{ display: "none" }}
+            className="hidden"
             onChange={handleSnapshotDataFileChange}
           />
 
           {/* Header */}
-          <div
-            style={{
-              padding: "0.85rem 1.25rem",
-              borderBottom: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-surface)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "0.75rem",
-              flexShrink: 0,
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", minWidth: 0 }}>
-              <div
-                style={{
-                  width: "32px",
-                  height: "32px",
-                  borderRadius: "9999px",
-                  backgroundColor: "var(--accent-subtle)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  color: "var(--accent)",
-                  flexShrink: 0,
-                }}
-              >
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.85rem]">
+            <div className="flex min-w-0 items-center gap-[0.6rem]">
+              <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent text-[var(--accent)]">
                 <FolderArchive size={16} />
               </div>
 
-              <div style={{ minWidth: 0 }}>
-                <Dialog.Title style={{ fontSize: "0.95rem", fontWeight: 600 }}>
+              <div className="min-w-0">
+                <Dialog.Title className="text-[0.95rem] font-semibold">
                   快照文件与数据中心
                 </Dialog.Title>
-                <div
-                  style={{
-                    fontSize: "0.72rem",
-                    color: "var(--text-muted)",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.45rem",
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <span style={{ overflowWrap: "anywhere", minWidth: 0 }}>{fileName || "暂未载入快照文件"}</span>
+                <div className="flex flex-wrap items-center gap-[0.45rem] text-[0.72rem] text-muted-foreground">
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{fileName || "暂未载入快照文件"}</span>
                   {loadedTimeLabel && <span>· 载入于 {loadedTimeLabel}</span>}
                   {rawSnapshot && (
                     <Badge
                       variant={baselineDiff.hasChanges ? "subtle" : "outline"}
-                      style={{
-                        fontSize: "0.65rem",
-                        padding: "0 6px",
-                        color: baselineDiff.hasChanges ? "var(--accent-text)" : "var(--text-muted)",
-                      }}
+                      className={cn(
+                        "px-1.5 py-0 text-[0.65rem]",
+                        baselineDiff.hasChanges ? "text-accent-foreground" : "text-muted-foreground"
+                      )}
                     >
                       {baselineDiff.hasChanges
                         ? `已修改${undoStack.length > 0 ? ` (${undoStack.length}步)` : ""}`
@@ -532,7 +494,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
             </div>
 
             <Dialog.CloseTrigger asChild>
-              <Button variant="ghost" size="xs" pill onClick={onClose} style={{ padding: "4px" }}>
+              <Button variant="ghost" size="xs" pill onClick={onClose} className="p-1">
                 <X size={16} aria-hidden="true" />
               </Button>
             </Dialog.CloseTrigger>
@@ -566,55 +528,29 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
           {viewMode === "compare" ? (
             <div
               key="compare"
-              className="sr-tab-panel-in"
-              style={{
-                flex: 1,
-                overflowY: "auto",
-                padding: "1.1rem 1.25rem",
-                display: "flex",
-                flexDirection: "column",
-                gap: "0.9rem",
-              }}
+              className="sr-tab-panel-in flex flex-1 flex-col gap-[0.9rem] overflow-y-auto px-5 py-[1.1rem]"
             >
               {/* Summary & Search Strip */}
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "0.75rem",
-                  flexWrap: "wrap",
-                  padding: "0.7rem 0.9rem",
-                  borderRadius: "0.7rem",
-                  backgroundColor: "var(--bg-subtle)",
-                  border: "1px solid var(--border-subtle)",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap", fontSize: "0.76rem" }}>
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-[0.7rem] border border-[var(--border-subtle)] bg-secondary px-[0.9rem] py-[0.7rem]">
+                <div className="flex flex-wrap items-center gap-[0.6rem] text-[0.76rem]">
                   <span>
                     总标签：<b>{baselineDiff.totalBeforeTabs}</b> → <b>{baselineDiff.totalAfterTabs}</b>
                   </span>
-                  <Badge variant="outline" style={{ fontSize: "0.68rem", color: "var(--danger)" }}>
+                  <Badge variant="outline" className="text-[0.68rem] text-destructive">
                     移除/删重 -{baselineDiff.removedCount}
                   </Badge>
-                  <Badge variant="outline" style={{ fontSize: "0.68rem", color: "var(--accent-text)" }}>
+                  <Badge variant="outline" className="text-[0.68rem] text-accent-foreground">
                     迁入/重排 {baselineDiff.movedInCount}
                   </Badge>
-                  <Badge variant="outline" style={{ fontSize: "0.68rem", color: "var(--success)" }}>
+                  <Badge variant="outline" className="text-[0.68rem] text-[var(--success)]">
                     新建分组 +{baselineDiff.newGroupsCount}
                   </Badge>
                 </div>
 
-                <div style={{ position: "relative", width: "220px", maxWidth: "100%" }}>
+                <div className="relative w-[220px] max-w-full">
                   <Search
                     size={13}
-                    style={{
-                      position: "absolute",
-                      left: "0.6rem",
-                      top: "50%",
-                      transform: "translateY(-50%)",
-                      color: "var(--text-muted)",
-                    }}
+                    className="absolute left-[0.6rem] top-1/2 -translate-y-1/2 text-muted-foreground"
                   />
                   <Input
                     type="text"
@@ -622,13 +558,13 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                     onChange={(e) => setCompareSearch(e.target.value)}
                     aria-label="过滤变更标签"
                     placeholder="过滤变更标签..."
-                    style={{ paddingLeft: "1.8rem", fontSize: "0.76rem", height: "30px" }}
+                    className="h-[30px] pl-[1.8rem] text-[0.76rem]"
                   />
                 </div>
               </div>
 
               {/* Panel Pills */}
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+              <div className="flex flex-wrap gap-[0.35rem]">
                 <Button
                   type="button"
                   variant={comparePanelFilter === "all" ? "solid" : "outline"}
@@ -652,59 +588,42 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                       onClick={() => setComparePanelFilter(p.panelId)}
                     >
                       <span>{p.panelName}</span>
-                      <span style={{ opacity: 0.8 }}>({p.changeCount})</span>
+                      <span className="opacity-80">({p.changeCount})</span>
                     </Button>
                   ))}
               </div>
 
               {/* Panel Diff Cards */}
               {filteredComparePanels.length === 0 ? (
-                <div
-                  style={{
-                    padding: "2rem",
-                    textAlign: "center",
-                    fontSize: "0.82rem",
-                    color: "var(--text-muted)",
-                    backgroundColor: "var(--bg-subtle)",
-                    borderRadius: "0.75rem",
-                  }}
-                >
+                <div className="rounded-xl bg-secondary p-8 text-center text-[0.82rem] text-muted-foreground">
                   {baselineDiff.hasChanges
                     ? "当前过滤条件下暂无面板变更项"
                     : "当前修改态与最初导入原件完全一致"}
                 </div>
               ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+                <div className="flex flex-col gap-3">
                   {filteredComparePanels.map((panel) => (
                     <div
                       key={panel.panelId}
-                      style={{
-                        borderRadius: "0.75rem",
-                        border: "1px solid var(--border-card)",
-                        backgroundColor: "var(--bg-surface)",
-                        padding: "0.8rem 0.95rem",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "0.55rem",
-                      }}
+                      className="flex flex-col gap-[0.55rem] rounded-xl border border-border bg-[var(--bg-surface)] px-[0.95rem] py-[0.8rem]"
                     >
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
-                        <div style={{ fontSize: "0.84rem", fontWeight: 600 }}>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="text-[0.84rem] font-semibold">
                           {panel.panelName}
                         </div>
-                        <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                        <div className="text-[0.72rem] text-muted-foreground">
                           {panel.beforeCount} → {panel.afterCount} 标签
                         </div>
                       </div>
 
                       {panel.newGroups.length > 0 && (
-                        <div style={{ fontSize: "0.74rem" }}>
-                          <div style={{ color: "var(--success)", fontWeight: 600, marginBottom: "0.25rem" }}>
+                        <div className="text-[0.74rem]">
+                          <div className="mb-1 font-semibold text-[var(--success)]">
                             + 新建分组 ({panel.newGroups.length})
                           </div>
-                          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}>
+                          <div className="flex flex-wrap gap-[0.3rem]">
                             {panel.newGroups.map((g) => (
-                              <Badge key={g.id} variant="subtle" style={{ fontSize: "0.7rem" }}>
+                              <Badge key={g.id} variant="subtle" className="text-[0.7rem]">
                                 📁 {g.categoryName || g.tab.title} ({g.children.length})
                               </Badge>
                             ))}
@@ -719,30 +638,22 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                           : panel.movedInTabs;
                         if (visibleMoved.length === 0) return null;
                         return (
-                          <div style={{ fontSize: "0.74rem" }}>
-                            <div style={{ color: "var(--accent-text)", fontWeight: 600, marginBottom: "0.25rem" }}>
+                          <div className="text-[0.74rem]">
+                            <div className="mb-1 font-semibold text-accent-foreground">
                               → 迁入本面板 ({visibleMoved.length})
                             </div>
-                            <div style={{ display: "block", maxHeight: "140px", overflowY: "auto", paddingRight: "0.25rem" }}>
+                            <div className="block max-h-[140px] overflow-y-auto pr-1">
                               {visibleMoved.slice(0, 30).map((t) => (
                                 <div
                                   key={t.id}
                                   title={t.url}
-                                  style={{
-                                    fontSize: "0.72rem",
-                                    lineHeight: 1.55,
-                                    padding: "1px 0",
-                                    color: "var(--text-main)",
-                                    overflow: "hidden",
-                                    textOverflow: "ellipsis",
-                                    whiteSpace: "nowrap",
-                                  }}
+                                  className="truncate py-px text-[0.72rem] leading-[1.55] text-foreground"
                                 >
                                   • {t.title || t.url}
                                 </div>
                               ))}
                               {visibleMoved.length > 30 && (
-                                <div style={{ fontSize: "0.68rem", lineHeight: 1.5, color: "var(--text-muted)", paddingTop: "2px" }}>
+                                <div className="pt-0.5 text-[0.68rem] leading-[1.5] text-muted-foreground">
                                   ...等共 {visibleMoved.length} 项
                                 </div>
                               )}
@@ -758,30 +669,22 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                           : panel.removedTabs;
                         if (visibleRemoved.length === 0) return null;
                         return (
-                          <div style={{ fontSize: "0.74rem" }}>
-                            <div style={{ color: "var(--danger)", fontWeight: 600, marginBottom: "0.25rem" }}>
+                          <div className="text-[0.74rem]">
+                            <div className="mb-1 font-semibold text-destructive">
                               - 移出或删除 ({visibleRemoved.length})
                             </div>
-                            <div style={{ display: "block", maxHeight: "140px", overflowY: "auto", paddingRight: "0.25rem" }}>
+                            <div className="block max-h-[140px] overflow-y-auto pr-1">
                               {visibleRemoved.slice(0, 30).map((t) => (
                                 <div
                                   key={t.id}
                                   title={t.url}
-                                  style={{
-                                    fontSize: "0.72rem",
-                                    lineHeight: 1.55,
-                                    padding: "1px 0",
-                                    color: "var(--text-muted)",
-                                    overflow: "hidden",
-                                    textOverflow: "ellipsis",
-                                    whiteSpace: "nowrap",
-                                  }}
+                                  className="truncate py-px text-[0.72rem] leading-[1.55] text-muted-foreground"
                                 >
                                   • {t.title || t.url}
                                 </div>
                               ))}
                               {visibleRemoved.length > 30 && (
-                                <div style={{ fontSize: "0.68rem", lineHeight: 1.5, color: "var(--text-muted)", paddingTop: "2px" }}>
+                                <div className="pt-0.5 text-[0.68rem] leading-[1.5] text-muted-foreground">
                                   ...等共 {visibleRemoved.length} 项
                                 </div>
                               )}
@@ -796,19 +699,9 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
             </div>
           ) : (
             /* Import & Export 2-Column Tab */
-            <div
-              style={{
-                flex: 1,
-                overflowY: "auto",
-                padding: "1.1rem 1.25rem",
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 330px), 1fr))",
-                gap: "1rem",
-                alignItems: "start",
-              }}
-            >
+            <div className="grid flex-1 grid-cols-[repeat(auto-fit,minmax(min(100%,330px),1fr))] items-start gap-4 overflow-y-auto px-5 py-[1.1rem]">
               {/* LEFT COLUMN: Multi-source Safe Import */}
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+              <div className="flex flex-col gap-3">
                 {/* Multi-source Safe Import */}
                 <div
                   onDragOver={(e) => {
@@ -817,36 +710,36 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                   }}
                   onDragLeave={() => setIsDragOver(false)}
                   onDrop={handleDropFile}
-                  style={{
-                    padding: "0.85rem 1rem",
-                    borderRadius: "0.85rem",
-                    backgroundColor: isDragOver ? "var(--accent-subtle)" : "var(--bg-subtle)",
-                    border: "1px dashed",
-                    borderColor: isDragOver ? "var(--accent-solid)" : "var(--border-card)",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.55rem",
-                    transition: "all 0.15s ease",
-                  }}
+                  className={cn(
+                    "flex flex-col gap-[0.55rem] rounded-[0.85rem] border border-dashed px-4 py-[0.85rem] transition-all duration-150",
+                    isDragOver
+                      ? "border-primary bg-accent"
+                      : "border-border bg-secondary"
+                  )}
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.82rem", fontWeight: 600 }}>
-                      <Upload size={14} style={{ color: "var(--accent)" }} />
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-[0.45rem] text-[0.82rem] font-semibold">
+                      <Upload size={14} className="text-[var(--accent)]" />
                       <span>导入新快照</span>
                     </div>
-                    <span style={{ fontSize: "0.69rem", color: isDragOver ? "var(--accent-text)" : "var(--text-muted)" }}>
+                    <span
+                      className={cn(
+                        "text-[0.69rem]",
+                        isDragOver ? "text-accent-foreground" : "text-muted-foreground"
+                      )}
+                    >
                       {isDragOver ? "松开以载入 JSON" : "支持拖拽 .json 到此"}
                     </span>
                   </div>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "0.4rem" }}>
+                  <div className="grid grid-cols-3 gap-[0.4rem]">
                     <Button
                       type="button"
                       variant="outline"
                       size="xs"
                       pill
                       onClick={() => fileInputRef.current?.click()}
-                      style={{ justifyContent: "center", width: "100%" }}
+                      className="w-full justify-center"
                     >
                       <Upload size={12} />
                       <span>选择文件</span>
@@ -857,7 +750,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                       size="xs"
                       pill
                       onClick={handleQuickClipboardImport}
-                      style={{ justifyContent: "center", width: "100%" }}
+                      className="w-full justify-center"
                     >
                       <ClipboardPaste size={12} />
                       <span>读取剪贴板</span>
@@ -868,43 +761,36 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                       size="xs"
                       pill
                       onClick={() => setPasteMode((prev) => !prev)}
-                      style={{ justifyContent: "center", width: "100%" }}
+                      className="w-full justify-center"
                     >
                       <span>手动粘贴</span>
                     </Button>
                   </div>
 
                   {pasteMode && (
-                    <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
+                    <div className="flex flex-col gap-[0.45rem]">
                       <Textarea
                         rows={4}
                         value={pasteJsonText}
                         onChange={(e) => setPasteJsonText(e.target.value)}
                         aria-label="粘贴 Sidebery 快照 JSON 内容"
                         placeholder="在此粘贴 Sidebery 导出的快照 JSON 内容..."
-                        style={{
-                          padding: "0.5rem 0.65rem",
-                          backgroundColor: "var(--bg-card)",
-                          fontSize: "0.75rem",
-                          fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-                          resize: "vertical",
-                          maxHeight: "140px",
-                        }}
+                        className="max-h-[140px] resize-y bg-card px-[0.65rem] py-2 font-mono text-[0.75rem]"
                       />
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span
-                          style={{
-                            fontSize: "0.7rem",
-                            color: pastePreview
+                          className={cn(
+                            "text-[0.7rem]",
+                            pastePreview
                               ? pastePreview.ok
-                                ? "var(--success)"
-                                : "var(--danger)"
-                              : "var(--text-muted)",
-                          }}
+                                ? "text-[var(--success)]"
+                                : "text-destructive"
+                              : "text-muted-foreground"
+                          )}
                         >
                           {pastePreview ? pastePreview.message : "等待粘贴内容"}
                         </span>
-                        <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.4rem" }}>
+                        <div className="flex justify-end gap-[0.4rem]">
                           <Button variant="ghost" size="xs" pill onClick={() => setPasteMode(false)}>
                             取消
                           </Button>
@@ -931,27 +817,15 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
 
                 {/* Compact File Summary Strip (detailed stats live in OverviewHopup) */}
                 {rawSnapshot && (
-                  <div
-                    style={{
-                      padding: "0.6rem 0.85rem",
-                      borderRadius: "0.75rem",
-                      backgroundColor: "var(--bg-subtle)",
-                      border: "1px solid var(--border-subtle)",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: "0.5rem",
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    <div style={{ fontSize: "0.73rem", color: "var(--text-muted)", fontVariantNumeric: "tabular-nums" }}>
-                      原 <strong style={{ color: "var(--text-main)" }}>{formatBytes(rawFileSize)}</strong> → 当前{" "}
-                      <strong style={{ color: "var(--text-main)" }}>{formatBytes(health.estimatedJsonBytes)}</strong>
-                      {" · "}有效 <strong style={{ color: "var(--text-main)" }}>{health.effectiveTabs}</strong>
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-secondary px-[0.85rem] py-[0.6rem]">
+                    <div className="text-[0.73rem] tabular-nums text-muted-foreground">
+                      原 <strong className="text-foreground">{formatBytes(rawFileSize)}</strong> → 当前{" "}
+                      <strong className="text-foreground">{formatBytes(health.estimatedJsonBytes)}</strong>
+                      {" · "}有效 <strong className="text-foreground">{health.effectiveTabs}</strong>
                       {health.duplicateTabCount > 0 && (
                         <>
                           {" · "}重复{" "}
-                          <strong style={{ color: "var(--warning)" }}>{health.duplicateTabCount}</strong>
+                          <strong className="text-[var(--warning)]">{health.duplicateTabCount}</strong>
                         </>
                       )}
                     </div>
@@ -964,7 +838,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                         onClose();
                         setIsOverviewHopupOpen(true);
                       }}
-                      style={{ color: "var(--accent-text)", fontSize: "0.71rem", padding: "2px 8px", minHeight: "auto" }}
+                      className="min-h-0 px-2 py-0.5 text-[0.71rem] text-accent-foreground"
                     >
                       <BarChart3 size={12} />
                       <span>查看多维分析</span>
@@ -973,35 +847,25 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                 )}
 
                 {/* Snapshot Data Package — full-fidelity restore file, kept apart from the Sidebery exports */}
-                <div
-                  style={{
-                    padding: "0.85rem 0.95rem",
-                    borderRadius: "0.85rem",
-                    backgroundColor: "var(--bg-card)",
-                    border: "1px solid var(--border-card)",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.5rem",
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.82rem", fontWeight: 600 }}>
-                      <FileArchive size={14} style={{ color: "var(--accent)" }} />
+                <div className="flex flex-col gap-2 rounded-[0.85rem] border border-border bg-card px-[0.95rem] py-[0.85rem]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-[0.45rem] text-[0.82rem] font-semibold">
+                      <FileArchive size={14} className="text-[var(--accent)]" />
                       <span>快照数据包</span>
                     </div>
-                    <Badge variant="outline" style={{ fontSize: "0.66rem", color: "var(--danger)" }}>
+                    <Badge variant="outline" className="text-[0.66rem] text-destructive">
                       含浏览数据
                     </Badge>
                   </div>
-                  <div style={{ fontSize: "0.72rem", lineHeight: 1.55, color: "var(--text-muted)" }}>
+                  <div className="text-[0.72rem] leading-[1.55] text-muted-foreground">
                     一次性备份当前快照的标签标题与网址、AI 标签、分类分析报告及全部聊天记录，可整包迁移到另一台设备并完整恢复。文件为未加密 JSON，请勿外传。
                   </div>
-                  <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
+                  <div className="text-[0.7rem] text-muted-foreground">
                     {lastDataBackupAt
                       ? `上次备份：${formatDisplayTime(lastDataBackupAt, timeDisplayFormat)}`
                       : "尚未备份数据包"}
                   </div>
-                  <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+                  <div className="flex flex-wrap gap-[0.4rem]">
                     <Button
                       type="button"
                       variant="solid"
@@ -1028,29 +892,17 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
 
                 {/* Compact Local Cache & Baseline Restore Card */}
                 {rawSnapshot && (
-                  <div
-                    style={{
-                      padding: "0.65rem 0.9rem",
-                      borderRadius: "0.85rem",
-                      backgroundColor: "var(--bg-subtle)",
-                      border: "1px solid var(--border-subtle)",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: "0.5rem",
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: "0.78rem", fontWeight: 600 }}>本地快照缓存</div>
-                      <div style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-[0.85rem] border border-[var(--border-subtle)] bg-secondary px-[0.9rem] py-[0.65rem]">
+                    <div className="min-w-0">
+                      <div className="text-[0.78rem] font-semibold">本地快照缓存</div>
+                      <div className="text-[0.68rem] text-muted-foreground">
                         {baselineDiff.hasChanges
                           ? `已变更 (-${baselineDiff.removedCount} / 迁 ${baselineDiff.movedInCount} / +${baselineDiff.newGroupsCount}组)`
                           : "与初始原件一致"}
                       </div>
                     </div>
 
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
+                    <div className="flex flex-wrap items-center gap-[0.35rem]">
                       {baselineDiff.hasChanges && (
                         <Button
                           type="button"
@@ -1058,10 +910,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                           size="xs"
                           pill
                           onClick={handleRestoreInitial}
-                          style={{
-                            color: "var(--accent-secondary, var(--warning))",
-                            borderColor: "var(--warning-border)",
-                          }}
+                          className="border-[var(--warning-border)] text-[var(--accent-secondary,var(--warning))]"
                         >
                           <RotateCcw size={12} />
                           <span>还原原件</span>
@@ -1073,10 +922,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                         size="xs"
                         pill
                         onClick={handleClearCache}
-                        style={{
-                          color: "var(--danger)",
-                          borderColor: "color-mix(in srgb, var(--danger) 40%, transparent)",
-                        }}
+                        className="border-[color-mix(in_srgb,var(--danger)_40%,transparent)] text-destructive"
                       >
                         <Trash2 size={12} />
                         <span>清空缓存</span>
@@ -1087,35 +933,25 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
               </div>
 
               {/* RIGHT COLUMN: Filtered Multi-Format Export Studio */}
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.9rem" }}>
+              <div className="flex flex-col gap-[0.9rem]">
                 {rawSnapshot && exportPreview ? (
-                  <div
-                    style={{
-                      padding: "0.95rem 1rem",
-                      borderRadius: "0.85rem",
-                      backgroundColor: "var(--bg-subtle)",
-                      border: "1px solid var(--border-subtle)",
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "0.75rem",
-                    }}
-                  >
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.84rem", fontWeight: 600 }}>
-                        <Download size={15} style={{ color: "var(--accent)" }} />
+                  <div className="flex flex-col gap-3 rounded-[0.85rem] border border-[var(--border-subtle)] bg-secondary px-4 py-[0.95rem]">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-[0.45rem] text-[0.84rem] font-semibold">
+                        <Download size={15} className="text-[var(--accent)]" />
                         <span>精准导出工作台</span>
                       </div>
-                      <span style={{ fontSize: "0.72rem", color: "var(--accent-text)", fontWeight: 600 }}>
+                      <span className="text-[0.72rem] font-semibold text-accent-foreground">
                         {exportPreview.effectiveTabCount} 有效标签 · {formatBytes(exportPreview.byteSize)}
                       </span>
                     </div>
 
                     {/* Export Scope */}
                     <div>
-                      <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginBottom: "0.35rem" }}>
+                      <div className="mb-[0.35rem] text-[0.72rem] text-muted-foreground">
                         导出范围
                       </div>
-                      <div style={{ display: "flex", gap: "0.4rem", marginBottom: scopeMode === "selected" ? "0.45rem" : 0 }}>
+                      <div className={cn("flex gap-[0.4rem]", scopeMode === "selected" ? "mb-[0.45rem]" : "mb-0")}>
                         <Button
                           type="button"
                           variant={scopeMode === "all" ? "subtle" : "outline"}
@@ -1144,7 +980,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                       </div>
 
                       {scopeMode === "selected" && (
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem", maxHeight: "96px", overflowY: "auto" }}>
+                        <div className="flex max-h-24 flex-wrap gap-[0.3rem] overflow-y-auto">
                           {health.panelStats.map((p) => {
                             const active = selectedPanelIds.includes(p.id);
                             return (
@@ -1155,7 +991,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                                 pill
                                 aria-pressed={active}
                                 onClick={() => toggleExportPanel(p.id)}
-                                style={{ padding: "2px 8px", fontSize: "0.7rem", minHeight: "auto" }}
+                                className="min-h-0 px-2 py-0.5 text-[0.7rem]"
                               >
                                 {p.name} ({p.count})
                               </Button>
@@ -1166,7 +1002,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                     </div>
 
                     {/* Export Processing Toggles (2x2 Checkbox Grid) */}
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 140px), 1fr))", gap: "0.45rem" }}>
+                    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,140px),1fr))] gap-[0.45rem]">
                       {[
                         {
                           checked: dedupOnExport,
@@ -1194,20 +1030,24 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                       ].map((opt) => (
                         <div
                           key={opt.label}
-                          style={{
-                            padding: "0.42rem 0.6rem",
-                            borderRadius: "0.55rem",
-                            border: `1px solid ${opt.checked ? "var(--accent-solid)" : "var(--border-subtle)"}`,
-                            backgroundColor: opt.checked ? "var(--accent-subtle)" : "var(--bg-card)",
-                            transition: "border-color 140ms ease, background-color 140ms ease",
-                          }}
+                          className={cn(
+                            "rounded-[0.55rem] border px-[0.6rem] py-[0.42rem] transition-[border-color,background-color] duration-150",
+                            opt.checked
+                              ? "border-primary bg-accent"
+                              : "border-[var(--border-subtle)] bg-card"
+                          )}
                         >
                           <Checkbox
                             size="sm"
                             checked={opt.checked}
                             onChange={opt.onChange}
                             label={
-                              <span style={{ fontSize: "0.72rem", fontWeight: opt.checked ? 600 : 400, color: opt.checked ? "var(--accent-text)" : "var(--text-main)" }}>
+                              <span
+                                className={cn(
+                                  "text-[0.72rem]",
+                                  opt.checked ? "font-semibold text-accent-foreground" : "font-normal text-foreground"
+                                )}
+                              >
                                 {opt.label}
                               </span>
                             }
@@ -1218,7 +1058,7 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
 
                     {/* Filename Input */}
                     <div>
-                      <label htmlFor="snapshot-export-base-name" style={{ display: "block", fontSize: "0.72rem", color: "var(--text-muted)", marginBottom: "0.25rem" }}>
+                      <label htmlFor="snapshot-export-base-name" className="mb-1 block text-[0.72rem] text-muted-foreground">
                         导出文件名称
                       </label>
                       <Input
@@ -1228,51 +1068,37 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                         onChange={(e) => setExportBaseName(e.target.value)}
                         aria-label="导出文件名称"
                         placeholder="sidebery-snapshot-organized"
-                        style={{ fontSize: "0.78rem" }}
+                        className="text-[0.78rem]"
                       />
                     </div>
 
                     {/* Real-time Export Preview Strip */}
-                    <div
-                      style={{
-                        padding: "0.5rem 0.7rem",
-                        borderRadius: "0.55rem",
-                        backgroundColor: "var(--bg-card)",
-                        border: "1px solid var(--border-subtle)",
-                        fontSize: "0.72rem",
-                        color: "var(--text-muted)",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: "0.4rem",
-                        flexWrap: "wrap",
-                      }}
-                    >
+                    <div className="flex flex-wrap items-center justify-between gap-[0.4rem] rounded-[0.55rem] border border-[var(--border-subtle)] bg-card px-[0.7rem] py-2 text-[0.72rem] text-muted-foreground">
                       <span>
-                        预计导出：<strong style={{ color: "var(--text-main)" }}>{Object.keys(exportPreview.snapshot.panels || {}).length}</strong> 面板 ·{" "}
-                        <strong style={{ color: "var(--text-main)" }}>{exportPreview.effectiveTabCount}</strong> 有效标签
+                        预计导出：<strong className="text-foreground">{Object.keys(exportPreview.snapshot.panels || {}).length}</strong> 面板 ·{" "}
+                        <strong className="text-foreground">{exportPreview.effectiveTabCount}</strong> 有效标签
                         {exportPreview.removedDuplicateCount > 0 ? `（去重跳过 ${exportPreview.removedDuplicateCount} 项）` : ""}
                       </span>
-                      <span style={{ color: "var(--accent-text)", fontWeight: 600 }}>
+                      <span className="font-semibold text-accent-foreground">
                         {formatBytes(exportPreview.byteSize)}
                       </span>
                     </div>
 
                     {/* Primary & Secondary Downloads */}
-                    <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
+                    <div className="flex flex-col gap-[0.45rem]">
                       <Button
                         type="button"
                         variant="solid"
                         size="sm"
                         pill
                         onClick={handleDownloadJson}
-                        style={{ width: "100%", justifyContent: "center" }}
+                        className="w-full justify-center"
                       >
                         <FileJson size={14} />
                         <span>下载 Sidebery Snapshot (.json)</span>
                       </Button>
 
-                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 130px), 1fr))", gap: "0.4rem" }}>
+                      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,130px),1fr))] gap-[0.4rem]">
                         <Button type="button" variant="outline" size="xs" pill onClick={handleDownloadMarkdown}>
                           <FileCode size={12} />
                           <span>下载 .md 清单</span>
@@ -1283,30 +1109,20 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                         </Button>
                       </div>
 
-                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 130px), 1fr))", gap: "0.4rem" }}>
+                      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,130px),1fr))] gap-[0.4rem]">
                         <Button type="button" variant="ghost" size="xs" pill onClick={() => handleCopyList("txt")}>
-                          {copiedType === "txt" ? <Check size={12} style={{ color: "var(--accent)" }} /> : <Copy size={12} />}
+                          {copiedType === "txt" ? <Check size={12} className="text-[var(--accent)]" /> : <Copy size={12} />}
                           <span>{copiedType === "txt" ? "已复制网址" : "复制纯网址"}</span>
                         </Button>
                         <Button type="button" variant="ghost" size="xs" pill onClick={() => handleCopyList("md")}>
-                          {copiedType === "md" ? <Check size={12} style={{ color: "var(--accent)" }} /> : <Copy size={12} />}
+                          {copiedType === "md" ? <Check size={12} className="text-[var(--accent)]" /> : <Copy size={12} />}
                           <span>{copiedType === "md" ? "已复制 MD" : "复制 Markdown"}</span>
                         </Button>
                       </div>
                     </div>
                   </div>
                 ) : (
-                  <div
-                    style={{
-                      padding: "1.5rem 1rem",
-                      borderRadius: "0.85rem",
-                      backgroundColor: "var(--bg-subtle)",
-                      border: "1px solid var(--border-subtle)",
-                      textAlign: "center",
-                      fontSize: "0.8rem",
-                      color: "var(--text-muted)",
-                    }}
-                  >
+                  <div className="rounded-[0.85rem] border border-[var(--border-subtle)] bg-secondary px-4 py-6 text-center text-[0.8rem] text-muted-foreground">
                     导入 Sidebery 快照 JSON 后，可在此筛选面板范围并导出为 JSON、Markdown 或浏览器书签 HTML。
                   </div>
                 )}
@@ -1317,16 +1133,10 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
 
           {/* Footer */}
           <div
-            style={{
-              padding: "0.7rem 1.25rem",
-              borderTop: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-surface)",
-              display: "flex",
-              justifyContent: viewMode === "compare" ? "space-between" : "flex-end",
-              alignItems: "center",
-              gap: "0.5rem",
-              flexShrink: 0,
-            }}
+            className={cn(
+              "flex shrink-0 items-center gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.7rem]",
+              viewMode === "compare" ? "justify-between" : "justify-end"
+            )}
           >
             {viewMode === "compare" ? (
               <>

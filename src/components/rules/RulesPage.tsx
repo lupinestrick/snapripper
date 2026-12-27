@@ -51,6 +51,7 @@ import { UnifiedSelect } from "@/components/ui/select";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import { SwitchRow } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
 import {
   Plus,
   Trash2,
@@ -146,56 +147,37 @@ const RuleGridCard = React.memo(function RuleGridCard({
       }}
       onDragEnd={onDragEnd}
       title="使用开关启用/停用规则 · 按住左下把手拖动或使用方向键调整优先级"
-      style={{
-        padding: "0.95rem 0.9rem 0.75rem",
-        minHeight: "184px",
-        borderRadius: "var(--radius-card, 8px)",
-        border: "1px solid",
-        boxShadow: "var(--shadow-sm)",
-        borderColor: isDragTarget
-          ? "var(--accent-solid)"
+      className={cn(
+        "flex min-h-[184px] cursor-pointer flex-col justify-between gap-[0.7rem] rounded-[var(--radius-card,8px)] border px-[0.9rem] pt-[0.95rem] pb-3 shadow-[var(--shadow-sm)] transition-[border-color,opacity] duration-150",
+        isDragTarget
+          ? "border-primary"
           : rule.enabled
-            ? "var(--accent-border)"
-            : "var(--border-subtle)",
-        backgroundColor: rule.enabled ? "var(--bg-card)" : "var(--bg-surface)",
-        opacity: isDragging ? 0.45 : rule.enabled ? 1 : 0.62,
-        display: "flex",
-        flexDirection: "column",
-        justifyContent: "space-between",
-        gap: "0.7rem",
-        cursor: "pointer",
-        transition: "border-color 0.12s ease, opacity 0.12s ease",
-      }}
+            ? "border-[var(--accent-border)]"
+            : "border-[var(--border-subtle)]",
+        rule.enabled ? "bg-card" : "bg-[var(--bg-surface)]",
+        isDragging ? "opacity-45" : rule.enabled ? "opacity-100" : "opacity-[0.62]"
+      )}
     >
-      <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+      <div className="flex flex-col gap-2">
         {/* Top row: color dot + full-width title + explicit enable switch */}
-        <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", minWidth: 0 }}>
+        <div className="flex min-w-0 items-center gap-[0.45rem]">
           <span
             aria-hidden="true"
+            className="h-[9px] w-[9px] shrink-0 rounded-full"
             style={{
-              width: 9,
-              height: 9,
-              borderRadius: "50%",
               backgroundColor: rule.enabled ? (rule.color || "var(--accent)") : "var(--text-muted)",
-              flexShrink: 0,
             }}
           />
           <span
-            style={{
-              flex: 1,
-              minWidth: 0,
-              fontWeight: 600,
-              fontSize: "0.85rem",
-              color: rule.enabled ? "var(--text-main)" : "var(--text-muted)",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
+            className={cn(
+              "min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-[0.85rem] font-semibold",
+              rule.enabled ? "text-foreground" : "text-muted-foreground"
+            )}
             title={rule.name}
           >
             {rule.name}
           </span>
-          <span style={{ display: "inline-flex", alignItems: "center", flexShrink: 0 }}>
+          <span className="inline-flex shrink-0 items-center">
             <SwitchRow
               variant="inline"
               fontSize="0.66rem"
@@ -203,17 +185,17 @@ const RuleGridCard = React.memo(function RuleGridCard({
               ariaLabel={`启用规则「${rule.name || "未命名规则"}」`}
               checked={rule.enabled}
               onChange={() => onToggle(rule.id)}
-              style={{ padding: 0, gap: "0.3rem" }}
+              className="gap-[0.3rem] p-0"
             />
           </span>
         </div>
 
         {/* Badges */}
-        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.3rem" }}>
-          <Badge variant="subtle" size="sm" style={{ fontSize: "0.64rem", opacity: rule.enabled ? 1 : 0.75 }}>
+        <div className="flex flex-wrap items-center gap-[0.3rem]">
+          <Badge variant="subtle" size="sm" className={cn("text-[0.64rem]", !rule.enabled && "opacity-75")}>
             {ACTION_LABELS[actionType]}
           </Badge>
-          <Badge variant="outline" size="sm" style={{ fontSize: "0.63rem", opacity: rule.enabled ? 1 : 0.75 }}>
+          <Badge variant="outline" size="sm" className={cn("text-[0.63rem]", !rule.enabled && "opacity-75")}>
             {rule.matchMode === "all" ? "AND" : "OR"}
           </Badge>
           {hasTabs && stats && (
@@ -238,12 +220,10 @@ const RuleGridCard = React.memo(function RuleGridCard({
                   .filter(Boolean)
                   .join(" · ") || undefined
               }
-              style={{
-                fontSize: "0.64rem",
-                minHeight: "auto",
-                padding: "0.14rem 0.5rem",
-                opacity: rule.enabled ? 1 : 0.75,
-              }}
+              className={cn(
+                "min-h-0 px-2 py-[0.14rem] text-[0.64rem]",
+                !rule.enabled && "opacity-75"
+              )}
             >
               命中 {displayHits}
               {rule.enabled && stats.shadowedHits > 0 ? ` (被抢占 ${stats.shadowedHits})` : ""}
@@ -253,28 +233,18 @@ const RuleGridCard = React.memo(function RuleGridCard({
 
         {/* Conditions */}
         {chips.length > 0 && (
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.25rem" }}>
+          <div className="flex flex-wrap gap-1">
             {chips.slice(0, 3).map((chip, cIdx) => (
               <span
                 key={cIdx}
-                style={{
-                  fontSize: "0.65rem",
-                  padding: "1px 6px",
-                  borderRadius: "4px",
-                  backgroundColor: "var(--bg-subtle)",
-                  color: "var(--text-muted)",
-                  maxWidth: "100%",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
+                className="max-w-full overflow-hidden rounded-[4px] bg-[var(--bg-subtle)] px-[6px] py-[1px] text-ellipsis whitespace-nowrap text-[0.65rem] text-muted-foreground"
                 title={chip}
               >
                 {chip}
               </span>
             ))}
             {chips.length > 3 && (
-              <span style={{ fontSize: "0.65rem", color: "var(--text-muted)" }}>
+              <span className="text-[0.65rem] text-muted-foreground">
                 +{chips.length - 3}
               </span>
             )}
@@ -283,17 +253,9 @@ const RuleGridCard = React.memo(function RuleGridCard({
 
         {/* Optional Sample Titles */}
         {showSampleTitles && stats && stats.sampleTitles.length > 0 && (
-          <div
-            style={{
-              fontSize: "0.67rem",
-              color: "var(--text-muted)",
-              display: "flex",
-              flexDirection: "column",
-              gap: "0.15rem",
-            }}
-          >
+          <div className="flex flex-col gap-[0.15rem] text-[0.67rem] text-muted-foreground">
             {stats.sampleTitles.slice(0, 2).map((title, tIdx) => (
-              <div key={tIdx} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              <div key={tIdx} className="overflow-hidden text-ellipsis whitespace-nowrap">
                 · {title}
               </div>
             ))}
@@ -302,16 +264,7 @@ const RuleGridCard = React.memo(function RuleGridCard({
       </div>
 
       {/* Card Footer: Drag Handle + Edit/Delete */}
-      <div
-        style={{
-          paddingTop: "0.45rem",
-          borderTop: "1px solid var(--border-subtle)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "0.25rem",
-        }}
-      >
+      <div className="flex items-center justify-between gap-1 border-t border-[var(--border-subtle)] pt-[0.45rem]">
         <button
           type="button"
           data-rule-grid-handle={rule.id}
@@ -332,24 +285,13 @@ const RuleGridCard = React.memo(function RuleGridCard({
               onMoveByKeyboard(rule.id, 1);
             }
           }}
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "0.25rem",
-            fontSize: "0.66rem",
-            color: "var(--text-muted)",
-            cursor: "grab",
-            padding: "2px 4px",
-            background: "transparent",
-            border: "none",
-            fontFamily: "inherit",
-          }}
+          className="inline-flex cursor-grab items-center gap-1 border-0 bg-transparent px-1 py-[2px] font-[inherit] text-[0.66rem] text-muted-foreground"
         >
           <GripVertical size={13} aria-hidden="true" />
           <span>#{originalIndex + 1}</span>
         </button>
         <div
-          style={{ display: "flex", alignItems: "center", gap: "0.15rem" }}
+          className="flex items-center gap-[0.15rem]"
           onClick={(e) => e.stopPropagation()}
         >
           <Button
@@ -357,7 +299,7 @@ const RuleGridCard = React.memo(function RuleGridCard({
             size="xs"
             pill
             onClick={() => onPreview(rule)}
-            style={{ padding: "0.25rem" }}
+            className="p-1"
             title="查看命中标签"
           >
             <Eye size={13} aria-hidden="true" />
@@ -367,7 +309,7 @@ const RuleGridCard = React.memo(function RuleGridCard({
             size="xs"
             pill
             onClick={() => onDuplicate(rule)}
-            style={{ padding: "0.25rem" }}
+            className="p-1"
             title="复制规则"
           >
             <Copy size={13} aria-hidden="true" />
@@ -377,7 +319,7 @@ const RuleGridCard = React.memo(function RuleGridCard({
             size="xs"
             pill
             onClick={() => onEdit(rule)}
-            style={{ padding: "0.25rem" }}
+            className="p-1"
             title="编辑"
           >
             <Edit3 size={13} aria-hidden="true" />
@@ -387,7 +329,7 @@ const RuleGridCard = React.memo(function RuleGridCard({
             size="xs"
             pill
             onClick={() => onDelete(rule.id)}
-            style={{ padding: "0.25rem", color: "var(--text-muted)" }}
+            className="p-1 text-muted-foreground"
             title="删除"
           >
             <Trash2 size={13} aria-hidden="true" />
@@ -883,64 +825,32 @@ export function RulesPage() {
   );
 
   return (
-    <div
-      style={{
-        height: "100%",
-        width: "100%",
-        display: "flex",
-        flexDirection: "column",
-        overflow: "hidden",
-        color: "var(--text-main)",
-      }}
-    >
+    <div className="flex h-full w-full flex-col overflow-hidden text-foreground">
       {/* Unified Top Navbar for Rules Management */}
-      <div className="sr-page-toolbar"
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          padding: "0.55rem 1.25rem",
-          minHeight: "50px",
-          backgroundColor: "var(--bg-surface)",
-          borderBottom: "1px solid var(--border-subtle)",
-          flexShrink: 0,
-          flexWrap: "wrap",
-          gap: "0.6rem",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>
+      <div className="sr-page-toolbar flex min-h-[50px] shrink-0 flex-wrap items-center justify-between gap-[0.6rem] border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.55rem]">
+        <div className="flex flex-wrap items-center gap-[0.55rem]">
           <SidebarDrawerTrigger />
-          <h1 style={{ fontSize: "1.05rem", fontWeight: 700, letterSpacing: "-0.02em", margin: 0 }}>
+          <h1 className="m-0 text-[1.05rem] font-bold tracking-[-0.02em]">
             规则管理
           </h1>
           {layoutMode === "grid" ? (
-            <span style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>
+            <span className="text-[0.76rem] text-muted-foreground">
               {rulesSettings.rules.length} 条规则
               {allTabs.length > 0 && (
                 <>
-                  {" · "}命中 <strong style={{ color: "var(--accent-text)" }}>{totalEffectiveHits}</strong> / {allTabs.length}
+                  {" · "}命中 <strong className="text-accent-foreground">{totalEffectiveHits}</strong> / {allTabs.length}
                 </>
               )}
             </span>
           ) : (
-            <span
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "0.35rem",
-                flexWrap: "wrap",
-                fontSize: "0.76rem",
-                color: "var(--text-muted)",
-                fontVariantNumeric: "tabular-nums",
-              }}
-            >
+            <span className="inline-flex flex-wrap items-center gap-[0.35rem] text-[0.76rem] text-muted-foreground tabular-nums">
               <span>{rulesSettings.rules.length} 条规则</span>
-              <span aria-hidden="true" style={{ opacity: 0.55 }}>·</span>
+              <span aria-hidden="true" className="opacity-55">·</span>
               <span>{enabledRuleCount} 启用</span>
-              <span aria-hidden="true" style={{ opacity: 0.55 }}>·</span>
+              <span aria-hidden="true" className="opacity-55">·</span>
               {allTabs.length > 0 ? (
                 <span>
-                  命中 <strong style={{ color: "var(--accent-text)", fontWeight: 700 }}>{totalEffectiveHits}</strong> / {allTabs.length} 标签
+                  命中 <strong className="font-bold text-accent-foreground">{totalEffectiveHits}</strong> / {allTabs.length} 标签
                 </span>
               ) : (
                 <span>未载入快照</span>
@@ -949,7 +859,7 @@ export function RulesPage() {
           )}
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+        <div className="flex flex-wrap items-center gap-[0.4rem]">
           <RuleUndoButton />
           {layoutMode === "grid" && (
             <Button
@@ -972,7 +882,7 @@ export function RulesPage() {
             <Upload size={12} />
             <span>导入</span>
           </Button>
-          <input ref={fileInputRef} type="file" accept=".json" onChange={handleImport} style={{ display: "none" }} />
+          <input ref={fileInputRef} type="file" accept=".json" onChange={handleImport} className="hidden" />
 
           <Button variant="outline" size="xs" pill onClick={handleExport}>
             <Download size={12} />
@@ -998,7 +908,7 @@ export function RulesPage() {
             pill
             onClick={() => setIsSettingsOpen(true)}
             title="规则管理设置"
-            style={{ color: "var(--text-muted)", padding: "0.35rem" }}
+            className="p-[0.35rem] text-muted-foreground"
           >
             <Settings size={15} />
           </Button>
@@ -1007,30 +917,16 @@ export function RulesPage() {
 
       {/* Main Content */}
       {layoutMode === "grid" ? (
-        <div style={{ flex: 1, overflowY: "auto", minHeight: 0 }}>
-          <div
-            style={{
-              padding: "1.25rem 2rem 70px",
-              maxWidth: "100%",
-              width: "100%",
-              margin: "0 auto",
-            }}
-          >
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-full px-8 pt-5 pb-[70px]">
           {/* Search, Filter & Rule Tester Bar */}
           {rulesSettings.rules.length > 0 && (
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem", marginBottom: "0.85rem" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
-                <div style={{ position: "relative", flex: "1 1 220px", maxWidth: "340px" }}>
+            <div className="mb-[0.85rem] flex flex-col gap-[0.6rem]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="relative max-w-[340px] flex-[1_1_220px]">
                   <Search
                     size={13}
-                    style={{
-                      position: "absolute",
-                      left: "0.65rem",
-                      top: "50%",
-                      transform: "translateY(-50%)",
-                      color: "var(--text-muted)",
-                      pointerEvents: "none",
-                    }}
+                    className="pointer-events-none absolute top-1/2 left-[0.65rem] -translate-y-1/2 text-muted-foreground"
                   />
                   <Input
                     type="text"
@@ -1038,7 +934,7 @@ export function RulesPage() {
                     onChange={(e) => setRuleSearch(e.target.value)}
                     aria-label="搜索规则名称、域名或关键词"
                     placeholder="搜索规则名称、域名或关键词..."
-                    style={{ paddingLeft: "1.9rem", fontSize: "0.76rem", height: "30px" }}
+                    className="h-[30px] pl-[1.9rem] text-[0.76rem]"
                   />
                 </div>
 
@@ -1056,20 +952,10 @@ export function RulesPage() {
               </div>
 
               {isTesterOpen && (
-                <div
-                  style={{
-                    padding: "0.75rem 0.9rem",
-                    borderRadius: "0.75rem",
-                    backgroundColor: "var(--bg-card)",
-                    border: "1px solid var(--accent-border)",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.55rem",
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
-                    <span style={{ fontSize: "0.76rem", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
-                      <FlaskConical size={13} style={{ color: "var(--accent)" }} />
+                <div className="flex flex-col gap-[0.55rem] rounded-xl border border-[var(--accent-border)] bg-card px-[0.9rem] py-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-[0.35rem] text-[0.76rem] font-semibold">
+                      <FlaskConical size={13} className="text-[var(--accent)]" />
                       单条 URL 规则测试（按优先级顺序求值）
                     </span>
                     <button
@@ -1077,19 +963,19 @@ export function RulesPage() {
                       onClick={() => setIsTesterOpen(false)}
                       aria-label="关闭测试器"
                       title="关闭测试器"
-                      style={{ background: "transparent", border: "none", color: "var(--text-muted)", cursor: "pointer", padding: "2px" }}
+                      className="cursor-pointer border-0 bg-transparent p-[2px] text-muted-foreground"
                     >
                       <X size={13} aria-hidden="true" />
                     </button>
                   </div>
-                  <div data-rule-tester-grid="" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "0.5rem" }}>
+                  <div data-rule-tester-grid="" className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
                     <Input
                       type="text"
                       value={testUrl}
                       onChange={(e) => setTestUrl(e.target.value)}
                       placeholder="粘贴测试 URL，例如 https://github.com/vercel/next.js/issues"
                       aria-label="测试 URL"
-                      style={{ fontSize: "0.75rem", height: "30px" }}
+                      className="h-[30px] text-[0.75rem]"
                     />
                     <Input
                       type="text"
@@ -1097,10 +983,10 @@ export function RulesPage() {
                       onChange={(e) => setTestTitle(e.target.value)}
                       placeholder="可选：测试标题"
                       aria-label="测试标题"
-                      style={{ fontSize: "0.75rem", height: "30px" }}
+                      className="h-[30px] text-[0.75rem]"
                     />
                   </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "0.5rem" }}>
+                  <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))" }}>
                     <UnifiedSelect
                       value={effectiveTestPanelId || TARGET_NONE}
                       onChange={(val) => setTestPanelId(val === TARGET_NONE ? "" : val)}
@@ -1124,20 +1010,20 @@ export function RulesPage() {
                     />
                   </div>
                   {testerContainerHint && (
-                    <div role="status" style={{ fontSize: "0.72rem", color: "var(--warning)" }}>
+                    <div role="status" className="text-[0.72rem] text-[var(--warning)]">
                       {testerContainerHint}
                     </div>
                   )}
                   {ruleTestResult && (
-                    <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.4rem", fontSize: "0.73rem" }}>
+                    <div className="flex flex-wrap items-center gap-[0.4rem] text-[0.73rem]">
                       {ruleTestResult.winningRule ? (
                         <>
-                          <Badge variant="subtle" size="sm" style={{ backgroundColor: "var(--accent-subtle)", color: "var(--accent-text)" }}>
+                          <Badge variant="subtle" size="sm" className="bg-accent text-accent-foreground">
                             优先命中：#{ruleTestResult.winningIndex + 1} {ruleTestResult.winningRule.name}（
                             {ACTION_LABELS[ruleTestResult.winningRule.action?.type || "group"]}）
                           </Badge>
                           {ruleTestResult.matchedRules.length > 1 && (
-                            <span style={{ color: "var(--text-muted)" }}>
+                            <span className="text-muted-foreground">
                               同时匹配但被抢占：
                               {ruleTestResult.matchedRules
                                 .slice(1)
@@ -1147,7 +1033,7 @@ export function RulesPage() {
                           )}
                         </>
                       ) : (
-                        <span style={{ color: "var(--text-muted)" }}>未命中任何已启用规则</span>
+                        <span className="text-muted-foreground">未命中任何已启用规则</span>
                       )}
                     </div>
                   )}
@@ -1160,13 +1046,7 @@ export function RulesPage() {
             {visibleRulesWithIndex.length === 0 ? (
               <EmptyState bordered title="当前筛选条件下暂无规则" />
             ) : (
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(215px, 1fr))",
-              gap: "0.75rem",
-            }}
-          >
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(215px,1fr))] gap-3">
             {visibleRulesWithIndex.map(({ rawRule, originalIndex }) => (
               <RuleGridCard
                 key={rawRule.id}

@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { UnifiedTabs } from "@/components/ui/tabs";
 import { PanelLoadBar } from "@/components/ui/PanelLoadBar";
+import { cn } from "@/lib/utils";
 import {
   X,
   BarChart3,
@@ -295,27 +296,23 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
         <Dialog.Backdrop style={{ zIndex: 110 }} />
         <Dialog.Positioner data-dialog-layout="classic" style={{ zIndex: 120 }}>
           <Dialog.Content
+            className="w-[92vw] max-w-[420px] border border-border bg-card text-foreground"
             style={{
-              maxWidth: "420px",
-              width: "92vw",
               padding: "1.5rem",
               textAlign: "center",
-              backgroundColor: "var(--bg-card)",
-              border: "1px solid var(--border-card)",
-              color: "var(--text-main)",
             }}
           >
-            <div style={{ display: "flex", justifyContent: "flex-end" }}>
-              <Button variant="ghost" size="xs" pill onClick={onClose} aria-label="关闭" title="关闭" style={{ padding: "4px" }}>
+            <div className="flex justify-end">
+              <Button variant="ghost" size="xs" pill onClick={onClose} aria-label="关闭" title="关闭" className="p-1">
                 <X size={15} aria-hidden="true" />
               </Button>
             </div>
-            <BarChart3 size={28} style={{ color: "var(--accent)", margin: "0.25rem auto 0.75rem" }} />
-            <Dialog.Title style={{ fontSize: "1rem", fontWeight: 700 }}>暂无快照数据</Dialog.Title>
-            <Dialog.Description style={{ marginTop: "0.4rem", fontSize: "0.8rem", color: "var(--text-muted)" }}>
+            <BarChart3 size={28} className="mx-auto mb-3 mt-1 text-[var(--accent)]" />
+            <Dialog.Title className="text-[1rem] font-bold">暂无快照数据</Dialog.Title>
+            <Dialog.Description className="mt-[0.4rem] text-[0.8rem] text-muted-foreground">
               请先导入 Sidebery 快照 JSON 文件。
             </Dialog.Description>
-            <div style={{ marginTop: "1.1rem" }}>
+            <div className="mt-[1.1rem]">
               <Button variant="solid" size="xs" pill onClick={onClose}>
                 关闭
               </Button>
@@ -331,48 +328,33 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
       <Dialog.Backdrop style={{ zIndex: 110 }} />
       <Dialog.Positioner data-dialog-layout="classic" style={{ zIndex: 120 }}>
         <Dialog.Content
+          className="w-[94vw] max-w-[760px] max-h-[86vh] border border-border bg-card text-foreground"
           style={{
-            maxWidth: "760px",
-            width: "94vw",
             height: "min(640px, 84vh)",
-            maxHeight: "86vh",
-            backgroundColor: "var(--bg-card)",
-            border: "1px solid var(--border-card)",
-            color: "var(--text-main)",
             display: "flex",
             flexDirection: "column",
             overflow: "hidden",
           }}
         >
           {/* Header */}
-          <div
-            style={{
-              padding: "0.8rem 1.2rem",
-              borderBottom: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-surface)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "0.75rem",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", minWidth: 0, flexWrap: "wrap" }}>
-              <BarChart3 size={16} style={{ color: "var(--accent)" }} />
-              <Dialog.Title style={{ fontSize: "0.95rem", fontWeight: 700 }}>
+          <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.2rem] py-[0.8rem]">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <BarChart3 size={16} className="text-[var(--accent)]" />
+              <Dialog.Title className="text-[0.95rem] font-bold">
                 快照多维分析
               </Dialog.Title>
-              <Badge variant="subtle" size="sm" style={{ fontSize: "0.68rem" }}>
+              <Badge variant="subtle" size="sm" className="text-[0.68rem]">
                 {analytics.totalTabs} 标签 · {analytics.panelCount} 面板
               </Badge>
               {heavyPending && (
-                <span role="status" style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
+                <span role="status" className="text-[0.68rem] text-muted-foreground">
                   正在计算聚类与规则预演…
                 </span>
               )}
             </div>
 
             <Dialog.CloseTrigger asChild>
-              <Button variant="ghost" size="xs" pill onClick={onClose} style={{ padding: "4px" }}>
+              <Button variant="ghost" size="xs" pill onClick={onClose} className="p-1">
                 <X size={15} aria-hidden="true" />
               </Button>
             </Dialog.CloseTrigger>
@@ -394,32 +376,17 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
           {/* Body */}
           <div
             key={activeTab}
-            className="sr-tab-panel-in"
-            style={{
-              flex: 1,
-              overflowY: "auto",
-              padding: "1.05rem 1.2rem",
-              display: "flex",
-              flexDirection: "column",
-              gap: "1rem",
-            }}
+            className="sr-tab-panel-in flex flex-1 flex-col gap-4 overflow-y-auto px-[1.2rem] py-[1.05rem]"
           >
             {activeTab === "overview" && (
               <>
                 {/* 4 KPI Cards */}
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))", gap: "0.6rem" }}>
-                  <div
-                    style={{
-                      padding: "0.7rem 0.85rem",
-                      borderRadius: "0.65rem",
-                      backgroundColor: "var(--bg-surface)",
-                      border: "1px solid var(--border-subtle)",
-                    }}
-                  >
-                    <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>可整理 / 总标签</div>
-                    <div style={{ fontSize: "1.15rem", fontWeight: 700, marginTop: "0.15rem" }}>
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(145px,1fr))] gap-[0.6rem]">
+                  <div className="rounded-[0.65rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.85rem] py-[0.7rem]">
+                    <div className="text-[0.7rem] text-muted-foreground">可整理 / 总标签</div>
+                    <div className="mt-[0.15rem] text-[1.15rem] font-bold">
                       {heavyPending && !heavyAnalytics ? "—" : analytics.clusterReport.nonExemptCount}{" "}
-                      <span style={{ fontSize: "0.75rem", fontWeight: 500, color: "var(--text-muted)" }}>
+                      <span className="text-[0.75rem] font-medium text-muted-foreground">
                         / {analytics.totalTabs}
                       </span>
                     </div>
@@ -433,59 +400,39 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                     onClick={() =>
                       analytics.duplicateTabCount > 0 && jumpToWorkbench({ onlyDup: true })
                     }
-                    style={{
-                      padding: "0.7rem 0.85rem",
-                      minHeight: "auto",
-                      borderRadius: "0.65rem",
-                      backgroundColor: "var(--bg-surface)",
-                      borderColor: analytics.duplicateTabCount > 0 ? "var(--warning-border)" : "var(--border-subtle)",
-                      textAlign: "left",
-                      color: "var(--text-main)",
-                      display: "block",
-                      width: "100%",
-                      justifyContent: "flex-start",
-                    }}
+                    className={cn(
+                      "block min-h-0 w-full justify-start rounded-[0.65rem] bg-[var(--bg-surface)] px-[0.85rem] py-[0.7rem] text-left text-foreground",
+                      analytics.duplicateTabCount > 0
+                        ? "border-[var(--warning-border)]"
+                        : "border-[var(--border-subtle)]"
+                    )}
                     title={analytics.duplicateTabCount > 0 ? "点击前往工作台筛选重复标签" : undefined}
                   >
-                    <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>重复 URL 标签</div>
+                    <div className="text-[0.7rem] text-muted-foreground">重复 URL 标签</div>
                     <div
-                      style={{
-                        fontSize: "1.15rem",
-                        fontWeight: 700,
-                        marginTop: "0.15rem",
-                        color: analytics.duplicateTabCount > 0 ? "var(--accent-secondary, var(--warning))" : "var(--text-main)",
-                      }}
+                      className={cn(
+                        "mt-[0.15rem] text-[1.15rem] font-bold",
+                        analytics.duplicateTabCount > 0
+                          ? "text-[var(--accent-secondary,var(--warning))]"
+                          : "text-foreground"
+                      )}
                     >
                       {analytics.duplicateTabCount}
                     </div>
                   </Button>
 
-                  <div
-                    style={{
-                      padding: "0.7rem 0.85rem",
-                      borderRadius: "0.65rem",
-                      backgroundColor: "var(--bg-surface)",
-                      border: "1px solid var(--border-subtle)",
-                    }}
-                  >
-                    <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>原生 Group 组</div>
-                    <div style={{ fontSize: "1.15rem", fontWeight: 700, marginTop: "0.15rem" }}>
+                  <div className="rounded-[0.65rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.85rem] py-[0.7rem]">
+                    <div className="text-[0.7rem] text-muted-foreground">原生 Group 组</div>
+                    <div className="mt-[0.15rem] text-[1.15rem] font-bold">
                       {analytics.groupCount}
                     </div>
                   </div>
 
-                  <div
-                    style={{
-                      padding: "0.7rem 0.85rem",
-                      borderRadius: "0.65rem",
-                      backgroundColor: "var(--bg-surface)",
-                      border: "1px solid var(--border-subtle)",
-                    }}
-                  >
-                    <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>固定 / 内部豁免</div>
-                    <div style={{ fontSize: "1.15rem", fontWeight: 700, marginTop: "0.15rem" }}>
+                  <div className="rounded-[0.65rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.85rem] py-[0.7rem]">
+                    <div className="text-[0.7rem] text-muted-foreground">固定 / 内部豁免</div>
+                    <div className="mt-[0.15rem] text-[1.15rem] font-bold">
                       {analytics.pinnedCount}{" "}
-                      <span style={{ fontSize: "0.75rem", fontWeight: 500, color: "var(--text-muted)" }}>
+                      <span className="text-[0.75rem] font-medium text-muted-foreground">
                         / {analytics.exemptCount}
                       </span>
                     </div>
@@ -493,21 +440,11 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                 </div>
 
                 {/* Baseline Progress & Quick Actions */}
-                <div
-                  style={{
-                    padding: "0.75rem 0.9rem",
-                    borderRadius: "0.7rem",
-                    backgroundColor: "var(--bg-surface)",
-                    border: "1px solid var(--border-subtle)",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.55rem",
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
-                      <Activity size={14} style={{ color: "var(--accent)" }} />
-                      <span style={{ fontSize: "0.79rem", fontWeight: 600 }}>
+                <div className="flex flex-col gap-[0.55rem] rounded-[0.7rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.9rem] py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-[0.45rem]">
+                      <Activity size={14} className="text-[var(--accent)]" />
+                      <span className="text-[0.79rem] font-semibold">
                         {heavyPending && !heavyAnalytics
                           ? "正在对比初始快照…"
                           : analytics.baselineDiff.hasChanges
@@ -517,7 +454,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                     </div>
                   </div>
 
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
+                  <div className="flex flex-wrap gap-[0.4rem]">
                     {analytics.duplicateTabCount > 0 && (
                       <>
                         <Button
@@ -590,9 +527,9 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
 
                 {/* Panel Load Distribution (Clickable) */}
                 <div>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.45rem" }}>
-                    <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>面板负载分布</span>
-                    <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>点击面板跳转工作台</span>
+                  <div className="mb-[0.45rem] flex items-center justify-between">
+                    <span className="text-[0.78rem] font-semibold">面板负载分布</span>
+                    <span className="text-[0.7rem] text-muted-foreground">点击面板跳转工作台</span>
                   </div>
                   <PanelLoadBar panels={analytics.panelRows} onSelect={panelId => jumpToWorkbench({ panelId })} />
                 </div>
@@ -603,14 +540,14 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
               <>
                 {/* Top Domains */}
                 <div>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.45rem" }}>
-                    <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>Top 12 高频域名</span>
-                    <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>点击域名筛选</span>
+                  <div className="mb-[0.45rem] flex items-center justify-between">
+                    <span className="text-[0.78rem] font-semibold">Top 12 高频域名</span>
+                    <span className="text-[0.7rem] text-muted-foreground">点击域名筛选</span>
                   </div>
                   {analytics.topDomains.length === 0 ? (
-                    <div style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>暂无有效域名数据</div>
+                    <div className="text-[0.76rem] text-muted-foreground">暂无有效域名数据</div>
                   ) : (
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "0.4rem" }}>
+                    <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-[0.4rem]">
                       {analytics.topDomains.map((d) => {
                         const relWidth = Math.max(4, Math.round((d.count / maxDomainCount) * 100));
                         return (
@@ -619,42 +556,18 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                             variant="outline"
                             size="xs"
                             onClick={() => jumpToWorkbench({ query: d.domain })}
-                            style={{
-                              position: "relative",
-                              overflow: "hidden",
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "space-between",
-                              gap: "0.5rem",
-                              padding: "0.48rem 0.65rem",
-                              minHeight: "auto",
-                              borderRadius: "0.55rem",
-                              border: "1px solid var(--border-subtle)",
-                              backgroundColor: "var(--bg-surface)",
-                              color: "var(--text-main)",
-                              fontSize: "0.75rem",
-                              textAlign: "left",
-                              width: "100%",
-                            }}
+                            className="relative flex min-h-0 w-full items-center justify-between gap-2 overflow-hidden rounded-[0.55rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.65rem] py-[0.48rem] text-left text-[0.75rem] text-foreground"
                           >
                             <span
                               aria-hidden="true"
-                              style={{
-                                position: "absolute",
-                                left: 0,
-                                bottom: 0,
-                                height: "2px",
-                                width: `${relWidth}%`,
-                                backgroundColor: "var(--accent)",
-                                opacity: 0.65,
-                                pointerEvents: "none",
-                              }}
+                              className="pointer-events-none absolute bottom-0 left-0 h-[2px] bg-[var(--accent)] opacity-65"
+                              style={{ width: `${relWidth}%` }}
                             />
-                            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 500 }}>
+                            <span className="truncate font-medium">
                               {d.domain}
                             </span>
-                            <span style={{ color: "var(--accent-text)", fontWeight: 600, flexShrink: 0 }}>
-                              {d.count} <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>({d.pct}%)</span>
+                            <span className="shrink-0 font-semibold text-accent-foreground">
+                              {d.count} <span className="font-normal text-muted-foreground">({d.pct}%)</span>
                             </span>
                           </Button>
                         );
@@ -665,22 +578,11 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
 
                 {/* Container Breakdown */}
                 <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", fontSize: "0.78rem", fontWeight: 600, marginBottom: "0.65rem" }}>
-                    <Shield size={13} style={{ color: "var(--accent)" }} />
+                  <div className="mb-[0.65rem] flex items-center gap-[0.35rem] text-[0.78rem] font-semibold">
+                    <Shield size={13} className="text-[var(--accent)]" />
                     <span>容器分布</span>
                   </div>
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "1.25rem",
-                      flexWrap: "wrap",
-                      padding: "0.85rem 1rem",
-                      borderRadius: "0.75rem",
-                      backgroundColor: "var(--bg-surface)",
-                      border: "1px solid var(--border-subtle)",
-                    }}
-                  >
+                  <div className="flex flex-wrap items-center gap-5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-[0.85rem]">
                     {/* SVG Donut Chart */}
                     {(() => {
                       const radius = 42;
@@ -688,8 +590,8 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                       const total = analytics.containerRows.reduce((sum, item) => sum + item.count, 0) || 1;
                       let accumulated = 0;
                       return (
-                        <div style={{ position: "relative", width: 112, height: 112, flexShrink: 0 }}>
-                          <svg width={112} height={112} viewBox="0 0 112 112" style={{ transform: "rotate(-90deg)" }}>
+                        <div className="relative h-[112px] w-[112px] shrink-0">
+                          <svg width={112} height={112} viewBox="0 0 112 112" className="-rotate-90">
                             <circle
                               cx={56}
                               cy={56}
@@ -705,7 +607,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                               return (
                                 <circle
                                   key={c.id}
-                                  className="sr-donut-segment"
+                                  className="sr-donut-segment cursor-pointer transition-opacity duration-150"
                                   role="button"
                                   tabIndex={0}
                                   aria-label={`${c.name}: ${c.count} (${c.pct}%)`}
@@ -717,7 +619,6 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                                   strokeWidth={14}
                                   strokeDasharray={`${segLen} ${circumference - segLen}`}
                                   strokeDashoffset={dashOffset}
-                                  style={{ cursor: "pointer", transition: "opacity 0.15s ease" }}
                                   onClick={() => jumpToWorkbench({ container: c.id })}
                                   onKeyDown={(e) => {
                                     if (shouldHandleRowKeyActivation(e)) {
@@ -731,28 +632,18 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                               );
                             })}
                           </svg>
-                          <div
-                            style={{
-                              position: "absolute",
-                              inset: 0,
-                              display: "flex",
-                              flexDirection: "column",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              pointerEvents: "none",
-                            }}
-                          >
-                            <span style={{ fontSize: "0.95rem", fontWeight: 700, color: "var(--text-main)", lineHeight: 1.1 }}>
+                          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                            <span className="text-[0.95rem] font-bold leading-[1.1] text-foreground">
                               {total}
                             </span>
-                            <span style={{ fontSize: "0.65rem", color: "var(--text-muted)" }}>标签</span>
+                            <span className="text-[0.65rem] text-muted-foreground">标签</span>
                           </div>
                         </div>
                       );
                     })()}
 
                     {/* Legend Pills */}
-                    <div style={{ flex: 1, minWidth: "200px", display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
+                    <div className="flex min-w-[200px] flex-1 flex-wrap gap-[0.45rem]">
                       {analytics.containerRows.map((c) => (
                         <Button
                           key={c.id}
@@ -760,26 +651,14 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                           size="xs"
                           pill
                           onClick={() => jumpToWorkbench({ container: c.id })}
-                          style={{
-                            padding: "0.35rem 0.7rem",
-                            minHeight: "auto",
-                            border: "1px solid var(--border-subtle)",
-                            backgroundColor: "var(--bg-card)",
-                            color: "var(--text-main)",
-                            fontSize: "0.74rem",
-                          }}
+                          className="min-h-0 border border-[var(--border-subtle)] bg-card px-[0.7rem] py-[0.35rem] text-[0.74rem] text-foreground"
                         >
                           <span
-                            style={{
-                              width: 8,
-                              height: 8,
-                              borderRadius: "50%",
-                              backgroundColor: c.color,
-                              flexShrink: 0,
-                            }}
+                            className="size-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: c.color }}
                           />
                           <span>{c.name}</span>
-                          <span style={{ color: "var(--text-muted)", fontWeight: 600 }}>
+                          <span className="font-semibold text-muted-foreground">
                             {c.count} ({c.pct}%)
                           </span>
                         </Button>
@@ -790,25 +669,19 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
 
                 {/* Tree Depth Distribution */}
                 <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", fontSize: "0.78rem", fontWeight: 600, marginBottom: "0.45rem" }}>
-                    <FolderTree size={13} style={{ color: "var(--accent)" }} />
+                  <div className="mb-[0.45rem] flex items-center gap-[0.35rem] text-[0.78rem] font-semibold">
+                    <FolderTree size={13} className="text-[var(--accent)]" />
                     <span>树状嵌套深度分布</span>
                   </div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
+                  <div className="flex flex-wrap gap-[0.4rem]">
                     {Object.entries(analytics.clusterReport.treeDepthDistribution)
                       .sort((a, b) => Number(a[0]) - Number(b[0]))
                       .map(([depth, count]) => (
                         <div
                           key={depth}
-                          style={{
-                            padding: "0.35rem 0.7rem",
-                            borderRadius: "0.5rem",
-                            backgroundColor: "var(--bg-surface)",
-                            border: "1px solid var(--border-subtle)",
-                            fontSize: "0.74rem",
-                          }}
+                          className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.7rem] py-[0.35rem] text-[0.74rem]"
                         >
-                          <span style={{ color: "var(--text-muted)" }}>第 {depth} 层：</span>
+                          <span className="text-muted-foreground">第 {depth} 层：</span>
                           <strong>{count}</strong>
                         </div>
                       ))}
@@ -818,39 +691,25 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                 {/* Top 5 Largest Subtrees */}
                 {analytics.topSubtrees.length > 0 && (
                   <div>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.45rem" }}>
-                      <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>最大子树 Top 5</span>
-                      <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>点击定位到所在面板</span>
+                    <div className="mb-[0.45rem] flex items-center justify-between">
+                      <span className="text-[0.78rem] font-semibold">最大子树 Top 5</span>
+                      <span className="text-[0.7rem] text-muted-foreground">点击定位到所在面板</span>
                     </div>
-                    <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+                    <div className="flex flex-col gap-[0.35rem]">
                       {analytics.topSubtrees.map((item) => (
                         <Button
                           key={item.id}
                           variant="outline"
                           size="xs"
                           onClick={() => jumpToWorkbench({ panelId: item.panelId, query: item.title })}
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: "0.6rem",
-                            padding: "0.45rem 0.7rem",
-                            minHeight: "auto",
-                            borderRadius: "0.55rem",
-                            border: "1px solid var(--border-subtle)",
-                            backgroundColor: "var(--bg-surface)",
-                            color: "var(--text-main)",
-                            fontSize: "0.75rem",
-                            textAlign: "left",
-                            width: "100%",
-                          }}
+                          className="flex min-h-0 w-full items-center justify-between gap-[0.6rem] rounded-[0.55rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.7rem] py-[0.45rem] text-left text-[0.75rem] text-foreground"
                         >
-                          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 500 }}>
+                          <span className="truncate font-medium">
                             {item.title}
                           </span>
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", flexShrink: 0 }}>
-                            <span style={{ fontSize: "0.69rem", color: "var(--text-muted)" }}>{item.panelName}</span>
-                            <Badge variant="subtle" size="sm" style={{ fontSize: "0.68rem" }}>
+                          <span className="inline-flex shrink-0 items-center gap-[0.45rem]">
+                            <span className="text-[0.69rem] text-muted-foreground">{item.panelName}</span>
+                            <Badge variant="subtle" size="sm" className="text-[0.68rem]">
                               +{item.descendantCount} 子标签
                             </Badge>
                           </span>
@@ -865,25 +724,15 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
             {activeTab === "rules_clusters" && (
               <>
                 {/* Rule DSL Coverage */}
-                <div
-                  style={{
-                    padding: "0.85rem 1rem",
-                    borderRadius: "0.7rem",
-                    backgroundColor: "var(--bg-surface)",
-                    border: "1px solid var(--border-subtle)",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.6rem",
-                  }}
-                >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
+                <div className="flex flex-col gap-[0.6rem] rounded-[0.7rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-[0.85rem]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <div style={{ fontSize: "0.8rem", fontWeight: 600 }}>
+                      <div className="text-[0.8rem] font-semibold">
                         {heavyPending && !heavyAnalytics
                           ? "规则引擎实时覆盖率：计算中…"
                           : `规则引擎实时覆盖率：${analytics.ruleCoveragePct}%`}
                       </div>
-                      <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "0.1rem" }}>
+                      <div className="mt-[0.1rem] text-[0.72rem] text-muted-foreground">
                         {heavyPending && !heavyAnalytics
                           ? `正在对现有 ${rules.length} 条规则执行预演匹配…`
                           : `${analytics.ruleMatchedTotal} / ${analytics.ruleEligibleCount} 可整理标签已被现有 ${rules.length} 条规则命中`}
@@ -927,25 +776,15 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                 </div>
 
                 {/* AI Tab Tagging Distribution */}
-                <div
-                  style={{
-                    padding: "0.85rem 1rem",
-                    borderRadius: "0.7rem",
-                    backgroundColor: "var(--bg-surface)",
-                    border: "1px solid var(--border-subtle)",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.6rem",
-                  }}
-                >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
-                      <Tag size={13} style={{ color: "var(--accent)" }} />
+                <div className="flex flex-col gap-[0.6rem] rounded-[0.7rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-[0.85rem]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-[0.4rem]">
+                      <Tag size={13} className="text-[var(--accent)]" />
                       <div>
-                        <div style={{ fontSize: "0.8rem", fontWeight: 600 }}>
+                        <div className="text-[0.8rem] font-semibold">
                           AI 标签分布：{analytics.taggedTabCount} 页已打标
                         </div>
-                        <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "0.1rem" }}>
+                        <div className="mt-[0.1rem] text-[0.72rem] text-muted-foreground">
                           {analytics.aiTagSummary.length > 0
                             ? `共提取 ${analytics.aiTagSummary.length} 个语义标签，点击标签可在工作台筛选`
                             : "尚未运行 AI 批量打标，可在工作台右上角「工作台设置」中一键打标"}
@@ -955,7 +794,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                   </div>
 
                   {analytics.aiTagSummary.length > 0 && (
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                    <div className="flex flex-wrap gap-[0.35rem]">
                       {analytics.aiTagSummary.slice(0, 16).map((item) => (
                         <Button
                           key={item.tag}
@@ -963,16 +802,9 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                           size="xs"
                           pill
                           onClick={() => jumpToWorkbench({ aiTag: item.tag })}
-                          style={{
-                            fontSize: "0.72rem",
-                            padding: "0.22rem 0.6rem",
-                            minHeight: "auto",
-                            backgroundColor: "var(--bg-card)",
-                            border: "1px solid var(--border-subtle)",
-                            color: "var(--text-main)",
-                          }}
+                          className="min-h-0 border border-[var(--border-subtle)] bg-card px-[0.6rem] py-[0.22rem] text-[0.72rem] text-foreground"
                         >
-                          #{item.tag} <span style={{ color: "var(--accent-text)", fontWeight: 600 }}>({item.count})</span>
+                          #{item.tag} <span className="font-semibold text-accent-foreground">({item.count})</span>
                         </Button>
                       ))}
                     </div>
@@ -980,25 +812,15 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                 </div>
 
                 {/* Micro-Cluster Preview */}
-                <div
-                  style={{
-                    padding: "0.85rem 1rem",
-                    borderRadius: "0.7rem",
-                    backgroundColor: "var(--bg-surface)",
-                    border: "1px solid var(--border-subtle)",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.6rem",
-                  }}
-                >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
+                <div className="flex flex-col gap-[0.6rem] rounded-[0.7rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-[0.85rem]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <div style={{ fontSize: "0.8rem", fontWeight: 600 }}>
+                      <div className="text-[0.8rem] font-semibold">
                         {heavyPending && !heavyAnalytics
                           ? "本地微簇聚类：计算中…"
                           : `本地微簇聚类：${analytics.clusterReport.clusters.length} 簇`}
                       </div>
-                      <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "0.1rem" }}>
+                      <div className="mt-[0.1rem] text-[0.72rem] text-muted-foreground">
                         {heavyPending && !heavyAnalytics
                           ? "正在聚合域名与标题特征…"
                           : `压缩率 ${analytics.clusterReport.compressionRatio}% · 100% 覆盖非豁免标签 · 点击微簇展开明细`}
@@ -1019,7 +841,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                   </div>
 
                   {!(heavyPending && !heavyAnalytics) && (
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                    <div className="flex flex-wrap gap-[0.35rem]">
                       {analytics.clusterReport.clusters.slice(0, 16).map((c) => {
                         const isSelected = selectedClusterId === c.id;
                         return (
@@ -1030,16 +852,14 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                             pill
                             aria-pressed={isSelected}
                             onClick={() => setSelectedClusterId(isSelected ? null : c.id)}
-                            style={{
-                              fontSize: "0.71rem",
-                              padding: "0.22rem 0.62rem",
-                              minHeight: "auto",
-                              backgroundColor: isSelected ? "var(--accent-subtle)" : "var(--bg-card)",
-                              borderColor: isSelected ? "var(--accent-solid)" : "var(--border-subtle)",
-                              color: isSelected ? "var(--accent-text)" : "var(--text-main)",
-                            }}
+                            className={cn(
+                              "min-h-0 px-[0.62rem] py-[0.22rem] text-[0.71rem]",
+                              isSelected
+                                ? "border-primary bg-accent text-accent-foreground"
+                                : "border-[var(--border-subtle)] bg-card text-foreground"
+                            )}
                           >
-                            {c.labelHint} <span style={{ color: "var(--accent-text)", fontWeight: 600 }}>({c.tabCount})</span>
+                            {c.labelHint} <span className="font-semibold text-accent-foreground">({c.tabCount})</span>
                           </Button>
                         );
                       })}
@@ -1047,22 +867,11 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                   )}
 
                   {selectedCluster && (
-                    <div
-                      style={{
-                        marginTop: "0.15rem",
-                        padding: "0.65rem 0.75rem",
-                        borderRadius: "0.55rem",
-                        backgroundColor: "var(--bg-card)",
-                        border: "1px solid var(--accent-border)",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "0.4rem",
-                      }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
-                        <div style={{ fontSize: "0.76rem", fontWeight: 600 }}>
+                    <div className="mt-[0.15rem] flex flex-col gap-[0.4rem] rounded-[0.55rem] border border-[var(--accent-border)] bg-card px-3 py-[0.65rem]">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="text-[0.76rem] font-semibold">
                           {selectedCluster.labelHint}{" "}
-                          <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>
+                          <span className="font-normal text-muted-foreground">
                             · {selectedCluster.tabCount} 个标签
                           </span>
                         </div>
@@ -1072,12 +881,12 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                           pill
                           onClick={() => setSelectedClusterId(null)}
                           aria-label="收起微簇明细"
-                          style={{ padding: "2px" }}
+                          className="p-0.5"
                         >
                           <X size={13} />
                         </Button>
                       </div>
-                      <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem", maxHeight: "180px", overflowY: "auto" }}>
+                      <div className="flex max-h-[180px] flex-col gap-1 overflow-y-auto">
                         {selectedCluster.tabIds.slice(0, 20).map((tabId) => {
                           const tab = tabById.get(String(tabId));
                           if (!tab) return null;
@@ -1087,26 +896,13 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                               key={tabId}
                               type="button"
                               onClick={() => jumpToWorkbench({ panelId: tab.panelId || "main", query: domain || tab.title })}
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "space-between",
-                                gap: "0.6rem",
-                                padding: "0.3rem 0.45rem",
-                                borderRadius: "0.4rem",
-                                border: "none",
-                                background: "transparent",
-                                color: "var(--text-main)",
-                                fontSize: "0.73rem",
-                                textAlign: "left",
-                                cursor: "pointer",
-                              }}
+                              className="flex cursor-pointer items-center justify-between gap-[0.6rem] rounded-[0.4rem] border-0 bg-transparent px-[0.45rem] py-[0.3rem] text-left text-[0.73rem] text-foreground"
                               title="点击前往工作台筛选定位"
                             >
-                              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>
+                              <span className="flex-1 truncate">
                                 {tab.title || "无标题"}
                               </span>
-                              <span style={{ color: "var(--text-muted)", fontSize: "0.69rem", flexShrink: 0 }}>
+                              <span className="shrink-0 text-[0.69rem] text-muted-foreground">
                                 {domain}
                               </span>
                             </button>

@@ -44,39 +44,11 @@ const FILTER_OPTIONS: readonly { value: RuleHitFilter; label: string }[] = [
   { value: "shadowed", label: "被抢占" },
 ];
 
-const STATUS_BADGE_BASE: React.CSSProperties = {
-  fontSize: "0.66rem",
-  fontWeight: 600,
-  flexShrink: 0,
-};
-
-const EFFECTIVE_BADGE: React.CSSProperties = {
-  ...STATUS_BADGE_BASE,
-  backgroundColor: "var(--success-subtle)",
-  borderColor: "var(--success-border)",
-  color: "var(--success)",
-};
-
-const SHADOWED_BADGE: React.CSSProperties = {
-  ...STATUS_BADGE_BASE,
-  backgroundColor: "var(--warning-subtle)",
-  borderColor: "var(--warning-border)",
-  color: "var(--warning)",
-};
-
-const DISABLED_BADGE: React.CSSProperties = {
-  ...STATUS_BADGE_BASE,
-  backgroundColor: "var(--bg-subtle)",
-  borderColor: "var(--border-subtle)",
-  color: "var(--text-muted)",
-};
-
-const DRAFT_BADGE: React.CSSProperties = {
-  ...STATUS_BADGE_BASE,
-  backgroundColor: "var(--accent-subtle)",
-  borderColor: "var(--accent-border)",
-  color: "var(--accent-text)",
-};
+const STATUS_BADGE_BASE = "shrink-0 text-[0.66rem] font-semibold";
+const EFFECTIVE_BADGE_CLASS = `${STATUS_BADGE_BASE} border-[var(--success-border)] bg-[var(--success-subtle)] text-[var(--success)]`;
+const SHADOWED_BADGE_CLASS = `${STATUS_BADGE_BASE} max-w-[200px] border-[var(--warning-border)] bg-[var(--warning-subtle)] text-[var(--warning)]`;
+const DISABLED_BADGE_CLASS = `${STATUS_BADGE_BASE} border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-muted-foreground`;
+const DRAFT_BADGE_CLASS = `${STATUS_BADGE_BASE} border-[var(--accent-border)] bg-accent text-accent-foreground`;
 
 function getTabDomain(url: string): string {
   try {
@@ -93,7 +65,7 @@ function renderStatusBadge(row: RuleHitRow, rule: CategorizationRule): React.Rea
         variant="subtle"
         size="sm"
         title={getRuleEffectiveHitTooltip(rule)}
-        style={EFFECTIVE_BADGE}
+        className={EFFECTIVE_BADGE_CLASS}
       >
         {getRuleEffectiveHitLabel(rule)}
       </Badge>
@@ -106,15 +78,9 @@ function renderStatusBadge(row: RuleHitRow, rule: CategorizationRule): React.Rea
         variant="subtle"
         size="sm"
         title={`被「${ownerName}」抢占`}
-        style={{ ...SHADOWED_BADGE, maxWidth: 200 }}
+        className={SHADOWED_BADGE_CLASS}
       >
-        <span
-          style={{
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-          }}
-        >
+        <span className="overflow-hidden text-ellipsis whitespace-nowrap">
           被「{ownerName}」抢占
         </span>
       </Badge>
@@ -122,13 +88,13 @@ function renderStatusBadge(row: RuleHitRow, rule: CategorizationRule): React.Rea
   }
   if (row.status === "disabled") {
     return (
-      <Badge variant="subtle" size="sm" style={DISABLED_BADGE}>
+      <Badge variant="subtle" size="sm" className={DISABLED_BADGE_CLASS}>
         已停用
       </Badge>
     );
   }
   return (
-    <Badge variant="subtle" size="sm" style={DRAFT_BADGE}>
+    <Badge variant="subtle" size="sm" className={DRAFT_BADGE_CLASS}>
       未创建
     </Badge>
   );
@@ -218,61 +184,22 @@ export function RuleHitHopup({
       <Dialog.Backdrop style={{ zIndex: 130 }} />
       <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 140 }}>
         <Dialog.Content
-          style={{
-            width: "min(600px, 92vw)",
-            maxHeight: "82vh",
-            borderRadius: "1rem",
-            display: "flex",
-            flexDirection: "column",
-            overflow: "hidden",
-            border: "1px solid var(--border-card)",
-            backgroundColor: "var(--bg-card)",
-            boxShadow: "0 20px 44px rgba(0, 0, 0, 0.45)",
-          }}
+          className="max-h-[82vh] w-[min(600px,92vw)] rounded-2xl border border-border bg-card shadow-[0_20px_44px_rgba(0,0,0,0.45)]"
+          style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}
         >
-          <header
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "0.65rem",
-              padding: "0.9rem 1.25rem",
-              background: "var(--bg-surface)",
-              borderBottom: "1px solid var(--border-subtle)",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", minWidth: 0 }}>
-              <div
-                style={{
-                  width: 28,
-                  height: 28,
-                  borderRadius: "0.55rem",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: "color-mix(in srgb, var(--accent) 12%, transparent)",
-                  color: "var(--accent)",
-                  flexShrink: 0,
-                }}
-              >
+          <header className="flex items-center justify-between gap-[0.65rem] border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.9rem]">
+            <div className="flex min-w-0 items-center gap-[0.55rem]">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[0.55rem] bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] text-[var(--accent)]">
                 <Eye size={14} aria-hidden="true" />
               </div>
               <Dialog.Title
                 title={`${rule.name || "未命名规则"} · 命中标签`}
-                style={{
-                  fontSize: "0.95rem",
-                  fontWeight: 700,
-                  color: "var(--text-main)",
-                  margin: 0,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
+                className="m-0 overflow-hidden text-ellipsis whitespace-nowrap text-[0.95rem] font-bold text-foreground"
               >
                 {rule.name || "未命名规则"} · 命中标签
               </Dialog.Title>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexShrink: 0 }}>
+            <div className="flex shrink-0 items-center gap-[0.4rem]">
               {!isDraft && onJumpToWorkbench && (
                 <Button
                   type="button"
@@ -291,7 +218,7 @@ export function RuleHitHopup({
                   size="xs"
                   title="关闭"
                   aria-label="关闭"
-                  style={{ width: 28, height: 28, padding: 0 }}
+                  className="h-7 w-7 p-0"
                 >
                   <X size={16} aria-hidden="true" />
                 </Button>
@@ -299,17 +226,8 @@ export function RuleHitHopup({
             </div>
           </header>
 
-          <div
-            style={{
-              padding: "0.75rem 1.25rem",
-              borderBottom: "1px solid var(--border-subtle)",
-              display: "flex",
-              flexDirection: "column",
-              gap: "0.55rem",
-              backgroundColor: "var(--bg-card)",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
+          <div className="flex flex-col gap-[0.55rem] border-b border-[var(--border-subtle)] bg-card px-5 py-3">
+            <div className="flex items-center gap-[0.6rem]">
               <Input
                 type="text"
                 size="sm"
@@ -317,7 +235,7 @@ export function RuleHitHopup({
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="按标题或 URL 搜索命中标签..."
                 aria-label="搜索命中标签"
-                style={{ flex: 1, fontSize: "0.78rem" }}
+                className="flex-1 text-[0.78rem]"
               />
               <Badge
                 variant="subtle"
@@ -342,26 +260,9 @@ export function RuleHitHopup({
             )}
           </div>
 
-          <div
-            style={{
-              padding: "1rem 1.25rem",
-              overflowY: "auto",
-              flex: 1,
-              minHeight: 0,
-              display: "flex",
-              flexDirection: "column",
-              gap: "0.5rem",
-            }}
-          >
+          <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-5 py-4">
             {filteredRows.length === 0 ? (
-              <div
-                style={{
-                  fontSize: "0.8rem",
-                  color: "var(--text-muted)",
-                  textAlign: "center",
-                  padding: "1.5rem 0",
-                }}
-              >
+              <div className="py-6 text-center text-[0.8rem] text-muted-foreground">
                 {details.rows.length === 0
                   ? "当前快照中没有命中该规则的标签页"
                   : "没有符合筛选或搜索条件的标签页"}
@@ -379,70 +280,33 @@ export function RuleHitHopup({
                   <div
                     key={`${tab.id}_${idx}`}
                     data-hit-row={row.status}
-                    style={{
-                      padding: "0.65rem 0.85rem",
-                      borderRadius: "0.65rem",
-                      border: "1px solid var(--border-subtle)",
-                      backgroundColor: "var(--bg-surface)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: "0.75rem",
-                    }}
+                    className="flex items-center justify-between gap-3 rounded-[0.65rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.85rem] py-[0.65rem]"
                   >
-                    <div
-                      style={{
-                        flex: 1,
-                        minWidth: 0,
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "0.2rem",
-                      }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", minWidth: 0 }}>
+                    <div className="flex min-w-0 flex-1 flex-col gap-[0.2rem]">
+                      <div className="flex min-w-0 items-center gap-[0.45rem]">
                         <span
                           title={tab.title || "(无标题)"}
-                          style={{
-                            fontSize: "0.8rem",
-                            fontWeight: 600,
-                            color: "var(--text-main)",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                          }}
+                          className="overflow-hidden text-ellipsis whitespace-nowrap text-[0.8rem] font-semibold text-foreground"
                         >
                           {tab.title || "(无标题)"}
                         </span>
                         <Badge
                           variant="subtle"
                           size="sm"
-                          style={{ fontSize: "0.65rem", flexShrink: 0 }}
+                          className="shrink-0 text-[0.65rem]"
                         >
                           {panelLabel}
                         </Badge>
                       </div>
                       <div
                         title={tab.url}
-                        style={{
-                          fontSize: "0.72rem",
-                          color: "var(--text-muted)",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                        }}
+                        className="overflow-hidden text-ellipsis whitespace-nowrap text-[0.72rem] text-muted-foreground"
                       >
                         {tab.url}
                       </div>
                     </div>
 
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "0.35rem",
-                        flexShrink: 0,
-                      }}
-                    >
+                    <div className="flex shrink-0 items-center gap-[0.35rem]">
                       {renderStatusBadge(row, normalizedRule)}
                       <Button
                         type="button"
@@ -458,7 +322,7 @@ export function RuleHitHopup({
                             toast.error("复制失败，请手动复制");
                           }
                         }}
-                        style={{ width: 26, height: 26, padding: 0 }}
+                        className="h-[26px] w-[26px] p-0"
                       >
                         <Copy size={13} aria-hidden="true" />
                       </Button>
@@ -472,12 +336,7 @@ export function RuleHitHopup({
                             disabled
                             title="已排除"
                             aria-label={`域名 ${domain} 已排除`}
-                            style={{
-                              height: 26,
-                              padding: "0 0.5rem",
-                              fontSize: "0.68rem",
-                              color: "var(--text-muted)",
-                            }}
+                            className="h-[26px] px-2 text-[0.68rem] text-muted-foreground"
                           >
                             已排除
                           </Button>
@@ -489,7 +348,7 @@ export function RuleHitHopup({
                             disabled
                             title="先改为全部条件满足（AND）才能排除域名"
                             aria-label="先改为全部条件满足（AND）才能排除域名"
-                            style={{ width: 26, height: 26, padding: 0, color: "var(--danger)" }}
+                            className="h-[26px] w-[26px] p-0 text-[var(--danger)]"
                           >
                             <Ban size={13} aria-hidden="true" />
                           </Button>
@@ -501,7 +360,7 @@ export function RuleHitHopup({
                             title={`排除域名 ${domain}`}
                             aria-label={`排除域名 ${domain}`}
                             onClick={() => onExcludeDomain?.(domain)}
-                            style={{ width: 26, height: 26, padding: 0, color: "var(--danger)" }}
+                            className="h-[26px] w-[26px] p-0 text-[var(--danger)]"
                           >
                             <Ban size={13} aria-hidden="true" />
                           </Button>
@@ -527,15 +386,7 @@ export function RuleHitHopup({
           </div>
 
           {details.excludedMatches > 0 && (
-            <div
-              style={{
-                padding: "0.55rem 1.25rem",
-                borderTop: "1px solid var(--border-subtle)",
-                backgroundColor: "var(--bg-surface)",
-                fontSize: "0.72rem",
-                color: "var(--text-muted)",
-              }}
-            >
+            <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.55rem] text-[0.72rem] text-muted-foreground">
               另有 {details.excludedMatches} 个已固定/内部页面/分组标签符合条件，不参与归类
             </div>
           )}

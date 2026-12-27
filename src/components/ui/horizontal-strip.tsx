@@ -12,6 +12,7 @@ export interface HorizontalStripProps {
   activeKey?: string | null;
   expandable?: boolean;
   itemCount?: number;
+  className?: string;
   style?: React.CSSProperties;
 }
 
@@ -26,6 +27,7 @@ export function HorizontalStrip({
   activeKey,
   expandable = true,
   itemCount,
+  className,
   style,
 }: HorizontalStripProps) {
   const stripRef = useRef<HTMLDivElement>(null);
@@ -167,7 +169,7 @@ export function HorizontalStrip({
       data-slot="horizontal-strip"
       data-expanded={expanded ? "true" : "false"}
       data-has-indicator={indicator ? "true" : "false"}
-      className="sr-hstrip"
+      className={cn("sr-hstrip", className)}
       style={style}
     >
       {indicator && !expanded && (

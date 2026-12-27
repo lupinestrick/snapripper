@@ -10,6 +10,7 @@ import {
 import { computeSchemeCoverage } from "@/services/aiArchitectEngine";
 import { Dialog } from "@/components/ui/dialog";
 import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import { Badge } from "@/components/ui/badge";
@@ -453,57 +454,34 @@ function BlueprintCanvasModalContent({
           }}
         >
           {/* Header */}
-          <div
-            style={{
-              padding: "0.9rem 1.25rem",
-              borderBottom: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-surface)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "0.75rem",
-              flexWrap: "wrap",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.65rem", flexWrap: "wrap" }}>
-              <div
-                style={{
-                  width: 30,
-                  height: 30,
-                  borderRadius: "0.6rem",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: "color-mix(in srgb, var(--accent) 12%, transparent)",
-                  color: "var(--accent)",
-                  flexShrink: 0,
-                }}
-              >
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.9rem]">
+            <div className="flex flex-wrap items-center gap-[0.65rem]">
+              <div className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[0.6rem] bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] text-[var(--accent)]">
                 <LayoutGrid size={15} />
               </div>
-              <Dialog.Title style={{ fontSize: "0.95rem", fontWeight: 700, margin: 0 }}>
+              <Dialog.Title className="m-0 text-[0.95rem] font-bold">
                 蓝图画布 · {draft.name}
               </Dialog.Title>
               {clusterReport && coverage.totalNonExemptTabs > 0 && (
                 <Badge
                   variant="subtle"
                   size="sm"
-                  style={{
-                    fontSize: "0.7rem",
-                    color: coverage.coveragePct >= 85 ? "var(--success)" : "var(--accent-text)",
-                    backgroundColor:
-                      coverage.coveragePct >= 85 ? "rgba(48, 164, 108, 0.14)" : "var(--accent-subtle)",
-                  }}
+                  className={cn(
+                    "text-[0.7rem]",
+                    coverage.coveragePct >= 85
+                      ? "bg-[rgba(48,164,108,0.14)] text-[var(--success)]"
+                      : "bg-accent text-accent-foreground"
+                  )}
                 >
                   覆盖 {coverage.coveragePct}% ({coverage.coveredTabs}/{coverage.totalNonExemptTabs})
                 </Badge>
               )}
-              <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+              <span className="text-[0.72rem] text-muted-foreground">
                 拖拽微簇卡片跨分类调整（0 Token 本地即时生效）
               </span>
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexShrink: 0 }}>
+            <div className="flex shrink-0 items-center gap-2">
               <Button
                 variant={autoLayout ? "subtle" : "outline"}
                 size="xs"
@@ -519,7 +497,7 @@ function BlueprintCanvasModalContent({
                 <span>新增分类</span>
               </Button>
               <Dialog.CloseTrigger asChild>
-                <Button variant="ghost" size="xs" pill onClick={onClose} style={{ padding: "4px" }}>
+                <Button variant="ghost" size="xs" pill onClick={onClose} className="p-1">
                   <X size={16} aria-hidden="true" />
                 </Button>
               </Dialog.CloseTrigger>
@@ -548,25 +526,20 @@ function BlueprintCanvasModalContent({
                 y: prev.y - e.deltaY,
               }));
             }}
+            className={cn(
+              "relative min-h-0 flex-1 overflow-hidden bg-[var(--bg-app)]",
+              activePanDrag ? "cursor-grabbing" : "cursor-grab"
+            )}
             style={{
-              flex: 1,
-              minHeight: 0,
-              overflow: "hidden",
-              backgroundColor: "var(--bg-app)",
               backgroundImage: "radial-gradient(var(--border-subtle) 1px, transparent 1px)",
               backgroundSize: `${GRID_SIZE * zoom}px ${GRID_SIZE * zoom}px`,
               backgroundPosition: `${pan.x}px ${pan.y}px`,
-              position: "relative",
-              cursor: activePanDrag ? "grabbing" : "grab",
             }}
           >
             <div
+              className="pointer-events-none absolute inset-0 origin-[0_0]"
               style={{
-                position: "absolute",
-                inset: 0,
-                transformOrigin: "0 0",
                 transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
-                pointerEvents: "none",
               }}
             >
             {/* Unassigned / Excluded Pool Card */}
@@ -587,24 +560,19 @@ function BlueprintCanvasModalContent({
                   setDraggingClusterId(null);
                 }
               }}
+              className={cn(
+                "pointer-events-auto absolute flex flex-col overflow-hidden rounded-[0.75rem] border border-dashed",
+                dragOverTarget === "unassigned"
+                  ? "border-[var(--accent-solid)] bg-accent"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-surface)]",
+                activeCardDrag?.key === "unassigned" && "shadow-[0_12px_28px_rgba(0,0,0,0.14)]"
+              )}
               style={{
-                position: "absolute",
                 left: cardPositions["unassigned"]?.x ?? 20,
                 top: cardPositions["unassigned"]?.y ?? 20,
                 width: `${CARD_WIDTH}px`,
                 maxHeight: expandedCards["unassigned"] ? undefined : `${cardMaxHeight}px`,
-                pointerEvents: "auto",
                 zIndex: activeCardDrag?.key === "unassigned" ? 20 : 1,
-                display: "flex",
-                flexDirection: "column",
-                borderRadius: "0.75rem",
-                border: "1px dashed",
-                borderColor:
-                  dragOverTarget === "unassigned" ? "var(--accent-solid)" : "var(--border-subtle)",
-                backgroundColor:
-                  dragOverTarget === "unassigned" ? "var(--accent-subtle)" : "var(--bg-surface)",
-                overflow: "hidden",
-                boxShadow: activeCardDrag?.key === "unassigned" ? "0 12px 28px rgba(0,0,0,0.14)" : undefined,
                 transition: activeCardDrag?.key === "unassigned" ? "none" : "left 180ms ease, top 180ms ease",
               }}
             >
@@ -622,24 +590,13 @@ function BlueprintCanvasModalContent({
                     origY: pos.y,
                   });
                 }}
-                style={{
-                  padding: "0.65rem 0.75rem",
-                  borderBottom: "1px solid var(--border-subtle)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  fontSize: "0.78rem",
-                  fontWeight: 600,
-                  color: "var(--text-muted)",
-                  cursor: "grab",
-                  userSelect: "none",
-                }}
+                className="flex cursor-grab select-none items-center justify-between border-b border-[var(--border-subtle)] px-3 py-[0.65rem] text-[0.78rem] font-semibold text-muted-foreground"
               >
-                <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+                <span className="inline-flex items-center gap-[0.35rem]">
                   <Inbox size={13} />
                   <span>保留原位 / 未分配</span>
                 </span>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+                <span className="inline-flex items-center gap-[0.3rem]">
                   <span>{unassignedClusters.length}</span>
                   {unassignedClusters.length > 4 && (
                     <button
@@ -648,15 +605,7 @@ function BlueprintCanvasModalContent({
                         setExpandedCards((prev) => ({ ...prev, unassigned: !prev["unassigned"] }))
                       }
                       title={expandedCards["unassigned"] ? "收起至限高滚动" : "展开全部卡片"}
-                      style={{
-                        background: "transparent",
-                        border: "none",
-                        color: "var(--text-muted)",
-                        cursor: "pointer",
-                        padding: "1px",
-                        display: "inline-flex",
-                        alignItems: "center",
-                      }}
+                      className="inline-flex cursor-pointer items-center border-0 bg-transparent p-px text-muted-foreground"
                     >
                       {expandedCards["unassigned"] ? <Minimize2 size={11} /> : <Maximize2 size={11} />}
                     </button>
@@ -664,25 +613,9 @@ function BlueprintCanvasModalContent({
                 </span>
               </div>
 
-              <div
-                style={{
-                  flex: 1,
-                  overflowY: "auto",
-                  padding: "0.55rem",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "0.45rem",
-                }}
-              >
+              <div className="flex flex-1 flex-col gap-[0.45rem] overflow-y-auto p-[0.55rem]">
                 {unassignedClusters.length === 0 ? (
-                  <div
-                    style={{
-                      padding: "1.5rem 0.5rem",
-                      textAlign: "center",
-                      fontSize: "0.72rem",
-                      color: "var(--text-muted)",
-                    }}
-                  >
+                  <div className="px-2 py-6 text-center text-[0.72rem] text-muted-foreground">
                     拖入此处可保留在原面板
                   </div>
                 ) : (
@@ -699,39 +632,19 @@ function BlueprintCanvasModalContent({
                         setDraggingClusterId(null);
                         setDragOverTarget(null);
                       }}
-                      style={{
-                        padding: "0.5rem 0.6rem",
-                        borderRadius: "0.55rem",
-                        border: "1px solid var(--border-subtle)",
-                        backgroundColor: "var(--bg-card)",
-                        cursor: "grab",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "0.2rem",
-                      }}
+                      className="flex cursor-grab flex-col gap-[0.2rem] rounded-[0.55rem] border border-[var(--border-subtle)] bg-card px-[0.6rem] py-2"
                     >
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.35rem" }}>
-                        <span
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "0.25rem",
-                            fontSize: "0.75rem",
-                            fontWeight: 600,
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          <GripVertical size={12} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
-                          <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{c.labelHint}</span>
+                      <div className="flex items-center justify-between gap-[0.35rem]">
+                        <span className="inline-flex items-center gap-1 overflow-hidden text-ellipsis whitespace-nowrap text-xs font-semibold">
+                          <GripVertical size={12} className="shrink-0 text-muted-foreground" />
+                          <span className="overflow-hidden text-ellipsis">{c.labelHint}</span>
                         </span>
-                        <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", flexShrink: 0 }}>
+                        <span className="shrink-0 text-[0.68rem] text-muted-foreground">
                           {c.tabCount}
                         </span>
                       </div>
                       {c.domains.length > 0 && (
-                        <div style={{ fontSize: "0.66rem", color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        <div className="overflow-hidden text-ellipsis whitespace-nowrap text-[0.66rem] text-muted-foreground">
                           {c.domains.slice(0, 2).join(", ")}
                         </div>
                       )}
@@ -771,22 +684,19 @@ function BlueprintCanvasModalContent({
                       setDraggingClusterId(null);
                     }
                   }}
+                  className={cn(
+                    "pointer-events-auto absolute flex flex-col overflow-hidden rounded-[0.75rem] border",
+                    isOver
+                      ? "border-[var(--accent-solid)] bg-accent"
+                      : "border-border bg-[var(--bg-surface)]",
+                    activeCardDrag?.key === catKey && "shadow-[0_12px_28px_rgba(0,0,0,0.14)]"
+                  )}
                   style={{
-                    position: "absolute",
                     left: pos.x,
                     top: pos.y,
                     width: `${CARD_WIDTH}px`,
                     maxHeight: isCardExpanded ? undefined : `${cardMaxHeight}px`,
-                    pointerEvents: "auto",
                     zIndex: activeCardDrag?.key === catKey ? 20 : 1,
-                    display: "flex",
-                    flexDirection: "column",
-                    borderRadius: "0.75rem",
-                    border: "1px solid",
-                    borderColor: isOver ? "var(--accent-solid)" : "var(--border-card)",
-                    backgroundColor: isOver ? "var(--accent-subtle)" : "var(--bg-surface)",
-                    boxShadow: activeCardDrag?.key === catKey ? "0 12px 28px rgba(0,0,0,0.14)" : undefined,
-                    overflow: "hidden",
                     transition: activeCardDrag?.key === catKey ? "none" : "left 180ms ease, top 180ms ease, border-color 0.12s ease, background-color 0.12s ease",
                   }}
                 >
@@ -804,44 +714,22 @@ function BlueprintCanvasModalContent({
                         origY: pos.y,
                       });
                     }}
-                    style={{
-                      padding: "0.6rem 0.7rem",
-                      borderBottom: "1px solid var(--border-subtle)",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "0.4rem",
-                      cursor: "grab",
-                      userSelect: "none",
-                    }}
+                    className="flex cursor-grab select-none items-center gap-[0.4rem] border-b border-[var(--border-subtle)] px-[0.7rem] py-[0.6rem]"
                   >
-                    <GripVertical size={13} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
+                    <GripVertical size={13} className="shrink-0 text-muted-foreground" />
                     <span
+                      className="h-[9px] w-[9px] shrink-0 rounded-full"
                       style={{
-                        width: "9px",
-                        height: "9px",
-                        borderRadius: "50%",
                         backgroundColor: cat.color || PALETTE[idx % PALETTE.length],
-                        flexShrink: 0,
                       }}
                     />
                     <input
                       type="text"
                       value={cat.name}
                       onChange={(e) => handleRenameCategory(idx, e.target.value)}
-                      style={{
-                        flex: 1,
-                        minWidth: 0,
-                        backgroundColor: "transparent",
-                        border: "1px solid transparent",
-                        borderRadius: "4px",
-                        color: "var(--text-main)",
-                        fontSize: "0.8rem",
-                        fontWeight: 600,
-                        padding: "1px 4px",
-                        outline: "none",
-                      }}
+                      className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 py-px text-[0.8rem] font-semibold text-foreground outline-none"
                     />
-                    <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", flexShrink: 0 }}>
+                    <span className="shrink-0 text-[0.7rem] text-muted-foreground">
                       {totalCatTabs}
                     </span>
                     {catClusters.length > 4 && (
@@ -851,16 +739,7 @@ function BlueprintCanvasModalContent({
                           setExpandedCards((prev) => ({ ...prev, [catKey]: !prev[catKey] }))
                         }
                         title={isCardExpanded ? "收起至限高滚动" : "展开全部卡片"}
-                        style={{
-                          background: "transparent",
-                          border: "none",
-                          color: "var(--text-muted)",
-                          cursor: "pointer",
-                          padding: "2px",
-                          flexShrink: 0,
-                          display: "inline-flex",
-                          alignItems: "center",
-                        }}
+                        className="inline-flex shrink-0 cursor-pointer items-center border-0 bg-transparent p-0.5 text-muted-foreground"
                       >
                         {isCardExpanded ? <Minimize2 size={11} /> : <Maximize2 size={11} />}
                       </button>
@@ -870,15 +749,7 @@ function BlueprintCanvasModalContent({
                         type="button"
                         onClick={() => handleDeleteCategory(idx)}
                         title="删除分类（微簇将回到未分配）"
-                        style={{
-                          background: "transparent",
-                          border: "none",
-                          color: "var(--text-muted)",
-                          cursor: "pointer",
-                          padding: "2px",
-                          display: "flex",
-                          alignItems: "center",
-                        }}
+                        className="flex cursor-pointer items-center border-0 bg-transparent p-0.5 text-muted-foreground"
                       >
                         <Trash2 size={12} />
                       </button>
@@ -886,25 +757,9 @@ function BlueprintCanvasModalContent({
                   </div>
 
                   {/* Column Cluster Cards */}
-                  <div
-                    style={{
-                      flex: 1,
-                      overflowY: "auto",
-                      padding: "0.55rem",
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "0.45rem",
-                    }}
-                  >
+                  <div className="flex flex-1 flex-col gap-[0.45rem] overflow-y-auto p-[0.55rem]">
                     {catClusters.length === 0 ? (
-                      <div
-                        style={{
-                          padding: "1.5rem 0.5rem",
-                          textAlign: "center",
-                          fontSize: "0.72rem",
-                          color: "var(--text-muted)",
-                        }}
-                      >
+                      <div className="px-2 py-6 text-center text-[0.72rem] text-muted-foreground">
                         拖拽微簇到此分类
                       </div>
                     ) : (
@@ -922,50 +777,22 @@ function BlueprintCanvasModalContent({
                             setDraggingClusterId(null);
                             setDragOverTarget(null);
                           }}
-                          style={{
-                            padding: "0.35rem 0.5rem",
-                            borderRadius: "0.45rem",
-                            border: "1px solid var(--border-subtle)",
-                            backgroundColor: "var(--bg-card)",
-                            cursor: "grab",
-                            display: "flex",
-                            flexDirection: "column",
-                            gap: "0.12rem",
-                            fontSize: "0.72rem",
-                          }}
+                          className="flex cursor-grab flex-col gap-[0.12rem] rounded-[0.45rem] border border-[var(--border-subtle)] bg-card px-2 py-[0.35rem] text-[0.72rem]"
                         >
-                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.35rem" }}>
-                            <span
-                              style={{
-                                display: "inline-flex",
-                                alignItems: "center",
-                                gap: "0.25rem",
-                                fontSize: "0.75rem",
-                                fontWeight: 600,
-                                overflow: "hidden",
-                                textOverflow: "ellipsis",
-                                whiteSpace: "nowrap",
-                              }}
-                            >
-                              <GripVertical size={12} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
-                              <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{c.labelHint}</span>
+                          <div className="flex items-center justify-between gap-[0.35rem]">
+                            <span className="inline-flex items-center gap-1 overflow-hidden text-ellipsis whitespace-nowrap text-xs font-semibold">
+                              <GripVertical size={12} className="shrink-0 text-muted-foreground" />
+                              <span className="overflow-hidden text-ellipsis">{c.labelHint}</span>
                             </span>
-                            <div style={{ display: "inline-flex", alignItems: "center", gap: "0.25rem", flexShrink: 0 }}>
-                              <span style={{ fontSize: "0.68rem", color: "var(--accent-text)", fontWeight: 600 }}>
+                            <div className="inline-flex shrink-0 items-center gap-1">
+                              <span className="text-[0.68rem] font-semibold text-accent-foreground">
                                 {c.tabCount}
                               </span>
                               <button
                                 type="button"
                                 onClick={() => moveCluster(c.id, null)}
                                 title="移出至保留原位"
-                                style={{
-                                  background: "transparent",
-                                  border: "none",
-                                  color: "var(--text-muted)",
-                                  cursor: "pointer",
-                                  padding: "1px",
-                                  display: "flex",
-                                }}
+                                className="flex cursor-pointer border-0 bg-transparent p-px text-muted-foreground"
                               >
                                 <X size={11} aria-hidden="true" />
                               </button>
@@ -973,7 +800,7 @@ function BlueprintCanvasModalContent({
                           </div>
 
                           {c.domains.length > 0 && (
-                            <div style={{ fontSize: "0.66rem", color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            <div className="overflow-hidden text-ellipsis whitespace-nowrap text-[0.66rem] text-muted-foreground">
                               {c.domains.slice(0, 2).join(", ")}
                             </div>
                           )}
@@ -988,15 +815,7 @@ function BlueprintCanvasModalContent({
 
             <div
               onPointerDown={(e) => e.stopPropagation()}
-              style={{
-                position: "absolute",
-                right: "14px",
-                bottom: "14px",
-                zIndex: 30,
-                display: "flex",
-                alignItems: "center",
-                gap: "0.35rem",
-              }}
+              className="absolute bottom-[14px] right-[14px] z-30 flex items-center gap-[0.35rem]"
             >
               <SegmentGroup
                 value={String(zoom)}
@@ -1025,10 +844,7 @@ function BlueprintCanvasModalContent({
                     setZoom(1);
                   }}
                   title="回到画布原点并重置缩放"
-                  style={{
-                    backgroundColor: "var(--bg-card)",
-                    boxShadow: "var(--shadow-popover)",
-                  }}
+                  className="bg-card shadow-[var(--shadow-popover)]"
                 >
                   <span>视图归位</span>
                 </Button>
@@ -1037,21 +853,11 @@ function BlueprintCanvasModalContent({
           </div>
 
           {/* Footer */}
-          <div
-            style={{
-              padding: "0.85rem 1.25rem",
-              borderTop: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-surface)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "0.75rem",
-            }}
-          >
-            <span style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>
+          <div className="flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.85rem]">
+            <span className="text-[0.74rem] text-muted-foreground">
               共 {draft.categories.length} 个分类 · 调整仅在当前草稿生效
             </span>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.55rem" }}>
+            <div className="flex items-center gap-[0.55rem]">
               <Button variant="ghost" size="sm" onClick={onClose}>
                 取消
               </Button>

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { SegmentGroup } from "@/components/ui/segment-group";
+import { cn } from "@/lib/utils";
 import { useConfigStore } from "@/store/useConfigStore";
 import { getAPIKeySlot } from "@/services/aiService";
 import { toast } from "@/store/useFeedbackStore";
@@ -54,17 +55,8 @@ function downloadJsonFile(content: string, fileName: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-const labelStyle: React.CSSProperties = {
-  fontWeight: 600,
-  color: "var(--text-main)",
-  fontSize: "0.8rem",
-};
-
-const hintStyle: React.CSSProperties = {
-  color: "var(--text-muted)",
-  lineHeight: 1.5,
-  fontSize: "0.76rem",
-};
+const labelClass = "text-[0.8rem] font-semibold text-foreground";
+const hintClass = "text-[0.76rem] leading-[1.5] text-muted-foreground";
 
 export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModalProps) {
   const [mode, setMode] = useState<Mode>("export");
@@ -98,9 +90,9 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
     const pw = exportPassword;
     if (!pw) return null;
     const classes = [/[a-z]/.test(pw), /[A-Z]/.test(pw), /\d/.test(pw), /[^A-Za-z0-9]/.test(pw)].filter(Boolean).length;
-    if (exportPasswordError) return { label: "偏弱", color: "var(--danger)" };
-    if (pw.length >= 10 && classes >= 3) return { label: "强", color: "var(--success, var(--accent-text))" };
-    return { label: "中等", color: "var(--accent-text)" };
+    if (exportPasswordError) return { label: "偏弱", colorClass: "text-[var(--danger)]" };
+    if (pw.length >= 10 && classes >= 3) return { label: "强", colorClass: "text-[var(--success,var(--accent-text))]" };
+    return { label: "中等", colorClass: "text-accent-foreground" };
   }, [exportPassword, exportPasswordError]);
 
   const previewSlotsDiff = useMemo(() => {
@@ -289,33 +281,13 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
       <Dialog.Backdrop style={{ zIndex: 130 }} />
       <Dialog.Positioner data-dialog-layout="classic" style={{ zIndex: 140 }}>
         <Dialog.Content
-          style={{
-            width: "min(620px, 94vw)",
-            maxHeight: "86vh",
-            display: "flex",
-            flexDirection: "column",
-            overflow: "hidden",
-            backgroundColor: "var(--bg-card)",
-            color: "var(--text-main)",
-            border: "1px solid var(--border-card)",
-            borderRadius: "1rem",
-            boxShadow: "0 20px 40px rgba(0, 0, 0, 0.45)",
-          }}
+          className="w-[min(620px,94vw)] max-h-[86vh]"
+          style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}
         >
-          <header
-            style={{
-              padding: "0.85rem 1.15rem",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              borderBottom: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-surface)",
-              flexShrink: 0,
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-              <KeyRound size={16} style={{ color: "var(--accent)" }} />
-              <Dialog.Title style={{ fontSize: "0.95rem", fontWeight: 600, margin: 0 }}>
+          <header className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.15rem] py-[0.85rem]">
+            <div className="flex items-center gap-2">
+              <KeyRound size={16} className="text-[var(--accent)]" />
+              <Dialog.Title className="m-0 text-[0.95rem] font-semibold">
                 加密凭据备份
               </Dialog.Title>
             </div>
@@ -326,23 +298,14 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
                 pill
                 aria-label="关闭凭据备份"
                 onClick={handleClose}
-                style={{ width: 28, height: 28, padding: 0, color: "var(--text-muted)" }}
+                className="h-7 w-7 p-0 text-muted-foreground"
               >
                 <X size={15} aria-hidden="true" />
               </Button>
             </Dialog.CloseTrigger>
           </header>
 
-          <div
-            style={{
-              padding: "1rem 1.15rem",
-              overflowY: "auto",
-              display: "flex",
-              flexDirection: "column",
-              gap: "0.8rem",
-              fontSize: "0.8rem",
-            }}
-          >
+          <div className="flex flex-col gap-[0.8rem] overflow-y-auto px-[1.15rem] py-4 text-[0.8rem]">
             <SegmentGroup<Mode>
               value={mode}
               onChange={(value) => setMode(value)}
@@ -358,33 +321,23 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
 
             {mode === "export" ? (
               <>
-                <Dialog.Description
-                  style={{
-                    margin: 0,
-                    padding: "0.55rem 0.75rem",
-                    borderRadius: "0.6rem",
-                    backgroundColor: "var(--bg-subtle)",
-                    border: "1px solid var(--border-subtle)",
-                    color: "var(--text-muted)",
-                    lineHeight: 1.55,
-                  }}
-                >
+                <Dialog.Description className="m-0 rounded-[0.6rem] border border-[var(--border-subtle)] bg-muted px-3 py-[0.55rem] leading-[1.55] text-muted-foreground">
                   把当前全部 API 密钥打包为一个加密文件（AES-GCM + PBKDF2-SHA256）。明文密钥只会以加密文件形式离开本机。
                 </Dialog.Description>
 
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
-                  <span style={labelStyle}>当前密钥槽位</span>
-                  <Badge variant="outline" size="sm" style={{ fontSize: "0.68rem" }}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className={labelClass}>当前密钥槽位</span>
+                  <Badge variant="outline" size="sm" className="text-[0.68rem]">
                     {liveSlotCount} 个
                   </Badge>
                 </div>
                 {liveSlotCount === 0 && (
-                  <div style={hintStyle}>当前没有可备份的 API 密钥，请先在 AI 设置中填写密钥。</div>
+                  <div className={hintClass}>当前没有可备份的 API 密钥，请先在 AI 设置中填写密钥。</div>
                 )}
 
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-                  <label style={labelStyle} htmlFor="credential-export-password">备份密码</label>
-                  <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
+                <div className="flex flex-col gap-[0.35rem]">
+                  <label className={labelClass} htmlFor="credential-export-password">备份密码</label>
+                  <div className="flex items-center gap-[0.4rem]">
                     <Input
                       id="credential-export-password"
                       type={showExportPassword ? "text" : "password"}
@@ -393,7 +346,7 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
                       placeholder="输入备份密码（越长越安全）"
                       autoComplete="new-password"
                       disabled={exportBusy}
-                      style={{ flex: 1 }}
+                      className="flex-1"
                     />
                     <Button
                       variant="ghost"
@@ -401,20 +354,20 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
                       pill
                       onClick={() => setShowExportPassword((v) => !v)}
                       aria-label={showExportPassword ? "隐藏密码" : "显示密码"}
-                      style={{ width: 32, height: 32, padding: 0, color: "var(--text-muted)", flexShrink: 0 }}
+                      className="h-8 w-8 shrink-0 p-0 text-muted-foreground"
                     >
                       {showExportPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                     </Button>
                   </div>
                   {exportPasswordStrength && (
-                    <span style={{ ...hintStyle, fontSize: "0.7rem", color: exportPasswordStrength.color }}>
+                    <span className={cn(hintClass, "text-[0.7rem]", exportPasswordStrength.colorClass)}>
                       密码强度：{exportPasswordStrength.label}
                     </span>
                   )}
                 </div>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-                  <label style={labelStyle} htmlFor="credential-export-confirm">再次输入密码</label>
+                <div className="flex flex-col gap-[0.35rem]">
+                  <label className={labelClass} htmlFor="credential-export-confirm">再次输入密码</label>
                   <Input
                     id="credential-export-confirm"
                     type={showExportPassword ? "text" : "password"}
@@ -425,44 +378,24 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
                     disabled={exportBusy}
                   />
                   {exportConfirm.length > 0 && exportPassword.length > 0 && exportPassword !== exportConfirm && (
-                    <span style={{ ...hintStyle, color: "var(--error, var(--text-muted))" }}>两次输入的密码不一致</span>
+                    <span className={cn(hintClass, "text-[var(--error,var(--text-muted))]")}>两次输入的密码不一致</span>
                   )}
                 </div>
 
                 <div
                   role="note"
-                  style={{
-                    display: "flex",
-                    alignItems: "flex-start",
-                    gap: "0.5rem",
-                    padding: "0.6rem 0.75rem",
-                    borderRadius: "0.6rem",
-                    border: "1px solid var(--border-subtle)",
-                    backgroundColor: "var(--bg-subtle)",
-                    color: "var(--text-muted)",
-                    lineHeight: 1.5,
-                  }}
+                  className="flex items-start gap-2 rounded-[0.6rem] border border-[var(--border-subtle)] bg-muted px-3 py-[0.6rem] leading-[1.5] text-muted-foreground"
                 >
-                  <ShieldAlert size={14} style={{ color: "var(--warning, var(--accent))", flexShrink: 0, marginTop: 1 }} />
+                  <ShieldAlert size={14} className="mt-px shrink-0 text-[var(--warning,var(--accent))]" />
                   <div>
-                    <strong style={{ color: "var(--text-main)" }}>忘记密码无法恢复。</strong>{" "}
+                    <strong className="text-foreground">忘记密码无法恢复。</strong>{" "}
                     密码只用于本机派生加密密钥，不会上传或保存。请使用密码管理器保管，并妥善备份导出的加密文件。
                   </div>
                 </div>
               </>
             ) : (
               <>
-                <Dialog.Description
-                  style={{
-                    margin: 0,
-                    padding: "0.55rem 0.75rem",
-                    borderRadius: "0.6rem",
-                    backgroundColor: "var(--bg-subtle)",
-                    border: "1px solid var(--border-subtle)",
-                    color: "var(--text-muted)",
-                    lineHeight: 1.55,
-                  }}
-                >
+                <Dialog.Description className="m-0 rounded-[0.6rem] border border-[var(--border-subtle)] bg-muted px-3 py-[0.55rem] leading-[1.55] text-muted-foreground">
                   选择之前导出的加密凭据文件并输入密码，解密后预览密钥槽位数量，再决定合并或替换。导入凭据不会切换当前激活的供应商。
                 </Dialog.Description>
 
@@ -477,30 +410,26 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
                     setImportDragOver(false);
                     void handleImportFile(e.dataTransfer.files?.[0]);
                   }}
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.4rem",
-                    padding: "0.65rem 0.75rem",
-                    borderRadius: "0.65rem",
-                    border: `1px dashed ${importDragOver ? "var(--accent)" : "var(--border-subtle)"}`,
-                    backgroundColor: importDragOver ? "var(--accent-subtle)" : "var(--bg-subtle)",
-                    transition: "all 0.12s ease",
-                  }}
+                  className={cn(
+                    "flex flex-col gap-[0.4rem] rounded-[0.65rem] border border-dashed px-3 py-[0.65rem] transition-all duration-150",
+                    importDragOver
+                      ? "border-[var(--accent)] bg-accent"
+                      : "border-[var(--border-subtle)] bg-muted"
+                  )}
                 >
-                  <span style={labelStyle}>1. 选择或拖入凭据备份文件</span>
+                  <span className={labelClass}>1. 选择或拖入凭据备份文件</span>
                   <input
                     ref={importInputRef}
                     type="file"
                     accept=".json,application/json"
-                    style={{ display: "none" }}
+                    className="hidden"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
                       void handleImportFile(file);
                       e.target.value = "";
                     }}
                   />
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+                  <div className="flex flex-wrap items-center gap-2">
                     <Button
                       variant="outline"
                       size="sm"
@@ -511,16 +440,16 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
                       {importFileName ? "重新选择文件" : "选择文件"}
                     </Button>
                     {importFileName && (
-                      <Badge variant="outline" size="sm" style={{ fontSize: "0.68rem", maxWidth: "100%" }}>
-                        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 320 }}>{importFileName}</span>
+                      <Badge variant="outline" size="sm" className="max-w-full text-[0.68rem]">
+                        <span className="max-w-[320px] truncate">{importFileName}</span>
                       </Badge>
                     )}
                   </div>
                 </div>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-                  <label style={labelStyle} htmlFor="credential-import-password">2. 输入解密密码（按回车解密）</label>
-                  <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
+                <div className="flex flex-col gap-[0.35rem]">
+                  <label className={labelClass} htmlFor="credential-import-password">2. 输入解密密码（按回车解密）</label>
+                  <div className="flex items-center gap-[0.4rem]">
                     <Input
                       ref={importPasswordInputRef}
                       id="credential-import-password"
@@ -539,7 +468,7 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
                       placeholder="输入导出时使用的密码"
                       autoComplete="current-password"
                       disabled={importBusy}
-                      style={{ flex: 1 }}
+                      className="flex-1"
                     />
                     <Button
                       variant="ghost"
@@ -547,7 +476,7 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
                       pill
                       onClick={() => setShowImportPassword((v) => !v)}
                       aria-label={showImportPassword ? "隐藏密码" : "显示密码"}
-                      style={{ width: 32, height: 32, padding: 0, color: "var(--text-muted)", flexShrink: 0 }}
+                      className="h-8 w-8 shrink-0 p-0 text-muted-foreground"
                     >
                       {showImportPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                     </Button>
@@ -561,52 +490,35 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
                 </div>
 
                 {preview && (
-                  <div
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "0.5rem",
-                      padding: "0.6rem 0.75rem",
-                      borderRadius: "0.6rem",
-                      border: "1px solid var(--border-subtle)",
-                      backgroundColor: "var(--bg-subtle)",
-                    }}
-                  >
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
-                      <span style={labelStyle}>解密成功</span>
-                      <Badge variant="subtle" size="sm" style={{ fontSize: "0.68rem" }}>
+                  <div className="flex flex-col gap-2 rounded-[0.6rem] border border-[var(--border-subtle)] bg-muted px-3 py-[0.6rem]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className={labelClass}>解密成功</span>
+                      <Badge variant="subtle" size="sm" className="text-[0.68rem]">
                         {preview.slotCount} 个密钥槽位
                       </Badge>
                     </div>
                     {previewSlotsDiff.length > 0 && (
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                      <div className="flex flex-wrap gap-[0.35rem]">
                         {previewSlotsDiff.map((slot) => (
                           <Badge
                             key={slot.id}
                             variant="outline"
                             size="sm"
-                            style={{
-                              fontSize: "0.68rem",
-                              backgroundColor:
-                                slot.status === "new"
-                                  ? "var(--success-subtle, var(--bg-card))"
-                                  : slot.status === "overwrite"
-                                    ? "var(--warning-subtle, var(--bg-card))"
-                                    : "var(--bg-card)",
-                              color:
-                                slot.status === "new"
-                                  ? "var(--success, var(--accent-text))"
-                                  : slot.status === "overwrite"
-                                    ? "var(--warning, var(--text-main))"
-                                    : "var(--text-muted)",
-                            }}
+                            className={cn(
+                              "text-[0.68rem]",
+                              slot.status === "new"
+                                ? "bg-[var(--success-subtle,var(--bg-card))] text-[var(--success,var(--accent-text))]"
+                                : slot.status === "overwrite"
+                                  ? "bg-[var(--warning-subtle,var(--bg-card))] text-[var(--warning,var(--text-main))]"
+                                  : "bg-card text-muted-foreground"
+                            )}
                           >
                             {slot.label} · {slot.status === "new" ? "新增" : slot.status === "overwrite" ? "将覆盖" : "跳过"}
                           </Badge>
                         ))}
                       </div>
                     )}
-                    <span style={hintStyle}>
+                    <span className={hintClass}>
                       文件导出于 {preview.envelope.exportedAt}。下方选择如何写入本机密钥池；无论哪种方式都不会切换当前供应商。
                     </span>
                     <SegmentGroup<CredentialImportMode>
@@ -621,7 +533,7 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
                       ariaLabel="凭据导入方式"
                       disabled={importBusy}
                     />
-                    <span style={hintStyle}>
+                    <span className={hintClass}>
                       {importMode === "merge"
                         ? "合并：文件里的槽位覆盖同名槽位，本机独有的槽位保持不变。"
                         : "替换：本机密钥池将被文件内容替换（文件未包含的槽位将被清除）。"}
@@ -630,7 +542,7 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
                 )}
 
                 {!preview && !pendingEnvelope && importFileName && !importBusy && (
-                  <div style={hintStyle}>
+                  <div className={hintClass}>
                     若已输入密码仍未解密，请确认文件为 snapripper-credentials 加密备份且密码正确，然后重新选择文件。
                   </div>
                 )}
@@ -638,26 +550,14 @@ export function CredentialBackupModal({ isOpen, onClose }: CredentialBackupModal
             )}
           </div>
 
-          <footer
-            style={{
-              padding: "0.75rem 1.15rem",
-              borderTop: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-surface)",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: "0.5rem",
-              flexWrap: "wrap",
-              flexShrink: 0,
-            }}
-          >
-            <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.15rem] py-3">
+            <span className="text-[0.72rem] text-muted-foreground">
               上次凭据备份：
               {uiSettings.lastCredentialBackupAt
                 ? formatDisplayTime(uiSettings.lastCredentialBackupAt, uiSettings.timeDisplayFormat)
                 : "尚未备份"}
             </span>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+            <div className="flex items-center gap-2">
               <Button variant="ghost" size="sm" onClick={handleClose} disabled={exportBusy || importBusy}>
                 取消
               </Button>

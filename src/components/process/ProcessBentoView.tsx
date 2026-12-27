@@ -17,6 +17,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SegmentGroup } from "@/components/ui/segment-group";
+import { cn } from "@/lib/utils";
 import type { ClusterGranularity } from "@/types/ai";
 
 export interface ProcessPresetSummary {
@@ -109,39 +110,30 @@ function StrategyPill({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: "0.3rem",
-        padding: "3px 9px",
-        borderRadius: "9999px",
-        fontSize: "var(--font-caption)",
-        fontWeight: active ? 600 : 500,
-        border: "1px solid",
-        borderColor: active ? "var(--accent-border)" : "var(--border-subtle)",
-        backgroundColor: active ? "var(--accent-subtle)" : "var(--bg-card)",
-        color: active ? "var(--accent-text)" : "var(--text-muted)",
-        cursor: "pointer",
-        transition: "all 0.14s ease",
-      }}
+      className={cn(
+        "inline-flex cursor-pointer items-center gap-[0.3rem] rounded-full border px-[9px] py-[3px] text-[length:var(--font-caption)] transition-all duration-150",
+        active
+          ? "border-[var(--accent-border)] bg-accent font-semibold text-accent-foreground"
+          : "border-[var(--border-subtle)] bg-card font-medium text-muted-foreground"
+      )}
     >
-      <Check size={11} style={{ opacity: active ? 1 : 0.25 }} />
+      <Check size={11} className={active ? "opacity-100" : "opacity-25"} />
       <span>{label}</span>
     </button>
   );
 }
 
-function toneBadgeStyle(tone: "danger" | "success" | "accent" | "neutral"): React.CSSProperties {
+function toneBadgeClass(tone: "danger" | "success" | "accent" | "neutral"): string {
   if (tone === "danger") {
-    return { backgroundColor: "var(--danger-subtle)", color: "var(--danger)" };
+    return "bg-[var(--danger-subtle)] text-[var(--danger)]";
   }
   if (tone === "success") {
-    return { backgroundColor: "var(--success-subtle)", color: "var(--success)" };
+    return "bg-[var(--success-subtle)] text-[var(--success)]";
   }
   if (tone === "accent") {
-    return { backgroundColor: "var(--accent-subtle)", color: "var(--accent-text)" };
+    return "bg-accent text-accent-foreground";
   }
-  return {};
+  return "";
 }
 
 function IconCircle({
@@ -155,17 +147,11 @@ function IconCircle({
 }) {
   return (
     <span
-      style={{
-        width: size,
-        height: size,
-        borderRadius: "10px",
-        backgroundColor: accent ? "var(--accent-subtle)" : "var(--bg-subtle)",
-        color: accent ? "var(--accent)" : "var(--text-muted)",
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        flexShrink: 0,
-      }}
+      className={cn(
+        "inline-flex shrink-0 items-center justify-center rounded-[10px]",
+        accent ? "bg-accent text-[var(--accent)]" : "bg-muted text-muted-foreground"
+      )}
+      style={{ width: size, height: size }}
     >
       {children}
     </span>
@@ -196,7 +182,7 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
       title: "URL 去重",
       description: "保持原有树形结构不变，安全清理重复打开的相同页面。",
       metric: p.totalDuplicateTabs > 0 ? `${p.totalDuplicateTabs} 重复` : "已无重复",
-      statusColor: p.totalDuplicateTabs > 0 ? "var(--danger)" : "var(--success)",
+      statusColor: p.totalDuplicateTabs > 0 ? "bg-[var(--danger)]" : "bg-[var(--success)]",
       tone: (p.totalDuplicateTabs > 0 ? "danger" : "success") as "danger" | "success",
       done: p.totalDuplicateTabs === 0,
       icon: <Trash2 size={16} />,
@@ -209,7 +195,7 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
       title: "规则分组",
       description: "按已启用的分类规则，将匹配的标签自动归组或移入目标面板。",
       metric: `${p.activeRulesCount} 条启用`,
-      statusColor: p.activeRulesCount > 0 ? "var(--accent)" : "var(--text-muted)",
+      statusColor: p.activeRulesCount > 0 ? "bg-[var(--accent)]" : "bg-muted-foreground",
       tone: "neutral" as const,
       done: false,
       icon: <FolderPlus size={16} />,
@@ -222,7 +208,7 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
       title: "同域名合并",
       description: "把同一主域名下的散落标签页聚合成折叠组，减少根目录杂乱。",
       metric: `阈值 ≥${p.domainMinThreshold}`,
-      statusColor: "var(--text-muted)",
+      statusColor: "bg-muted-foreground",
       tone: "neutral" as const,
       done: false,
       icon: <Globe size={16} />,
@@ -263,44 +249,21 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
   ];
 
   return (
-    <div className="sr-cq" style={{ display: "flex", flexDirection: "column", gap: "0.95rem" }}>
+    <div className="sr-cq flex flex-col gap-[0.95rem]">
       {/* Compact Clickable Status Summary Strip (replaces redundant 4 KPI cards) */}
-      <div
-        style={{
-          padding: "0.55rem 0.85rem",
-          borderRadius: "0.85rem",
-          border: "1px solid var(--border-card)",
-          backgroundColor: "var(--bg-surface)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          flexWrap: "wrap",
-          gap: "0.45rem 0.7rem",
-          fontSize: "0.75rem",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.35rem" }}>
+      <div className="flex flex-wrap items-center justify-between gap-x-[0.7rem] gap-y-[0.45rem] rounded-[0.85rem] border border-border bg-[var(--bg-surface)] px-[0.85rem] py-[0.55rem] text-[0.75rem]">
+        <div className="flex flex-wrap items-center gap-[0.35rem]">
           <button
             type="button"
             onClick={p.onGoToWorkbench}
             title={`范围：${p.scopeLabel}（点击前往工作台）`}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "0.35rem",
-              padding: "3px 9px",
-              borderRadius: "9999px",
-              border: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-card)",
-              color: "var(--text-main)",
-              font: "inherit",
-              fontWeight: 600,
-              fontVariantNumeric: "tabular-nums",
-              cursor: p.onGoToWorkbench ? "pointer" : "default",
-            }}
+            className={cn(
+              "inline-flex items-center gap-[0.35rem] rounded-full border border-[var(--border-subtle)] bg-card px-[9px] py-[3px] font-semibold text-foreground [font:inherit] tabular-nums",
+              p.onGoToWorkbench ? "cursor-pointer" : "cursor-default"
+            )}
           >
             <span>{p.totalTabs.toLocaleString()} 标签</span>
-            <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>· {p.scopeLabel}</span>
+            <span className="font-normal text-muted-foreground">· {p.scopeLabel}</span>
           </button>
 
           <button
@@ -308,31 +271,15 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
             disabled={scopeEmpty}
             onClick={p.onRunDedup}
             title={p.totalDuplicateTabs > 0 ? "点击预览 URL 去重清理" : "快照已无重复，点击可再次检查"}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "0.35rem",
-              padding: "3px 9px",
-              borderRadius: "9999px",
-              border: "1px solid",
-              borderColor: p.totalDuplicateTabs > 0 ? "var(--danger-border)" : "var(--success-border)",
-              backgroundColor: p.totalDuplicateTabs > 0 ? "var(--danger-subtle)" : "var(--success-subtle)",
-              color: p.totalDuplicateTabs > 0 ? "var(--danger)" : "var(--success)",
-              font: "inherit",
-              fontWeight: 600,
-              fontVariantNumeric: "tabular-nums",
-              cursor: scopeEmpty ? "not-allowed" : "pointer",
-            }}
+            className={cn(
+              "inline-flex items-center gap-[0.35rem] rounded-full border px-[9px] py-[3px] font-semibold [font:inherit] tabular-nums",
+              p.totalDuplicateTabs > 0
+                ? "border-[var(--danger-border)] bg-[var(--danger-subtle)] text-[var(--danger)]"
+                : "border-[var(--success-border)] bg-[var(--success-subtle)] text-[var(--success)]",
+              scopeEmpty ? "cursor-not-allowed" : "cursor-pointer"
+            )}
           >
-            <span
-              aria-hidden="true"
-              style={{
-                width: 6,
-                height: 6,
-                borderRadius: "9999px",
-                backgroundColor: "currentColor",
-              }}
-            />
+            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
             <span>{p.totalDuplicateTabs > 0 ? `重复 ${p.totalDuplicateTabs}` : "无重复"}</span>
           </button>
 
@@ -340,77 +287,42 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
             type="button"
             onClick={p.onGoToRules}
             title="点击前往规则管理"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "0.3rem",
-              padding: "3px 9px",
-              borderRadius: "9999px",
-              border: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-card)",
-              color: "var(--text-main)",
-              font: "inherit",
-              fontWeight: 500,
-              fontVariantNumeric: "tabular-nums",
-              cursor: p.onGoToRules ? "pointer" : "default",
-            }}
+            className={cn(
+              "inline-flex items-center gap-[0.3rem] rounded-full border border-[var(--border-subtle)] bg-card px-[9px] py-[3px] font-medium text-foreground [font:inherit] tabular-nums",
+              p.onGoToRules ? "cursor-pointer" : "cursor-default"
+            )}
           >
-            <span style={{ color: "var(--text-muted)" }}>规则</span>
-            <span style={{ fontWeight: 600 }}>{p.activeRulesCount}</span>
+            <span className="text-muted-foreground">规则</span>
+            <span className="font-semibold">{p.activeRulesCount}</span>
           </button>
 
           <button
             type="button"
             onClick={p.onOpenClusterInspector}
             title="点击查看与调整预聚类微簇"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "0.3rem",
-              padding: "3px 9px",
-              borderRadius: "9999px",
-              border: "1px solid var(--accent-border)",
-              backgroundColor: "var(--accent-subtle)",
-              color: "var(--accent-text)",
-              font: "inherit",
-              fontWeight: 600,
-              fontVariantNumeric: "tabular-nums",
-              cursor: "pointer",
-            }}
+            className="inline-flex cursor-pointer items-center gap-[0.3rem] rounded-full border border-[var(--accent-border)] bg-accent px-[9px] py-[3px] font-semibold text-accent-foreground [font:inherit] tabular-nums"
           >
             <span>微簇 {p.multiTabClustersCount}</span>
-            <span style={{ opacity: 0.78, fontWeight: 400 }}>· 摘要 {p.refineCount}</span>
+            <span className="font-normal opacity-[0.78]">· 摘要 {p.refineCount}</span>
           </button>
         </div>
 
         <span
-          style={{
-            fontSize: "0.71rem",
-            color: (p.undoCount || 0) > 0 ? "var(--accent-text)" : "var(--text-muted)",
-            fontWeight: (p.undoCount || 0) > 0 ? 600 : 400,
-            fontVariantNumeric: "tabular-nums",
-          }}
+          className={cn(
+            "text-[0.71rem] tabular-nums",
+            (p.undoCount || 0) > 0
+              ? "font-semibold text-accent-foreground"
+              : "font-normal text-muted-foreground"
+          )}
         >
           {(p.undoCount || 0) > 0 ? `本会话已应用 ${p.undoCount} 步整理` : "尚未应用整理变更"}
         </span>
       </div>
 
       {/* Promoted One-Click Pipeline Strip */}
-      <div
-        style={{
-          padding: "0.6rem 0.9rem",
-          borderRadius: "0.85rem",
-          border: "1px solid var(--border-card)",
-          backgroundColor: "var(--bg-card)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          flexWrap: "wrap",
-          gap: "0.55rem",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.45rem" }}>
-          <span style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--text-main)", marginRight: "0.2rem" }}>
+      <div className="flex flex-wrap items-center justify-between gap-[0.55rem] rounded-[0.85rem] border border-border bg-card px-[0.9rem] py-[0.6rem]">
+        <div className="flex flex-wrap items-center gap-[0.45rem]">
+          <span className="mr-[0.2rem] text-[0.76rem] font-bold text-foreground">
             一键流水线
           </span>
           {p.presets.map((preset) => (
@@ -427,28 +339,20 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
             </Button>
           ))}
         </div>
-        <Button variant="ghost" size="xs" pill onClick={p.onOpenPipelineModal} style={{ fontSize: "0.72rem" }}>
+        <Button variant="ghost" size="xs" pill onClick={p.onOpenPipelineModal} className="text-[0.72rem]">
           <Settings size={12} />
           <span>自定义步骤</span>
         </Button>
       </div>
 
       {/* Featured Bento Card: Unified Clustering (stacks cleanly below 680px) */}
-      <section
-        className="sr-process-hero"
-        style={{
-          padding: "1.2rem 1.35rem",
-          borderRadius: "1rem",
-          border: "1px solid var(--accent-border)",
-          backgroundColor: "var(--bg-card)",
-        }}
-      >
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.55rem", minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>
+      <section className="sr-process-hero rounded-2xl border border-[var(--accent-border)] bg-card px-[1.35rem] py-[1.2rem]">
+        <div className="flex min-w-0 flex-col gap-[0.55rem]">
+          <div className="flex flex-wrap items-center gap-[0.55rem]">
             <IconCircle accent size={36}>
               {isAI ? <Sparkles size={16} /> : <Layers size={16} />}
             </IconCircle>
-            <h2 style={{ margin: 0, fontSize: "1.05rem", fontWeight: 700, color: "var(--text-main)" }}>
+            <h2 className="m-0 text-[1.05rem] font-bold text-foreground">
               微簇聚拢
             </h2>
             <Badge
@@ -464,66 +368,39 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
                   p.onOpenClusterInspector();
                 }
               }}
-              style={{ ...toneBadgeStyle("accent"), cursor: "pointer" }}
+              className={cn(toneBadgeClass("accent"), "cursor-pointer")}
             >
               {isAI ? `AI 摘要 ${p.refineCount}` : `${p.multiTabClustersCount} 组 · 0 Token`}
             </Badge>
           </div>
-          <p
-            style={{
-              margin: 0,
-              fontSize: "0.78rem",
-              color: "var(--text-muted)",
-              lineHeight: 1.5,
-              minHeight: "3em",
-            }}
-          >
+          <p className="m-0 min-h-[3em] text-[0.78rem] leading-[1.5] text-muted-foreground">
             {isAI
               ? "已切换至 AI 聚拢模式。将发送微簇摘要给 AI 优化命名与合并建议，所有变更需确认 DIFF 后才会写入。"
               : "当前为本地快速聚拢模式，零 Token 消耗。如需更贴合主题的命名与合并建议，可切换「AI 聚拢」。"}
           </p>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+          <div className="flex flex-wrap items-center gap-[0.4rem]">
             <StrategyPill label="跨面板聚合" active={p.crossPanelMerge} onClick={p.onToggleCrossPanelMerge} />
             <StrategyPill label="原生折叠组" active={p.createGroupTabs} onClick={p.onToggleCreateGroupTabs} />
           </div>
         </div>
 
-        <div
-          style={{
-            padding: "0.85rem",
-            borderRadius: "0.85rem",
-            backgroundColor: "var(--bg-surface)",
-            border: "1px solid var(--border-subtle)",
-            display: "flex",
-            flexDirection: "column",
-            gap: "0.7rem",
-            minWidth: 0,
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", minWidth: 0 }}>
-              <span style={{ fontSize: "0.74rem", fontWeight: 600, color: "var(--text-muted)" }}>聚拢方式</span>
+        <div className="flex min-w-0 flex-col gap-[0.7rem] rounded-[0.85rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-[0.85rem]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-[0.4rem]">
+              <span className="text-[0.74rem] font-semibold text-muted-foreground">聚拢方式</span>
               {p.isCustomClusterPolicy && (
-                <Badge
-                  variant="subtle"
-                  size="sm"
-                  style={{
-                    backgroundColor: "var(--accent-subtle)",
-                    color: "var(--accent-text)",
-                    fontSize: "0.64rem",
-                  }}
-                >
+                <Badge variant="subtle" size="sm" className="bg-accent text-[0.64rem] text-accent-foreground">
                   自定义
                 </Badge>
               )}
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.2rem", flexShrink: 0 }}>
+            <div className="flex shrink-0 items-center gap-[0.2rem]">
               <Button
                 variant="ghost"
                 size="xs"
                 pill
                 onClick={p.onOpenClusterInspector}
-                style={{ height: 24, padding: "0 8px", fontSize: "0.7rem" }}
+                className="h-6 px-2 text-[0.7rem]"
               >
                 <Layers size={12} />
                 <span>查看微簇</span>
@@ -533,7 +410,7 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
                 size="xs"
                 pill
                 onClick={() => p.onOpenClusterSettings(isAI ? "ai" : "local")}
-                style={{ height: 24, padding: "0 8px", fontSize: "0.7rem" }}
+                className="h-6 px-2 text-[0.7rem]"
               >
                 <Settings size={12} />
                 <span>参数</span>
@@ -565,7 +442,7 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
             pill
             disabled={clusterDisabled}
             onClick={p.onRunClusterAction}
-            style={{ width: "100%", backgroundColor: "var(--accent-solid)", color: "var(--accent-fg)", fontWeight: 600 }}
+            className="w-full bg-primary font-semibold text-primary-foreground"
           >
             {isAI ? <Sparkles size={14} /> : <Play size={13} />}
             <span>{isAI ? (p.isRefiningClusters ? "AI 聚拢中…" : "通过 AI 聚拢") : "开始本地聚拢"}</span>
@@ -579,66 +456,51 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
           <button
             key={item.key}
             type="button"
-            className="sr-interactive-card"
             disabled={scopeEmpty}
             onClick={item.onClick}
-            style={{
-              padding: "1rem 1.1rem",
-              borderRadius: "0.9rem",
-              border: "1px solid var(--border-card)",
-              backgroundColor: "var(--bg-surface)",
-              textAlign: "left",
-              cursor: scopeEmpty ? "not-allowed" : "pointer",
-              opacity: scopeEmpty ? 0.6 : 1,
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "space-between",
-              gap: "0.85rem",
-              minWidth: 0,
-            }}
+            className={cn(
+              "sr-interactive-card flex min-w-0 flex-col justify-between gap-[0.85rem] rounded-[0.9rem] border border-border bg-[var(--bg-surface)] px-[1.1rem] py-4 text-left",
+              scopeEmpty ? "cursor-not-allowed opacity-60" : "cursor-pointer opacity-100"
+            )}
           >
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.4rem" }}>
+            <div className="flex flex-col gap-[0.45rem]">
+              <div className="flex items-center justify-between gap-[0.4rem]">
                 <IconCircle size={32}>{item.icon}</IconCircle>
-                <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
+                <div className="flex items-center gap-[0.4rem]">
                   <span
                     aria-hidden="true"
-                    style={{
-                      width: 7,
-                      height: 7,
-                      borderRadius: "9999px",
-                      backgroundColor: item.statusColor,
-                      flexShrink: 0,
-                    }}
+                    className={cn("h-[7px] w-[7px] shrink-0 rounded-full", item.statusColor)}
                   />
-                  <Badge variant="subtle" size="sm" style={toneBadgeStyle(item.tone)}>
+                  <Badge variant="subtle" size="sm" className={toneBadgeClass(item.tone)}>
                     {item.metric}
                   </Badge>
                 </div>
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", marginTop: "0.15rem" }}>
+              <div className="mt-[0.15rem] flex items-center gap-[0.4rem]">
                 <span
-                  style={{
-                    fontSize: "0.64rem",
-                    fontWeight: 700,
-                    color: item.done ? "var(--success)" : "var(--text-muted)",
-                    padding: "1px 5px",
-                    borderRadius: "9999px",
-                    backgroundColor: item.done ? "var(--success-subtle)" : "var(--bg-subtle)",
-                    fontVariantNumeric: "tabular-nums",
-                  }}
+                  className={cn(
+                    "rounded-full px-[5px] py-px text-[0.64rem] font-bold tabular-nums",
+                    item.done
+                      ? "bg-[var(--success-subtle)] text-[var(--success)]"
+                      : "bg-muted text-muted-foreground"
+                  )}
                 >
                   {item.done ? "✓" : `0${item.step}`}
                 </span>
-                <span style={{ fontSize: "0.94rem", fontWeight: 700, color: item.done ? "var(--text-muted)" : "var(--text-main)" }}>
+                <span
+                  className={cn(
+                    "text-[0.94rem] font-bold",
+                    item.done ? "text-muted-foreground" : "text-foreground"
+                  )}
+                >
                   {item.title}
                 </span>
               </div>
-              <p style={{ margin: 0, fontSize: "0.74rem", color: "var(--text-muted)", lineHeight: 1.48 }}>
+              <p className="m-0 text-[0.74rem] leading-[1.48] text-muted-foreground">
                 {item.description}
               </p>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.3rem", fontSize: "0.72rem", fontWeight: 600, color: "var(--accent-text)" }}>
+            <div className="flex items-center gap-[0.3rem] text-[0.72rem] font-semibold text-accent-foreground">
               <span>{item.actionLabel}</span>
               <ArrowRight size={12} />
             </div>
@@ -648,51 +510,39 @@ export function ProcessBentoView(p: ProcessBentoViewProps) {
 
       {/* Bottom Row: AI Extensions (adaptive columns, no orphan column) */}
       <div
+        className="grid gap-3"
         style={{
-          display: "grid",
           gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
-          gap: "0.75rem",
         }}
       >
         {aiCards.map((item) => (
           <button
             key={item.key}
             type="button"
-            className="sr-interactive-card"
             disabled={item.disabled}
             onClick={item.onClick}
-            style={{
-              padding: "0.95rem 1.05rem",
-              borderRadius: "0.9rem",
-              border: "1px solid var(--border-card)",
-              backgroundColor: "var(--bg-surface)",
-              textAlign: "left",
-              cursor: item.disabled ? "not-allowed" : "pointer",
-              opacity: item.disabled ? 0.6 : 1,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "0.75rem",
-              minWidth: 0,
-            }}
+            className={cn(
+              "sr-interactive-card flex min-w-0 items-center justify-between gap-3 rounded-[0.9rem] border border-border bg-[var(--bg-surface)] px-[1.05rem] py-[0.95rem] text-left",
+              item.disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer opacity-100"
+            )}
           >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.65rem", minWidth: 0 }}>
+            <div className="flex min-w-0 items-center gap-[0.65rem]">
               <IconCircle size={32}>{item.icon}</IconCircle>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
-                  <span style={{ fontSize: "0.88rem", fontWeight: 700, color: "var(--text-main)" }}>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-[0.4rem]">
+                  <span className="text-[0.88rem] font-bold text-foreground">
                     {item.title}
                   </span>
-                  <Badge variant="subtle" size="sm" style={toneBadgeStyle(item.tone)}>
+                  <Badge variant="subtle" size="sm" className={toneBadgeClass(item.tone)}>
                     {item.metric}
                   </Badge>
                 </div>
-                <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "2px", lineHeight: 1.4 }}>
+                <div className="mt-0.5 text-[0.72rem] leading-[1.4] text-muted-foreground">
                   {item.description}
                 </div>
               </div>
             </div>
-            <ArrowRight size={14} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
+            <ArrowRight size={14} className="shrink-0 text-muted-foreground" />
           </button>
         ))}
       </div>

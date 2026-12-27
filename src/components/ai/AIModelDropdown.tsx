@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { useConfigStore, DEFAULT_AI_DROPDOWN_SETTINGS } from "@/store/useConfigStore";
 import { getAPIKeySlot, getOrderedModelsForSlot, getProviderMeta, isActiveModel } from "@/services/aiService";
 import { Popover } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 import { Check, ChevronDown, Pin, SlidersHorizontal } from "lucide-react";
 
 interface AIModelDropdownProps {
@@ -56,79 +57,46 @@ export function AIModelDropdown({
       <Popover.Trigger asChild>
         <button
           type="button"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "0.3rem",
-            padding: compact ? "0.32rem 0.65rem" : "0.25rem 0.55rem",
-            borderRadius: compact ? "0.55rem" : "8px",
-            backgroundColor: compact
-              ? "var(--bg-surface)"
-              : open
-                ? "var(--bg-subtle)"
-                : "transparent",
-            border: compact ? "1px solid var(--border-subtle)" : "none",
-            color: "var(--text-main)",
-            fontSize: compact ? "0.78rem" : "0.84rem",
-            fontWeight: 600,
-            cursor: "pointer",
-            whiteSpace: "nowrap",
-            maxWidth: "100%",
-            minWidth: 0,
-            overflow: "hidden",
-          }}
+          className={cn(
+            "inline-flex min-w-0 max-w-full cursor-pointer items-center gap-[0.3rem] overflow-hidden whitespace-nowrap font-semibold text-foreground",
+            compact
+              ? "rounded-[0.55rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.65rem] py-[0.32rem] text-[0.78rem]"
+              : cn(
+                  "rounded-lg border-0 px-[0.55rem] py-1 text-[0.84rem]",
+                  open ? "bg-muted" : "bg-transparent"
+                )
+          )}
           title="切换供应商与模型"
         >
-          <span style={{ flexShrink: 0 }}>{hasProviders ? currentProviderDef.name : "未添加供应商"}</span>
+          <span className="shrink-0">{hasProviders ? currentProviderDef.name : "未添加供应商"}</span>
           {hasProviders && (
             <span
-              style={{
-                fontSize: compact ? "0.72rem" : "0.74rem",
-                color: "var(--text-muted)",
-                fontWeight: 400,
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-              }}
+              className={cn(
+                "overflow-hidden text-ellipsis font-normal text-muted-foreground",
+                compact ? "text-[0.72rem]" : "text-[0.74rem]"
+              )}
             >
               ({aiConfig.model || currentProviderDef.model})
             </span>
           )}
           <ChevronDown
             size={13}
-            style={{
-              color: "var(--text-muted)",
-              flexShrink: 0,
-              transform: open ? "rotate(180deg)" : "rotate(0deg)",
-              transition: "transform 0.15s ease",
-            }}
+            className={cn(
+              "shrink-0 text-muted-foreground transition-transform duration-150 ease-in-out",
+              open ? "rotate-180" : "rotate-0"
+            )}
           />
         </button>
       </Popover.Trigger>
 
       <Popover.Positioner style={{ zIndex: 1300 }}>
-        <Popover.Content
-          style={{
-            width: "300px",
-            maxWidth: "88vw",
-            overflow: "hidden",
-            display: "flex",
-            flexDirection: "column",
-          }}
-        >
+        <Popover.Content className="flex w-[300px] max-w-[88vw] flex-col overflow-hidden">
           {/* Providers Switcher */}
-          <div
-            style={{
-              padding: "0.6rem 0.7rem",
-              borderBottom: "1px solid var(--border-subtle)",
-              display: "flex",
-              flexDirection: "column",
-              gap: "0.35rem",
-            }}
-          >
-            <span style={{ fontSize: "0.68rem", fontWeight: 600, color: "var(--text-muted)" }}>
+          <div className="flex flex-col gap-[0.35rem] border-b border-[var(--border-subtle)] px-[0.7rem] py-[0.6rem]">
+            <span className="text-[0.68rem] font-semibold text-muted-foreground">
               供应商
             </span>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.25rem" }}>
+            <div className="flex flex-wrap gap-1">
               {!hasProviders ? (
                 <button
                   type="button"
@@ -136,16 +104,7 @@ export function AIModelDropdown({
                     setOpen(false);
                     onOpenSettings?.();
                   }}
-                  style={{
-                    padding: "4px 10px",
-                    borderRadius: "9999px",
-                    fontSize: "0.72rem",
-                    border: "1px dashed var(--accent-border)",
-                    backgroundColor: "var(--accent-subtle)",
-                    color: "var(--accent-text)",
-                    fontWeight: 600,
-                    cursor: "pointer",
-                  }}
+                  className="cursor-pointer rounded-full border border-dashed border-[var(--accent-border)] bg-accent px-2.5 py-1 text-[0.72rem] font-semibold text-accent-foreground"
                 >
                   + 前往添加供应商
                 </button>
@@ -158,17 +117,12 @@ export function AIModelDropdown({
                     key={pKey}
                     type="button"
                     onClick={() => switchAIProvider(pKey)}
-                    style={{
-                      padding: "2px 8px",
-                      borderRadius: "9999px",
-                      fontSize: "0.7rem",
-                      border: "1px solid",
-                      borderColor: active ? "var(--accent-border)" : "var(--border-subtle)",
-                      backgroundColor: active ? "var(--accent-subtle)" : "var(--bg-card)",
-                      color: active ? "var(--accent-text)" : "var(--text-main)",
-                      fontWeight: active ? 600 : 400,
-                      cursor: "pointer",
-                    }}
+                    className={cn(
+                      "cursor-pointer rounded-full border px-2 py-0.5 text-[0.7rem]",
+                      active
+                        ? "border-[var(--accent-border)] bg-accent font-semibold text-accent-foreground"
+                        : "border-[var(--border-subtle)] bg-card font-normal text-foreground"
+                    )}
                   >
                     {pMeta.name}
                   </button>
@@ -179,27 +133,8 @@ export function AIModelDropdown({
           </div>
 
           {/* Models List (Pinned first) */}
-          <div
-            style={{
-              padding: "0.45rem 0.5rem",
-              maxHeight: "230px",
-              overflowY: "auto",
-              display: "flex",
-              flexDirection: "column",
-              gap: "0.15rem",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                fontSize: "0.68rem",
-                fontWeight: 600,
-                color: "var(--text-muted)",
-                padding: "0.15rem 0.3rem",
-              }}
-            >
+          <div className="flex max-h-[230px] flex-col gap-[0.15rem] overflow-y-auto px-2 py-[0.45rem]">
+            <div className="flex items-center justify-between px-[0.3rem] py-[0.15rem] text-[0.68rem] font-semibold text-muted-foreground">
               <span>模型 ({dropdownModels.length})</span>
             </div>
 
@@ -209,17 +144,12 @@ export function AIModelDropdown({
               return (
                 <div
                   key={m}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: "0.35rem",
-                    padding: "0.35rem 0.45rem",
-                    borderRadius: "0.45rem",
-                    backgroundColor: isSelected ? "var(--accent-subtle)" : "transparent",
-                    color: isSelected ? "var(--accent-text)" : "var(--text-main)",
-                    fontSize: "0.75rem",
-                  }}
+                  className={cn(
+                    "flex items-center justify-between gap-[0.35rem] rounded-[0.45rem] px-[0.45rem] py-[0.35rem] text-xs",
+                    isSelected
+                      ? "bg-accent text-accent-foreground"
+                      : "bg-transparent text-foreground"
+                  )}
                 >
                   <button
                     type="button"
@@ -229,35 +159,15 @@ export function AIModelDropdown({
                       selectAIModel(m);
                       setOpen(false);
                     }}
-                    style={{
-                      flex: 1,
-                      minWidth: 0,
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "0.3rem",
-                      background: "transparent",
-                      border: "none",
-                      color: "inherit",
-                      cursor: "pointer",
-                      padding: 0,
-                      textAlign: "left",
-                      font: "inherit",
-                    }}
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-[0.3rem] border-0 bg-transparent p-0 text-left font-[inherit] text-[inherit]"
                   >
-                    {isPinned && <Pin size={11} aria-hidden="true" style={{ color: "var(--accent)", flexShrink: 0 }} />}
-                    <span
-                      style={{
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                        fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-                      }}
-                    >
+                    {isPinned && <Pin size={11} aria-hidden="true" className="shrink-0 text-[var(--accent)]" />}
+                    <span className="overflow-hidden text-ellipsis whitespace-nowrap font-[ui-monospace,SFMono-Regular,Menlo,monospace]">
                       {m}
                     </span>
                   </button>
 
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.25rem", flexShrink: 0 }}>
+                  <div className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"
                       onClick={(e) => {
@@ -267,19 +177,14 @@ export function AIModelDropdown({
                       aria-label={isPinned ? `取消置顶模型 ${m}` : `置顶模型 ${m}`}
                       aria-pressed={isPinned}
                       title={isPinned ? "取消置顶" : "置顶模型"}
-                      style={{
-                        background: "transparent",
-                        border: "none",
-                        color: isPinned ? "var(--accent)" : "var(--text-muted)",
-                        cursor: "pointer",
-                        padding: "2px",
-                        display: "flex",
-                        alignItems: "center",
-                      }}
+                      className={cn(
+                        "flex cursor-pointer items-center border-0 bg-transparent p-0.5",
+                        isPinned ? "text-[var(--accent)]" : "text-muted-foreground"
+                      )}
                     >
                       <Pin size={11} aria-hidden="true" />
                     </button>
-                    {isSelected && <Check size={12} aria-hidden="true" style={{ color: "var(--accent)" }} />}
+                    {isSelected && <Check size={12} aria-hidden="true" className="text-[var(--accent)]" />}
                   </div>
                 </div>
               );
@@ -288,34 +193,14 @@ export function AIModelDropdown({
 
           {/* Optional Bottom Settings Trigger */}
           {onOpenSettings && (
-            <div
-              style={{
-                padding: "0.45rem 0.6rem",
-                borderTop: "1px solid var(--border-subtle)",
-                backgroundColor: "var(--bg-card)",
-              }}
-            >
+            <div className="border-t border-[var(--border-subtle)] bg-card px-[0.6rem] py-[0.45rem]">
               <button
                 type="button"
                 onClick={() => {
                   setOpen(false);
                   onOpenSettings();
                 }}
-                style={{
-                  width: "100%",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: "0.35rem",
-                  padding: "0.35rem 0.5rem",
-                  borderRadius: "0.45rem",
-                  border: "1px solid var(--border-subtle)",
-                  backgroundColor: "var(--bg-surface)",
-                  color: "var(--text-main)",
-                  fontSize: "0.74rem",
-                  fontWeight: 500,
-                  cursor: "pointer",
-                }}
+                className="flex w-full cursor-pointer items-center justify-center gap-[0.35rem] rounded-[0.45rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-[0.35rem] text-[0.74rem] font-medium text-foreground"
               >
                 <SlidersHorizontal size={12} />
                 <span>设置</span>

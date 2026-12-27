@@ -68,6 +68,7 @@ import { useGlobalAiTaggingRunner } from "@/hooks/useGlobalAiTaggingRunner";
 import { Dialog } from "@/components/ui/dialog";
 import { Popover } from "@/components/ui/popover";
 import { Card } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import {
   Bot,
   Sliders,
@@ -224,19 +225,13 @@ function AccentSwatch({
       aria-label={label}
       aria-pressed={selected}
       onClick={onClick}
-      style={{
-        width: "100%",
-        aspectRatio: "1 / 1",
-        borderRadius: "9999px",
-        backgroundColor: hex,
-        border: "none",
-        padding: 0,
-        cursor: "pointer",
-        boxShadow: selected
-          ? "0 0 0 2px var(--bg-card), 0 0 0 4px var(--accent)"
-          : "inset 0 0 0 1px rgba(0, 0, 0, 0.14)",
-        transition: "box-shadow 0.15s ease, transform 0.15s ease",
-      }}
+      className={cn(
+        "aspect-square w-full cursor-pointer rounded-full border-none p-0 transition-[box-shadow,transform] duration-150",
+        selected
+          ? "shadow-[0_0_0_2px_var(--bg-card),0_0_0_4px_var(--accent)]"
+          : "shadow-[inset_0_0_0_1px_rgba(0,0,0,0.14)]"
+      )}
+      style={{ backgroundColor: hex }}
     />
   );
 }
@@ -941,66 +936,31 @@ export function SettingsPage() {
   })();
 
   return (
-    <div
-      style={{
-        height: "100%",
-        width: "100%",
-        display: "flex",
-        flexDirection: "column",
-        overflow: "hidden",
-        color: "var(--text-main)",
-      }}
-    >
+    <div className="flex h-full w-full flex-col overflow-hidden text-foreground">
       {/* Unified Top Navbar for Settings */}
-      <div className="sr-page-toolbar"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "0.55rem 1.25rem",
-          minHeight: "50px",
-          backgroundColor: "var(--bg-surface)",
-          borderBottom: "1px solid var(--border-subtle)",
-          flexShrink: 0,
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+      <div className="sr-page-toolbar flex min-h-[50px] shrink-0 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.55rem]">
+        <div className="flex items-center gap-[0.45rem]">
           <SidebarDrawerTrigger />
-          <h1 style={{ fontSize: "1.05rem", fontWeight: 700, letterSpacing: "-0.02em", margin: 0 }}>
+          <h1 className="m-0 text-[1.05rem] font-bold tracking-[-0.02em]">
             系统设置
           </h1>
         </div>
       </div>
 
       {/* Scrollable Body */}
-      <div style={{ flex: 1, overflowY: "auto", minHeight: 0 }}>
+      <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="sr-settings-stack">
 
       {/* Theme Section */}
-      <Card.Root
-        style={{
-          padding: "1.15rem 1.25rem",
-          borderRadius: "var(--radius-btn, 8px)",
-          marginBottom: "1.25rem",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: "0.65rem",
-            marginBottom: "0.9rem",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-            <Palette size={18} style={{ color: "var(--accent)" }} />
-            <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>界面主题</h2>
+      <Card.Root className="mb-5 rounded-[var(--radius-btn,8px)]">
+        <div className="mb-[0.9rem] flex flex-wrap items-center justify-between gap-[0.65rem]">
+          <div className="flex items-center gap-2">
+            <Palette size={18} className="text-[var(--accent)]" />
+            <h2 className="text-[0.95rem] font-semibold">界面主题</h2>
             <Badge
               variant="subtle"
               size="sm"
-              style={{ border: "none", fontSize: "0.72rem", fontWeight: 600 }}
+              className="border-none text-[0.72rem] font-semibold"
             >
               {activeFamily.name} · {activeVariant.label}
               {activeFamily.id === "catppuccin" ||
@@ -1030,27 +990,19 @@ export function SettingsPage() {
                 pill
                 title="主题调整"
                 aria-label="主题调整"
-                style={{ width: "28px", height: "28px", minWidth: "28px", padding: 0 }}
+                className="h-7 w-7 min-w-7 p-0"
               >
                 <SlidersHorizontal size={13} />
               </Button>
             </Popover.Trigger>
             <Popover.Positioner>
-              <Popover.Content
-                style={{
-                  width: "280px",
-                  padding: "0.85rem",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "0.65rem",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
-                  <span style={{ fontSize: "0.8rem", fontWeight: 700 }}>
+              <Popover.Content className="flex w-[280px] flex-col gap-[0.65rem] p-[0.85rem]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[0.8rem] font-bold">
                     {activeFamily.name} Variants
                   </span>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
-                    <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
+                  <div className="flex items-center gap-[0.35rem]">
+                    <span className="text-[0.7rem] text-muted-foreground">
                       {activeVariant.label}
                     </span>
                     <Button
@@ -1060,7 +1012,7 @@ export function SettingsPage() {
                       onClick={() => setThemeTuneOpen(false)}
                       title="关闭"
                       aria-label="关闭"
-                      style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)" }}
+                      className="min-h-0 p-0.5 text-muted-foreground"
                     >
                       <X size={13} aria-hidden="true" />
                     </Button>
@@ -1079,9 +1031,9 @@ export function SettingsPage() {
                     return (contrast === "medium" ? base : `${base}-${contrast}`) as typeof effectiveTheme;
                   };
                   return (
-                    <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+                    <div className="flex flex-col gap-[0.6rem]">
                       {/* Top: Light / Dark */}
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.4rem" }}>
+                      <div className="grid grid-cols-2 gap-[0.4rem]">
                         {[
                           { label: "Light", light: true, icon: <Sun size={12} /> },
                           { label: "Dark", light: false, icon: <Moon size={12} /> },
@@ -1092,21 +1044,12 @@ export function SettingsPage() {
                               key={mode.label}
                               type="button"
                               onClick={() => setTheme(resolveEfTheme(mode.light, efContrast))}
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                gap: "0.35rem",
-                                padding: "0.42rem 0.6rem",
-                                borderRadius: "var(--radius-control, 6px)",
-                                fontSize: "0.76rem",
-                                fontWeight: selected ? 600 : 500,
-                                border: "1px solid",
-                                borderColor: selected ? "var(--accent-border)" : "var(--border-subtle)",
-                                backgroundColor: selected ? "var(--accent-subtle)" : "var(--bg-subtle)",
-                                color: selected ? "var(--accent-text)" : "var(--text-main)",
-                                cursor: "pointer",
-                              }}
+                              className={cn(
+                                "flex cursor-pointer items-center justify-center gap-[0.35rem] rounded-[var(--radius-control,6px)] border px-[0.6rem] py-[0.42rem] text-[0.76rem]",
+                                selected
+                                  ? "border-[var(--accent-border)] bg-accent font-semibold text-accent-foreground"
+                                  : "border-[var(--border-subtle)] bg-muted font-medium text-foreground"
+                              )}
                             >
                               {mode.icon}
                               <span>{mode.label}</span>
@@ -1131,7 +1074,7 @@ export function SettingsPage() {
                     </div>
                   );
                 })() : activeFamily.id === "park" || activeFamily.id === "nord" ? (
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.4rem" }}>
+                  <div className="grid grid-cols-2 gap-[0.4rem]">
                     {activeFamily.variants.map((v) => {
                       const selected = v.id === effectiveTheme;
                       return (
@@ -1139,21 +1082,12 @@ export function SettingsPage() {
                           key={v.id}
                           type="button"
                           onClick={() => setTheme(v.id)}
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            gap: "0.35rem",
-                            padding: "0.42rem 0.6rem",
-                            borderRadius: "var(--radius-control, 6px)",
-                            fontSize: "0.76rem",
-                            fontWeight: selected ? 600 : 500,
-                            border: "1px solid",
-                            borderColor: selected ? "var(--accent-border)" : "var(--border-subtle)",
-                            backgroundColor: selected ? "var(--accent-subtle)" : "var(--bg-subtle)",
-                            color: selected ? "var(--accent-text)" : "var(--text-main)",
-                            cursor: "pointer",
-                          }}
+                          className={cn(
+                            "flex cursor-pointer items-center justify-center gap-[0.35rem] rounded-[var(--radius-control,6px)] border px-[0.6rem] py-[0.42rem] text-[0.76rem]",
+                            selected
+                              ? "border-[var(--accent-border)] bg-accent font-semibold text-accent-foreground"
+                              : "border-[var(--border-subtle)] bg-muted font-medium text-foreground"
+                          )}
                         >
                           {v.isLight ? <Sun size={12} /> : <Moon size={12} />}
                           <span>{v.label}</span>
@@ -1162,7 +1096,7 @@ export function SettingsPage() {
                     })}
                   </div>
                 ) : (
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
+                  <div className="flex flex-col gap-[0.4rem]">
                     {activeFamily.variants.map((v) => {
                       const selected = v.id === effectiveTheme;
                       return (
@@ -1170,21 +1104,12 @@ export function SettingsPage() {
                           key={v.id}
                           type="button"
                           onClick={() => setTheme(v.id)}
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: "0.55rem",
-                            padding: "0.42rem 0.6rem",
-                            borderRadius: "var(--radius-control, 6px)",
-                            fontSize: "0.76rem",
-                            fontWeight: selected ? 600 : 500,
-                            border: "1px solid",
-                            borderColor: selected ? "var(--accent-border)" : "var(--border-subtle)",
-                            backgroundColor: selected ? "var(--accent-subtle)" : "var(--bg-subtle)",
-                            color: selected ? "var(--accent-text)" : "var(--text-main)",
-                            cursor: "pointer",
-                          }}
+                          className={cn(
+                            "flex cursor-pointer items-center justify-between gap-[0.55rem] rounded-[var(--radius-control,6px)] border px-[0.6rem] py-[0.42rem] text-[0.76rem]",
+                            selected
+                              ? "border-[var(--accent-border)] bg-accent font-semibold text-accent-foreground"
+                              : "border-[var(--border-subtle)] bg-muted font-medium text-foreground"
+                          )}
                         >
                           <span>{v.label}</span>
                           {selected && <Check size={13} />}
@@ -1197,30 +1122,16 @@ export function SettingsPage() {
                 {(activeFamily.id === "catppuccin" ||
                   activeFamily.id === "park" ||
                   activeFamily.id === "nord") && (
-                  <div
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "0.45rem",
-                      paddingTop: "0.6rem",
-                      borderTop: "1px solid var(--border-subtle)",
-                    }}
-                  >
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
-                      <span style={{ fontSize: "0.8rem", fontWeight: 700 }}>强调色</span>
-                      <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
+                  <div className="flex flex-col gap-[0.45rem] border-t border-[var(--border-subtle)] pt-[0.6rem]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[0.8rem] font-bold">强调色</span>
+                      <span className="text-[0.7rem] text-muted-foreground">
                         {activeAccentLabel}
                       </span>
                     </div>
 
                     {activeFamily.id === "catppuccin" && (
-                      <div
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns: "repeat(7, 1fr)",
-                          gap: "0.4rem",
-                        }}
-                      >
+                      <div className="grid grid-cols-7 gap-[0.4rem]">
                         {CATPPUCCIN_ACCENT_LIST.map(({ name, label }) => (
                           <AccentSwatch
                             key={name}
@@ -1238,14 +1149,8 @@ export function SettingsPage() {
                     )}
 
                     {activeFamily.id === "park" && (
-                      <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
-                        <div
-                          style={{
-                            display: "grid",
-                            gridTemplateColumns: "repeat(8, 1fr)",
-                            gap: "0.35rem",
-                          }}
-                        >
+                      <div className="flex flex-col gap-[0.45rem]">
+                        <div className="grid grid-cols-8 gap-[0.35rem]">
                           {PARK_ACCENT_LIST.filter((a) => a.name !== "custom").map(({ name, label }) => (
                             <AccentSwatch
                               key={name}
@@ -1261,62 +1166,34 @@ export function SettingsPage() {
                             aria-label="自定义强调色"
                             aria-pressed={parkAccent === "custom"}
                             onClick={() => setParkAccent("custom")}
+                            className={cn(
+                              "flex aspect-square w-full cursor-pointer items-center justify-center rounded-full border-none p-0 transition-[box-shadow,transform] duration-150",
+                              parkAccent === "custom"
+                                ? "shadow-[0_0_0_2px_var(--bg-card),0_0_0_4px_var(--accent)]"
+                                : "shadow-[inset_0_0_0_1px_rgba(0,0,0,0.14)]"
+                            )}
                             style={{
-                              width: "100%",
-                              aspectRatio: "1 / 1",
-                              borderRadius: "9999px",
                               background:
                                 parkAccent === "custom"
                                   ? parkCustomAccent
                                   : "conic-gradient(from 180deg, #e93d82, #f59e0b, #30a46c, #0090ff, #8e4ec6, #e93d82)",
-                              border: "none",
-                              padding: 0,
-                              cursor: "pointer",
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
                               color: "#ffffff",
-                              boxShadow: parkAccent === "custom"
-                                ? "0 0 0 2px var(--bg-card), 0 0 0 4px var(--accent)"
-                                : "inset 0 0 0 1px rgba(0, 0, 0, 0.14)",
-                              transition: "box-shadow 0.15s ease, transform 0.15s ease",
                             }}
                           >
                             <Palette
                               size={12}
-                              style={{
-                                filter: "drop-shadow(0 1px 2px rgba(0,0,0,0.45))",
-                              }}
+                              className="drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]"
                             />
                           </button>
                         </div>
 
                         {parkAccent === "custom" && (
-                          <div
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: "0.45rem",
-                              padding: "0.35rem 0.5rem",
-                              borderRadius: "var(--radius-control, 6px)",
-                              border: "1px solid var(--border-subtle)",
-                              backgroundColor: "var(--bg-subtle)",
-                            }}
-                          >
+                          <div className="flex items-center gap-[0.45rem] rounded-[var(--radius-control,6px)] border border-[var(--border-subtle)] bg-muted px-2 py-[0.35rem]">
                             <label
                               ref={customAccentSwatchRef}
                               title="点击打开系统取色器"
-                              style={{
-                                position: "relative",
-                                width: "24px",
-                                height: "24px",
-                                borderRadius: "50%",
-                                backgroundColor: customAccentValue,
-                                boxShadow: "inset 0 0 0 1px rgba(0,0,0,0.16), 0 1px 2px rgba(0,0,0,0.08)",
-                                cursor: "pointer",
-                                flexShrink: 0,
-                                overflow: "hidden",
-                              }}
+                              className="relative h-6 w-6 shrink-0 cursor-pointer overflow-hidden rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,0.16),0_1px_2px_rgba(0,0,0,0.08)]"
+                              style={{ backgroundColor: customAccentValue }}
                             >
                               <input
                                 ref={customAccentColorInputRef}
@@ -1324,14 +1201,7 @@ export function SettingsPage() {
                                 aria-label="选择自定义强调色"
                                 value={customAccentValue}
                                 onChange={(e) => handleCustomAccentColorChange(e.target.value)}
-                                style={{
-                                  position: "absolute",
-                                  inset: 0,
-                                  opacity: 0,
-                                  width: "100%",
-                                  height: "100%",
-                                  cursor: "pointer",
-                                }}
+                                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                               />
                             </label>
 
@@ -1350,17 +1220,7 @@ export function SettingsPage() {
                               placeholder="#e93d82"
                               maxLength={7}
                               aria-label="自定义强调色 Hex"
-                              style={{
-                                flex: 1,
-                                minWidth: 0,
-                                padding: "0.2rem 0.35rem",
-                                border: "none",
-                                backgroundColor: "transparent",
-                                fontSize: "0.78rem",
-                                fontWeight: 600,
-                                fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-                                textTransform: "uppercase",
-                              }}
+                              className="min-w-0 flex-1 border-none bg-transparent px-[0.35rem] py-[0.2rem] font-mono text-[0.78rem] font-semibold uppercase"
                             />
 
                             <Button
@@ -1369,7 +1229,7 @@ export function SettingsPage() {
                               pill
                               onClick={() => setParkAccent("crimson")}
                               title="恢复默认 Crimson"
-                              style={{ fontSize: "0.68rem", padding: "0.2rem 0.45rem", minHeight: "auto", flexShrink: 0 }}
+                              className="min-h-0 shrink-0 px-[0.45rem] py-[0.2rem] text-[0.68rem]"
                             >
                               <RotateCcw size={10} />
                               <span>重置</span>
@@ -1380,7 +1240,7 @@ export function SettingsPage() {
                     )}
 
                     {activeFamily.id === "nord" && (
-                      <div style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
+                      <div className="flex flex-col gap-[0.55rem]">
                         {NORD_ACCENT_GROUPS.map((group) => {
                           const isFrost = group.id === "frost";
                           const currentVal = isFrost ? nordFrostAccent : nordAuroraAccent;
@@ -1388,19 +1248,9 @@ export function SettingsPage() {
                           const isDefault = currentVal === defaultVal;
                           return (
                             <div key={group.id}>
-                              <div
-                                style={{
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "space-between",
-                                  gap: "0.5rem",
-                                  marginBottom: "0.25rem",
-                                  fontSize: "0.68rem",
-                                  color: "var(--text-muted)",
-                                }}
-                              >
-                                <span style={{ fontWeight: 600 }}>
-                                  {group.label} · <span style={{ fontWeight: 400 }}>{group.hint}</span>
+                              <div className="mb-1 flex items-center justify-between gap-2 text-[0.68rem] text-muted-foreground">
+                                <span className="font-semibold">
+                                  {group.label} · <span className="font-normal">{group.hint}</span>
                                 </span>
                                 <Button
                                   variant={isDefault ? "subtle" : "outline"}
@@ -1411,16 +1261,15 @@ export function SettingsPage() {
                                       ? setNordFrostAccent("default")
                                       : setNordAuroraAccent("none")
                                   }
-                                  style={{ padding: "1px 6px", fontSize: "0.64rem", minHeight: "auto" }}
+                                  className="min-h-0 px-1.5 py-px text-[0.64rem]"
                                 >
                                   {isFrost ? "默认" : "关闭"}
                                 </Button>
                               </div>
                               <div
+                                className="grid gap-[0.4rem]"
                                 style={{
-                                  display: "grid",
                                   gridTemplateColumns: `repeat(${group.accents.length}, 1fr)`,
-                                  gap: "0.4rem",
                                 }}
                               >
                                 {group.accents.map((opt) => {
@@ -1549,70 +1398,29 @@ export function SettingsPage() {
                   }
                   selectThemeFamily(family.id);
                 }}
-                style={{
-                  padding: "0.7rem 0.85rem",
-                  borderRadius: "var(--radius-btn, 6px)",
-                  border: "1.5px solid",
-                  borderColor: isSelected ? "var(--accent-solid)" : "var(--border-subtle)",
-                  backgroundColor: isSelected ? "var(--accent-subtle)" : "var(--bg-subtle)",
-                  cursor: "pointer",
-                  transition: "all 0.15s ease",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "0.4rem",
-                  width: "100%",
-                  textAlign: "left",
-                  font: "inherit",
-                  color: "inherit",
-                }}
+                className={cn(
+                  "flex w-full cursor-pointer flex-col gap-[0.4rem] rounded-[var(--radius-btn,6px)] border-[1.5px] px-[0.85rem] py-[0.7rem] text-left [font:inherit] text-inherit transition-all duration-150",
+                  isSelected
+                    ? "border-primary bg-accent"
+                    : "border-[var(--border-subtle)] bg-muted"
+                )}
               >
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.35rem" }}>
-                  <span
-                    style={{
-                      fontSize: "0.82rem",
-                      fontWeight: 600,
-                      color: "var(--text-main)",
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                    }}
-                  >
+                <div className="flex items-center justify-between gap-[0.35rem]">
+                  <span className="truncate text-[0.82rem] font-semibold text-foreground">
                     {family.name}
                   </span>
                   {isSelected && (
-                    <Check size={13} aria-hidden="true" style={{ color: "var(--accent-text)", flexShrink: 0 }} />
+                    <Check size={13} aria-hidden="true" className="shrink-0 text-accent-foreground" />
                   )}
                 </div>
 
-                <div
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "3px",
-                    width: "100%",
-                    marginTop: "0.1rem",
-                  }}
-                >
-                  <div
-                    style={{
-                      display: "flex",
-                      height: "7px",
-                      width: "100%",
-                      borderRadius: "9999px",
-                      overflow: "hidden",
-                      boxShadow:
-                        "inset 0 0 0 1px color-mix(in srgb, var(--text-main) 7%, transparent)",
-                    }}
-                  >
+                <div className="mt-[0.1rem] flex w-full flex-col gap-[3px]">
+                  <div className="flex h-[7px] w-full overflow-hidden rounded-full shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--text-main)_7%,transparent)]">
                     {previewMeta.colors.map((c, i) => (
                       <div
                         key={i}
-                        style={{
-                          flex: 1,
-                          height: "100%",
-                          backgroundColor: c,
-                          transition: "background-color 180ms ease",
-                        }}
+                        className="h-full flex-1 transition-[background-color] duration-200"
+                        style={{ backgroundColor: c }}
                         title={`${previewMeta.labels[i]} · ${c}`}
                       />
                     ))}
@@ -1620,13 +1428,8 @@ export function SettingsPage() {
 
                   {previewMeta.textAccent && (
                     <div
-                      style={{
-                        height: "2px",
-                        width: "100%",
-                        borderRadius: "9999px",
-                        backgroundColor: previewMeta.textAccent.color,
-                        transition: "background-color 180ms ease",
-                      }}
+                      className="h-0.5 w-full rounded-full transition-[background-color] duration-200"
+                      style={{ backgroundColor: previewMeta.textAccent.color }}
                       title={previewMeta.textAccent.label}
                     />
                   )}
@@ -1639,10 +1442,10 @@ export function SettingsPage() {
       </Card.Root>
 
       {/* Section: UI Settings */}
-      <Card.Root style={{ marginBottom: "1.25rem" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.9rem" }}>
-          <LayoutGrid size={18} style={{ color: "var(--accent)" }} />
-          <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>界面显示</h2>
+      <Card.Root className="mb-5">
+        <div className="mb-[0.9rem] flex items-center gap-2">
+          <LayoutGrid size={18} className="text-[var(--accent)]" />
+          <h2 className="text-[0.95rem] font-semibold">界面显示</h2>
         </div>
 
         <div className="sr-cq">
@@ -1679,13 +1482,11 @@ export function SettingsPage() {
         </div>
 
         {/* Option C: Toast & Time Format Controls */}
-        <div className="sr-cq" style={{ marginTop: "0.85rem", paddingTop: "0.85rem", borderTop: "1px solid var(--border-subtle)" }}>
-          <div
-            style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(220px, 100%), 1fr))", gap: "0.75rem" }}
-          >
+        <div className="sr-cq mt-[0.85rem] border-t border-[var(--border-subtle)] pt-[0.85rem]">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(220px,100%),1fr))] gap-3">
           {/* Toast Mode */}
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-            <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 500 }}>Toast 通知级别</span>
+          <div className="flex flex-col gap-[0.35rem]">
+            <span className="text-[0.78rem] font-medium text-muted-foreground">Toast 通知级别</span>
             <SegmentGroup
               fullWidth
               size="sm"
@@ -1700,14 +1501,14 @@ export function SettingsPage() {
           </div>
 
           {/* Toast Position */}
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.4rem" }}>
-              <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 500 }}>Toast 显示位置</span>
+          <div className="flex flex-col gap-[0.35rem]">
+            <div className="flex flex-wrap items-center justify-between gap-[0.4rem]">
+              <span className="text-[0.78rem] font-medium text-muted-foreground">Toast 显示位置</span>
               <Button
                 variant="ghost"
                 size="xs"
                 onClick={() => toast.warning("测试通知：当前位置与通知级别已生效")}
-                style={{ fontSize: "0.72rem", padding: 0, minHeight: "auto", color: "var(--accent-text)" }}
+                className="min-h-0 p-0 text-[0.72rem] text-accent-foreground"
               >
                 <Bell size={11} />
                 <span>发送测试通知</span>
@@ -1728,8 +1529,8 @@ export function SettingsPage() {
           </div>
 
           {/* Time Format */}
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-            <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 500 }}>时间显示格式</span>
+          <div className="flex flex-col gap-[0.35rem]">
+            <span className="text-[0.78rem] font-medium text-muted-foreground">时间显示格式</span>
             <SegmentGroup
               fullWidth
               size="sm"
@@ -1747,10 +1548,10 @@ export function SettingsPage() {
         </div>
 
         {/* Dialog / Hop-up Style, Backdrop & Motion */}
-        <div className="sr-cq" style={{ marginTop: "0.85rem", paddingTop: "0.85rem", borderTop: "1px solid var(--border-subtle)" }}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(220px, 100%), 1fr))", gap: "0.75rem" }}>
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-              <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 500 }}>弹窗界面风格</span>
+        <div className="sr-cq mt-[0.85rem] border-t border-[var(--border-subtle)] pt-[0.85rem]">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(220px,100%),1fr))] gap-3">
+            <div className="flex flex-col gap-[0.35rem]">
+              <span className="text-[0.78rem] font-medium text-muted-foreground">弹窗界面风格</span>
               <SegmentGroup
                 fullWidth
                 size="sm"
@@ -1764,8 +1565,8 @@ export function SettingsPage() {
               />
             </div>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-              <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 500 }}>弹窗背景处理</span>
+            <div className="flex flex-col gap-[0.35rem]">
+              <span className="text-[0.78rem] font-medium text-muted-foreground">弹窗背景处理</span>
               <SegmentGroup
                 fullWidth
                 size="sm"
@@ -1780,8 +1581,8 @@ export function SettingsPage() {
               />
             </div>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-              <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 500 }}>动效偏好</span>
+            <div className="flex flex-col gap-[0.35rem]">
+              <span className="text-[0.78rem] font-medium text-muted-foreground">动效偏好</span>
               <SegmentGroup
                 fullWidth
                 size="sm"
@@ -1803,23 +1604,17 @@ export function SettingsPage() {
       <CollapsibleSection
         open={isModelSectionExpanded}
         onOpenChange={setIsModelSectionExpanded}
-        style={{
-          padding: "1.15rem 1.25rem",
-          borderRadius: "var(--radius-btn, 8px)",
-          backgroundColor: "var(--bg-card)",
-          border: "1px solid var(--border-card)",
-          marginBottom: "1.25rem",
-        }}
+        className="mb-5 rounded-[var(--radius-btn,8px)] border border-border bg-card px-5 py-[1.15rem]"
         headerStyle={{
           flexWrap: "wrap",
           marginBottom: isModelSectionExpanded ? "1rem" : 0,
         }}
         trigger={
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-            <Bot size={18} style={{ color: "var(--accent)" }} />
-            <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>模型服务配置</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <Bot size={18} className="text-[var(--accent)]" />
+            <h2 className="text-[0.95rem] font-semibold">模型服务配置</h2>
             {!isModelSectionExpanded && (
-              <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+              <span className="text-[0.75rem] text-muted-foreground">
                 · {currentPreset.name}
                 {aiConfig.model ? ` / ${aiConfig.model}` : ""}
                 {aiConfig.apiKey ? " · 已配置密钥" : " · 未配置密钥"}
@@ -1830,31 +1625,18 @@ export function SettingsPage() {
       >
 
         {/* Provider Pills */}
-        <div style={{ marginBottom: "1.25rem" }}>
-          <label style={{ display: "block", fontSize: "0.8rem", color: "var(--text-muted)", marginBottom: "0.5rem" }}>
+        <div className="mb-5">
+          <label className="mb-2 block text-[0.8rem] text-muted-foreground">
             接口提供方
           </label>
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.45rem" }}>
+          <div className="flex flex-wrap items-center gap-[0.45rem]">
             {(aiConfig.customProviders || []).length === 0 ? (
-              <div
-                style={{
-                  width: "100%",
-                  padding: "1.1rem 1.25rem",
-                  borderRadius: "0.85rem",
-                  border: "1px dashed var(--border-subtle)",
-                  backgroundColor: "var(--bg-surface)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  flexWrap: "wrap",
-                  gap: "0.75rem",
-                }}
-              >
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
-                  <span style={{ fontSize: "0.84rem", fontWeight: 600, color: "var(--text-main)" }}>
+              <div className="flex w-full flex-wrap items-center justify-between gap-3 rounded-[0.85rem] border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[1.1rem]">
+                <div className="flex flex-col gap-[0.2rem]">
+                  <span className="text-[0.84rem] font-semibold text-foreground">
                     尚未添加 AI 供应商
                   </span>
-                  <span style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>
+                  <span className="text-[0.74rem] text-muted-foreground">
                     点击添加，可通过快捷模板一键填入 DeepSeek、Claude、OpenAI、Gemini 或 Ollama。
                   </span>
                 </div>
@@ -1894,7 +1676,7 @@ export function SettingsPage() {
                   onClick={() => setAddProviderOpen(true)}
                   title="添加新的自定义供应商"
                   aria-label="添加供应商"
-                  style={{ borderStyle: "dashed" }}
+                  className="border-dashed"
                 >
                   <Plus size={13} aria-hidden="true" />
                 </Button>
@@ -1907,41 +1689,20 @@ export function SettingsPage() {
             const activeCustom = (aiConfig.customProviders || []).find((c) => c.id === aiConfig.provider);
             if (!activeCustom) return null;
             return (
-              <div
-                style={{
-                  marginTop: "0.75rem",
-                  padding: "0.65rem 0.85rem",
-                  borderRadius: "var(--radius-btn, 6px)",
-                  backgroundColor: "var(--bg-surface)",
-                  border: "1px solid var(--border-subtle)",
-                  display: "flex",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  gap: "0.65rem",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
-                  <span style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>名称:</span>
+              <div className="mt-3 flex flex-wrap items-center gap-[0.65rem] rounded-[var(--radius-btn,6px)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.85rem] py-[0.65rem]">
+                <div className="flex items-center gap-[0.35rem]">
+                  <span className="text-[0.74rem] text-muted-foreground">名称:</span>
                   <DebouncedInput
                     type="text"
                     aria-label="自定义供应商名称"
                     value={activeCustom.name}
                     onCommit={(value) => updateCustomProvider(activeCustom.id, { name: value })}
-                    style={{
-                      padding: "0.25rem 0.5rem",
-                      borderRadius: "4px",
-                      backgroundColor: "var(--bg-subtle)",
-                      border: "1px solid var(--border-subtle)",
-                      color: "var(--text-main)",
-                      fontSize: "0.78rem",
-                      width: "140px",
-                      outline: "none",
-                    }}
+                    className="w-[140px] rounded-[4px] border border-[var(--border-subtle)] bg-muted px-2 py-1 text-[0.78rem] text-foreground outline-none"
                   />
                 </div>
 
-                <div style={{ display: "flex", alignItems: "center", gap: "0.3rem" }}>
-                  <span style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>协议:</span>
+                <div className="flex items-center gap-[0.3rem]">
+                  <span className="text-[0.74rem] text-muted-foreground">协议:</span>
                   {(["openai", "anthropic", "gemini"] as AIProtocolType[]).map((proto) => (
                     <Button
                       key={proto}
@@ -1950,7 +1711,7 @@ export function SettingsPage() {
                       size="xs"
                       pill
                       onClick={() => updateCustomProvider(activeCustom.id, { type: proto })}
-                      style={{ fontSize: "0.7rem", padding: "0.15rem 0.55rem" }}
+                      className="px-[0.55rem] py-[0.15rem] text-[0.7rem]"
                     >
                       {proto === "openai" ? "OpenAI" : proto === "anthropic" ? "Anthropic" : "Gemini"}
                     </Button>
@@ -1964,23 +1725,15 @@ export function SettingsPage() {
         {/* Form Inputs (hidden when no provider exists) */}
         {(aiConfig.customProviders || []).length > 0 && (
         <>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))", gap: "1rem" }}>
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))] gap-4">
           <div>
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                marginBottom: "0.35rem",
-                minHeight: "28px",
-              }}
-            >
-              <label htmlFor="settings-api-base-url" style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+            <div className="mb-[0.35rem] flex min-h-7 items-center justify-between">
+              <label htmlFor="settings-api-base-url" className="text-[0.8rem] text-muted-foreground">
                 API Base URL
               </label>
 
               {aiConfig.provider === "custom" && (
-                <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+                <div className="flex items-center gap-[0.35rem]">
                   <Button
                     type="button"
                     variant={aiConfig.type === "anthropic" ? "outline" : "solid"}
@@ -2018,7 +1771,7 @@ export function SettingsPage() {
                       });
                     }}
                     title="切换为 OpenAI Compatible 协议 (/chat/completions)"
-                    style={{ fontSize: "0.72rem", padding: "0.15rem 0.55rem" }}
+                    className="px-[0.55rem] py-[0.15rem] text-[0.72rem]"
                   >
                     OpenAI
                   </Button>
@@ -2059,7 +1812,7 @@ export function SettingsPage() {
                       });
                     }}
                     title="切换为 Anthropic 协议 (/messages)"
-                    style={{ fontSize: "0.72rem", padding: "0.15rem 0.55rem" }}
+                    className="px-[0.55rem] py-[0.15rem] text-[0.72rem]"
                   >
                     Anthropic
                   </Button>
@@ -2092,31 +1845,18 @@ export function SettingsPage() {
           </div>
 
           <div>
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                flexWrap: "wrap",
-                gap: "0.4rem",
-                marginBottom: "0.35rem",
-                minHeight: "28px",
-              }}
-            >
-              <label htmlFor="settings-model-name" style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+            <div className="mb-[0.35rem] flex min-h-7 flex-wrap items-center justify-between gap-[0.4rem]">
+              <label htmlFor="settings-model-name" className="text-[0.8rem] text-muted-foreground">
                 模型名称
               </label>
 
-              <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.45rem" }}>
+              <div className="flex flex-wrap items-center gap-[0.45rem]">
                 {fetchModelsStatus && (
                   <span
-                    style={{
-                      fontSize: "0.72rem",
-                      color: fetchModelsStatus.success ? "var(--success)" : "var(--danger)",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "0.2rem",
-                    }}
+                    className={cn(
+                      "flex items-center gap-[0.2rem] text-[0.72rem]",
+                      fetchModelsStatus.success ? "text-[var(--success)]" : "text-[var(--danger)]"
+                    )}
                   >
                     {fetchModelsStatus.success ? <Check size={12} /> : <AlertCircle size={12} />}
                     {fetchModelsStatus.message}
@@ -2130,7 +1870,7 @@ export function SettingsPage() {
                   onClick={handleFetchModelsList}
                   disabled={isFetchingModels}
                   title="向当前配置的 API 端点拉取可用模型列表"
-                  style={{ fontSize: "0.72rem", padding: "0.15rem 0.5rem" }}
+                  className="px-2 py-[0.15rem] text-[0.72rem]"
                 >
                   {isFetchingModels ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
                   <span>获取模型列表</span>
@@ -2139,7 +1879,7 @@ export function SettingsPage() {
             </div>
 
             <div
-              style={{ position: "relative" }}
+              className="relative"
               ref={modelDropdownRef}
               onBlur={(e) => {
                 if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
@@ -2181,16 +1921,7 @@ export function SettingsPage() {
                   setIsSearchingModels(true);
                   setModelDropdownOpen(true);
                 }}
-                style={{
-                  width: "100%",
-                  padding: "0.5rem 2.2rem 0.5rem 0.75rem",
-                  borderRadius: "var(--radius-btn, 6px)",
-                  backgroundColor: "var(--bg-subtle)",
-                  border: "1px solid var(--border-subtle)",
-                  color: "var(--text-main)",
-                  fontSize: "0.85rem",
-                  outline: "none",
-                }}
+                className="w-full rounded-[var(--radius-btn,6px)] border border-[var(--border-subtle)] bg-muted py-2 pl-3 pr-[2.2rem] text-[0.85rem] text-foreground outline-none"
               />
 
               {/* Embedded dropdown button on the right inside the input */}
@@ -2206,37 +1937,18 @@ export function SettingsPage() {
                   setModelDropdownOpen((prev) => !prev);
                 }}
                 title={orderedProviderModels.length > 0 ? "展开模型列表下拉菜单" : "暂无获取到的模型，可点击右上角「获取模型列表」"}
-                style={{
-                  position: "absolute",
-                  right: "6px",
-                  top: "50%",
-                  transform: "translateY(-50%)",
-                  width: "24px",
-                  height: "24px",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: "transparent",
-                  border: "none",
-                  borderRadius: "4px",
-                  cursor: "pointer",
-                  color: modelDropdownOpen ? "var(--accent)" : "var(--text-muted)",
-                  transition: "all 0.15s ease",
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = "var(--bg-card)";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = "transparent";
-                }}
+                className={cn(
+                  "absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[4px] border-none bg-transparent transition-all duration-150 hover:bg-card",
+                  modelDropdownOpen ? "text-[var(--accent)]" : "text-muted-foreground"
+                )}
               >
                 <ChevronDown
                   size={15}
                   aria-hidden="true"
-                  style={{
-                    transform: modelDropdownOpen ? "rotate(180deg)" : "rotate(0deg)",
-                    transition: "transform 0.15s ease",
-                  }}
+                  className={cn(
+                    "transition-transform duration-150",
+                    modelDropdownOpen ? "rotate-180" : "rotate-0"
+                  )}
                 />
               </button>
 
@@ -2246,33 +1958,12 @@ export function SettingsPage() {
                   id="settings-model-listbox"
                   role="listbox"
                   aria-label="可用模型"
-                  style={{
-                    position: "absolute",
-                    top: "calc(100% + 4px)",
-                    left: 0,
-                    right: 0,
-                    maxHeight: "220px",
-                    overflowY: "auto",
-                    backgroundColor: "var(--bg-surface)",
-                    border: "1px solid var(--border-subtle)",
-                    borderRadius: "var(--radius-btn, 6px)",
-                    padding: "0.35rem",
-                    boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.4)",
-                    zIndex: 60,
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.15rem",
-                  }}
+                  className="absolute left-0 right-0 top-[calc(100%+4px)] z-[60] flex max-h-[220px] flex-col gap-[0.15rem] overflow-y-auto rounded-[var(--radius-btn,6px)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-[0.35rem] shadow-[0_10px_25px_-5px_rgba(0,0,0,0.4)]"
                 >
                   {orderedProviderModels.length === 0 ? (
                     <div
                       role="presentation"
-                      style={{
-                        padding: "0.6rem 0.75rem",
-                        fontSize: "0.78rem",
-                        color: "var(--text-muted)",
-                        textAlign: "center",
-                      }}
+                      className="px-3 py-[0.6rem] text-center text-[0.78rem] text-muted-foreground"
                     >
                       暂无已获取的模型，请点击右上角「获取模型列表」
                     </div>
@@ -2280,16 +1971,7 @@ export function SettingsPage() {
                     <>
                       <div
                         role="presentation"
-                        style={{
-                          fontSize: "0.68rem",
-                          fontWeight: 600,
-                          color: "var(--text-muted)",
-                          padding: "0.2rem 0.45rem",
-                          borderBottom: "1px solid var(--border-subtle)",
-                          marginBottom: "0.15rem",
-                          display: "flex",
-                          justifyContent: "space-between",
-                        }}
+                        className="mb-[0.15rem] flex justify-between border-b border-[var(--border-subtle)] px-[0.45rem] py-[0.2rem] text-[0.68rem] font-semibold text-muted-foreground"
                       >
                         <span>
                           {modelQuery
@@ -2301,12 +1983,7 @@ export function SettingsPage() {
                       {filteredSettingsModels.length === 0 ? (
                         <div
                           role="presentation"
-                          style={{
-                            padding: "0.55rem 0.65rem",
-                            fontSize: "0.76rem",
-                            color: "var(--text-muted)",
-                            textAlign: "center",
-                          }}
+                          className="px-[0.65rem] py-[0.55rem] text-center text-[0.76rem] text-muted-foreground"
                         >
                           无匹配项，当前输入将作为自定义模型使用
                         </div>
@@ -2325,31 +2002,18 @@ export function SettingsPage() {
                               onMouseDown={(e) => e.preventDefault()}
                               onMouseEnter={() => setModelActiveIndex(index)}
                               onClick={() => selectSettingsModel(m)}
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "space-between",
-                                padding: "0.35rem 0.55rem",
-                                borderRadius: "var(--radius-btn, 4px)",
-                                border: "1px solid",
-                                borderColor: isSelected || isHighlighted ? "var(--accent-border)" : "transparent",
-                                backgroundColor: isSelected || isHighlighted ? "var(--accent-subtle)" : "transparent",
-                                color: isSelected || isHighlighted ? "var(--accent-text)" : "var(--text-main)",
-                                cursor: "pointer",
-                                outline: "none",
-                                transition: "all 0.15s ease",
-                                textAlign: "left",
-                                fontSize: "0.78rem",
-                                fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-                              }}
+                              className={cn(
+                                "flex cursor-pointer items-center justify-between rounded-[var(--radius-btn,4px)] border px-[0.55rem] py-[0.35rem] text-left font-mono text-[0.78rem] outline-none transition-all duration-150",
+                                isSelected || isHighlighted
+                                  ? "border-[var(--accent-border)] bg-accent text-accent-foreground"
+                                  : "border-transparent bg-transparent text-foreground"
+                              )}
                             >
-                              <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", minWidth: 0 }}>
-                                {isPinned && <Pin size={11} aria-hidden="true" style={{ color: "var(--accent)", flexShrink: 0 }} />}
-                                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                  {m}
-                                </span>
+                              <div className="flex min-w-0 items-center gap-[0.35rem]">
+                                {isPinned && <Pin size={11} aria-hidden="true" className="shrink-0 text-[var(--accent)]" />}
+                                <span className="truncate">{m}</span>
                               </div>
-                              <div style={{ display: "flex", alignItems: "center", gap: "0.25rem", flexShrink: 0 }}>
+                              <div className="flex shrink-0 items-center gap-1">
                                 <button
                                   type="button"
                                   tabIndex={-1}
@@ -2359,19 +2023,14 @@ export function SettingsPage() {
                                   }}
                                   title={isPinned ? "取消置顶" : "置顶模型"}
                                   aria-label={isPinned ? `取消置顶模型 ${m}` : `置顶模型 ${m}`}
-                                  style={{
-                                    background: "transparent",
-                                    border: "none",
-                                    color: isPinned ? "var(--accent)" : "var(--text-muted)",
-                                    cursor: "pointer",
-                                    padding: "2px",
-                                    display: "flex",
-                                    alignItems: "center",
-                                  }}
+                                  className={cn(
+                                    "flex cursor-pointer items-center border-none bg-transparent p-0.5",
+                                    isPinned ? "text-[var(--accent)]" : "text-muted-foreground"
+                                  )}
                                 >
                                   <Pin size={12} aria-hidden="true" />
                                 </button>
-                                {isSelected && <Check size={13} aria-hidden="true" style={{ color: "var(--accent)", flexShrink: 0 }} />}
+                                {isSelected && <Check size={13} aria-hidden="true" className="shrink-0 text-[var(--accent)]" />}
                               </div>
                             </div>
                           );
@@ -2391,8 +2050,8 @@ export function SettingsPage() {
               const canPinCurrent = Boolean(curModel && !pinnedList.includes(curModel));
               if (pinnedList.length === 0 && !canPinCurrent) return null;
               return (
-                <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.35rem", marginTop: "0.45rem" }}>
-                  <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", display: "inline-flex", alignItems: "center", gap: "0.2rem" }}>
+                <div className="mt-[0.45rem] flex flex-wrap items-center gap-[0.35rem]">
+                  <span className="inline-flex items-center gap-[0.2rem] text-[0.7rem] text-muted-foreground">
                     <Pin size={10} />
                     置顶模型:
                   </span>
@@ -2403,27 +2062,20 @@ export function SettingsPage() {
                         key={pm}
                         variant={isActive ? "subtle" : "outline"}
                         size="sm"
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "0.25rem",
-                          padding: "1px 7px",
-                          fontSize: "0.7rem",
-                          ...(isActive
-                            ? {}
-                            : { backgroundColor: "var(--bg-subtle)", color: "var(--text-main)" }),
-                          fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-                        }}
+                        className={cn(
+                          "inline-flex items-center gap-1 px-[7px] py-px font-mono text-[0.7rem]",
+                          !isActive && "bg-muted text-foreground"
+                        )}
                       >
                         {isActive && (
-                          <Check size={10} style={{ color: "var(--accent)", flexShrink: 0 }} />
+                          <Check size={10} className="shrink-0 text-[var(--accent)]" />
                         )}
                         <Button
                           variant="ghost"
                           size="xs"
                           onClick={() => selectAIModel(pm)}
                           aria-label={`切换到模型 ${pm}`}
-                          style={{ padding: 0, minHeight: "auto", color: "inherit", fontSize: "inherit", fontFamily: "inherit" }}
+                          className="min-h-0 p-0 font-mono text-[inherit] text-inherit"
                         >
                           {pm}
                         </Button>
@@ -2433,7 +2085,7 @@ export function SettingsPage() {
                           onClick={() => togglePinnedModel(slot, pm)}
                           title="取消置顶"
                           aria-label={`取消置顶模型 ${pm}`}
-                          style={{ padding: 0, minHeight: "auto", color: "var(--text-muted)", fontSize: "0.75rem", lineHeight: 1 }}
+                          className="min-h-0 p-0 text-[0.75rem] leading-none text-muted-foreground"
                         >
                           ×
                         </Button>
@@ -2446,16 +2098,7 @@ export function SettingsPage() {
                       size="xs"
                       pill
                       onClick={() => togglePinnedModel(slot, curModel)}
-                      style={{
-                        gap: "0.2rem",
-                        padding: "1px 7px",
-                        fontSize: "0.68rem",
-                        minHeight: "auto",
-                        borderStyle: "dashed",
-                        borderColor: "var(--border-card)",
-                        backgroundColor: "transparent",
-                        color: "var(--text-muted)",
-                      }}
+                      className="min-h-0 gap-[0.2rem] border-dashed border-border bg-transparent px-[7px] py-px text-[0.68rem] text-muted-foreground"
                     >
                       <Pin size={10} />
                       <span>置顶当前</span>
@@ -2466,8 +2109,8 @@ export function SettingsPage() {
             })()}
           </div>
 
-          <div style={{ gridColumn: "span 2" }}>
-            <label htmlFor="settings-api-key" style={{ display: "block", fontSize: "0.8rem", color: "var(--text-muted)", marginBottom: "0.35rem" }}>
+          <div className="col-span-2">
+            <label htmlFor="settings-api-key" className="mb-[0.35rem] block text-[0.8rem] text-muted-foreground">
               API Key {aiConfig.provider === "custom" ? "(根据自定义服务选填)" : ""}
             </label>
             <DebouncedInput
@@ -2495,17 +2138,8 @@ export function SettingsPage() {
         </div>
 
         {/* Actions: Save, Test Connection & Delete Custom Provider */}
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "0.75rem",
-            marginTop: "1.25rem",
-            flexWrap: "wrap",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Button
               type="button"
               onClick={handleSaveAIConfig}
@@ -2530,15 +2164,7 @@ export function SettingsPage() {
             </Button>
 
             {saveSuccess && (
-              <span
-                style={{
-                  fontSize: "0.8rem",
-                  color: "#34d399",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "0.3rem",
-                }}
-              >
+              <span className="flex items-center gap-[0.3rem] text-[0.8rem] text-[var(--success)]">
                 <Check size={14} />
                 已保存
               </span>
@@ -2546,13 +2172,10 @@ export function SettingsPage() {
 
             {testResult && (
               <span
-                style={{
-                  fontSize: "0.8rem",
-                  color: testResult.success ? "var(--success)" : "var(--danger)",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "0.3rem",
-                }}
+                className={cn(
+                  "flex items-center gap-[0.3rem] text-[0.8rem]",
+                  testResult.success ? "text-[var(--success)]" : "text-[var(--danger)]"
+                )}
               >
                 {testResult.success ? <Check size={14} /> : <AlertCircle size={14} />}
                 {testResult.message}
@@ -2582,10 +2205,7 @@ export function SettingsPage() {
                   }
                 }}
                 title="删除此自定义供应商"
-                style={{
-                  color: "var(--danger)",
-                  borderColor: "color-mix(in srgb, var(--danger) 40%, transparent)",
-                }}
+                className="border-[color-mix(in_srgb,var(--danger)_40%,transparent)] text-[var(--danger)]"
               >
                 <Trash2 size={13} />
                 <span>删除供应商</span>
@@ -2601,23 +2221,17 @@ export function SettingsPage() {
       <CollapsibleSection
         open={isPromptsExpanded}
         onOpenChange={setIsPromptsExpanded}
-        style={{
-          padding: "1.15rem 1.25rem",
-          borderRadius: "var(--radius-btn, 8px)",
-          backgroundColor: "var(--bg-card)",
-          border: "1px solid var(--border-card)",
-          marginBottom: "1.25rem",
-        }}
+        className="mb-5 rounded-[var(--radius-btn,8px)] border border-border bg-card px-5 py-[1.15rem]"
         headerStyle={{
           flexWrap: "wrap",
           marginBottom: isPromptsExpanded ? "0.9rem" : 0,
         }}
         trigger={
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-            <MessageSquareCode size={18} style={{ color: "var(--accent)" }} />
-            <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>AI 提示词模板</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <MessageSquareCode size={18} className="text-[var(--accent)]" />
+            <h2 className="text-[0.95rem] font-semibold">AI 提示词模板</h2>
             {!isPromptsExpanded && (
-              <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+              <span className="text-[0.75rem] text-muted-foreground">
                 · {modifiedPromptCount > 0 ? `已自定义 ${modifiedPromptCount} / ${PROMPT_TEMPLATE_ITEMS.length} 项` : "全部默认"}
                 {activeSavedProfile
                   ? ` · 配置：${activeSavedProfile.name}`
@@ -2629,24 +2243,14 @@ export function SettingsPage() {
           </div>
         }
       >
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+        <div className="flex flex-col gap-[0.85rem]">
           {/* Prompt Profile Switcher Bar */}
-          <div
-            className="sr-inset"
-            style={{
-              padding: "0.65rem 0.85rem",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "0.6rem",
-              flexWrap: "wrap",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", minWidth: 0 }}>
-              <span style={{ fontSize: "0.75rem", fontWeight: 600, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+          <div className="sr-inset flex flex-wrap items-center justify-between gap-[0.6rem] px-[0.85rem] py-[0.65rem]">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="whitespace-nowrap text-[0.75rem] font-semibold text-muted-foreground">
                 提示词配置
               </span>
-              <div style={{ minWidth: "180px" }} title={activeBuiltinPreset?.description}>
+              <div className="min-w-[180px]" title={activeBuiltinPreset?.description}>
                 <UnifiedSelect
                   ariaLabel="选择提示词配置"
                   value={activeProfileId}
@@ -2670,7 +2274,7 @@ export function SettingsPage() {
                     pill
                     onClick={handleDeleteActiveProfile}
                     title="删除当前配置"
-                    style={{ color: "var(--danger)" }}
+                    className="text-[var(--danger)]"
                   >
                     <Trash2 size={12} />
                     <span>删除</span>
@@ -2679,7 +2283,7 @@ export function SettingsPage() {
               )}
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+            <div className="flex flex-wrap items-center gap-[0.4rem]">
               {isSavingProfile ? (
                 <>
                   <Input
@@ -2697,7 +2301,7 @@ export function SettingsPage() {
                     }}
                     placeholder="配置名称…"
                     aria-label="新配置名称"
-                    style={{ width: "140px", height: "28px", fontSize: "0.76rem" }}
+                    className="h-7 w-[140px] text-[0.76rem]"
                   />
                   <Button size="xs" variant="solid" pill onClick={handleSavePromptProfile}>
                     保存
@@ -2748,7 +2352,7 @@ export function SettingsPage() {
           </div>
 
           {/* Compact 4-Template Tab Switcher */}
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }} role="tablist" aria-label="选择要编辑的提示词模板">
+          <div className="flex flex-wrap gap-[0.4rem]" role="tablist" aria-label="选择要编辑的提示词模板">
             {PROMPT_TEMPLATE_ITEMS.map((item) => {
               const isSelected = item.key === activePromptItem.key;
               const isMod = modifiedPromptKeys.has(item.key);
@@ -2762,19 +2366,16 @@ export function SettingsPage() {
                   pill
                   variant={isSelected ? "solid" : "outline"}
                   onClick={() => setActivePromptTab(item.key)}
-                  style={{ gap: "0.35rem" }}
+                  className="gap-[0.35rem]"
                 >
                   <span>{item.shortLabel}</span>
                   {isMod && (
                     <span
                       title="已自定义"
-                      style={{
-                        width: 6,
-                        height: 6,
-                        borderRadius: "999px",
-                        backgroundColor: isSelected ? "currentColor" : "var(--accent)",
-                        opacity: isSelected ? 0.9 : 1,
-                      }}
+                      className={cn(
+                        "h-1.5 w-1.5 rounded-full",
+                        isSelected ? "bg-current opacity-90" : "bg-[var(--accent)] opacity-100"
+                      )}
                     />
                   )}
                 </Button>
@@ -2783,34 +2384,26 @@ export function SettingsPage() {
           </div>
 
           {/* Focused Single-Template Editor */}
-          <div
-            className="sr-inset"
-            style={{
-              padding: "0.85rem 1rem",
-              display: "flex",
-              flexDirection: "column",
-              gap: "0.6rem",
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.75rem", flexWrap: "wrap" }}>
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
-                  <span style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--text-main)" }}>
+          <div className="sr-inset flex flex-col gap-[0.6rem] px-4 py-[0.85rem]">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-[0.45rem]">
+                  <span className="text-[0.85rem] font-semibold text-foreground">
                     {activePromptItem.title}
                   </span>
-                  <Badge variant={activePromptModified ? "subtle" : "outline"} size="sm" style={{ fontSize: "0.68rem" }}>
+                  <Badge variant={activePromptModified ? "subtle" : "outline"} size="sm" className="text-[0.68rem]">
                     {activePromptModified ? "已自定义" : "默认"}
                   </Badge>
-                  <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", fontVariantNumeric: "tabular-nums" }}>
+                  <span className="text-[0.7rem] text-muted-foreground tabular-nums">
                     {activePromptText.length} 字 · ~{estimateRoughTokens(activePromptText)} tok
                   </span>
                 </div>
-                <div style={{ fontSize: "0.73rem", color: "var(--text-muted)", marginTop: "0.2rem" }}>
+                <div className="mt-[0.2rem] text-[0.73rem] text-muted-foreground">
                   {activePromptItem.usage}
                 </div>
               </div>
 
-              <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexShrink: 0 }}>
+              <div className="flex shrink-0 items-center gap-[0.4rem]">
                 <Button
                   type="button"
                   variant="outline"
@@ -2854,15 +2447,7 @@ export function SettingsPage() {
               value={activePromptText}
               onCommit={(value) => setAIPrompt(activePromptItem.key, value)}
               placeholder={activePromptItem.placeholder}
-              style={{
-                display: "block",
-                padding: "0.65rem 0.8rem",
-                backgroundColor: "var(--bg-card)",
-                fontSize: "0.78rem",
-                lineHeight: 1.55,
-                fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-                resize: "vertical",
-              }}
+              className="block resize-y bg-card px-[0.8rem] py-[0.65rem] font-mono text-[0.78rem] leading-[1.55]"
             />
           </div>
         </div>
@@ -2872,21 +2457,15 @@ export function SettingsPage() {
       <CollapsibleSection
         open={isCallLimitsExpanded}
         onOpenChange={setIsCallLimitsExpanded}
-        style={{
-          padding: "1.15rem 1.25rem",
-          borderRadius: "var(--radius-btn, 8px)",
-          backgroundColor: "var(--bg-card)",
-          border: "1px solid var(--border-card)",
-          marginBottom: "1.25rem",
-        }}
+        className="mb-5 rounded-[var(--radius-btn,8px)] border border-border bg-card px-5 py-[1.15rem]"
         headerStyle={{
           flexWrap: "wrap",
           marginBottom: isCallLimitsExpanded ? "1rem" : 0,
         }}
         trigger={
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-            <SlidersHorizontal size={18} style={{ color: "var(--accent)" }} />
-            <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>调用参数与安全限流</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <SlidersHorizontal size={18} className="text-[var(--accent)]" />
+            <h2 className="text-[0.95rem] font-semibold">调用参数与安全限流</h2>
             {!isCallLimitsExpanded && (() => {
               const callCfg = aiCallSettings || DEFAULT_AI_CALL_SETTINGS;
               const usage = getTodayAIUsage(aiUsageStats);
@@ -2900,7 +2479,7 @@ export function SettingsPage() {
                       ? "自定义"
                       : "均衡默认";
               return (
-                <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                <span className="text-[0.75rem] text-muted-foreground">
                   · {presetLabel} · 今日 {usage.callsToday} 次 · {Math.round(tokensToday / 1000).toLocaleString()}K Tokens
                 </span>
               );
@@ -2912,21 +2491,12 @@ export function SettingsPage() {
       </CollapsibleSection>
 
       {/* Section 2.5: AI Batch Tab Tagging (Option A) */}
-      <Card.Root style={{ marginBottom: "1.25rem" }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "0.75rem",
-            marginBottom: "0.85rem",
-            flexWrap: "wrap",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-            <Tag size={18} style={{ color: "var(--accent)" }} />
-            <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>AI 标签页打标</h2>
-            <Badge variant="outline" size="sm" style={{ fontSize: "0.68rem" }}>
+      <Card.Root className="mb-5">
+        <div className="mb-[0.85rem] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Tag size={18} className="text-[var(--accent)]" />
+            <h2 className="text-[0.95rem] font-semibold">AI 标签页打标</h2>
+            <Badge variant="outline" size="sm" className="text-[0.68rem]">
               逐页分批 · 词表约束
             </Badge>
           </div>
@@ -2940,25 +2510,14 @@ export function SettingsPage() {
           />
         </div>
 
-        <p style={{ fontSize: "0.76rem", color: "var(--text-muted)", marginBottom: "0.75rem", lineHeight: 1.5 }}>
+        <p className="mb-3 text-[0.76rem] leading-[1.5] text-muted-foreground">
           开启后，可在工作台、处理中心与设置页按批次让 AI 为每个标签页打上多维标签，并在工作台按标签筛选或按主标签一键建组。
         </p>
 
         {/* Quick-Start Tagging Bar */}
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: "0.55rem",
-            padding: "0.7rem 0.85rem",
-            borderRadius: "0.65rem",
-            backgroundColor: "var(--bg-surface)",
-            border: "1px solid var(--border-subtle)",
-            marginBottom: "0.9rem",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
+        <div className="mb-[0.9rem] flex flex-col gap-[0.55rem] rounded-[0.65rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.85rem] py-[0.7rem]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-[0.45rem]">
               <Button
                 type="button"
                 size="xs"
@@ -3007,7 +2566,7 @@ export function SettingsPage() {
                   variant="ghost"
                   disabled={settingsIsTagging}
                   onClick={handleClearSettingsAiTabTags}
-                  style={{ color: "var(--text-muted)" }}
+                  className="text-muted-foreground"
                 >
                   <Trash2 size={12} />
                   <span>清空打标</span>
@@ -3015,7 +2574,7 @@ export function SettingsPage() {
               )}
             </div>
 
-            <span style={{ fontSize: "0.74rem", color: "var(--text-muted)", fontVariantNumeric: "tabular-nums" }}>
+            <span className="text-[0.74rem] text-muted-foreground tabular-nums">
               {!taggingSnapshot
                 ? "当前未加载快照"
                 : settingsTaggedCount > 0
@@ -3039,13 +2598,10 @@ export function SettingsPage() {
         </div>
 
         <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: "0.85rem",
-            opacity: taggingConfig.enabled ? 1 : 0.65,
-            transition: "opacity 0.15s ease",
-          }}
+          className={cn(
+            "flex flex-col gap-[0.85rem] transition-opacity duration-150",
+            taggingConfig.enabled ? "opacity-100" : "opacity-[0.65]"
+          )}
         >
           {/* Parameter Selects */}
           <div className="sr-cq">
@@ -3120,20 +2676,12 @@ export function SettingsPage() {
           </div>
 
           {/* Fixed Tag Vocabulary Editor */}
-          <div
-            className="sr-inset"
-            style={{
-              padding: "0.75rem 0.85rem",
-              display: "flex",
-              flexDirection: "column",
-              gap: "0.6rem",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
-              <span style={{ fontSize: "0.78rem", fontWeight: 600, color: "var(--text-main)" }}>
+          <div className="sr-inset flex flex-col gap-[0.6rem] px-[0.85rem] py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[0.78rem] font-semibold text-foreground">
                 固定标签词表 ({taggingConfig.vocabulary.length})
               </span>
-              <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
+              <div className="flex flex-wrap items-center gap-[0.35rem]">
                 <Button
                   type="button"
                   variant="subtle"
@@ -3142,7 +2690,7 @@ export function SettingsPage() {
                   disabled={isGeneratingVocab || !taggingSnapshot}
                   onClick={() => handleGenerateVocab()}
                   title={!taggingSnapshot ? "请先在工作台加载快照" : "基于当前快照微簇摘要用 AI 提炼 10~15 个主题标签"}
-                  style={{ fontSize: "0.72rem" }}
+                  className="text-[0.72rem]"
                 >
                   {isGeneratingVocab ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />}
                   <span>{isGeneratingVocab ? "生成中..." : "AI 生成词表"}</span>
@@ -3159,7 +2707,7 @@ export function SettingsPage() {
                     setSelectedSuggestedVocab([]);
                     toast.info("已恢复默认打标参数与词表");
                   }}
-                  style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}
+                  className="text-[0.72rem] text-muted-foreground"
                 >
                   <RotateCcw size={11} />
                   <span>恢复默认</span>
@@ -3173,38 +2721,28 @@ export function SettingsPage() {
               const selectedSet = new Set(selectedSuggestedVocab);
               const selectedCount = selectedSuggestedVocab.length;
               return (
-                <div
-                  style={{
-                    borderRadius: "var(--radius-md)",
-                    border: "1px solid var(--border-card)",
-                    backgroundColor: "var(--bg-card)",
-                    padding: "0.65rem 0.75rem",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.5rem",
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
-                      <span style={{ fontSize: "0.73rem", fontWeight: 600, color: "var(--accent-text)" }}>
+                <div className="flex flex-col gap-2 rounded-md border border-border bg-card px-3 py-[0.65rem]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-[0.45rem]">
+                      <span className="text-[0.73rem] font-semibold text-accent-foreground">
                         AI 建议词表（已选 {selectedCount}/{suggestedVocab.length}）
                       </span>
                       <button
                         type="button"
                         onClick={() => setSelectedSuggestedVocab(newTags)}
-                        style={{ border: "none", background: "transparent", padding: 0, fontSize: "0.69rem", color: "var(--text-muted)", cursor: "pointer" }}
+                        className="cursor-pointer border-none bg-transparent p-0 text-[0.69rem] text-muted-foreground"
                       >
                         全选新词
                       </button>
                       <button
                         type="button"
                         onClick={() => setSelectedSuggestedVocab([])}
-                        style={{ border: "none", background: "transparent", padding: 0, fontSize: "0.69rem", color: "var(--text-muted)", cursor: "pointer" }}
+                        className="cursor-pointer border-none bg-transparent p-0 text-[0.69rem] text-muted-foreground"
                       >
                         清空
                       </button>
                     </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
+                    <div className="flex flex-wrap items-center gap-[0.35rem]">
                       <Button
                         type="button"
                         variant="ghost"
@@ -3214,7 +2752,7 @@ export function SettingsPage() {
                         onClick={() =>
                           handleGenerateVocab([...taggingConfig.vocabulary, ...suggestedVocab])
                         }
-                        style={{ fontSize: "0.7rem", minHeight: "auto", padding: "0.16rem 0.45rem", color: "var(--text-muted)" }}
+                        className="min-h-0 px-[0.45rem] py-[0.16rem] text-[0.7rem] text-muted-foreground"
                       >
                         换一批
                       </Button>
@@ -3231,7 +2769,7 @@ export function SettingsPage() {
                           setSelectedSuggestedVocab([]);
                           toast.success(`已添加 ${selectedCount} 个标签，当前词表共 ${merged.length} 项`);
                         }}
-                        style={{ fontSize: "0.7rem", minHeight: "auto", padding: "0.16rem 0.55rem" }}
+                        className="min-h-0 px-[0.55rem] py-[0.16rem] text-[0.7rem]"
                       >
                         添加所选 ({selectedCount})
                       </Button>
@@ -3248,7 +2786,7 @@ export function SettingsPage() {
                           setSelectedSuggestedVocab([]);
                           toast.success(`已替换为所选的 ${next.length} 个标签`);
                         }}
-                        style={{ fontSize: "0.7rem", minHeight: "auto", padding: "0.16rem 0.55rem" }}
+                        className="min-h-0 px-[0.55rem] py-[0.16rem] text-[0.7rem]"
                       >
                         替换为所选 ({selectedCount})
                       </Button>
@@ -3261,13 +2799,13 @@ export function SettingsPage() {
                           setSuggestedVocab(null);
                           setSelectedSuggestedVocab([]);
                         }}
-                        style={{ fontSize: "0.7rem", minHeight: "auto", padding: "0.16rem 0.45rem", color: "var(--text-muted)" }}
+                        className="min-h-0 px-[0.45rem] py-[0.16rem] text-[0.7rem] text-muted-foreground"
                       >
                         取消
                       </Button>
                     </div>
                   </div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                  <div className="flex flex-wrap gap-[0.35rem]">
                     {suggestedVocab.map((tag) => {
                       const alreadyExists = existingSet.has(tag);
                       const isSelected = selectedSet.has(tag);
@@ -3281,24 +2819,17 @@ export function SettingsPage() {
                               prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
                             )
                           }
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "0.28rem",
-                            padding: "0.2rem 0.55rem",
-                            borderRadius: "9999px",
-                            fontSize: "0.72rem",
-                            cursor: "pointer",
-                            border: isSelected ? "1px solid var(--accent)" : "1px solid var(--border-subtle)",
-                            backgroundColor: isSelected ? "var(--accent-subtle)" : "var(--bg-subtle)",
-                            color: isSelected ? "var(--accent-text)" : "var(--text-muted)",
-                            fontWeight: isSelected ? 600 : 400,
-                            opacity: alreadyExists && !isSelected ? 0.65 : 1,
-                          }}
+                          className={cn(
+                            "inline-flex cursor-pointer items-center gap-[0.28rem] rounded-full border px-[0.55rem] py-[0.2rem] text-[0.72rem]",
+                            isSelected
+                              ? "border-[var(--accent)] bg-accent font-semibold text-accent-foreground"
+                              : "border-[var(--border-subtle)] bg-muted font-normal text-muted-foreground",
+                            alreadyExists && !isSelected && "opacity-[0.65]"
+                          )}
                         >
                           <span>{isSelected ? "✓" : "+"} #{tag}</span>
                           {alreadyExists && (
-                            <span style={{ fontSize: "0.62rem", opacity: 0.8 }}>已有</span>
+                            <span className="text-[0.62rem] opacity-80">已有</span>
                           )}
                         </button>
                       );
@@ -3308,7 +2839,7 @@ export function SettingsPage() {
               );
             })()}
 
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+            <div className="flex flex-wrap gap-[0.35rem]">
               {taggingConfig.vocabulary.map((tag) => {
                 const isStatus = statusTagSet.has(tag);
                 return (
@@ -3316,19 +2847,11 @@ export function SettingsPage() {
                     key={tag}
                     variant="outline"
                     size="sm"
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "0.3rem",
-                      padding: "0.2rem 0.55rem",
-                      backgroundColor: "var(--bg-card)",
-                      fontSize: "0.74rem",
-                      color: "var(--text-main)",
-                    }}
+                    className="inline-flex items-center gap-[0.3rem] bg-card px-[0.55rem] py-[0.2rem] text-[0.74rem] text-foreground"
                   >
                     <span>#{tag}</span>
                     {isStatus && (
-                      <span style={{ fontSize: "0.64rem", color: "var(--text-muted)" }}>
+                      <span className="text-[0.64rem] text-muted-foreground">
                         状态
                       </span>
                     )}
@@ -3341,7 +2864,7 @@ export function SettingsPage() {
                           vocabulary: taggingConfig.vocabulary.filter((t) => t !== tag),
                         })
                       }
-                      style={{ padding: 0, minHeight: "auto", color: "var(--text-muted)" }}
+                      className="min-h-0 p-0 text-muted-foreground"
                     >
                       <X size={11} aria-hidden="true" />
                     </Button>
@@ -3350,7 +2873,7 @@ export function SettingsPage() {
               })}
             </div>
 
-            <div style={{ display: "flex", gap: "0.45rem" }}>
+            <div className="flex gap-[0.45rem]">
               <Input
                 type="text"
                 size="sm"
@@ -3366,11 +2889,7 @@ export function SettingsPage() {
                   }
                 }}
                 placeholder="输入新标签（支持逗号分隔批量添加）..."
-                style={{
-                  flex: 1,
-                  backgroundColor: "var(--bg-card)",
-                  fontSize: "0.78rem",
-                }}
+                className="flex-1 bg-card text-[0.78rem]"
               />
               <Button
                 type="button"
@@ -3389,38 +2908,23 @@ export function SettingsPage() {
               </Button>
             </div>
 
-            <div
-              style={{
-                borderTop: "1px solid var(--border-subtle)",
-                paddingTop: "0.55rem",
-                marginTop: "0.15rem",
-                display: "flex",
-                flexDirection: "column",
-                gap: "0.45rem",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
-                <span style={{ fontSize: "0.74rem", fontWeight: 600, color: "var(--text-main)" }}>
+            <div className="mt-[0.15rem] flex flex-col gap-[0.45rem] border-t border-[var(--border-subtle)] pt-[0.55rem]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[0.74rem] font-semibold text-foreground">
                   状态标签过滤 ({statusTagList.length})
                 </span>
-                <span style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
+                <span className="text-[0.68rem] text-muted-foreground">
                   仅用于工作台筛选，不参与 AI 架构师主题聚类
                 </span>
               </div>
 
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+              <div className="flex flex-wrap gap-[0.35rem]">
                 {statusTagList.map((tag) => (
                   <Badge
                     key={tag}
                     variant="subtle"
                     size="sm"
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "0.3rem",
-                      padding: "0.18rem 0.5rem",
-                      fontSize: "0.72rem",
-                    }}
+                    className="inline-flex items-center gap-[0.3rem] px-2 py-[0.18rem] text-[0.72rem]"
                   >
                     <span>#{tag}</span>
                     <Button
@@ -3432,7 +2936,7 @@ export function SettingsPage() {
                           statusTags: statusTagList.filter((t) => t !== tag),
                         })
                       }
-                      style={{ padding: 0, minHeight: "auto", color: "var(--text-muted)" }}
+                      className="min-h-0 p-0 text-muted-foreground"
                     >
                       <X size={11} aria-hidden="true" />
                     </Button>
@@ -3440,7 +2944,7 @@ export function SettingsPage() {
                 ))}
               </div>
 
-              <div style={{ display: "flex", gap: "0.45rem" }}>
+              <div className="flex gap-[0.45rem]">
                 <Input
                   type="text"
                   size="sm"
@@ -3456,11 +2960,7 @@ export function SettingsPage() {
                     }
                   }}
                   placeholder="添加需要架构师忽略的状态词（如：稍后阅读）..."
-                  style={{
-                    flex: 1,
-                    backgroundColor: "var(--bg-card)",
-                    fontSize: "0.76rem",
-                  }}
+                  className="flex-1 bg-card text-[0.76rem]"
                 />
                 <Button
                   type="button"
@@ -3484,10 +2984,10 @@ export function SettingsPage() {
       </Card.Root>
 
       {/* Section 3: General & Interaction Preferences */}
-      <Card.Root style={{ marginBottom: "1.25rem" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.9rem" }}>
-          <Sliders size={18} style={{ color: "var(--accent)" }} />
-          <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>整理偏好</h2>
+      <Card.Root className="mb-5">
+        <div className="mb-[0.9rem] flex items-center gap-2">
+          <Sliders size={18} className="text-[var(--accent)]" />
+          <h2 className="text-[0.95rem] font-semibold">整理偏好</h2>
         </div>
 
         <div className="sr-cq">
@@ -3552,25 +3052,13 @@ export function SettingsPage() {
           ))}
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem", marginTop: "0.85rem" }}>
-            <div
-              style={{
-                padding: "0.75rem 0.85rem",
-                borderRadius: "var(--radius-md)",
-                border: "1px solid var(--border-subtle)",
-                backgroundColor: "var(--bg-subtle)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "0.75rem",
-                flexWrap: "wrap",
-              }}
-            >
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.18rem" }}>
-                <span style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--text-main)" }}>
+          <div className="mt-[0.85rem] flex flex-col gap-[0.65rem]">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[var(--border-subtle)] bg-muted px-[0.85rem] py-3">
+              <div className="flex flex-col gap-[0.18rem]">
+                <span className="text-[0.82rem] font-semibold text-foreground">
                   去重保留策略
                 </span>
-                <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                <span className="text-[0.72rem] text-muted-foreground">
                   清理重复 URL 时优先保留哪一个副本
                 </span>
               </div>
@@ -3586,42 +3074,24 @@ export function SettingsPage() {
               />
             </div>
 
-            <div
-              style={{
-                padding: "0.75rem 0.85rem",
-                borderRadius: "var(--radius-md)",
-                border: "1px solid var(--border-subtle)",
-                backgroundColor: "var(--bg-subtle)",
-                display: "flex",
-                flexDirection: "column",
-                gap: "0.55rem",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
-                <span style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--text-main)" }}>
+            <div className="flex flex-col gap-[0.55rem] rounded-md border border-[var(--border-subtle)] bg-muted px-[0.85rem] py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[0.82rem] font-semibold text-foreground">
                   自定义豁免域名 / 前缀 ({exemptPatternList.length})
                 </span>
-                <span style={{ fontSize: "0.71rem", color: "var(--text-muted)" }}>
+                <span className="text-[0.71rem] text-muted-foreground">
                   命中后在工作台、规则、去重与 AI 流程中统一跳过
                 </span>
               </div>
 
               {exemptPatternList.length > 0 && (
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                <div className="flex flex-wrap gap-[0.35rem]">
                   {exemptPatternList.map((pattern) => (
                     <Badge
                       key={pattern}
                       variant="outline"
                       size="sm"
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "0.3rem",
-                        padding: "0.2rem 0.55rem",
-                        backgroundColor: "var(--bg-card)",
-                        fontSize: "0.74rem",
-                        color: "var(--text-main)",
-                      }}
+                      className="inline-flex items-center gap-[0.3rem] bg-card px-[0.55rem] py-[0.2rem] text-[0.74rem] text-foreground"
                     >
                       <span>{pattern}</span>
                       <Button
@@ -3633,7 +3103,7 @@ export function SettingsPage() {
                             customExemptPatterns: exemptPatternList.filter((p) => p !== pattern),
                           })
                         }
-                        style={{ padding: 0, minHeight: "auto", color: "var(--text-muted)" }}
+                        className="min-h-0 p-0 text-muted-foreground"
                       >
                         <X size={11} aria-hidden="true" />
                       </Button>
@@ -3642,7 +3112,7 @@ export function SettingsPage() {
                 </div>
               )}
 
-              <div style={{ display: "flex", gap: "0.45rem" }}>
+              <div className="flex gap-[0.45rem]">
                 <Input
                   type="text"
                   size="sm"
@@ -3658,11 +3128,7 @@ export function SettingsPage() {
                     }
                   }}
                   placeholder="输入域名或前缀（如 localhost、192.168.、github.com/my-org，支持逗号批量添加）..."
-                  style={{
-                    flex: 1,
-                    backgroundColor: "var(--bg-card)",
-                    fontSize: "0.78rem",
-                  }}
+                  className="flex-1 bg-card text-[0.78rem]"
                 />
                 <Button
                   type="button"
@@ -3686,21 +3152,15 @@ export function SettingsPage() {
       </Card.Root>
 
       {/* Section 4: Local Storage & Cache Persistence */}
-      <Card.Root padding="1rem 1.25rem" style={{ marginBottom: "1rem" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-            <h2 style={{ fontSize: "0.95rem", fontWeight: 600 }}>本地缓存</h2>
+      <Card.Root padding="1rem 1.25rem" className="mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-[0.95rem] font-semibold">本地缓存</h2>
             {fileName && (
               <Badge
                 variant="subtle"
                 size="sm"
-                style={{
-                  fontSize: "0.72rem",
-                  fontWeight: 500,
-                  backgroundColor: "var(--success-subtle, rgba(16, 185, 129, 0.12))",
-                  color: "var(--success)",
-                  borderColor: "var(--success-border, rgba(16, 185, 129, 0.25))",
-                }}
+                className="border-[var(--success-border,rgba(16,185,129,0.25))] bg-[var(--success-subtle,rgba(16,185,129,0.12))] text-[0.72rem] font-medium text-[var(--success)]"
               >
                 {fileName}
               </Badge>
@@ -3711,10 +3171,7 @@ export function SettingsPage() {
             onClick={handleClearCache}
             variant="outline"
             size="xs"
-            style={{
-              color: "var(--danger)",
-              borderColor: "var(--danger-border)",
-            }}
+            className="border-[var(--danger-border)] text-[var(--danger)]"
             title="清除快照与本地缓存"
           >
             <Trash2 size={13} />
@@ -3722,11 +3179,11 @@ export function SettingsPage() {
           </Button>
         </div>
 
-        <div style={{ marginTop: "0.75rem", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-          <p style={{ margin: 0, fontSize: "0.72rem", color: "var(--text-muted)", lineHeight: 1.5 }}>
+        <div className="mt-3 flex flex-col gap-2">
+          <p className="m-0 text-[0.72rem] leading-[1.5] text-muted-foreground">
             快照、AI 标签、AI 对话与撤销记录以明文保存在本机浏览器（IndexedDB / localStorage），不会上传服务器；规则助手对话保存在 localStorage。可改为仅本次会话保存或设置自动过期。
           </p>
-          <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", alignItems: "flex-end" }}>
+          <div className="flex flex-wrap items-end gap-3">
             <UnifiedSelect
               label="持久化方式"
               ariaLabel="快照与 AI 对话持久化方式"
@@ -3758,10 +3215,10 @@ export function SettingsPage() {
 
       {/* Section 5: Backup & Restore */}
       <Card.Root padding="1rem 1.25rem">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
-            <h2 style={{ fontSize: "0.95rem", fontWeight: 600, margin: 0 }}>配置备份</h2>
-            <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-col gap-[0.2rem]">
+            <h2 className="m-0 text-[0.95rem] font-semibold">配置备份</h2>
+            <span className="text-[0.72rem] text-muted-foreground">
               上次配置备份：{uiSettings.lastConfigBackupAt ? formatDisplayTime(uiSettings.lastConfigBackupAt, uiSettings.timeDisplayFormat) : "尚未备份"}
               {" · "}
               上次凭据备份：{uiSettings.lastCredentialBackupAt ? formatDisplayTime(uiSettings.lastCredentialBackupAt, uiSettings.timeDisplayFormat) : "尚未备份"}
@@ -3769,7 +3226,7 @@ export function SettingsPage() {
             </span>
           </div>
 
-          <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+          <div className="flex flex-wrap gap-[0.6rem]">
             <Button
               type="button"
               variant="outline"
@@ -3786,7 +3243,7 @@ export function SettingsPage() {
               type="file"
               accept=".json"
               onChange={handleImportAll}
-              style={{ display: "none" }}
+              className="hidden"
               aria-hidden="true"
               tabIndex={-1}
             />
@@ -3837,46 +3294,23 @@ export function SettingsPage() {
         <Dialog.Backdrop style={{ zIndex: 130 }} />
         <Dialog.Positioner data-dialog-layout="classic" style={{ zIndex: 140, padding: "0.75rem" }}>
           <Dialog.Content
-            style={{
-              width: "100%",
-              height: "100%",
-              maxWidth: "none",
-              maxHeight: "none",
-              backgroundColor: "var(--bg-card)",
-              border: "1px solid var(--border-card)",
-              borderRadius: "0.85rem",
-              color: "var(--text-main)",
-              display: "flex",
-              flexDirection: "column",
-              overflow: "hidden",
-              boxShadow: "0 24px 48px rgba(0, 0, 0, 0.45)",
-            }}
+            className="h-full w-full max-w-none max-h-none"
+            style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}
           >
             {activeFullscreenPrompt && (
               <>
-                <div
-                  style={{
-                    padding: "0.75rem 1.15rem",
-                    borderBottom: "1px solid var(--border-subtle)",
-                    backgroundColor: "var(--bg-surface)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: "0.75rem",
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", minWidth: 0 }}>
-                    <MessageSquareCode size={16} style={{ color: "var(--accent)", flexShrink: 0 }} />
-                    <Dialog.Title style={{ fontSize: "0.95rem", fontWeight: 600 }}>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.15rem] py-3">
+                  <div className="flex min-w-0 items-center gap-[0.6rem]">
+                    <MessageSquareCode size={16} className="shrink-0 text-[var(--accent)]" />
+                    <Dialog.Title className="text-[0.95rem] font-semibold">
                       {activeFullscreenPrompt.title}
                     </Dialog.Title>
-                    <Badge variant="outline" size="sm" style={{ fontSize: "0.72rem", whiteSpace: "nowrap" }}>
+                    <Badge variant="outline" size="sm" className="whitespace-nowrap text-[0.72rem]">
                       {activeFullscreenValue ? activeFullscreenValue.split("\n").length : 0} 行 · {activeFullscreenValue.length} 字符
                     </Badge>
                   </div>
 
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                  <div className="flex items-center gap-2">
                     <Button
                       type="button"
                       variant="outline"
@@ -3908,7 +3342,7 @@ export function SettingsPage() {
                         size="xs"
                         pill
                         onClick={() => setFullscreenPromptKey(null)}
-                        style={{ padding: "4px" }}
+                        className="p-1"
                         title="关闭"
                       >
                         <X size={15} aria-hidden="true" />
@@ -3917,17 +3351,7 @@ export function SettingsPage() {
                   </div>
                 </div>
 
-                <div
-                  style={{
-                    flex: 1,
-                    minHeight: 0,
-                    padding: "1rem",
-                    display: "flex",
-                    flexDirection: "column",
-                    backgroundColor: "var(--bg-subtle)",
-                    boxShadow: "var(--shadow-inset)",
-                  }}
-                >
+                <div className="flex min-h-0 flex-1 flex-col bg-muted p-4 shadow-[var(--shadow-inset)]">
                   <DebouncedTextarea
                     key={activeFullscreenPrompt.key}
                     autoFocus
@@ -3935,20 +3359,7 @@ export function SettingsPage() {
                     value={activeFullscreenValue}
                     onCommit={(value) => setAIPrompt(activeFullscreenPrompt.key, value)}
                     placeholder={activeFullscreenPrompt.placeholder}
-                    style={{
-                      flex: 1,
-                      width: "100%",
-                      height: "100%",
-                      padding: "0.9rem 1rem",
-                      borderRadius: "var(--radius-btn, 8px)",
-                      backgroundColor: "var(--bg-card)",
-                      border: "1px solid var(--border-subtle)",
-                      color: "var(--text-main)",
-                      fontSize: "0.84rem",
-                      lineHeight: "1.6",
-                      fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-                      resize: "none",
-                    }}
+                    className="h-full w-full flex-1 resize-none rounded-[var(--radius-btn,8px)] border border-[var(--border-subtle)] bg-card px-4 py-[0.9rem] font-mono text-[0.84rem] leading-[1.6] text-foreground"
                   />
                 </div>
               </>

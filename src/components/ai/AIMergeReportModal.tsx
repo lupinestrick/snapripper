@@ -23,6 +23,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { UnifiedSelect } from "@/components/ui/select";
 import { SegmentGroup } from "@/components/ui/segment-group";
+import { cn } from "@/lib/utils";
 import {
   X,
   FileCheck2,
@@ -415,50 +416,28 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
   const renderItemRow = (item: AIMergeReportItem, idx: number) => (
     <div
       key={`${item.tabId}_${idx}`}
-      style={{
-        padding: "0.5rem 0.75rem",
-        borderTop: idx === 0 ? "none" : "1px solid var(--border-subtle)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        flexWrap: "wrap",
-        gap: "0.55rem",
-      }}
+      className={cn(
+        "flex flex-wrap items-center justify-between gap-[0.55rem] px-3 py-2",
+        idx === 0 ? "border-t-0" : "border-t border-[var(--border-subtle)]"
+      )}
     >
-      <div style={{ minWidth: "160px", flex: 1 }}>
+      <div className="min-w-[160px] flex-1">
         <div
-          style={{
-            fontSize: "0.78rem",
-            fontWeight: 500,
-            color: "var(--text-main)",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-          }}
+          className="overflow-hidden text-ellipsis whitespace-nowrap text-[0.78rem] font-medium text-foreground"
           title={item.title}
         >
           {item.title}
         </div>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "0.35rem",
-            marginTop: "0.15rem",
-            fontSize: "0.7rem",
-            color: "var(--text-muted)",
-            flexWrap: "wrap",
-          }}
-        >
+        <div className="mt-[0.15rem] flex flex-wrap items-center gap-[0.35rem] text-[0.7rem] text-muted-foreground">
           <span>{item.fromPanelName}</span>
           <ArrowRight size={11} />
-          <span style={{ color: "var(--accent-text)", fontWeight: 600 }}>
+          <span className="font-semibold text-accent-foreground">
             {item.toPanelName} · {item.toCategoryName}
           </span>
         </div>
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: "0.3rem", flexShrink: 0 }}>
+      <div className="flex shrink-0 items-center gap-[0.3rem]">
         <UnifiedSelect
           value={`${item.toPanelId}::${item.toCategoryName}`}
           onChange={(val) => handleReassignItem(item, val)}
@@ -476,7 +455,7 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
           pill
           onClick={() => locateInWorkbench(item.toPanelId, item.domain || item.title.slice(0, 16))}
           title="在工作台中定位该标签"
-          style={{ flexShrink: 0, fontSize: "0.7rem" }}
+          className="shrink-0 text-[0.7rem]"
         >
           <ExternalLink size={12} />
           <span>定位</span>
@@ -506,30 +485,18 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
             }}
           >
             {/* Header */}
-            <div
-              style={{
-                padding: "0.8rem 1.2rem",
-                borderBottom: "1px solid var(--border-subtle)",
-                backgroundColor: "var(--bg-surface)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "0.75rem",
-                flexWrap: "wrap",
-                flexShrink: 0,
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                <FileCheck2 size={16} style={{ color: "var(--success, #10b981)" }} />
-                <Dialog.Title style={{ fontSize: "0.95rem", fontWeight: 700 }}>
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.2rem] py-[0.8rem]">
+              <div className="flex items-center gap-2">
+                <FileCheck2 size={16} className="text-[var(--success,#10b981)]" />
+                <Dialog.Title className="text-[0.95rem] font-bold">
                   AI 架构合并变更报告
                 </Dialog.Title>
-                <Badge variant="subtle" size="sm" style={{ fontSize: "0.68rem" }}>
+                <Badge variant="subtle" size="sm" className="text-[0.68rem]">
                   已归类 {report.categorizedCount} / {report.totalTabs}
                 </Badge>
               </div>
 
-              <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+              <div className="flex flex-wrap items-center gap-[0.4rem]">
                 {undoStack.length > 0 && (
                   <Button
                     variant="outline"
@@ -537,7 +504,7 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
                     pill
                     onClick={handleUndoApply}
                     title="撤销本次重构应用"
-                    style={{ color: "var(--danger)", borderColor: "var(--danger-border)" }}
+                    className="border-[var(--danger-border)] text-[var(--danger)]"
                   >
                     <Undo2 size={12} />
                     <span>撤销应用</span>
@@ -556,7 +523,7 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
                   <span>导出 JSON</span>
                 </Button>
                 <Dialog.CloseTrigger asChild>
-                  <Button variant="ghost" size="xs" pill onClick={onClose} style={{ padding: "4px" }}>
+                  <Button variant="ghost" size="xs" pill onClick={onClose} className="p-1">
                     <X size={15} aria-hidden="true" />
                   </Button>
                 </Dialog.CloseTrigger>
@@ -564,19 +531,9 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
             </div>
 
             {/* Body */}
-            <div
-              style={{
-                flex: 1,
-                minHeight: 0,
-                overflowY: "auto",
-                padding: "1rem 1.2rem",
-                display: "flex",
-                flexDirection: "column",
-                gap: "0.85rem",
-              }}
-            >
+            <div className="flex min-h-0 flex-1 flex-col gap-[0.85rem] overflow-y-auto px-[1.2rem] py-4">
               {/* Summary Strip */}
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "0.55rem" }}>
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-[0.55rem]">
                 {[
                   { label: "总标签数", value: report.totalTabs },
                   { label: "已归类标签", value: report.categorizedCount, accent: true },
@@ -585,21 +542,14 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
                 ].map((stat) => (
                   <div
                     key={stat.label}
-                    style={{
-                      padding: "0.55rem 0.75rem",
-                      borderRadius: "0.6rem",
-                      backgroundColor: "var(--bg-surface)",
-                      border: "1px solid var(--border-subtle)",
-                    }}
+                    className="rounded-[0.6rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-[0.55rem]"
                   >
-                    <div style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>{stat.label}</div>
+                    <div className="text-[0.68rem] text-muted-foreground">{stat.label}</div>
                     <div
-                      style={{
-                        fontSize: "1.05rem",
-                        fontWeight: 700,
-                        marginTop: "0.1rem",
-                        color: stat.accent ? "var(--accent-text)" : "var(--text-main)",
-                      }}
+                      className={cn(
+                        "mt-[0.1rem] text-[1.05rem] font-bold",
+                        stat.accent ? "text-accent-foreground" : "text-foreground"
+                      )}
                     >
                       {stat.value}
                     </div>
@@ -610,10 +560,10 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
               {/* Panel Flow Strip */}
               {flowSummaries.length > 0 && (
                 <div>
-                  <div style={{ fontSize: "0.73rem", fontWeight: 600, color: "var(--text-muted)", marginBottom: "0.35rem" }}>
+                  <div className="mb-[0.35rem] text-[0.73rem] font-semibold text-muted-foreground">
                     面板流向（点击筛选）：
                   </div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                  <div className="flex flex-wrap gap-[0.35rem]">
                     {flowSummaries.slice(0, 12).map((fl) => {
                       const active = selectedFlow === fl.key;
                       return (
@@ -621,25 +571,17 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
                           key={fl.key}
                           type="button"
                           onClick={() => setSelectedFlow(active ? null : fl.key)}
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "0.3rem",
-                            padding: "0.24rem 0.6rem",
-                            borderRadius: "9999px",
-                            border: "1px solid",
-                            borderColor: active ? "var(--accent-solid)" : "var(--border-subtle)",
-                            backgroundColor: active ? "var(--accent-subtle)" : "var(--bg-surface)",
-                            color: active ? "var(--accent-text)" : "var(--text-main)",
-                            fontSize: "0.71rem",
-                            fontWeight: active ? 600 : 400,
-                            cursor: "pointer",
-                          }}
+                          className={cn(
+                            "inline-flex cursor-pointer items-center gap-[0.3rem] rounded-full border px-[0.6rem] py-[0.24rem] text-[0.71rem]",
+                            active
+                              ? "border-[var(--accent-solid)] bg-accent font-semibold text-accent-foreground"
+                              : "border-[var(--border-subtle)] bg-[var(--bg-surface)] font-normal text-foreground"
+                          )}
                         >
                           <span>{fl.fromPanelName}</span>
                           <ArrowRight size={11} />
                           <span>{fl.toPanelName}</span>
-                          <span style={{ opacity: 0.75 }}>({fl.count})</span>
+                          <span className="opacity-75">({fl.count})</span>
                         </button>
                       );
                     })}
@@ -648,17 +590,11 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
               )}
 
               {/* Search + View Mode Switcher */}
-              <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
-                <div style={{ position: "relative", flex: 1, minWidth: "200px" }}>
+              <div className="flex flex-wrap items-center gap-[0.6rem]">
+                <div className="relative min-w-[200px] flex-1">
                   <Search
                     size={14}
-                    style={{
-                      position: "absolute",
-                      left: "0.7rem",
-                      top: "50%",
-                      transform: "translateY(-50%)",
-                      color: "var(--text-muted)",
-                    }}
+                    className="absolute left-[0.7rem] top-1/2 -translate-y-1/2 text-muted-foreground"
                   />
                   <Input
                     type="text"
@@ -666,7 +602,7 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
                     aria-label="搜索合并报告标签"
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="搜索标签标题、域名或目标分类..."
-                    style={{ paddingLeft: "2rem", fontSize: "0.78rem" }}
+                    className="pl-8 text-[0.78rem]"
                   />
                 </div>
 
@@ -676,7 +612,7 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
                     size="xs"
                     pill
                     onClick={() => setSelectedCategory(null)}
-                    style={{ fontSize: "0.7rem" }}
+                    className="text-[0.7rem]"
                   >
                     分类: {selectedCategory} ×
                   </Button>
@@ -687,7 +623,7 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
                   onChange={setOnlyMoved}
                   label={<span>仅看跨面板</span>}
                   ariaLabel="仅看跨面板"
-                  style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.73rem" }}
+                  className="inline-flex items-center gap-[0.35rem] text-[0.73rem]"
                 />
 
                 <SegmentGroup
@@ -697,7 +633,7 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
                     {
                       value: "grouped" as const,
                       label: (
-                        <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+                        <span className="inline-flex items-center gap-[0.3rem]">
                           <Layers size={12} />
                           <span>按分类折叠</span>
                         </span>
@@ -706,7 +642,7 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
                     {
                       value: "flat" as const,
                       label: (
-                        <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+                        <span className="inline-flex items-center gap-[0.3rem]">
                           <List size={12} />
                           <span>全部明细</span>
                         </span>
@@ -721,11 +657,11 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
               {/* Grouped Collapsible View vs Flat View */}
               {viewMode === "grouped" ? (
                 groupedSections.length === 0 ? (
-                  <div style={{ padding: "1.5rem", textAlign: "center", fontSize: "0.78rem", color: "var(--text-muted)" }}>
+                  <div className="p-6 text-center text-[0.78rem] text-muted-foreground">
                     没有匹配的标签记录
                   </div>
                 ) : (
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
+                  <div className="flex flex-col gap-[0.55rem]">
                     {groupedSections.map(({ key, cat, items }) => {
                       const isExpanded = expandedCats.has(key) || Boolean(query.trim());
                       const pagination = getMergeReportPagination(
@@ -736,55 +672,32 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
                       return (
                         <div
                           key={key}
-                          style={{
-                            borderRadius: "0.75rem",
-                            border: "1px solid var(--border-subtle)",
-                            backgroundColor: "var(--bg-surface)",
-                            overflow: "hidden",
-                            flexShrink: 0,
-                          }}
+                          className="shrink-0 overflow-hidden rounded-[0.75rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
                         >
                           <div
-                            style={{
-                              padding: "0.55rem 0.8rem",
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "space-between",
-                              gap: "0.5rem",
-                              backgroundColor: isExpanded ? "var(--bg-card)" : "transparent",
-                            }}
+                            className={cn(
+                              "flex items-center justify-between gap-2 px-[0.8rem] py-[0.55rem]",
+                              isExpanded ? "bg-card" : "bg-transparent"
+                            )}
                           >
                             <button
                               type="button"
                               aria-expanded={isExpanded}
                               onClick={() => toggleExpandCat(key)}
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "0.45rem",
-                                minWidth: 0,
-                                flex: 1,
-                                padding: 0,
-                                border: "none",
-                                background: "transparent",
-                                color: "inherit",
-                                cursor: "pointer",
-                                textAlign: "left",
-                                font: "inherit",
-                              }}
+                              className="flex min-w-0 flex-1 cursor-pointer items-center gap-[0.45rem] border-0 bg-transparent p-0 text-left font-[inherit] text-[inherit]"
                             >
                               {isExpanded ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
-                              <span style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--text-main)" }}>
+                              <span className="text-[0.82rem] font-semibold text-foreground">
                                 {cat.categoryName}
                               </span>
-                              <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                              <span className="text-[0.72rem] text-muted-foreground">
                                 → {cat.targetPanelName}
                               </span>
-                              <Badge variant="subtle" size="sm" style={{ fontSize: "0.66rem" }}>
+                              <Badge variant="subtle" size="sm" className="text-[0.66rem]">
                                 {items.length}
                               </Badge>
                               {cat.movedAcrossPanelsCount > 0 && (
-                                <Badge variant="outline" size="sm" style={{ fontSize: "0.64rem", color: "var(--accent-text)" }}>
+                                <Badge variant="outline" size="sm" className="text-[0.64rem] text-accent-foreground">
                                   跨面板 {cat.movedAcrossPanelsCount}
                                 </Badge>
                               )}
@@ -800,7 +713,7 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
                                   handleSaveAsRule(cat.categoryName, cat.targetPanelId);
                                 }}
                                 title="将该分类高频域名沉淀为本地自动规则"
-                                style={{ fontSize: "0.69rem", flexShrink: 0 }}
+                                className="shrink-0 text-[0.69rem]"
                               >
                                 <BookmarkPlus size={12} aria-hidden="true" />
                                 <span>存为规则</span>
@@ -809,20 +722,9 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
                           </div>
 
                           {isExpanded && (
-                            <div style={{ borderTop: "1px solid var(--border-subtle)" }}>
+                            <div className="border-t border-[var(--border-subtle)]">
                               {items.slice(0, pagination.visibleCount).map((it, idx) => renderItemRow(it, idx))}
-                              <div
-                                style={{
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "space-between",
-                                  gap: "0.5rem",
-                                  padding: "0.45rem 0.75rem",
-                                  borderTop: "1px solid var(--border-subtle)",
-                                  fontSize: "0.7rem",
-                                  color: "var(--text-muted)",
-                                }}
-                              >
+                              <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] px-3 py-[0.45rem] text-[0.7rem] text-muted-foreground">
                                 <span>{pagination.summary}</span>
                                 {pagination.hasMore && (
                                   <Button
@@ -835,7 +737,7 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
                                         [key]: pagination.visibleCount + MERGE_REPORT_GROUP_PAGE_SIZE,
                                       }))
                                     }
-                                    style={{ fontSize: "0.68rem" }}
+                                    className="text-[0.68rem]"
                                   >
                                     加载更多
                                   </Button>
@@ -849,34 +751,15 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
                   </div>
                 )
               ) : (
-                <div
-                  style={{
-                    borderRadius: "0.75rem",
-                    border: "1px solid var(--border-subtle)",
-                    backgroundColor: "var(--bg-surface)",
-                    overflow: "hidden",
-                    flexShrink: 0,
-                  }}
-                >
+                <div className="shrink-0 overflow-hidden rounded-[0.75rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
                   {filteredItems.length === 0 ? (
-                    <div style={{ padding: "1.5rem", textAlign: "center", fontSize: "0.78rem", color: "var(--text-muted)" }}>
+                    <div className="p-6 text-center text-[0.78rem] text-muted-foreground">
                       没有匹配的标签记录
                     </div>
                   ) : (
                     <>
                       {filteredItems.slice(0, flatPagination.visibleCount).map((item, idx) => renderItemRow(item, idx))}
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          gap: "0.5rem",
-                          padding: "0.45rem 0.75rem",
-                          borderTop: "1px solid var(--border-subtle)",
-                          fontSize: "0.7rem",
-                          color: "var(--text-muted)",
-                        }}
-                      >
+                      <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] px-3 py-[0.45rem] text-[0.7rem] text-muted-foreground">
                         <span>{flatPagination.summary}</span>
                         {flatPagination.hasMore && (
                           <Button
@@ -884,7 +767,7 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
                             size="xs"
                             pill
                             onClick={() => setFlatVisible(flatPagination.visibleCount + MERGE_REPORT_FLAT_PAGE_SIZE)}
-                            style={{ fontSize: "0.68rem" }}
+                            className="text-[0.68rem]"
                           >
                             加载更多
                           </Button>
@@ -897,16 +780,7 @@ export function AIMergeReportModal({ isOpen, report, onClose }: AIMergeReportMod
             </div>
 
             {/* Footer */}
-            <div
-              style={{
-                padding: "0.75rem 1.2rem",
-                borderTop: "1px solid var(--border-subtle)",
-                backgroundColor: "var(--bg-surface)",
-                display: "flex",
-                justifyContent: "flex-end",
-                flexShrink: 0,
-              }}
-            >
+            <div className="flex shrink-0 justify-end border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.2rem] py-3">
               <Button variant="solid" size="xs" pill onClick={onClose}>
                 完成
               </Button>

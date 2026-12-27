@@ -43,6 +43,7 @@ import { UnifiedSelect } from "@/components/ui/select";
 import { SwitchRow } from "@/components/ui/switch";
 import { UnifiedTabs } from "@/components/ui/tabs";
 import { SegmentGroup } from "@/components/ui/segment-group";
+import { cn } from "@/lib/utils";
 import {
   X,
   SlidersHorizontal,
@@ -385,17 +386,8 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
             }}
           >
             {/* Header */}
-            <div
-              style={{
-                padding: "0.8rem 1.2rem",
-                borderBottom: "1px solid var(--border-subtle)",
-                backgroundColor: "var(--bg-surface)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.2rem] py-[0.8rem]">
+              <div className="flex items-center gap-2">
                 {addProviderOpen ? (
                   <>
                     <Button
@@ -404,27 +396,27 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                       size="xs"
                       pill
                       onClick={() => setAddProviderOpen(false)}
-                      style={{ padding: "4px 6px" }}
+                      className="px-1.5 py-1"
                       title="返回模型设置"
                     >
                       <ArrowLeft size={14} />
                     </Button>
-                    <Plus size={15} style={{ color: "var(--accent)" }} />
-                    <Dialog.Title style={{ fontSize: "0.94rem", fontWeight: 600 }}>
+                    <Plus size={15} className="text-[var(--accent)]" />
+                    <Dialog.Title className="text-[0.94rem] font-semibold">
                       添加自定义供应商
                     </Dialog.Title>
                   </>
                 ) : (
                   <>
-                    <SlidersHorizontal size={15} style={{ color: "var(--accent)" }} />
-                    <Dialog.Title style={{ fontSize: "0.94rem", fontWeight: 600 }}>
+                    <SlidersHorizontal size={15} className="text-[var(--accent)]" />
+                    <Dialog.Title className="text-[0.94rem] font-semibold">
                       AI 架构师与模型设置
                     </Dialog.Title>
                   </>
                 )}
               </div>
               <Dialog.CloseTrigger asChild>
-                <Button variant="ghost" size="xs" pill onClick={onClose} style={{ padding: "4px" }}>
+                <Button variant="ghost" size="xs" pill onClick={onClose} className="p-1">
                   <X size={15} aria-hidden="true" />
                 </Button>
               </Dialog.CloseTrigger>
@@ -461,41 +453,28 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
             {/* Body */}
             <div
               key={activeTab}
-              className="sr-tab-panel-in"
-              style={{
-                flex: 1,
-                minHeight: 0,
-                overflowY: "auto",
-                padding: "1.1rem 1.2rem",
-                display: "flex",
-                flexDirection: "column",
-                gap: "1.1rem",
-              }}
+              className="sr-tab-panel-in flex min-h-0 flex-1 flex-col gap-[1.1rem] overflow-y-auto px-[1.2rem] py-[1.1rem]"
             >
               {activeTab === "dropdown" ? (
                 <>
                   {/* 1. Visible Providers */}
                   <div>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", marginBottom: "0.45rem" }}>
-                      <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>下拉菜单显示的供应商</span>
+                    <div className="mb-[0.45rem] flex items-center justify-between gap-2">
+                      <span className="text-[0.78rem] font-semibold">下拉菜单显示的供应商</span>
                       <button
                         type="button"
                         onClick={() => setOnlyConfiguredProviders((prev) => !prev)}
-                        style={{
-                          fontSize: "0.7rem",
-                          padding: "2px 8px",
-                          borderRadius: "9999px",
-                          border: "1px solid",
-                          borderColor: onlyConfiguredProviders ? "var(--accent-border)" : "var(--border-subtle)",
-                          backgroundColor: onlyConfiguredProviders ? "var(--accent-subtle)" : "var(--bg-surface)",
-                          color: onlyConfiguredProviders ? "var(--accent-text)" : "var(--text-muted)",
-                          cursor: "pointer",
-                        }}
+                        className={cn(
+                          "cursor-pointer rounded-full border px-2 py-0.5 text-[0.7rem]",
+                          onlyConfiguredProviders
+                            ? "border-[var(--accent-border)] bg-accent text-accent-foreground"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-muted-foreground"
+                        )}
                       >
                         仅看已配置
                       </button>
                     </div>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                    <div className="flex flex-wrap gap-[0.35rem]">
                       {allProviderIds
                         .filter((pKey) => !onlyConfiguredProviders || isProviderConfigured(pKey))
                         .map((pKey) => {
@@ -507,26 +486,19 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                               key={pKey}
                               type="button"
                               onClick={() => handleToggleVisibleProvider(pKey)}
-                              style={{
-                                display: "inline-flex",
-                                alignItems: "center",
-                                gap: "0.3rem",
-                                padding: "0.3rem 0.7rem",
-                                borderRadius: "9999px",
-                                fontSize: "0.74rem",
-                                border: "1px solid",
-                                borderColor: active ? "var(--accent-border)" : "var(--border-subtle)",
-                                backgroundColor: active ? "var(--accent-subtle)" : "var(--bg-surface)",
-                                color: active ? "var(--accent-text)" : "var(--text-muted)",
-                                cursor: "pointer",
-                              }}
+                              className={cn(
+                                "inline-flex cursor-pointer items-center gap-[0.3rem] rounded-full border px-[0.7rem] py-[0.3rem] text-[0.74rem]",
+                                active
+                                  ? "border-[var(--accent-border)] bg-accent text-accent-foreground"
+                                  : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-muted-foreground"
+                              )}
                             >
-                              <Check size={11} style={{ opacity: active ? 1 : 0.25 }} />
+                              <Check size={11} className={active ? "opacity-100" : "opacity-25"} />
                               <span>{meta.name}</span>
                               {configured && (
                                 <span
                                   aria-label="已配置"
-                                  style={{ width: 6, height: 6, borderRadius: "50%", backgroundColor: "var(--success)" }}
+                                  className="h-1.5 w-1.5 rounded-full bg-[var(--success)]"
                                 />
                               )}
                             </button>
@@ -537,25 +509,14 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
 
                   {/* 2. Pinned Models Management */}
                   <div
-                    style={{
-                      borderTop: "1px solid var(--border-subtle)",
-                      paddingTop: "0.95rem",
-                      ...(isDrawerStyle
-                        ? { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }
-                        : {}),
-                    }}
+                    className={cn(
+                      "border-t border-[var(--border-subtle)] pt-[0.95rem]",
+                      isDrawerStyle && "flex min-h-0 flex-1 flex-col"
+                    )}
                   >
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        marginBottom: "0.5rem",
-                        gap: "0.5rem",
-                      }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>
-                        <span style={{ fontSize: "0.78rem", fontWeight: 600, flexShrink: 0 }}>
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-[0.55rem]">
+                        <span className="shrink-0 text-[0.78rem] font-semibold">
                           置顶模型
                         </span>
                         <UnifiedSelect
@@ -583,7 +544,7 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                         pill
                         onClick={handleFetchModels}
                         disabled={isFetchingModels}
-                        style={{ fontSize: "0.7rem" }}
+                        className="text-[0.7rem]"
                       >
                         {isFetchingModels ? (
                           <Loader2 size={11} className="animate-spin" />
@@ -596,17 +557,16 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
 
                     {fetchStatus && (
                       <div
-                        style={{
-                          fontSize: "0.72rem",
-                          color: fetchStatus.success ? "var(--success)" : "var(--danger)",
-                          marginBottom: "0.45rem",
-                        }}
+                        className={cn(
+                          "mb-[0.45rem] text-[0.72rem]",
+                          fetchStatus.success ? "text-[var(--success)]" : "text-[var(--danger)]"
+                        )}
                       >
                         {fetchStatus.message}
                       </div>
                     )}
 
-                    <div style={{ display: "flex", gap: "0.4rem", marginBottom: "0.6rem" }}>
+                    <div className="mb-[0.6rem] flex gap-[0.4rem]">
                       <Input
                         type="text"
                         value={customPinInput}
@@ -619,7 +579,7 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                           }
                         }}
                         placeholder="输入模型名称并置顶..."
-                        style={{ fontSize: "0.76rem", flex: 1 }}
+                        className="flex-1 text-[0.76rem]"
                       />
                       <Button type="button" variant="outline" size="xs" pill onClick={handleAddCustomPin}>
                         <Plus size={12} />
@@ -628,18 +588,13 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                     </div>
 
                     <div
-                      style={{
-                        ...(isDrawerStyle
-                          ? { flex: 1, minHeight: "220px" }
-                          : { maxHeight: "40vh" }),
-                        overflowY: "auto",
-                        border: "1px solid var(--border-subtle)",
-                        borderRadius: "0.6rem",
-                        backgroundColor: "var(--bg-surface)",
-                      }}
+                      className={cn(
+                        "overflow-y-auto rounded-[0.6rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)]",
+                        isDrawerStyle ? "min-h-[220px] flex-1" : "max-h-[40vh]"
+                      )}
                     >
                       {orderedModels.length === 0 ? (
-                        <div style={{ padding: "0.75rem", fontSize: "0.75rem", color: "var(--text-muted)", textAlign: "center" }}>
+                        <div className="p-3 text-center text-xs text-muted-foreground">
                           暂无候选模型，可上方手动输入置顶或点击拉取模型
                         </div>
                       ) : (
@@ -649,60 +604,31 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                           return (
                             <div
                               key={m}
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "space-between",
-                                gap: "0.35rem",
-                                padding: "0.4rem 0.65rem",
-                                borderTop: idx === 0 ? "none" : "1px solid var(--border-subtle)",
-                                fontSize: "0.76rem",
-                                fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-                                backgroundColor: isActive ? "var(--accent-subtle)" : "transparent",
-                                boxShadow: isActive ? "inset 3px 0 0 var(--accent-solid)" : "none",
-                              }}
+                              className={cn(
+                                "flex items-center justify-between gap-[0.35rem] px-[0.65rem] py-[0.4rem] font-[ui-monospace,SFMono-Regular,Menlo,monospace] text-[0.76rem]",
+                                idx === 0 ? "border-t-0" : "border-t border-[var(--border-subtle)]",
+                                isActive
+                                  ? "bg-accent shadow-[inset_3px_0_0_var(--accent-solid)]"
+                                  : "bg-transparent shadow-none"
+                              )}
                             >
                               <button
                                 type="button"
                                 onClick={() => selectAIModel(m)}
                                 title={isActive ? "当前使用的模型" : `切换到模型 ${m}`}
                                 aria-label={`切换到模型 ${m}`}
-                                style={{
-                                  flex: 1,
-                                  minWidth: 0,
-                                  display: "flex",
-                                  alignItems: "center",
-                                  gap: "0.35rem",
-                                  border: "none",
-                                  background: "transparent",
-                                  padding: "2px 0",
-                                  cursor: "pointer",
-                                  color: isActive ? "var(--accent-text)" : "var(--text-main)",
-                                  fontSize: "inherit",
-                                  fontFamily: "inherit",
-                                  fontWeight: isActive ? 700 : 400,
-                                  textAlign: "left",
-                                }}
+                                className={cn(
+                                  "flex min-w-0 flex-1 cursor-pointer items-center gap-[0.35rem] border-0 bg-transparent py-0.5 text-left font-[inherit] text-[length:inherit]",
+                                  isActive
+                                    ? "font-bold text-accent-foreground"
+                                    : "font-normal text-foreground"
+                                )}
                               >
-                                <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
                                   {m}
                                 </span>
                                 {isActive && (
-                                  <span
-                                    style={{
-                                      display: "inline-flex",
-                                      alignItems: "center",
-                                      gap: "0.2rem",
-                                      padding: "1px 6px",
-                                      borderRadius: "9999px",
-                                      backgroundColor: "var(--accent-solid)",
-                                      color: "var(--accent-fg)",
-                                      fontSize: "0.64rem",
-                                      fontFamily: "inherit",
-                                      fontWeight: 600,
-                                      flexShrink: 0,
-                                    }}
-                                  >
+                                  <span className="inline-flex shrink-0 items-center gap-[0.2rem] rounded-full bg-primary px-1.5 py-px font-[inherit] text-[0.64rem] font-semibold text-primary-foreground">
                                     <Check size={10} />
                                     <span>当前</span>
                                   </span>
@@ -711,21 +637,12 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                               <button
                                 type="button"
                                 onClick={() => togglePinnedModel(slot, m)}
-                                style={{
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  gap: "0.25rem",
-                                  padding: "2px 7px",
-                                  borderRadius: "9999px",
-                                  border: "1px solid",
-                                  borderColor: isPinned ? "var(--accent-border)" : "var(--border-subtle)",
-                                  backgroundColor: isPinned ? "var(--accent-subtle)" : "transparent",
-                                  color: isPinned ? "var(--accent-text)" : "var(--text-muted)",
-                                  fontSize: "0.68rem",
-                                  fontFamily: "inherit",
-                                  cursor: "pointer",
-                                  flexShrink: 0,
-                                }}
+                                className={cn(
+                                  "inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border px-[7px] py-0.5 font-[inherit] text-[0.68rem]",
+                                  isPinned
+                                    ? "border-[var(--accent-border)] bg-accent text-accent-foreground"
+                                    : "border-[var(--border-subtle)] bg-transparent text-muted-foreground"
+                                )}
                               >
                                 <Pin size={10} />
                                 <span>{isPinned ? "已置顶" : "置顶"}</span>
@@ -741,10 +658,10 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                 /* Tab 2: Model API Settings */
                 <>
                   <div>
-                    <div style={{ fontSize: "0.78rem", fontWeight: 600, marginBottom: "0.45rem" }}>
+                    <div className="mb-[0.45rem] text-[0.78rem] font-semibold">
                       当前供应商
                     </div>
-                    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.35rem" }}>
+                    <div className="flex flex-wrap items-center gap-[0.35rem]">
                       {allProviderIds.map((pKey) => {
                         const active = aiConfig.provider === pKey;
                         const configured = isProviderConfigured(pKey);
@@ -766,12 +683,10 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                             {configured && (
                               <span
                                 aria-hidden="true"
-                                style={{
-                                  width: 6,
-                                  height: 6,
-                                  borderRadius: "50%",
-                                  backgroundColor: active ? "#ffffff" : "var(--success)",
-                                }}
+                                className={cn(
+                                  "h-1.5 w-1.5 rounded-full",
+                                  active ? "bg-primary-foreground" : "bg-[var(--success)]"
+                                )}
                               />
                             )}
                             <span>{meta.name}</span>
@@ -785,7 +700,7 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                         pill
                         onClick={() => setAddProviderOpen(true)}
                         title="添加新的自定义供应商"
-                        style={{ borderStyle: "dashed" }}
+                        className="border-dashed"
                       >
                         <Plus size={12} />
                       </Button>
@@ -793,16 +708,16 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                   </div>
 
                   {activeCustom && (
-                    <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
+                    <div className="flex flex-wrap items-center gap-2">
                       <DebouncedInput
                         type="text"
                         value={activeCustom.name}
                         onCommit={(value) => updateCustomProvider(activeCustom.id, { name: value })}
                         placeholder="供应商名称"
                         aria-label="供应商名称"
-                        style={{ width: "145px", fontSize: "0.76rem" }}
+                        className="w-[145px] text-[0.76rem]"
                       />
-                      <div style={{ display: "flex", gap: "0.25rem" }}>
+                      <div className="flex gap-1">
                         {(["openai", "anthropic", "gemini"] as AIProtocolType[]).map((proto) => (
                           <Button
                             key={proto}
@@ -811,7 +726,7 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                             size="xs"
                             pill
                             onClick={() => updateCustomProvider(activeCustom.id, { type: proto })}
-                            style={{ fontSize: "0.7rem" }}
+                            className="text-[0.7rem]"
                           >
                             {proto === "openai" ? "OpenAI" : proto === "anthropic" ? "Anthropic" : "Gemini"}
                           </Button>
@@ -821,7 +736,7 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                   )}
 
                   <div>
-                    <label htmlFor="ai-settings-base-url" style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.25rem" }}>
+                    <label htmlFor="ai-settings-base-url" className="mb-1 block text-xs text-muted-foreground">
                       Base URL
                     </label>
                     <DebouncedInput
@@ -841,7 +756,7 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                   </div>
 
                   <div>
-                    <label htmlFor="ai-settings-api-key" style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.25rem" }}>
+                    <label htmlFor="ai-settings-api-key" className="mb-1 block text-xs text-muted-foreground">
                       API Key
                     </label>
                     <DebouncedInput
@@ -862,7 +777,7 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                   </div>
 
                   <div>
-                    <label htmlFor="ai-settings-model" style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.25rem" }}>
+                    <label htmlFor="ai-settings-model" className="mb-1 block text-xs text-muted-foreground">
                       当前模型（输入即搜索过滤）
                     </label>
                     <DebouncedInput
@@ -882,17 +797,7 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                       }}
                     />
                     {isSearchingApiModels && apiFilteredModels.length > 0 && (
-                      <div
-                        style={{
-                          marginTop: "0.35rem",
-                          maxHeight: "130px",
-                          overflowY: "auto",
-                          borderRadius: "0.5rem",
-                          border: "1px solid var(--border-subtle)",
-                          backgroundColor: "var(--bg-surface)",
-                          padding: "0.25rem",
-                        }}
-                      >
+                      <div className="mt-[0.35rem] max-h-[130px] overflow-y-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1">
                         {apiFilteredModels.map((m) => (
                           <button
                             key={m}
@@ -904,18 +809,12 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                               });
                               setIsSearchingApiModels(false);
                             }}
-                            style={{
-                              width: "100%",
-                              textAlign: "left",
-                              padding: "0.3rem 0.5rem",
-                              borderRadius: "4px",
-                              border: "none",
-                              backgroundColor: aiConfig.model === m ? "var(--accent-subtle)" : "transparent",
-                              color: aiConfig.model === m ? "var(--accent-text)" : "var(--text-main)",
-                              fontSize: "0.74rem",
-                              fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-                              cursor: "pointer",
-                            }}
+                            className={cn(
+                              "w-full cursor-pointer rounded border-0 px-2 py-[0.3rem] text-left font-[ui-monospace,SFMono-Regular,Menlo,monospace] text-[0.74rem]",
+                              aiConfig.model === m
+                                ? "bg-accent text-accent-foreground"
+                                : "bg-transparent text-foreground"
+                            )}
                           >
                             {m}
                           </button>
@@ -924,8 +823,8 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                     )}
                   </div>
 
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <Button
                         type="button"
                         variant="outline"
@@ -940,13 +839,10 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
 
                       {testResult && (
                         <span
-                          style={{
-                            fontSize: "0.74rem",
-                            color: testResult.success ? "var(--success)" : "var(--danger)",
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "0.25rem",
-                          }}
+                          className={cn(
+                            "inline-flex items-center gap-1 text-[0.74rem]",
+                            testResult.success ? "text-[var(--success)]" : "text-[var(--danger)]"
+                          )}
                         >
                           {testResult.success ? <Check size={12} /> : <AlertCircle size={12} />}
                           {testResult.message}
@@ -973,10 +869,7 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                           }
                         }}
                         title="删除此自定义供应商"
-                        style={{
-                          color: "var(--danger)",
-                          borderColor: "color-mix(in srgb, var(--danger) 40%, transparent)",
-                        }}
+                        className="border-[color-mix(in_srgb,var(--danger)_40%,transparent)] text-[var(--danger)]"
                       >
                         <Trash2 size={12} />
                         <span>删除供应商</span>
@@ -987,15 +880,15 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
               ) : activeTab === "architect" ? (
                 /* Tab 3: Architect options and chat history layout */
                 <>
-                  <fieldset style={{ display: "grid", gap: 8, border: 0, margin: 0, padding: 0 }}>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-                      <legend style={{ fontSize: "0.78rem", fontWeight: 600, margin: 0, display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  <fieldset className="m-0 grid gap-2 border-0 p-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <legend className="m-0 inline-flex items-center gap-1.5 text-[0.78rem] font-semibold">
                         <span>聚类粒度</span>
                         {isCustomClusterPolicy && (
                           <Badge
                             variant="subtle"
                             size="sm"
-                            style={{ fontSize: "0.66rem", backgroundColor: "var(--accent-subtle)", color: "var(--accent-text)" }}
+                            className="bg-accent text-[0.66rem] text-accent-foreground"
                           >
                             自定义
                           </Badge>
@@ -1010,7 +903,7 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                             onClose();
                             onOpenClusterSettings();
                           }}
-                          style={{ fontSize: "0.7rem", color: "var(--accent-text)" }}
+                          className="text-[0.7rem] text-accent-foreground"
                         >
                           高级聚拢参数…
                         </Button>
@@ -1027,8 +920,8 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                     </div>
                   </fieldset>
 
-                  <fieldset style={{ display: "grid", gap: 8, border: 0, margin: 0, padding: 0 }}>
-                    <legend style={{ fontSize: "0.78rem", fontWeight: 600, marginBottom: 6 }}>分类数量偏好</legend>
+                  <fieldset className="m-0 grid gap-2 border-0 p-0">
+                    <legend className="mb-1.5 text-[0.78rem] font-semibold">分类数量偏好</legend>
                     <div>
                       <SegmentGroup
                         size="sm"
@@ -1040,7 +933,7 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                     </div>
                   </fieldset>
 
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+                  <div className="flex flex-col gap-2">
                     <SwitchRow
                       label="生成 Sidebery 原生折叠组"
                       description="在应用方案时为每个分类自动创建可折叠的原生 Group 标签页"
@@ -1075,9 +968,9 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                     />
                   </div>
 
-                  <fieldset style={{ display: "grid", gap: 8, border: 0, margin: 0, padding: 0 }}>
-                    <legend style={{ fontSize: "0.78rem", fontWeight: 600, marginBottom: 6 }}>目标分类骨架</legend>
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+                  <fieldset className="m-0 grid gap-2 border-0 p-0">
+                    <legend className="mb-1.5 text-[0.78rem] font-semibold">目标分类骨架</legend>
+                    <div className="flex flex-wrap items-center gap-[0.4rem]">
                       <UnifiedSelect
                         value={activeSkeletonId}
                         onChange={handleSkeletonPresetSelect}
@@ -1114,9 +1007,9 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                       onBlur={flushSkeletonDraft}
                       placeholder="留空自动规划，或每行写一个分类名"
                       aria-label="目标分类骨架"
-                      style={{ width: "100%", fontSize: "0.74rem", resize: "vertical" }}
+                      className="w-full resize-y text-[0.74rem]"
                     />
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+                    <div className="flex flex-wrap items-center gap-[0.4rem]">
                       <Button variant="ghost" size="xs" pill disabled={!rawSnapshot} onClick={handleSkeletonImport}>
                         导入
                       </Button>
@@ -1132,10 +1025,10 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                     </div>
                   </fieldset>
                   <div>
-                    <div style={{ fontSize: "0.78rem", fontWeight: 600, marginBottom: "0.5rem" }}>
+                    <div className="mb-2 text-[0.78rem] font-semibold">
                       对话历史布局
                     </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.55rem" }}>
+                    <div className="grid grid-cols-3 gap-[0.55rem]">
                       {(
                         [
                           {
@@ -1165,23 +1058,12 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                             key={opt.id}
                             type="button"
                             onClick={() => setUISettings({ aiChatHistoryLayout: opt.id })}
-                            style={{
-                              display: "flex",
-                              flexDirection: "column",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              gap: "0.35rem",
-                              padding: "0.75rem 0.5rem",
-                              borderRadius: "0.65rem",
-                              border: "1px solid",
-                              borderColor: active ? "var(--accent-solid)" : "var(--border-subtle)",
-                              backgroundColor: active ? "var(--accent-subtle)" : "var(--bg-surface)",
-                              color: active ? "var(--accent-text)" : "var(--text-muted)",
-                              fontSize: "0.78rem",
-                              fontWeight: active ? 600 : 500,
-                              cursor: "pointer",
-                              transition: "all 0.12s ease",
-                            }}
+                            className={cn(
+                              "flex cursor-pointer flex-col items-center justify-center gap-[0.35rem] rounded-[0.65rem] border px-2 py-3 text-[0.78rem] transition-all duration-[120ms] ease-in-out",
+                              active
+                                ? "border-[var(--accent-solid)] bg-accent font-semibold text-accent-foreground"
+                                : "border-[var(--border-subtle)] bg-[var(--bg-surface)] font-medium text-muted-foreground"
+                            )}
                           >
                             {opt.icon}
                             <span>{opt.label}</span>
@@ -1198,15 +1080,7 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
             </div>
 
                 {/* Footer */}
-                <div
-                  style={{
-                    padding: "0.75rem 1.2rem",
-                    borderTop: "1px solid var(--border-subtle)",
-                    backgroundColor: "var(--bg-surface)",
-                    display: "flex",
-                    justifyContent: "flex-end",
-                  }}
-                >
+                <div className="flex justify-end border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.2rem] py-3">
                   <Button variant="solid" size="xs" pill onClick={onClose}>
                     完成
                   </Button>

@@ -14,6 +14,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
 import { WorkbenchSettingsModal } from "./WorkbenchSettingsModal";
 import { WorkbenchFilterModal } from "./WorkbenchFilterModal";
+import { cn } from "@/lib/utils";
 
 import type { SideberyTab } from "@/types/sidebery";
 
@@ -99,9 +100,9 @@ export function SearchFilter({
   useEffect(() => {
     if (!isActive) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      // A closed Ark popover stays mounted with role="dialog", so only a visible one counts.
+      // Check open Radix dialogs and ignore any hidden or closed popup nodes that remain mounted.
       const hasOpenDialog = Boolean(
-        document.querySelector('[role="dialog"]:not([hidden]):not([data-state="closed"])')
+        document.querySelector('[role="dialog"][data-state="open"], [role="dialog"]:not([hidden]):not([data-state="closed"])')
       );
       const mod = e.ctrlKey || e.metaKey;
 
@@ -225,66 +226,22 @@ export function SearchFilter({
 
   return (
     <>
-      <div
-        className="sr-page-toolbar"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          flexWrap: "wrap",
-          gap: "0.5rem",
-          padding: "0.55rem 1.25rem",
-          minHeight: "50px",
-          backgroundColor: "var(--bg-surface)",
-          borderBottom: "1px solid var(--border-subtle)",
-          flexShrink: 0,
-        }}
-      >
+      <div className="sr-page-toolbar flex min-h-[50px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.55rem]">
         {/* Left: Drawer Trigger (Mobile) + Search + Optional Dropdown Panel Selector + Compact Counters */}
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "0.45rem",
-            flex: 1,
-            minWidth: "200px",
-            flexWrap: "wrap",
-          }}
-        >
+        <div className="flex min-w-[200px] flex-1 flex-wrap items-center gap-[0.45rem]">
           <SidebarDrawerTrigger />
 
-          <div
-            className="sr-classic-search-wrap"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "0.35rem",
-              padding: "0.28rem 0.75rem",
-              backgroundColor: "var(--bg-subtle)",
-              borderRadius: "9999px",
-              flex: 1,
-              minWidth: "130px",
-              maxWidth: "260px",
-            }}
-          >
-            <Search size={13} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
+          <div className="sr-classic-search-wrap flex min-w-[130px] max-w-[260px] flex-1 items-center gap-[0.35rem] rounded-full bg-secondary px-3 py-[0.28rem]">
+            <Search size={13} className="shrink-0 text-muted-foreground" />
             <input
               ref={searchInputRef}
-              className="sr-classic-search-input"
+              className="sr-classic-search-input w-full border-0 bg-transparent text-[0.78rem] text-foreground outline-none"
               type="text"
               aria-label="搜索标签标题或网址"
               placeholder="搜索标题或网址…"
               title="聚焦搜索 (Ctrl/Cmd + F)"
               value={draftSearchQuery}
               onChange={(e) => setDraftSearchQuery(e.target.value)}
-              style={{
-                background: "transparent",
-                border: "none",
-                outline: "none",
-                color: "var(--text-main)",
-                fontSize: "0.78rem",
-                width: "100%",
-              }}
             />
             {draftSearchQuery && (
               <button
@@ -294,15 +251,7 @@ export function SearchFilter({
                   setDraftSearchQuery("");
                   setSearchQuery("");
                 }}
-                style={{
-                  background: "transparent",
-                  border: "none",
-                  color: "var(--text-muted)",
-                  cursor: "pointer",
-                  padding: 0,
-                  display: "flex",
-                  alignItems: "center",
-                }}
+                className="flex cursor-pointer items-center border-0 bg-transparent p-0 text-muted-foreground"
                 title="清空"
                 aria-label="清空搜索"
               >
@@ -333,29 +282,12 @@ export function SearchFilter({
               pill
               variant={hasFilterBadges ? "subtle" : "outline"}
               onClick={() => setFilterOpen(true)}
-              style={{
-                fontSize: "0.72rem",
-              }}
+              className="text-[0.72rem]"
             >
               <Filter size={11} />
               <span>筛选</span>
               {activeFilterCount > 0 && (
-                <span
-                  style={{
-                    minWidth: "15px",
-                    height: "15px",
-                    padding: "0 4px",
-                    borderRadius: "9999px",
-                    backgroundColor: "var(--accent-solid)",
-                    color: "var(--accent-fg, #fff)",
-                    fontSize: "0.65rem",
-                    fontWeight: 600,
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    lineHeight: 1,
-                  }}
-                >
+                <span className="inline-flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-primary px-1 text-[0.65rem] font-semibold leading-none text-primary-foreground">
                   {activeFilterCount}
                 </span>
               )}
@@ -369,15 +301,9 @@ export function SearchFilter({
                 pill
                 variant="subtle"
                 onClick={() => setContainerFilter(null)}
-                style={{
-                  borderColor: "var(--accent-border)",
-                  backgroundColor: "var(--accent-subtle)",
-                  color: "var(--accent-text)",
-                  fontSize: "0.72rem",
-                  maxWidth: "130px",
-                }}
+                className="max-w-[130px] border-[var(--accent-border)] bg-accent text-[0.72rem] text-accent-foreground"
               >
-                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <span className="truncate">
                   容器: {activeContainerName}
                 </span>
                 <X size={11} aria-hidden="true" />
@@ -392,12 +318,7 @@ export function SearchFilter({
                 pill
                 variant="subtle"
                 onClick={() => setOnlyPinned(false)}
-                style={{
-                  borderColor: "var(--accent-border)",
-                  backgroundColor: "var(--accent-subtle)",
-                  color: "var(--accent-text)",
-                  fontSize: "0.72rem",
-                }}
+                className="border-[var(--accent-border)] bg-accent text-[0.72rem] text-accent-foreground"
               >
                 <span>仅置顶</span>
                 <X size={11} aria-hidden="true" />
@@ -412,12 +333,7 @@ export function SearchFilter({
                 pill
                 variant="subtle"
                 onClick={() => setOnlyUnmatchedByRules(false)}
-                style={{
-                  borderColor: "var(--accent-border)",
-                  backgroundColor: "var(--accent-subtle)",
-                  color: "var(--accent-text)",
-                  fontSize: "0.72rem",
-                }}
+                className="border-[var(--accent-border)] bg-accent text-[0.72rem] text-accent-foreground"
               >
                 <span>规则未命中</span>
                 <X size={11} aria-hidden="true" />
@@ -432,12 +348,7 @@ export function SearchFilter({
                 pill
                 variant="subtle"
                 onClick={() => setAiTagFilter(null)}
-                style={{
-                  borderColor: "var(--accent-border)",
-                  backgroundColor: "var(--accent-subtle)",
-                  color: "var(--accent-text)",
-                  fontSize: "0.72rem",
-                }}
+                className="border-[var(--accent-border)] bg-accent text-[0.72rem] text-accent-foreground"
               >
                 <span>#{aiTagFilter}</span>
                 <X size={11} aria-hidden="true" />
@@ -452,15 +363,9 @@ export function SearchFilter({
                 pill
                 variant="subtle"
                 onClick={() => setRuleFilter(null)}
-                style={{
-                  borderColor: "var(--accent-border)",
-                  backgroundColor: "var(--accent-subtle)",
-                  color: "var(--accent-text)",
-                  fontSize: "0.72rem",
-                  maxWidth: "150px",
-                }}
+                className="max-w-[150px] border-[var(--accent-border)] bg-accent text-[0.72rem] text-accent-foreground"
               >
-                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <span className="truncate">
                   规则: {activeRuleName}
                 </span>
                 <X size={11} aria-hidden="true" />
@@ -475,12 +380,7 @@ export function SearchFilter({
                 pill
                 variant="subtle"
                 onClick={() => setOnlyDuplicates(false)}
-                style={{
-                  borderColor: "var(--danger-border)",
-                  backgroundColor: "var(--danger-subtle)",
-                  color: "var(--danger)",
-                  fontSize: "0.72rem",
-                }}
+                className="border-[var(--danger-border)] bg-[var(--danger-subtle)] text-[0.72rem] text-destructive"
               >
                 <span>重复 {duplicateCount}</span>
                 <X size={11} aria-hidden="true" />
@@ -501,62 +401,50 @@ export function SearchFilter({
                 setOnlyUnmatchedByRules(false);
                 setAiTagFilter(null);
               }}
-              style={{ color: "var(--text-muted)", fontSize: "0.7rem", padding: "0.2rem 0.45rem" }}
+              className="px-[0.45rem] py-[0.2rem] text-[0.7rem] text-muted-foreground"
             >
               清空筛选
             </Button>
           )}
 
-          <span
-            style={{
-              fontSize: "0.72rem",
-              color: "var(--text-muted)",
-              paddingLeft: "0.2rem",
-              whiteSpace: "nowrap",
-            }}
-          >
+          <span className="whitespace-nowrap pl-[0.2rem] text-[0.72rem] text-muted-foreground">
             {hasFilterBadges || searchQuery.trim() ? `${matchCount} / ${totalTabs} 项` : `${totalTabs} 项`}
             {pinnedCount > 0 ? ` · ${pinnedCount} 置顶` : ""}
           </span>
         </div>
 
         {/* Right: Controls + Settings Hop-up Trigger at Far Right */}
-        <div style={{ display: "flex", alignItems: "center", gap: "0.3rem", flexWrap: "wrap", minWidth: 0 }}>
+        <div className="flex min-w-0 flex-wrap items-center gap-[0.3rem]">
           <Tooltip content="勾选父项时联动子项">
             <div
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                padding: "0.24rem 0.6rem",
-                borderRadius: "9999px",
-                border: "1px solid",
-                borderColor: cascadeSelectChildren ? "var(--accent-border)" : "var(--border-subtle)",
-                backgroundColor: cascadeSelectChildren ? "var(--accent-subtle)" : "transparent",
-                color: cascadeSelectChildren ? "var(--accent-text)" : "var(--text-muted)",
-                fontSize: "0.72rem",
-              }}
+              className={cn(
+                "inline-flex items-center rounded-full border px-[0.6rem] py-[0.24rem] text-[0.72rem]",
+                cascadeSelectChildren
+                  ? "border-[var(--accent-border)] bg-accent text-accent-foreground"
+                  : "border-[var(--border-subtle)] bg-transparent text-muted-foreground"
+              )}
             >
               <Checkbox
                 size="sm"
                 checked={cascadeSelectChildren}
                 onChange={setCascadeSelectChildren}
                 label="含子项"
-                style={{ gap: "0.3rem", fontSize: "0.72rem" }}
+                className="gap-[0.3rem] text-[0.72rem]"
               />
             </div>
           </Tooltip>
 
           <Tooltip content="全部展开">
-            <Button size="xs" pill variant="ghost" onClick={expandAll} style={{ padding: "0.25rem 0.5rem" }}>
+            <Button size="xs" pill variant="ghost" onClick={expandAll} className="px-2 py-1">
               <ChevronsUpDown size={13} />
-              <span style={{ fontSize: "0.72rem" }}>展开</span>
+              <span className="text-[0.72rem]">展开</span>
             </Button>
           </Tooltip>
 
           <Tooltip content="全部折叠">
-            <Button size="xs" pill variant="ghost" onClick={collapseAll} style={{ padding: "0.25rem 0.5rem" }}>
+            <Button size="xs" pill variant="ghost" onClick={collapseAll} className="px-2 py-1">
               <ChevronsDownUp size={13} />
-              <span style={{ fontSize: "0.72rem" }}>折叠</span>
+              <span className="text-[0.72rem]">折叠</span>
             </Button>
           </Tooltip>
 
@@ -566,17 +454,12 @@ export function SearchFilter({
               pill
               variant="subtle"
               onClick={clearSelection}
-              style={{
-                backgroundColor: "var(--danger-subtle)",
-                borderColor: "var(--danger-border)",
-                color: "var(--danger)",
-                fontSize: "0.72rem",
-              }}
+              className="border-[var(--danger-border)] bg-[var(--danger-subtle)] text-[0.72rem] text-destructive"
             >
               取消 ({selectedIds.size})
             </Button>
           ) : (
-            <Button size="xs" pill variant="outline" onClick={selectAll} style={{ fontSize: "0.72rem" }}>
+            <Button size="xs" pill variant="outline" onClick={selectAll} className="text-[0.72rem]">
               全选
             </Button>
           )}
@@ -588,7 +471,7 @@ export function SearchFilter({
                 pill
                 variant="outline"
                 onClick={undo}
-                style={{ fontSize: "0.72rem" }}
+                className="text-[0.72rem]"
               >
                 <Undo2 size={12} />
                 <span>撤销</span>
@@ -603,7 +486,7 @@ export function SearchFilter({
                 pill
                 variant="outline"
                 onClick={redo}
-                style={{ fontSize: "0.72rem" }}
+                className="text-[0.72rem]"
               >
                 <Redo2 size={12} />
                 <span>重做</span>
@@ -619,10 +502,7 @@ export function SearchFilter({
               onClick={() => (onOpenSettings ? onOpenSettings() : setSettingsOpen(true))}
               aria-label="工作台设置"
               title="工作台设置"
-              style={{
-                color: "var(--text-muted)",
-                padding: "0.35rem",
-              }}
+              className="p-[0.35rem] text-muted-foreground"
             >
               <Settings size={15} aria-hidden="true" />
             </Button>

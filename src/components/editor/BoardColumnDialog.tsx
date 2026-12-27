@@ -53,11 +53,7 @@ interface BoardColumnDialogProps {
   initialQuery?: string;
 }
 
-const LABEL_STYLE: React.CSSProperties = {
-  fontSize: "0.72rem",
-  color: "var(--text-muted)",
-  marginBottom: "0.25rem",
-};
+const LABEL_CLASS = "mb-1 text-[0.72rem] text-muted-foreground";
 
 export function BoardColumnDialog({
   isOpen,
@@ -197,33 +193,17 @@ export function BoardColumnDialog({
       <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 120 }}>
         {isOpen && (
           <Dialog.Content
+            className="w-[92vw] max-w-[440px] max-h-[85vh] rounded-2xl border border-border bg-card text-foreground shadow-[0_20px_40px_rgba(0,0,0,0.45)]"
             style={{
-              maxWidth: "440px",
-              width: "92vw",
-              maxHeight: "85vh",
-              backgroundColor: "var(--bg-card)",
-              border: "1px solid var(--border-card)",
-              borderRadius: "1rem",
-              color: "var(--text-main)",
               display: "flex",
               flexDirection: "column",
               overflow: "hidden",
-              boxShadow: "0 20px 40px rgba(0,0,0,0.45)",
             }}
           >
-            <div
-              style={{
-                padding: "0.8rem 1.15rem",
-                borderBottom: "1px solid var(--border-subtle)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                backgroundColor: "var(--bg-surface)",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
-                <Columns3 size={15} style={{ color: "var(--accent)" }} />
-                <Dialog.Title style={{ fontSize: "0.9rem", fontWeight: 600 }}>
+            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.15rem] py-[0.8rem]">
+              <div className="flex items-center gap-[0.45rem]">
+                <Columns3 size={15} className="text-[var(--accent)]" />
+                <Dialog.Title className="text-[0.9rem] font-semibold">
                   {editing ? "编辑列" : "添加列"}
                 </Dialog.Title>
               </div>
@@ -233,33 +213,23 @@ export function BoardColumnDialog({
                   size="xs"
                   pill
                   onClick={onClose}
-                  style={{ color: "var(--text-muted)", padding: "4px" }}
+                  className="p-1 text-muted-foreground"
                 >
                   <X size={15} aria-hidden="true" />
                 </Button>
               </Dialog.CloseTrigger>
             </div>
 
-            <div
-              style={{
-                padding: "1.1rem",
-                display: "flex",
-                flexDirection: "column",
-                gap: "0.85rem",
-                overflowY: "auto",
-                flex: 1,
-                minHeight: 0,
-              }}
-            >
+            <div className="flex min-h-0 flex-1 flex-col gap-[0.85rem] overflow-y-auto p-[1.1rem]">
               <div>
-                <div style={LABEL_STYLE}>列名（留空则自动命名）</div>
+                <div className={LABEL_CLASS}>列名（留空则自动命名）</div>
                 <Input
                   type="text"
                   value={name}
                   placeholder={automaticName || "自动命名"}
                   aria-label="列名"
                   onChange={(e) => setName(e.target.value)}
-                  style={{ padding: "0.35rem 0.6rem", fontSize: "0.8rem" }}
+                  className="px-[0.6rem] py-[0.35rem] text-[0.8rem]"
                 />
               </div>
 
@@ -275,14 +245,14 @@ export function BoardColumnDialog({
               />
 
               <div>
-                <div style={LABEL_STYLE}>搜索词（标题或网址）</div>
+                <div className={LABEL_CLASS}>搜索词（标题或网址）</div>
                 <Input
                   type="text"
                   value={conditions.query || ""}
                   placeholder="不限"
                   aria-label="搜索词"
                   onChange={(e) => patch({ query: e.target.value })}
-                  style={{ padding: "0.35rem 0.6rem", fontSize: "0.8rem" }}
+                  className="px-[0.6rem] py-[0.35rem] text-[0.8rem]"
                 />
               </div>
 
@@ -326,15 +296,7 @@ export function BoardColumnDialog({
                 />
               )}
 
-              <div
-                style={{
-                  borderTop: "1px solid var(--border-subtle)",
-                  paddingTop: "0.75rem",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "0.65rem",
-                }}
-              >
+              <div className="flex flex-col gap-[0.65rem] border-t border-[var(--border-subtle)] pt-3">
                 <SwitchRow
                   variant="inline"
                   fontSize="0.78rem"
@@ -364,47 +326,29 @@ export function BoardColumnDialog({
                 />
               </div>
 
-              <div
-                style={{
-                  borderTop: "1px solid var(--border-subtle)",
-                  paddingTop: "0.7rem",
-                  fontSize: "0.76rem",
-                  color: "var(--text-muted)",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "0.3rem",
-                }}
-              >
+              <div className="flex flex-col gap-[0.3rem] border-t border-[var(--border-subtle)] pt-[0.7rem] text-[0.76rem] text-muted-foreground">
                 <span>
-                  预览：<b style={{ color: "var(--text-main)" }}>{previewCount}</b> 个标签页
+                  预览：<b className="text-foreground">{previewCount}</b> 个标签页
                 </span>
                 {pinnedExemptHint && <span>置顶标签页被规则资格豁免，因此没有结果</span>}
                 {staleReasons.length > 0 && (
-                  <span style={{ color: "var(--warning)" }}>{boardStaleMessage(staleReasons)}</span>
+                  <span className="text-[var(--warning)]">{boardStaleMessage(staleReasons)}</span>
                 )}
-                {error && <span style={{ color: "var(--danger)" }}>{error}</span>}
+                {error && <span className="text-destructive">{error}</span>}
               </div>
 
               {!editing && (
-                <div
-                  style={{
-                    borderTop: "1px solid var(--border-subtle)",
-                    paddingTop: "0.75rem",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.35rem",
-                  }}
-                >
-                  <div style={LABEL_STYLE}>已关闭的列（勾选恢复）</div>
+                <div className="flex flex-col gap-[0.35rem] border-t border-[var(--border-subtle)] pt-3">
+                  <div className={LABEL_CLASS}>已关闭的列（勾选恢复）</div>
                   {closedPanels.length === 0 && closedColumns.length === 0 && (
-                    <div style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>
+                    <div className="text-[0.74rem] text-muted-foreground">
                       没有已关闭的列
                     </div>
                   )}
                   {closedPanels.map((mark) => (
                     <div
                       key={`panel:${mark.panelId}`}
-                      style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}
+                      className="flex items-center gap-2"
                     >
                       <Checkbox
                         size="sm"
@@ -412,10 +356,10 @@ export function BoardColumnDialog({
                         ariaLabel={`恢复面板列 ${mark.panelName}`}
                         onChange={() => setBoardPanelClosed(mark.panelId, mark.panelName, false)}
                       />
-                      <span style={{ flex: 1, minWidth: 0, fontSize: "0.78rem" }}>
+                      <span className="min-w-0 flex-1 text-[0.78rem]">
                         {mark.panelName}
                       </span>
-                      <span style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>面板列</span>
+                      <span className="text-[0.68rem] text-muted-foreground">面板列</span>
                     </div>
                   ))}
                   {closedColumns.map((column) => {
@@ -426,7 +370,7 @@ export function BoardColumnDialog({
                     return (
                       <div
                         key={column.id}
-                        style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}
+                        className="flex items-center gap-2"
                       >
                         <Checkbox
                           size="sm"
@@ -435,14 +379,7 @@ export function BoardColumnDialog({
                           onChange={() => setBoardColumnClosed(column.id, false)}
                         />
                         <span
-                          style={{
-                            flex: 1,
-                            minWidth: 0,
-                            fontSize: "0.78rem",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                          }}
+                          className="min-w-0 flex-1 truncate text-[0.78rem]"
                           title={label}
                         >
                           {label}
@@ -453,7 +390,7 @@ export function BoardColumnDialog({
                           onClick={() => handleDelete(column)}
                           title="永久删除该列"
                           aria-label={`删除列 ${label}`}
-                          style={{ color: "var(--text-muted)", padding: "2px 6px" }}
+                          className="px-1.5 py-0.5 text-muted-foreground"
                         >
                           <Trash2 size={12} />
                         </Button>
@@ -464,16 +401,7 @@ export function BoardColumnDialog({
               )}
             </div>
 
-            <div
-              style={{
-                padding: "0.75rem 1.15rem",
-                borderTop: "1px solid var(--border-subtle)",
-                backgroundColor: "var(--bg-surface)",
-                display: "flex",
-                justifyContent: "flex-end",
-                gap: "0.4rem",
-              }}
-            >
+            <div className="flex justify-end gap-[0.4rem] border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.15rem] py-3">
               <Button variant="outline" size="xs" pill onClick={onClose}>
                 取消
               </Button>

@@ -14,6 +14,7 @@ import { WorkbenchStyleHost } from "./WorkbenchStyleHost";
 import { HorizontalStrip } from "@/components/ui/horizontal-strip";
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
 import { LayoutList } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 export function WorkbenchView({ isActive = true }: { isActive?: boolean }) {
   const {
@@ -128,15 +129,7 @@ export function WorkbenchView({ isActive = true }: { isActive?: boolean }) {
   const renderHorizontal = panelLayout === "horizontal" || isNarrow;
 
   const classicView = (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        height: "100%",
-        width: "100%",
-        overflow: "hidden",
-      }}
-    >
+    <div className="flex h-full w-full flex-col overflow-hidden">
       {/* Unified Top Navbar for Workbench (Search + Filters + Actions) */}
       {rawSnapshot ? (
         <SearchFilter
@@ -146,21 +139,10 @@ export function WorkbenchView({ isActive = true }: { isActive?: boolean }) {
           onOpenSettings={openSettings}
         />
       ) : (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            padding: "0.55rem 1.25rem",
-            minHeight: "50px",
-            backgroundColor: "var(--bg-surface)",
-            borderBottom: "1px solid var(--border-subtle)",
-            flexShrink: 0,
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+        <div className="flex min-h-[50px] shrink-0 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.55rem]">
+          <div className="flex items-center gap-[0.45rem]">
             <SidebarDrawerTrigger />
-            <h1 style={{ fontSize: "1.05rem", fontWeight: 700, letterSpacing: "-0.02em", margin: 0 }}>
+            <h1 className="m-0 text-[1.05rem] font-bold tracking-[-0.02em]">
               工作台
             </h1>
           </div>
@@ -169,14 +151,10 @@ export function WorkbenchView({ isActive = true }: { isActive?: boolean }) {
 
       {/* Body: Panel Rail (Vertical Left or Horizontal Top) + Tab Tree */}
       <div
-        style={{
-          flex: 1,
-          display: "flex",
-          flexDirection: renderHorizontal ? "column" : "row",
-          minHeight: 0,
-          width: "100%",
-          overflow: "hidden",
-        }}
+        className={cn(
+          "flex min-h-0 w-full flex-1 overflow-hidden",
+          renderHorizontal ? "flex-col" : "flex-row"
+        )}
       >
         {/* Panel Rail: Horizontal Park UI Strip OR Vertical Left Sidebar */}
         {showPanelBar &&
@@ -208,13 +186,7 @@ export function WorkbenchView({ isActive = true }: { isActive?: boolean }) {
                   onClick={() => setActivePanelId(p.id)}
                   title={p.name}
                 >
-                  <span
-                    style={{
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      maxWidth: "160px",
-                    }}
-                  >
+                  <span className="max-w-[160px] overflow-hidden text-ellipsis">
                     {p.name}
                   </span>
                   <span className="sr-hstrip-count">{p.count}</span>
@@ -222,31 +194,8 @@ export function WorkbenchView({ isActive = true }: { isActive?: boolean }) {
               ))}
             </HorizontalStrip>
           ) : (
-            <aside
-              style={{
-                width: "184px",
-                flexShrink: 0,
-                borderRight: "1px solid var(--border-subtle)",
-                backgroundColor: "var(--bg-surface)",
-                display: "flex",
-                flexDirection: "column",
-                overflowY: "auto",
-                padding: "0.55rem 0.45rem",
-                gap: "0.15rem",
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "0.35rem",
-                  fontSize: "0.68rem",
-                  fontWeight: 600,
-                  color: "var(--text-muted)",
-                  padding: "0.2rem 0.5rem 0.35rem 0.5rem",
-                  letterSpacing: "0.02em",
-                }}
-              >
+            <aside className="flex w-[184px] shrink-0 flex-col gap-[0.15rem] overflow-y-auto border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.45rem] py-[0.55rem]">
+              <div className="flex items-center gap-[0.35rem] px-2 pb-[0.35rem] pt-[0.2rem] text-[0.68rem] font-semibold tracking-[0.02em] text-muted-foreground">
                 <LayoutList size={12} />
                 <span>面板</span>
               </div>
@@ -273,17 +222,7 @@ export function WorkbenchView({ isActive = true }: { isActive?: boolean }) {
           ))}
 
         {/* Main Canvas: Scrollable Tree + Floating BatchBar */}
-        <div
-          style={{
-            flex: 1,
-            position: "relative",
-            display: "flex",
-            flexDirection: "column",
-            minWidth: 0,
-            minHeight: 0,
-            overflow: "hidden",
-          }}
-        >
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <TabTreeView
             filteredTree={filteredTree}
             forcedExpandedIds={hasActiveTreeFilters ? filteredResult.forcedExpandedIds : undefined}
@@ -325,43 +264,22 @@ function PanelRailItem({
       aria-pressed={active}
       title={label}
       onClick={onClick}
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: "0.4rem",
-        padding: compact ? "0.22rem 0.65rem" : "0.38rem 0.55rem",
-        borderRadius: compact ? "9999px" : "0.45rem",
-        border: "1px solid",
-        borderColor: active ? "var(--accent-border)" : "transparent",
-        backgroundColor: active ? "var(--accent-subtle)" : "transparent",
-        color: active ? "var(--accent-text)" : "var(--text-main)",
-        fontSize: "0.75rem",
-        fontWeight: active ? 600 : 400,
-        cursor: "pointer",
-        textAlign: "left",
-        whiteSpace: "nowrap",
-        flexShrink: 0,
-        width: compact ? "auto" : "100%",
-        transition: "background-color 0.12s ease",
-      }}
+      className={cn(
+        "flex shrink-0 cursor-pointer items-center justify-between gap-[0.4rem] whitespace-nowrap border text-left text-[0.75rem] transition-colors duration-150",
+        compact ? "w-auto rounded-full px-[0.65rem] py-[0.22rem]" : "w-full rounded-[0.45rem] px-[0.55rem] py-[0.38rem]",
+        active
+          ? "border-[var(--accent-border)] bg-accent font-semibold text-accent-foreground"
+          : "border-transparent bg-transparent font-normal text-foreground"
+      )}
     >
-      <span
-        style={{
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-          whiteSpace: "nowrap",
-          minWidth: 0,
-        }}
-      >
+      <span className="min-w-0 truncate">
         {label}
       </span>
       <span
-        style={{
-          fontSize: "0.66rem",
-          color: active ? "var(--accent-text)" : "var(--text-muted)",
-          flexShrink: 0,
-        }}
+        className={cn(
+          "shrink-0 text-[0.66rem]",
+          active ? "text-accent-foreground" : "text-muted-foreground"
+        )}
       >
         {count}
       </span>

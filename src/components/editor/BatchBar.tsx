@@ -8,6 +8,7 @@ import { flattenTabTree } from "@/services/snapshotParser";
 import { buildDraftRuleFromTabs } from "@/services/ruleEngine";
 import { checkAICallLimits } from "@/services/aiService";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
+import { shouldSubmitOnEnter } from "@/utils/imeSubmit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Menu } from "@/components/ui/menu";
@@ -155,53 +156,22 @@ export function BatchBar() {
   return (
     <div
       ref={barRef}
-      className="sr-float-bar-in sr-batch-bar"
+      className="sr-float-bar-in sr-batch-bar absolute bottom-4 left-1/2 z-50 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-[0.15rem] overflow-x-auto rounded-full border border-[var(--border-subtle)] bg-[color-mix(in_srgb,var(--bg-surface)_92%,transparent)] py-[0.3rem] pl-[0.85rem] pr-2 shadow-[0_12px_28px_-8px_color-mix(in_srgb,var(--text-main)_18%,transparent),0_0_0_1px_color-mix(in_srgb,var(--text-main)_4%,transparent)] backdrop-blur-md [scrollbar-width:none]"
       role="toolbar"
       aria-label="批量操作"
-      style={{
-        position: "absolute",
-        bottom: "1rem",
-        left: "50%",
-        transform: "translateX(-50%)",
-        maxWidth: "calc(100% - 1.5rem)",
-        backgroundColor: "color-mix(in srgb, var(--bg-surface) 92%, transparent)",
-        backdropFilter: "blur(12px)",
-        border: "1px solid var(--border-subtle)",
-        boxShadow: "0 12px 28px -8px color-mix(in srgb, var(--text-main) 18%, transparent), 0 0 0 1px color-mix(in srgb, var(--text-main) 4%, transparent)",
-        borderRadius: "9999px",
-        padding: "0.3rem 0.5rem 0.3rem 0.85rem",
-        display: "flex",
-        flexWrap: "wrap",
-        justifyContent: "center",
-        alignItems: "center",
-        gap: "0.15rem",
-        overflowX: "auto",
-        scrollbarWidth: "none",
-        zIndex: 50,
-      }}
     >
-      <div
-        style={{
-          fontSize: "0.75rem",
-          fontWeight: 600,
-          color: "var(--accent-text)",
-          fontVariantNumeric: "tabular-nums",
-          whiteSpace: "nowrap",
-          paddingRight: "0.4rem",
-          flexShrink: 0,
-        }}
-      >
+      <div className="shrink-0 whitespace-nowrap pr-[0.4rem] text-[0.75rem] font-semibold tabular-nums text-accent-foreground">
         已选 {validSelectedIds.size}
       </div>
 
-      <div style={{ height: "0.95rem", width: "1px", backgroundColor: "var(--border-subtle)", margin: "0 0.2rem", flexShrink: 0 }} />
+      <div className="mx-[0.2rem] h-[0.95rem] w-px shrink-0 bg-[var(--border-subtle)]" />
 
       <Button
         variant="ghost"
         size="xs"
         pill
         onClick={handleDeleteSelected}
-        style={{ color: "var(--danger)", flexShrink: 0 }}
+        className="shrink-0 text-destructive"
       >
         <Trash2 size={13} aria-hidden="true" />
         <span>删除</span>
@@ -213,10 +183,10 @@ export function BatchBar() {
           onSelect={({ value }) => markSelectedPinned(value === "pin")}
         >
           <Menu.Trigger asChild>
-            <Button variant="ghost" size="xs" pill style={{ color: "var(--warning)", flexShrink: 0 }}>
+            <Button variant="ghost" size="xs" pill className="shrink-0 text-[var(--warning)]">
               <Pin size={13} aria-hidden="true" />
               <span>固定</span>
-              <ChevronDown size={11} aria-hidden="true" style={{ opacity: 0.7 }} />
+              <ChevronDown size={11} aria-hidden="true" className="opacity-70" />
             </Button>
           </Menu.Trigger>
           <Menu.Positioner>
@@ -238,7 +208,7 @@ export function BatchBar() {
           size="xs"
           pill
           onClick={() => markSelectedPinned(false)}
-          style={{ color: "var(--text-main)", flexShrink: 0 }}
+          className="shrink-0 text-foreground"
         >
           <PinOff size={13} aria-hidden="true" />
           <span>解固</span>
@@ -249,7 +219,7 @@ export function BatchBar() {
           size="xs"
           pill
           onClick={() => markSelectedPinned(true)}
-          style={{ color: "var(--warning)", flexShrink: 0 }}
+          className="shrink-0 text-[var(--warning)]"
         >
           <Pin size={13} aria-hidden="true" />
           <span>固定</span>
@@ -262,7 +232,7 @@ export function BatchBar() {
           onSelect={({ value }) => moveSelectedToPanel(value)}
         >
           <Menu.Trigger asChild>
-            <Button variant="ghost" size="xs" pill style={{ color: "var(--text-main)", flexShrink: 0 }}>
+            <Button variant="ghost" size="xs" pill className="shrink-0 text-foreground">
               <FolderInput size={13} aria-hidden="true" />
               <span>移至</span>
             </Button>
@@ -285,36 +255,30 @@ export function BatchBar() {
         positioning={{ placement: "top", gutter: 8 }}
       >
         <Popover.Trigger asChild>
-          <Button variant="ghost" size="xs" pill style={{ color: "var(--text-main)", flexShrink: 0 }}>
+          <Button variant="ghost" size="xs" pill className="shrink-0 text-foreground">
             <FolderPlus size={13} aria-hidden="true" />
             <span>建组</span>
           </Button>
         </Popover.Trigger>
         <Popover.Positioner>
-          <Popover.Content style={{ width: "220px", padding: "0.65rem" }}>
-            <div style={{ fontSize: "0.74rem", fontWeight: 600, marginBottom: "0.4rem", color: "var(--text-main)" }}>
+          <Popover.Content className="w-[220px] p-[0.65rem]">
+            <div className="mb-[0.4rem] text-[0.74rem] font-semibold text-foreground">
               分组名称
             </div>
-            <div style={{ display: "flex", gap: "0.35rem" }}>
+            <div className="flex gap-[0.35rem]">
               <Input
                 type="text"
                 value={groupTitle}
                 onChange={(e) => setGroupTitle(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") {
+                  if (shouldSubmitOnEnter(e)) {
                     e.preventDefault();
                     handleConfirmGroup();
                   }
                 }}
                 placeholder="输入分组名…"
                 aria-label="分组名称"
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  padding: "0.28rem 0.5rem",
-                  borderRadius: "0.4rem",
-                  fontSize: "0.75rem",
-                }}
+                className="min-w-0 flex-1 rounded-[0.4rem] px-2 py-[0.28rem] text-[0.75rem]"
               />
               <Button size="xs" variant="solid" onClick={handleConfirmGroup}>
                 确定
@@ -326,7 +290,7 @@ export function BatchBar() {
 
       {!isCompact ? (
         <>
-          <div style={{ height: "0.95rem", width: "1px", backgroundColor: "var(--border-subtle)", margin: "0 0.15rem", flexShrink: 0 }} />
+          <div className="mx-[0.15rem] h-[0.95rem] w-px shrink-0 bg-[var(--border-subtle)]" />
           {taggingCfg.enabled && (
             <Button
               variant="ghost"
@@ -334,7 +298,7 @@ export function BatchBar() {
               pill
               disabled={isTagging}
               onClick={handleTagSelected}
-              style={{ color: "var(--accent-text)", flexShrink: 0 }}
+              className="shrink-0 text-accent-foreground"
             >
               {isTagging ? (
                 <Loader2 size={13} className="animate-spin" aria-hidden="true" />
@@ -350,7 +314,7 @@ export function BatchBar() {
             pill
             onClick={handleSaveAsRule}
             title="从当前选中标签页提炼并创建规则"
-            style={{ color: "var(--text-main)", flexShrink: 0 }}
+            className="shrink-0 text-foreground"
           >
             <BookmarkPlus size={13} aria-hidden="true" />
             <span>存为规则</span>
@@ -371,13 +335,11 @@ export function BatchBar() {
               pill
               aria-label="更多操作"
               title={isTagging ? "AI 打标进行中…" : "更多操作"}
-              style={{
-                width: "26px",
-                height: "26px",
-                padding: 0,
-                color: isTagging ? "var(--accent-text)" : "var(--text-muted)",
-                flexShrink: 0,
-              }}
+              className={
+                isTagging
+                  ? "size-[26px] shrink-0 p-0 text-accent-foreground"
+                  : "size-[26px] shrink-0 p-0 text-muted-foreground"
+              }
             >
               {isTagging ? (
                 <Loader2 size={13} className="animate-spin" aria-hidden="true" />
@@ -407,7 +369,7 @@ export function BatchBar() {
         </Menu.Root>
       )}
 
-      <div style={{ height: "0.95rem", width: "1px", backgroundColor: "var(--border-subtle)", margin: "0 0.2rem", flexShrink: 0 }} />
+      <div className="mx-[0.2rem] h-[0.95rem] w-px shrink-0 bg-[var(--border-subtle)]" />
 
       <Tooltip content="取消选择">
         <Button
@@ -416,7 +378,7 @@ export function BatchBar() {
           pill
           onClick={clearSelection}
           aria-label="取消选择"
-          style={{ width: "26px", height: "26px", padding: 0, color: "var(--text-muted)", flexShrink: 0 }}
+          className="size-[26px] shrink-0 p-0 text-muted-foreground"
         >
           <X size={13} aria-hidden="true" />
         </Button>

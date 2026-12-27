@@ -24,6 +24,7 @@ import { Menu } from "@/components/ui/menu";
 import { Popover } from "@/components/ui/popover";
 import { UnifiedSelect, type UnifiedSelectOption } from "@/components/ui/select";
 import { SwitchRow } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
 import {
   formatRuleConditionsCompact,
   getRuleEffectiveHitLabel,
@@ -57,146 +58,30 @@ const ACTION_LABELS: Record<RuleActionType, string> = {
   exempt: "跳过保护",
 };
 
-const ELLIPSIS: React.CSSProperties = {
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-  whiteSpace: "nowrap",
-};
-const ICON_CENTER: React.CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  flexShrink: 0,
-};
-const TINY_MUTED: React.CSSProperties = { fontSize: "0.67rem", color: "var(--text-muted)" };
-
-const LEFT_HEADER_STYLE: React.CSSProperties = {
-  boxSizing: "border-box",
-  flexShrink: 0,
-  display: "flex",
-  flexDirection: "column",
-  gap: "0.42rem",
-  padding: "0.58rem 0.65rem 0.6rem 0.75rem",
-  backgroundColor: "var(--bg-surface)",
-  borderBottomWidth: 1,
-  borderBottomStyle: "solid",
-  borderBottomColor: "var(--border-subtle)",
-};
-const LEFT_TITLE_ROW_STYLE: React.CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  gap: "0.4rem",
-  minWidth: 0,
-};
-const LEFT_SEARCH_ROW_STYLE: React.CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  gap: "0.45rem",
-  minWidth: 0,
-};
-const RIGHT_HEADER_STYLE: React.CSSProperties = {
-  boxSizing: "border-box",
-  flexShrink: 0,
-  minHeight: 54,
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  flexWrap: "wrap",
-  gap: "0.4rem 0.75rem",
-  padding: "0.45rem 1.3rem",
-  backgroundColor: "var(--bg-surface)",
-  borderBottomWidth: 1,
-  borderBottomStyle: "solid",
-  borderBottomColor: "var(--border-subtle)",
-  overflow: "visible",
-};
-const LEFT_PANE_STYLE: React.CSSProperties = {
-  width: "clamp(300px, 31vw, 360px)",
-  minWidth: 290,
-  flexShrink: 0,
-  minHeight: 0,
-  display: "flex",
-  flexDirection: "column",
-  borderRightWidth: 1,
-  borderRightStyle: "solid",
-  borderRightColor: "var(--border-subtle)",
-  backgroundColor: "var(--bg-surface)",
-};
-const LEFT_PANE_NARROW_STYLE: React.CSSProperties = {
-  ...LEFT_PANE_STYLE,
-  width: "100%",
-  minWidth: 0,
-  height: "clamp(200px, 38vh, 340px)",
-  borderRightWidth: 0,
-  borderBottomWidth: 1,
-  borderBottomStyle: "solid",
-  borderBottomColor: "var(--border-subtle)",
-};
-const SCROLL_STYLE: React.CSSProperties = {
-  flex: 1,
-  minHeight: 0,
-  overflowY: "auto",
-  overflowX: "hidden",
-  overscrollBehavior: "contain",
-};
-const RIGHT_PANE_STYLE: React.CSSProperties = {
-  flex: 1,
-  minWidth: 0,
-  minHeight: 0,
-  display: "flex",
-  flexDirection: "column",
-  overflow: "hidden",
-  backgroundColor: "var(--bg-canvas)",
-};
-const BODY_STACK_STYLE: React.CSSProperties = {
-  display: "flex",
-  flexDirection: "column",
-  gap: "0.7rem",
-  maxWidth: 1120,
-};
-const DRAFT_FOOTER_STYLE: React.CSSProperties = {
-  flexShrink: 0,
-  borderTopWidth: 1,
-  borderTopStyle: "solid",
-  borderTopColor: "var(--border-subtle)",
-  backgroundColor: "var(--bg-surface)",
-  padding: "0.65rem 1.3rem 0.75rem",
-  display: "flex",
-  flexDirection: "column",
-  gap: "0.5rem",
-};
-const SEARCH_ICON_STYLE: React.CSSProperties = {
-  position: "absolute",
-  left: "0.64rem",
-  top: "50%",
-  transform: "translateY(-50%)",
-  color: "var(--text-muted)",
-  pointerEvents: "none",
-};
-const SEARCH_CLEAR_STYLE: React.CSSProperties = {
-  position: "absolute",
-  right: "0.28rem",
-  top: "50%",
-  transform: "translateY(-50%)",
-  ...ICON_CENTER,
-  width: 22,
-  height: 22,
-  padding: 0,
-  border: "none",
-  borderRadius: 4,
-  backgroundColor: "transparent",
-  color: "var(--text-muted)",
-  cursor: "pointer",
-};
-const EMPTY_ART_STYLE: React.CSSProperties = { margin: "0.9rem 0.75rem", minHeight: "220px" };
-const DRAFT_BADGE_STYLE: React.CSSProperties = {
-  gap: "0.26rem",
-  backgroundColor: "var(--accent-subtle)",
-  borderColor: "var(--accent-border)",
-  color: "var(--accent-text)",
-  flexShrink: 0,
-};
+const ELLIPSIS_CLASS = "overflow-hidden text-ellipsis whitespace-nowrap";
+const ICON_CENTER_CLASS = "inline-flex shrink-0 items-center justify-center";
+const LEFT_HEADER_CLASS =
+  "box-border flex shrink-0 flex-col gap-[0.42rem] border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] py-[0.58rem] pr-[0.65rem] pb-[0.6rem] pl-[0.75rem]";
+const LEFT_TITLE_ROW_CLASS = "flex min-w-0 items-center justify-between gap-[0.4rem]";
+const LEFT_SEARCH_ROW_CLASS = "flex min-w-0 items-center gap-[0.45rem]";
+const RIGHT_HEADER_BASE_CLASS =
+  "box-border flex min-h-[54px] shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-[0.4rem] overflow-visible border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] py-[0.45rem]";
+const LEFT_PANE_CLASS =
+  "flex min-h-0 w-[clamp(300px,31vw,360px)] min-w-[290px] shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]";
+const LEFT_PANE_NARROW_CLASS =
+  "flex h-[clamp(200px,38vh,340px)] min-h-0 w-full min-w-0 shrink-0 flex-col border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]";
+const SCROLL_CLASS = "min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain";
+const RIGHT_PANE_CLASS = "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background";
+const BODY_STACK_CLASS = "flex max-w-[1120px] flex-col gap-[0.7rem]";
+const DRAFT_FOOTER_BASE_CLASS =
+  "flex shrink-0 flex-col gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]";
+const SEARCH_ICON_CLASS =
+  "pointer-events-none absolute top-1/2 left-[0.64rem] -translate-y-1/2 text-muted-foreground";
+const SEARCH_CLEAR_CLASS =
+  "absolute top-1/2 right-[0.28rem] inline-flex h-[22px] w-[22px] shrink-0 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[4px] border-0 bg-transparent p-0 text-muted-foreground";
+const EMPTY_ART_CLASS = "mx-3 my-[0.9rem] min-h-[220px]";
+const DRAFT_BADGE_CLASS =
+  "shrink-0 gap-[0.26rem] border-[var(--accent-border)] bg-accent text-accent-foreground";
 
 type StatusFilter = "all" | "enabled" | "disabled" | "conflict" | "zero";
 
@@ -286,16 +171,13 @@ function ruleMatchesSearch(
 
 function EmptyCopy({ title, hint, wide }: { title: string; hint: string; wide?: boolean }) {
   return (
-    <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "0.3rem" }}>
+    <span className="flex flex-col items-center gap-[0.3rem]">
       <span>{title}</span>
       <span
-        style={{
-          fontSize: wide ? "0.76rem" : "0.73rem",
-          fontWeight: 400,
-          color: "var(--text-muted)",
-          lineHeight: 1.5,
-          maxWidth: wide ? 330 : undefined,
-        }}
+        className={cn(
+          "font-normal leading-[1.5] text-muted-foreground",
+          wide ? "max-w-[330px] text-[0.76rem]" : "text-[0.73rem]"
+        )}
       >
         {hint}
       </span>
@@ -313,63 +195,44 @@ interface HitStatButtonProps {
   onClick: () => void;
 }
 
-const HIT_STAT_PALETTES: Record<
+const HIT_STAT_CLASSES: Record<
   NonNullable<HitStatButtonProps["tone"]>,
-  { color: string; bg: string; border: string }
+  { btn: string; value: string }
 > = {
-  default: { color: "var(--text-main)", bg: "var(--bg-subtle)", border: "var(--border-subtle)" },
-  accent: { color: "var(--accent-text)", bg: "var(--accent-subtle)", border: "var(--accent-border)" },
-  warning: { color: "var(--warning)", bg: "var(--warning-subtle)", border: "var(--warning-border)" },
+  default: {
+    btn: "border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-border hover:bg-card",
+    value: "text-foreground",
+  },
+  accent: {
+    btn: "border-[var(--accent-border)] bg-accent",
+    value: "text-accent-foreground",
+  },
+  warning: {
+    btn: "border-[var(--warning-border)] bg-[var(--warning-subtle)]",
+    value: "text-[var(--warning)]",
+  },
 };
 
-function getHitStatPalette(disabled: boolean, tone: NonNullable<HitStatButtonProps["tone"]>, hovered: boolean) {
-  if (disabled) return { color: "var(--text-muted)", bg: "var(--bg-subtle)", border: "transparent" };
-  if (tone === "default" && hovered) {
-    return { color: "var(--text-main)", bg: "var(--bg-card)", border: "var(--border-card)" };
-  }
-  return HIT_STAT_PALETTES[tone];
-}
-
 function HitStatButton({ kind, label, value, disabled, tone = "default", title, onClick }: HitStatButtonProps) {
-  const [hovered, setHovered] = useState(false);
-  const palette = getHitStatPalette(disabled, tone, hovered);
+  const palette = disabled
+    ? { btn: "border-transparent bg-[var(--bg-subtle)]", value: "text-muted-foreground" }
+    : HIT_STAT_CLASSES[tone];
   return (
     <button
       type="button"
       data-hit-stat={kind}
       disabled={disabled}
       onClick={onClick}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
       aria-label={`查看${label}命中（${disabled ? "未加载快照" : value}）`}
       title={disabled ? "载入快照后可用" : title || `查看${label}命中标签`}
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: "0.28rem",
-        height: 25,
-        padding: "0 0.52rem",
-        borderRadius: 9999,
-        borderWidth: 1,
-        borderStyle: "solid",
-        borderColor: palette.border,
-        backgroundColor: palette.bg,
-        cursor: disabled ? "not-allowed" : "pointer",
-        opacity: disabled ? 0.5 : 1,
-        flexShrink: 0,
-        whiteSpace: "nowrap",
-        transition: "background-color 120ms ease, border-color 120ms ease",
-      }}
+      className={cn(
+        "inline-flex h-[25px] shrink-0 items-center gap-[0.28rem] rounded-full border px-[0.52rem] whitespace-nowrap transition-[background-color,border-color] duration-150",
+        disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer opacity-100",
+        palette.btn
+      )}
     >
-      <span style={{ fontSize: "0.69rem", fontWeight: 500, color: "var(--text-muted)" }}>{label}</span>
-      <span
-        style={{
-          fontSize: "0.78rem",
-          fontWeight: 700,
-          fontVariantNumeric: "tabular-nums",
-          color: palette.color,
-        }}
-      >
+      <span className="text-[0.69rem] font-medium text-muted-foreground">{label}</span>
+      <span className={cn("text-[0.78rem] font-bold tabular-nums", palette.value)}>
         {disabled ? "—" : value}
       </span>
     </button>
@@ -445,29 +308,17 @@ const RuleListRow = React.memo(function RuleListRow({
         e.preventDefault();
         onDropRow(originalIndex);
       }}
-      style={{
-        position: "relative",
-        display: "flex",
-        alignItems: "stretch",
-        minWidth: 0,
-        borderBottomWidth: 1,
-        borderBottomStyle: "solid",
-        borderBottomColor: "var(--border-subtle)",
-        backgroundColor: dragOver
-          ? "color-mix(in srgb, var(--accent-subtle) 70%, transparent)"
+      className={cn(
+        "relative flex min-w-0 items-stretch border-b border-[var(--border-subtle)] transition-[background-color,box-shadow,opacity] duration-150",
+        dragOver
+          ? "bg-[color-mix(in_srgb,var(--accent-subtle)_70%,transparent)] shadow-[inset_0_2px_0_var(--accent-solid)]"
           : selected
-            ? "var(--accent-subtle)"
+            ? "bg-accent shadow-[inset_3px_0_0_var(--accent-solid)]"
             : hovered
-              ? "var(--bg-subtle)"
-              : "transparent",
-        boxShadow: dragOver
-          ? "inset 0 2px 0 var(--accent-solid)"
-          : selected
-            ? "inset 3px 0 0 var(--accent-solid)"
-            : "inset 3px 0 0 transparent",
-        opacity: dragging ? 0.45 : rule.enabled ? 1 : 0.66,
-        transition: "background-color 120ms ease, box-shadow 120ms ease, opacity 120ms ease",
-      }}
+              ? "bg-[var(--bg-subtle)] shadow-[inset_3px_0_0_transparent]"
+              : "bg-transparent shadow-[inset_3px_0_0_transparent]",
+        dragging ? "opacity-45" : rule.enabled ? "opacity-100" : "opacity-[0.66]"
+      )}
     >
       <button
         type="button"
@@ -496,22 +347,11 @@ const RuleListRow = React.memo(function RuleListRow({
             onMoveByKeyboard(rule.id, 1);
           }
         }}
-        style={{
-          ...ICON_CENTER,
-          alignSelf: "center",
-          width: 22,
-          height: 30,
-          marginLeft: "0.22rem",
-          padding: 0,
-          border: "none",
-          borderRadius: 5,
-          backgroundColor: "transparent",
-          color: "var(--text-muted)",
-          opacity: handleFocused || hovered || selected ? 0.85 : 0.28,
-          cursor: "grab",
-          flexShrink: 0,
-          transition: "opacity 120ms ease",
-        }}
+        className={cn(
+          ICON_CENTER_CLASS,
+          "ml-[0.22rem] h-[30px] w-[22px] cursor-grab self-center rounded-[5px] border-0 bg-transparent p-0 text-muted-foreground transition-opacity duration-150",
+          handleFocused || hovered || selected ? "opacity-85" : "opacity-[0.28]"
+        )}
       >
         <GripVertical size={13} aria-hidden="true" />
       </button>
@@ -520,44 +360,25 @@ const RuleListRow = React.memo(function RuleListRow({
         onClick={() => onSelect(rule.id)}
         aria-pressed={selected}
         title={rule.name}
-        style={{
-          display: "flex",
-          flex: 1,
-          minWidth: 0,
-          textAlign: "left",
-          padding: "0.58rem 0.78rem 0.58rem 0.12rem",
-          border: "none",
-          backgroundColor: "transparent",
-          cursor: "pointer",
-          color: "var(--text-main)",
-          outline: "none",
-        }}
+        className="flex min-w-0 flex-1 cursor-pointer border-0 bg-transparent py-[0.58rem] pr-[0.78rem] pl-[0.12rem] text-left text-foreground outline-none"
       >
-        <span style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem", width: "100%", minWidth: 0 }}>
+        <span className="flex w-full min-w-0 items-start gap-2">
           <span
             aria-hidden="true"
+            className="mt-[0.35rem] h-2 w-2 shrink-0 rounded-full"
             style={{
-              width: 8,
-              height: 8,
-              marginTop: "0.35rem",
-              borderRadius: "50%",
-              flexShrink: 0,
               backgroundColor: rule.enabled ? dotColor : "var(--text-muted)",
               boxShadow: selected && rule.enabled ? `0 0 0 3px color-mix(in srgb, ${dotColor} 18%, transparent)` : "none",
             }}
           />
-          <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "0.22rem" }}>
-            <span style={{ display: "flex", alignItems: "center", gap: "0.35rem", minWidth: 0 }}>
+          <span className="flex min-w-0 flex-1 flex-col gap-[0.22rem]">
+            <span className="flex min-w-0 items-center gap-[0.35rem]">
               <span
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  fontWeight: 600,
-                  fontSize: "0.82rem",
-                  lineHeight: 1.35,
-                  ...ELLIPSIS,
-                  color: selected ? "var(--accent-text)" : "var(--text-main)",
-                }}
+                className={cn(
+                  "min-w-0 flex-1 text-[0.82rem] leading-[1.35] font-semibold",
+                  ELLIPSIS_CLASS,
+                  selected ? "text-accent-foreground" : "text-foreground"
+                )}
               >
                 {rule.name || "未命名规则"}
               </span>
@@ -566,41 +387,29 @@ const RuleListRow = React.memo(function RuleListRow({
                   role="img"
                   aria-label={warningLabel}
                   title={warningLabel}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 2, flexShrink: 0, color: "var(--warning)" }}
+                  className="inline-flex shrink-0 items-center gap-[2px] text-[var(--warning)]"
                 >
                   <TriangleAlert size={12} aria-hidden="true" />
-                  <span style={{ fontSize: "0.64rem", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
+                  <span className="text-[0.64rem] font-bold tabular-nums">
                     {shadowedHits}
                   </span>
                 </span>
               )}
             </span>
-            <span
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "0.3rem",
-                fontSize: "0.67rem",
-                color: "var(--text-muted)",
-                minWidth: 0,
-                lineHeight: 1.3,
-              }}
-            >
-              <span style={{ flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>#{originalIndex + 1}</span>
-              <span aria-hidden="true" style={{ opacity: 0.55 }}>
+            <span className="flex min-w-0 items-center gap-[0.3rem] text-[0.67rem] leading-[1.3] text-muted-foreground">
+              <span className="shrink-0 tabular-nums">#{originalIndex + 1}</span>
+              <span aria-hidden="true" className="opacity-55">
                 ·
               </span>
-              <span style={{ flexShrink: 0 }}>{ACTION_LABELS[actionType]}</span>
-              <span aria-hidden="true" style={{ opacity: 0.55 }}>
+              <span className="shrink-0">{ACTION_LABELS[actionType]}</span>
+              <span aria-hidden="true" className="opacity-55">
                 ·
               </span>
               <span
-                style={{
-                  flexShrink: 0,
-                  fontVariantNumeric: "tabular-nums",
-                  fontWeight: hitHighlighted ? 600 : 500,
-                  color: hitHighlighted ? "var(--accent-text)" : "var(--text-muted)",
-                }}
+                className={cn(
+                  "shrink-0 tabular-nums",
+                  hitHighlighted ? "font-semibold text-accent-foreground" : "font-medium text-muted-foreground"
+                )}
               >
                 {hitLabel}
               </span>
@@ -621,7 +430,6 @@ interface DraftListRowProps {
 }
 
 function DraftListRow({ draft, selected, hasSnapshot, potentialHits, onSelect }: DraftListRowProps) {
-  const [hovered, setHovered] = useState(false);
   const actionType: RuleActionType = draft.action?.type || "group";
   const dotColor = draft.color || "#3b82f6";
   return (
@@ -629,91 +437,51 @@ function DraftListRow({ draft, selected, hasSnapshot, potentialHits, onSelect }:
       type="button"
       data-draft-row=""
       onClick={() => onSelect(draft.id)}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
       aria-pressed={selected}
       aria-label={`草稿规则${draft.name ? `「${draft.name}」` : ""}`}
       title={draft.name || "未命名规则"}
-      style={{
-        position: "sticky",
-        top: 0,
-        zIndex: 1,
-        display: "flex",
-        alignItems: "flex-start",
-        gap: "0.55rem",
-        width: "100%",
-        minWidth: 0,
-        textAlign: "left",
-        padding: "0.56rem 0.8rem 0.56rem 0.9rem",
-        border: "none",
-        borderBottomWidth: 1,
-        borderBottomStyle: "solid",
-        borderBottomColor: "var(--border-subtle)",
-        backgroundColor: selected
-          ? "var(--accent-subtle)"
-          : hovered
-            ? "var(--bg-subtle)"
-            : "var(--bg-surface)",
-        boxShadow: selected ? "inset 3px 0 0 var(--accent-solid)" : "inset 3px 0 0 transparent",
-        cursor: "pointer",
-        color: "var(--text-main)",
-        outline: "none",
-        transition: "background-color 120ms ease, box-shadow 120ms ease",
-      }}
+      className={cn(
+        "sticky top-0 z-[1] flex w-full min-w-0 cursor-pointer items-start gap-[0.55rem] border-0 border-b border-[var(--border-subtle)] py-[0.56rem] pr-[0.8rem] pl-[0.9rem] text-left text-foreground outline-none transition-[background-color,box-shadow] duration-150",
+        selected
+          ? "bg-accent shadow-[inset_3px_0_0_var(--accent-solid)]"
+          : "bg-[var(--bg-surface)] shadow-[inset_3px_0_0_transparent] hover:bg-[var(--bg-subtle)]"
+      )}
     >
       <span
         aria-hidden="true"
+        className="mt-[0.33rem] h-[9px] w-[9px] shrink-0 rounded-full"
         style={{
-          width: 9,
-          height: 9,
-          marginTop: "0.33rem",
-          borderRadius: "50%",
-          flexShrink: 0,
           backgroundColor: dotColor,
           boxShadow: selected ? `0 0 0 3px color-mix(in srgb, ${dotColor} 18%, transparent)` : "none",
         }}
       />
-      <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "0.22rem" }}>
-        <span style={{ display: "flex", alignItems: "center", gap: "0.35rem", minWidth: 0 }}>
+      <span className="flex min-w-0 flex-1 flex-col gap-[0.22rem]">
+        <span className="flex min-w-0 items-center gap-[0.35rem]">
           <span
-            style={{
-              flex: 1,
-              minWidth: 0,
-              fontWeight: 600,
-              fontSize: "0.82rem",
-              lineHeight: 1.35,
-              ...ELLIPSIS,
-              color: selected ? "var(--accent-text)" : "var(--text-main)",
-            }}
+            className={cn(
+              "min-w-0 flex-1 text-[0.82rem] leading-[1.35] font-semibold",
+              ELLIPSIS_CLASS,
+              selected ? "text-accent-foreground" : "text-foreground"
+            )}
           >
             {draft.name || "未命名规则"}
           </span>
-          <Badge variant="subtle" size="sm" style={DRAFT_BADGE_STYLE}>
+          <Badge variant="subtle" size="sm" className={DRAFT_BADGE_CLASS}>
             草稿
           </Badge>
         </span>
-        <span
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "0.3rem",
-            fontSize: "0.67rem",
-            color: "var(--text-muted)",
-            minWidth: 0,
-            lineHeight: 1.3,
-          }}
-        >
-          <span style={{ flexShrink: 0 }}>{ACTION_LABELS[actionType]}</span>
-          <span aria-hidden="true" style={{ opacity: 0.55 }}>
+        <span className="flex min-w-0 items-center gap-[0.3rem] text-[0.67rem] leading-[1.3] text-muted-foreground">
+          <span className="shrink-0">{ACTION_LABELS[actionType]}</span>
+          <span aria-hidden="true" className="opacity-55">
             ·
           </span>
-          <span style={{ flexShrink: 0 }}>草稿</span>
+          <span className="shrink-0">草稿</span>
           {hasSnapshot && (
             <>
-              <span aria-hidden="true" style={{ opacity: 0.55 }}>
+              <span aria-hidden="true" className="opacity-55">
                 ·
               </span>
-              <span style={{ flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>潜在 {potentialHits}</span>
+              <span className="shrink-0 tabular-nums">潜在 {potentialHits}</span>
             </>
           )}
         </span>
@@ -1163,43 +931,19 @@ export function RulesSplitList({
       : "尝试调整搜索关键词或状态筛选。";
 
   return (
-    <div
-      style={{
-        flex: 1,
-        minHeight: 0,
-        minWidth: 0,
-        display: "flex",
-        flexDirection: "column",
-        overflow: "hidden",
-        color: "var(--text-main)",
-        backgroundColor: "var(--bg-canvas)",
-      }}
-    >
-      <div
-        style={{
-          flex: 1,
-          minHeight: 0,
-          display: "flex",
-          flexDirection: isNarrow ? "column" : "row",
-          overflow: "hidden",
-        }}
-      >
-        <aside aria-label="规则列表" style={isNarrow ? LEFT_PANE_NARROW_STYLE : LEFT_PANE_STYLE}>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background text-foreground">
+      <div className={cn("flex min-h-0 flex-1 overflow-hidden", isNarrow ? "flex-col" : "flex-row")}>
+        <aside aria-label="规则列表" className={isNarrow ? LEFT_PANE_NARROW_CLASS : LEFT_PANE_CLASS}>
           {/* 左头部：标题 + 计数 + 批量菜单 + 搜索筛选 */}
-          <header data-left-header="" style={LEFT_HEADER_STYLE}>
-            <div style={LEFT_TITLE_ROW_STYLE}>
-              <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flex: 1, minWidth: 0 }}>
-                <span style={{ fontSize: "0.75rem", fontWeight: 700, letterSpacing: "0.01em", flexShrink: 0 }}>
+          <header data-left-header="" className={LEFT_HEADER_CLASS}>
+            <div className={LEFT_TITLE_ROW_CLASS}>
+              <div className="flex min-w-0 flex-1 items-center gap-[0.45rem]">
+                <span className="shrink-0 text-[0.75rem] font-bold tracking-[0.01em]">
                   规则列表
                 </span>
                 <span
                   title={`显示 ${visibleRules.length} 条，共 ${normalizedRules.length} 条`}
-                  style={{
-                    ...TINY_MUTED,
-                    fontSize: "0.69rem",
-                    fontVariantNumeric: "tabular-nums",
-                    ...ELLIPSIS,
-                  }}
+                  className={cn("text-[0.69rem] text-muted-foreground tabular-nums", ELLIPSIS_CLASS)}
                 >
                   {visibleRules.length}/{normalizedRules.length}
                 </span>
@@ -1219,7 +963,7 @@ export function RulesSplitList({
                     size="xs"
                     aria-label="规则列表批量操作"
                     title="规则列表批量操作"
-                    style={{ width: 28, height: 28, padding: 0, flexShrink: 0 }}
+                    className="h-7 w-7 shrink-0 p-0"
                   >
                     <MoreHorizontal size={16} aria-hidden="true" />
                   </Button>
@@ -1240,9 +984,9 @@ export function RulesSplitList({
               </Menu.Root>
             </div>
 
-            <div style={LEFT_SEARCH_ROW_STYLE}>
-              <div style={{ position: "relative", flex: 1, minWidth: 0, display: "flex" }}>
-                <Search size={13} aria-hidden="true" style={SEARCH_ICON_STYLE} />
+            <div className={LEFT_SEARCH_ROW_CLASS}>
+              <div className="relative flex min-w-0 flex-1">
+                <Search size={13} aria-hidden="true" className={SEARCH_ICON_CLASS} />
                 <Input
                   ref={searchInputRef}
                   type="text"
@@ -1250,12 +994,7 @@ export function RulesSplitList({
                   onChange={(e) => setRuleSearch(e.target.value)}
                   placeholder="搜索名称、条件值或目标..."
                   aria-label="搜索规则名称、条件值或目标"
-                  style={{
-                    height: 30,
-                    fontSize: "0.75rem",
-                    paddingLeft: "1.85rem",
-                    paddingRight: ruleSearch ? "1.85rem" : "0.6rem",
-                  }}
+                  className={cn("h-[30px] pl-[1.85rem] text-[0.75rem]", ruleSearch ? "pr-[1.85rem]" : "pr-[0.6rem]")}
                 />
                 {ruleSearch && (
                   <button
@@ -1266,7 +1005,7 @@ export function RulesSplitList({
                     }}
                     title="清空搜索"
                     aria-label="清空搜索"
-                    style={SEARCH_CLEAR_STYLE}
+                    className={SEARCH_CLEAR_CLASS}
                   >
                     <X size={12} aria-hidden="true" />
                   </button>
@@ -1286,7 +1025,7 @@ export function RulesSplitList({
                     size="xs"
                     aria-label="筛选规则"
                     title="筛选规则"
-                    style={{ height: 30, padding: "0 0.55rem", gap: "0.3rem", flexShrink: 0 }}
+                    className="h-[30px] shrink-0 gap-[0.3rem] px-[0.55rem]"
                   >
                     <ListFilter size={13} aria-hidden="true" />
                     <span>筛选</span>
@@ -1294,14 +1033,7 @@ export function RulesSplitList({
                       <Badge
                         variant="solid"
                         size="sm"
-                        style={{
-                          padding: "0 0.3rem",
-                          minWidth: 16,
-                          height: 16,
-                          justifyContent: "center",
-                          fontSize: "0.6rem",
-                          lineHeight: 1,
-                        }}
+                        className="h-4 min-w-[16px] justify-center px-[0.3rem] text-[0.6rem] leading-none"
                       >
                         {activeFilterCount}
                       </Badge>
@@ -1309,16 +1041,16 @@ export function RulesSplitList({
                   </Button>
                 </Popover.Trigger>
                 <Popover.Positioner>
-                  <Popover.Content style={{ padding: "0.7rem", width: 234 }}>
-                    <div data-filter-popover="" style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-                      <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-                        <span style={{ fontSize: "0.68rem", fontWeight: 600, color: "var(--text-muted)" }}>
+                  <Popover.Content className="w-[234px] p-[0.7rem]">
+                    <div data-filter-popover="" className="flex flex-col gap-[0.6rem]">
+                      <div className="flex flex-col gap-[0.35rem]">
+                        <span className="text-[0.68rem] font-semibold text-muted-foreground">
                           状态
                         </span>
                         <div
                           role="radiogroup"
                           aria-label="按状态筛选规则"
-                          style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}
+                          className="flex flex-wrap gap-[0.3rem]"
                         >
                           {STATUS_OPTIONS.map((option) => {
                             const active = statusFilter === option.value;
@@ -1331,20 +1063,13 @@ export function RulesSplitList({
                                 aria-checked={active}
                                 disabled={disabled}
                                 onClick={() => setStatusFilter(option.value)}
-                                style={{
-                                  padding: "3px 9px",
-                                  borderRadius: 9999,
-                                  fontSize: "0.72rem",
-                                  fontWeight: active ? 600 : 500,
-                                  cursor: disabled ? "not-allowed" : "pointer",
-                                  opacity: disabled ? 0.5 : 1,
-                                  borderWidth: 1,
-                                  borderStyle: "solid",
-                                  borderColor: active ? "var(--accent-border)" : "var(--border-subtle)",
-                                  backgroundColor: active ? "var(--accent-subtle)" : "var(--bg-card)",
-                                  color: active ? "var(--accent-text)" : "var(--text-main)",
-                                  whiteSpace: "nowrap",
-                                }}
+                                className={cn(
+                                  "rounded-full border px-[9px] py-[3px] text-[0.72rem] whitespace-nowrap",
+                                  active
+                                    ? "border-[var(--accent-border)] bg-accent font-semibold text-accent-foreground"
+                                    : "border-[var(--border-subtle)] bg-card font-medium text-foreground",
+                                  disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer opacity-100"
+                                )}
                               >
                                 {option.label}
                               </button>
@@ -1352,7 +1077,7 @@ export function RulesSplitList({
                           })}
                         </div>
                       </div>
-                      <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
+                      <div className="flex flex-col gap-[0.2rem]">
                         <SwitchRow
                           variant="inline"
                           fontSize="0.75rem"
@@ -1376,7 +1101,7 @@ export function RulesSplitList({
           </header>
 
           {/* 左列表滚动区：草稿行置顶 + 规则行 */}
-          <div ref={scrollRef} style={{ ...SCROLL_STYLE, paddingBottom: "2.5rem" }}>
+          <div ref={scrollRef} className={cn(SCROLL_CLASS, "pb-10")}>
             {draft && (
               <DraftListRow
                 draft={normalizedDraft ?? draft}
@@ -1391,7 +1116,7 @@ export function RulesSplitList({
               <EmptyState
                 bordered
                 icon={<Inbox size={24} aria-hidden="true" />}
-                style={EMPTY_ART_STYLE}
+                className={EMPTY_ART_CLASS}
                 title={<EmptyCopy title="还没有分类规则" hint="新建第一条规则后，即可检查条件、命中与抢占情况。" />}
                 action={
                   <Button type="button" variant="solid" size="xs" onClick={onCreateDraft}>
@@ -1404,7 +1129,7 @@ export function RulesSplitList({
               <EmptyState
                 bordered
                 icon={<Search size={24} aria-hidden="true" />}
-                style={EMPTY_ART_STYLE}
+                className={EMPTY_ART_CLASS}
                 title={<EmptyCopy title="没有符合条件的规则" hint={emptyFilteredHint} />}
                 action={
                   <Button type="button" variant="outline" size="xs" onClick={clearFilters}>
@@ -1450,27 +1175,15 @@ export function RulesSplitList({
           </div>
         </aside>
 
-        <section aria-label="规则检查器" style={RIGHT_PANE_STYLE}>
+        <section aria-label="规则检查器" className={RIGHT_PANE_CLASS}>
           {/* 右统一顶栏：颜色 + 名称 + 命中胶囊 + 启用/草稿 + 操作菜单 */}
           <div
             data-right-header=""
-            style={{
-              ...RIGHT_HEADER_STYLE,
-              padding: isNarrow ? "0.45rem 0.75rem" : RIGHT_HEADER_STYLE.padding,
-              ...(nameError ? { zIndex: 3 } : null),
-            }}
+            className={cn(RIGHT_HEADER_BASE_CLASS, isNarrow ? "px-3" : "px-[1.3rem]", nameError && "z-[3]")}
           >
             {inspectorRule && (selectedDraft || selectedRule) && (
               <>
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.35rem",
-                    flex: "1 1 220px",
-                    minWidth: 0,
-                  }}
-                >
+                <div className="flex min-w-0 flex-[1_1_220px] items-center gap-[0.35rem]">
                   <Popover.Root
                     open={colorOpen}
                     onOpenChange={(d) => setColorOpen(d.open)}
@@ -1483,24 +1196,15 @@ export function RulesSplitList({
                         type="button"
                         aria-label={`选择规则颜色（当前 ${selectedColor}）`}
                         title="规则颜色"
-                        style={{
-                          ...ICON_CENTER,
-                          width: 24,
-                          height: 28,
-                          padding: 0,
-                          border: "none",
-                          borderRadius: 6,
-                          backgroundColor: "transparent",
-                          cursor: "pointer",
-                          flexShrink: 0,
-                        }}
+                        className={cn(
+                          ICON_CENTER_CLASS,
+                          "h-7 w-6 cursor-pointer rounded-[6px] border-0 bg-transparent p-0"
+                        )}
                       >
                         <span
                           aria-hidden="true"
+                          className="h-[13px] w-[13px] rounded-full"
                           style={{
-                            width: 13,
-                            height: 13,
-                            borderRadius: "50%",
                             backgroundColor: selectedColor,
                             boxShadow: `0 0 0 3px color-mix(in srgb, ${selectedColor} 16%, transparent)`,
                           }}
@@ -1508,14 +1212,8 @@ export function RulesSplitList({
                       </button>
                     </Popover.Trigger>
                     <Popover.Positioner>
-                      <Popover.Content style={{ padding: "0.55rem" }}>
-                        <div
-                          style={{
-                            display: "grid",
-                            gridTemplateColumns: "repeat(3, 24px)",
-                            gap: "0.35rem",
-                          }}
-                        >
+                      <Popover.Content className="p-[0.55rem]">
+                        <div className="grid grid-cols-[repeat(3,24px)] gap-[0.35rem]">
                           {RULE_COLOR_SWATCHES.map((color) => {
                             const active = selectedColor === color;
                             return (
@@ -1526,17 +1224,11 @@ export function RulesSplitList({
                                 title={color}
                                 aria-pressed={active}
                                 onClick={() => commitColor(color)}
-                                style={{
-                                  width: 24,
-                                  height: 24,
-                                  padding: 0,
-                                  borderRadius: "50%",
-                                  backgroundColor: color,
-                                  borderWidth: 2,
-                                  borderStyle: "solid",
-                                  borderColor: active ? "var(--text-main)" : "transparent",
-                                  cursor: "pointer",
-                                }}
+                                className={cn(
+                                  "h-6 w-6 cursor-pointer rounded-full border-2 p-0",
+                                  active ? "border-foreground" : "border-transparent"
+                                )}
+                                style={{ backgroundColor: color }}
                               />
                             );
                           })}
@@ -1545,15 +1237,7 @@ export function RulesSplitList({
                     </Popover.Positioner>
                   </Popover.Root>
 
-                  <div
-                    style={{
-                      position: "relative",
-                      flex: 1,
-                      minWidth: 0,
-                      display: "flex",
-                      alignItems: "center",
-                    }}
-                  >
+                  <div className="relative flex min-w-0 flex-1 items-center">
                     <Input
                       ref={nameInputRef}
                       type="text"
@@ -1595,38 +1279,16 @@ export function RulesSplitList({
                       aria-label="规则名称"
                       aria-invalid={Boolean(nameError)}
                       title="规则名称"
-                      style={{
-                        height: 30,
-                        fontSize: "0.96rem",
-                        fontWeight: 700,
-                        letterSpacing: "-0.01em",
-                        padding: "0 0.45rem",
-                        backgroundColor: "transparent",
-                        borderColor: nameError ? "var(--danger-border)" : "transparent",
-                        color: selectedRule && !selectedRule.enabled ? "var(--text-muted)" : "var(--text-main)",
-                      }}
+                      className={cn(
+                        "h-[30px] bg-transparent px-[0.45rem] text-[0.96rem] font-bold tracking-[-0.01em]",
+                        nameError ? "border-[var(--danger-border)]" : "border-transparent",
+                        selectedRule && !selectedRule.enabled ? "text-muted-foreground" : "text-foreground"
+                      )}
                     />
                     {nameError && (
                       <span
                         role="alert"
-                        style={{
-                          position: "absolute",
-                          top: "100%",
-                          left: 0,
-                          marginTop: 4,
-                          zIndex: 30,
-                          padding: "2px 7px",
-                          borderRadius: 5,
-                          borderWidth: 1,
-                          borderStyle: "solid",
-                          borderColor: "var(--danger-border)",
-                          backgroundColor: "var(--danger-subtle)",
-                          color: "var(--danger)",
-                          fontSize: "0.68rem",
-                          lineHeight: 1.4,
-                          whiteSpace: "nowrap",
-                          pointerEvents: "none",
-                        }}
+                        className="pointer-events-none absolute top-full left-0 z-[30] mt-1 rounded-[5px] border border-[var(--danger-border)] bg-[var(--danger-subtle)] px-[7px] py-[2px] text-[0.68rem] leading-[1.4] whitespace-nowrap text-[var(--danger)]"
                       >
                         {nameError}
                       </span>
@@ -1634,18 +1296,10 @@ export function RulesSplitList({
                   </div>
                 </div>
 
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.4rem",
-                    flexWrap: "wrap",
-                    flexShrink: 0,
-                  }}
-                >
+                <div className="flex shrink-0 flex-wrap items-center gap-[0.4rem]">
                   <div
                     data-hit-stats=""
-                    style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem", flexWrap: "wrap" }}
+                    className="inline-flex flex-wrap items-center gap-[0.3rem]"
                   >
                     {selectedDraft ? (
                       <HitStatButton
@@ -1687,17 +1341,17 @@ export function RulesSplitList({
 
                   <span
                     aria-hidden="true"
-                    style={{ width: 1, height: 15, backgroundColor: "var(--border-subtle)", flexShrink: 0 }}
+                    className="h-[15px] w-px shrink-0 bg-[var(--border-subtle)]"
                   />
 
                   {selectedDraft ? (
-                    <Badge variant="subtle" size="sm" style={{ ...DRAFT_BADGE_STYLE, flexShrink: 0 }}>
+                    <Badge variant="subtle" size="sm" className={DRAFT_BADGE_CLASS}>
                       草稿
                     </Badge>
                   ) : selectedRule ? (
                     <span
                       title={selectedRule.enabled ? "停用规则" : "启用规则"}
-                      style={{ display: "inline-flex", alignItems: "center", flexShrink: 0 }}
+                      className="inline-flex shrink-0 items-center"
                     >
                       <SwitchRow
                         variant="inline"
@@ -1705,7 +1359,7 @@ export function RulesSplitList({
                         label="启用"
                         checked={selectedRule.enabled}
                         onChange={() => onToggle(selectedRule.id)}
-                        style={{ padding: 0 }}
+                        className="p-0"
                       />
                     </span>
                   ) : null}
@@ -1735,7 +1389,7 @@ export function RulesSplitList({
                           size="xs"
                           aria-label="规则操作"
                           title="规则操作"
-                          style={{ width: 28, height: 28, padding: 0, flexShrink: 0 }}
+                          className="h-7 w-7 shrink-0 p-0"
                         >
                           <MoreHorizontal size={16} aria-hidden="true" />
                         </Button>
@@ -1743,13 +1397,13 @@ export function RulesSplitList({
                       <Menu.Positioner>
                         <Menu.Content>
                           <Menu.Item value="duplicate">
-                            <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
+                            <span className="inline-flex items-center gap-[0.4rem]">
                               <Copy size={12} aria-hidden="true" />
                               <span>复制</span>
                             </span>
                           </Menu.Item>
                           <Menu.Item value="up" disabled={selectedRuleIndex <= 0}>
-                            <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
+                            <span className="inline-flex items-center gap-[0.4rem]">
                               <ArrowUp size={12} aria-hidden="true" />
                               <span>上移</span>
                             </span>
@@ -1758,13 +1412,13 @@ export function RulesSplitList({
                             value="down"
                             disabled={selectedRuleIndex < 0 || selectedRuleIndex >= normalizedRules.length - 1}
                           >
-                            <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
+                            <span className="inline-flex items-center gap-[0.4rem]">
                               <ArrowDown size={12} aria-hidden="true" />
                               <span>下移</span>
                             </span>
                           </Menu.Item>
                           <Menu.Item value="delete">
-                            <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", color: "var(--danger)" }}>
+                            <span className="inline-flex items-center gap-[0.4rem] text-[var(--danger)]">
                               <Trash2 size={12} aria-hidden="true" />
                               <span>删除</span>
                             </span>
@@ -1782,12 +1436,12 @@ export function RulesSplitList({
             <>
               <div
                 ref={bodyRef}
-                style={{
-                  ...SCROLL_STYLE,
-                  padding: isNarrow ? "0.8rem 0.75rem 1.2rem" : "0.95rem 1.3rem 1.4rem",
-                }}
+                className={cn(
+                  SCROLL_CLASS,
+                  isNarrow ? "px-3 pt-[0.8rem] pb-[1.2rem]" : "px-[1.3rem] pt-[0.95rem] pb-[1.4rem]"
+                )}
               >
-                <div style={BODY_STACK_STYLE}>
+                <div className={BODY_STACK_CLASS}>
                   <RuleInspectorBody
                     rule={inspectorRule}
                     stats={selectedDraft ? draftStats : selectedStats}
@@ -1817,31 +1471,23 @@ export function RulesSplitList({
               {selectedDraft && (
                 <footer
                   data-draft-footer=""
-                  style={{
-                    ...DRAFT_FOOTER_STYLE,
-                    padding: isNarrow ? "0.65rem 0.75rem 0.75rem" : DRAFT_FOOTER_STYLE.padding,
-                  }}
+                  className={cn(
+                    DRAFT_FOOTER_BASE_CLASS,
+                    isNarrow ? "px-3 pt-[0.65rem] pb-3" : "px-[1.3rem] pt-[0.65rem] pb-3"
+                  )}
                 >
                   <div
                     aria-live="polite"
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "0.15rem",
-                      fontSize: "0.7rem",
-                      lineHeight: 1.4,
-                      color: "var(--danger)",
-                      minWidth: 0,
-                    }}
+                    className="flex min-w-0 flex-col gap-[0.15rem] text-[0.7rem] leading-[1.4] text-[var(--danger)]"
                   >
                     {draftErrorMessages.map((message) => (
-                      <span key={message} title={message} style={{ overflowWrap: "anywhere" }}>
+                      <span key={message} title={message} className="wrap-anywhere">
                         {message}
                       </span>
                     ))}
                   </div>
 
-                  <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.45rem" }}>
+                  <div className="flex flex-wrap items-center gap-[0.45rem]">
                     <Button
                       type="button"
                       variant="solid"
@@ -1853,11 +1499,11 @@ export function RulesSplitList({
                       创建规则
                     </Button>
 
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", minWidth: 0 }}>
-                      <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+                    <span className="inline-flex min-w-0 items-center gap-[0.35rem]">
+                      <span className="text-[0.7rem] whitespace-nowrap text-muted-foreground">
                         合并到现有规则
                       </span>
-                      <div style={{ width: 170, maxWidth: "100%" }}>
+                      <div className="w-[170px] max-w-full">
                         <UnifiedSelect
                           value={mergeTargetId}
                           options={mergeOptions}
@@ -1885,7 +1531,7 @@ export function RulesSplitList({
                       size="sm"
                       onClick={handleDiscardDraft}
                       title="放弃草稿"
-                      style={{ marginLeft: "auto", color: "var(--danger)" }}
+                      className="ml-auto text-[var(--danger)]"
                     >
                       放弃草稿
                     </Button>
@@ -1894,16 +1540,7 @@ export function RulesSplitList({
               )}
             </>
           ) : (
-            <div
-              style={{
-                flex: 1,
-                minHeight: 0,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                padding: "1.5rem",
-              }}
-            >
+            <div className="flex min-h-0 flex-1 items-center justify-center p-6">
               <EmptyState
                 icon={<PanelRightOpen size={28} aria-hidden="true" />}
                 title={

@@ -9,6 +9,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SwitchRow } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
 import { useConfigStore, RulesLayoutMode } from "@/store/useConfigStore";
 import {
   X,
@@ -65,58 +66,30 @@ export function RulesSettingsHopup({
       <Dialog.Backdrop style={{ zIndex: 110 }} />
       <Dialog.Positioner style={{ zIndex: 120 }}>
         <Dialog.Content
-          style={{
-            maxWidth: "460px",
-            width: "92vw",
-            maxHeight: "86vh",
-            backgroundColor: "var(--bg-card)",
-            border: "1px solid var(--border-card)",
-            borderRadius: "1rem",
-            color: "var(--text-main)",
-            display: "flex",
-            flexDirection: "column",
-            overflow: "hidden",
-            boxShadow: "0 20px 40px rgba(0, 0, 0, 0.45)",
-          }}
+          className="max-h-[86vh] w-[92vw] max-w-[460px] rounded-2xl border border-border bg-card text-foreground shadow-[0_20px_40px_rgba(0,0,0,0.45)]"
+          style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}
         >
           {/* Header */}
-          <div
-            style={{
-              padding: "0.8rem 1.15rem",
-              borderBottom: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-surface)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
-              <SlidersHorizontal size={15} style={{ color: "var(--accent)" }} />
-              <Dialog.Title style={{ fontSize: "0.9rem", fontWeight: 600 }}>规则管理设置</Dialog.Title>
+          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.15rem] py-[0.8rem]">
+            <div className="flex items-center gap-[0.45rem]">
+              <SlidersHorizontal size={15} className="text-[var(--accent)]" />
+              <Dialog.Title className="text-[0.9rem] font-semibold">规则管理设置</Dialog.Title>
             </div>
             <Dialog.CloseTrigger asChild>
-              <Button variant="ghost" size="xs" pill onClick={closeSettings} style={{ padding: "4px" }}>
+              <Button variant="ghost" size="xs" pill onClick={closeSettings} className="p-1">
                 <X size={15} aria-hidden="true" />
               </Button>
             </Dialog.CloseTrigger>
           </div>
 
           {/* Body */}
-          <div
-            style={{
-              padding: "1.05rem 1.15rem",
-              overflowY: "auto",
-              display: "flex",
-              flexDirection: "column",
-              gap: "1.05rem",
-            }}
-          >
+          <div className="flex flex-col gap-[1.05rem] overflow-y-auto px-[1.15rem] py-[1.05rem]">
             {/* 1. Layout & Display */}
             <div>
-              <div style={{ fontSize: "0.78rem", fontWeight: 600, marginBottom: "0.45rem" }}>
+              <div className="mb-[0.45rem] text-[0.78rem] font-semibold">
                 卡片与显示布局
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "0.45rem", marginBottom: "0.6rem" }}>
+              <div className="mb-[0.6rem] grid grid-cols-2 gap-[0.45rem]">
                 {(
                   [
                     { id: "list" as RulesLayoutMode, label: "双栏主从", icon: <Columns2 size={14} /> },
@@ -129,21 +102,12 @@ export function RulesSettingsHopup({
                       key={opt.id}
                       type="button"
                       onClick={() => setUISettings({ rulesLayoutMode: opt.id })}
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        gap: "0.4rem",
-                        padding: "0.55rem 0.6rem",
-                        borderRadius: "0.6rem",
-                        border: "1px solid",
-                        borderColor: active ? "var(--accent-solid)" : "var(--border-subtle)",
-                        backgroundColor: active ? "var(--accent-subtle)" : "var(--bg-surface)",
-                        color: active ? "var(--accent-text)" : "var(--text-muted)",
-                        fontSize: "0.76rem",
-                        fontWeight: active ? 600 : 500,
-                        cursor: "pointer",
-                      }}
+                      className={cn(
+                        "flex cursor-pointer items-center justify-center gap-[0.4rem] rounded-[0.6rem] border px-[0.6rem] py-[0.55rem] text-[0.76rem]",
+                        active
+                          ? "border-primary bg-accent font-semibold text-accent-foreground"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-surface)] font-medium text-muted-foreground"
+                      )}
                     >
                       {opt.icon}
                       <span>{opt.label}</span>
@@ -152,7 +116,7 @@ export function RulesSettingsHopup({
                 })}
               </div>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
+              <div className="flex flex-col gap-[0.4rem]">
                 {[
                   {
                     label: "隐藏已禁用规则",
@@ -183,24 +147,13 @@ export function RulesSettingsHopup({
             </div>
 
             {/* 2. Engine Global Parameters */}
-            <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "0.9rem" }}>
-              <div style={{ fontSize: "0.78rem", fontWeight: 600, marginBottom: "0.5rem" }}>
+            <div className="border-t border-[var(--border-subtle)] pt-[0.9rem]">
+              <div className="mb-2 text-[0.78rem] font-semibold">
                 规则引擎参数
               </div>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    padding: "0.45rem 0.65rem",
-                    borderRadius: "0.5rem",
-                    backgroundColor: "var(--bg-surface)",
-                    border: "1px solid var(--border-subtle)",
-                    fontSize: "0.76rem",
-                  }}
-                >
+              <div className="flex flex-col gap-[0.45rem]">
+                <div className="flex items-center justify-between rounded-[0.5rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.65rem] py-[0.45rem] text-[0.76rem]">
                   <span>默认最小成组阈值</span>
                   <Input
                     type="number"
@@ -211,7 +164,7 @@ export function RulesSettingsHopup({
                     onChange={(e) =>
                       setRulesSettings({ defaultMinThreshold: Math.max(1, parseInt(e.target.value, 10) || 1) })
                     }
-                    style={{ width: "58px", textAlign: "center", fontSize: "0.74rem", padding: "0.18rem" }}
+                    className="w-[58px] p-[0.18rem] text-center text-[0.74rem]"
                   />
                 </div>
 
@@ -245,11 +198,11 @@ export function RulesSettingsHopup({
             </div>
 
             {/* 3. Quick Batch Tools */}
-            <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "0.9rem" }}>
-              <div style={{ fontSize: "0.78rem", fontWeight: 600, marginBottom: "0.5rem" }}>
+            <div className="border-t border-[var(--border-subtle)] pt-[0.9rem]">
+              <div className="mb-2 text-[0.78rem] font-semibold">
                 快捷批量管理
               </div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
+              <div className="flex flex-wrap gap-[0.4rem]">
                 <RuleUndoButton />
                 <Button
                   type="button"
@@ -285,7 +238,7 @@ export function RulesSettingsHopup({
                   size="xs"
                   pill
                   onClick={handleResetDefaultRules}
-                  style={{ color: "var(--text-muted)" }}
+                  className="text-muted-foreground"
                 >
                   <RotateCcw size={12} />
                   <span>恢复默认规则</span>
@@ -295,15 +248,7 @@ export function RulesSettingsHopup({
           </div>
 
           {/* Footer */}
-          <div
-            style={{
-              padding: "0.7rem 1.15rem",
-              borderTop: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-surface)",
-              display: "flex",
-              justifyContent: "flex-end",
-            }}
-          >
+          <div className="flex justify-end border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.15rem] py-[0.7rem]">
             <Button variant="solid" size="xs" pill onClick={closeSettings}>
               完成
             </Button>

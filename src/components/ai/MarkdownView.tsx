@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Copy, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 interface MarkdownViewProps {
   content: string;
@@ -32,12 +33,12 @@ function highlightJSON(code: string): React.ReactNode[] {
         // JSON key (keep trailing colon muted)
         const keyPart = token.slice(0, -1);
         nodes.push(
-          <span key={`jk_${key++}`} style={{ color: "var(--accent-text)", fontWeight: 600 }}>
+          <span key={`jk_${key++}`} className="font-semibold text-accent-foreground">
             {keyPart}
           </span>
         );
         nodes.push(
-          <span key={`jc_${key++}`} style={{ color: "var(--text-muted)" }}>
+          <span key={`jc_${key++}`} className="text-muted-foreground">
             :
           </span>
         );
@@ -85,58 +86,25 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
     (!normalizedLang && (trimmedCode.startsWith("{") || trimmedCode.startsWith("[")));
 
   return (
-    <div
-      style={{
-        margin: "0.6rem 0",
-        borderRadius: "0.65rem",
-        border: "1px solid var(--border-card)",
-        backgroundColor: "var(--bg-card)",
-        overflow: "hidden",
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "0.35rem 0.7rem",
-          borderBottom: "1px solid var(--border-subtle)",
-          backgroundColor: "var(--bg-subtle)",
-          fontSize: "0.7rem",
-          color: "var(--text-muted)",
-        }}
-      >
-        <span style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontWeight: 600 }}>
+    <div className="my-[0.6rem] overflow-hidden rounded-[0.65rem] border border-border bg-card">
+      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-muted px-[0.7rem] py-[0.35rem] text-[0.7rem] text-muted-foreground">
+        <span className="font-[ui-monospace,SFMono-Regular,Menlo,monospace] font-semibold">
           {normalizedLang || (isJson ? "json" : "code")}
         </span>
         <Button
           variant="ghost"
           size="xs"
           onClick={handleCopy}
-          style={{
-            color: copied ? "var(--success, #10b981)" : "var(--text-muted)",
-            fontSize: "0.7rem",
-            padding: "2px 4px",
-            minHeight: "auto",
-          }}
+          className={cn(
+            "min-h-0 px-1 py-0.5 text-[0.7rem]",
+            copied ? "text-[var(--success,#10b981)]" : "text-muted-foreground"
+          )}
         >
           {copied ? <Check size={12} /> : <Copy size={12} />}
           <span>{copied ? "已复制" : "复制"}</span>
         </Button>
       </div>
-      <pre
-        style={{
-          margin: 0,
-          padding: "0.7rem 0.85rem",
-          overflowX: "auto",
-          maxHeight: "360px",
-          overflowY: "auto",
-          fontSize: "0.76rem",
-          lineHeight: 1.55,
-          fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-          color: "var(--text-main)",
-        }}
-      >
+      <pre className="m-0 max-h-[360px] overflow-auto px-[0.85rem] py-[0.7rem] font-[ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace] text-[0.76rem] leading-[1.55] text-foreground">
         <code>{isJson ? highlightJSON(code) : code}</code>
       </pre>
     </div>
@@ -159,14 +127,10 @@ export const MarkdownView = React.memo(function MarkdownView({ content }: Markdo
       elements.push(
         <ListTag
           key={`${ListTag}_${elements.length}`}
-          style={{
-            margin: "0.5rem 0 0.5rem 1.25rem",
-            paddingLeft: "0.5rem",
-            listStyleType: currentListType === "ol" ? "decimal" : "disc",
-            display: "flex",
-            flexDirection: "column",
-            gap: "0.25rem",
-          }}
+          className={cn(
+            "my-2 ml-5 flex flex-col gap-1 pl-2",
+            currentListType === "ol" ? "list-decimal" : "list-disc"
+          )}
         >
           {currentList}
         </ListTag>
@@ -225,7 +189,7 @@ export const MarkdownView = React.memo(function MarkdownView({ content }: Markdo
 
       if (firstMatch.type === "bold") {
         parts.push(
-          <strong key={`b_${keyIdx++}`} style={{ fontWeight: 700, color: "var(--text-main)" }}>
+          <strong key={`b_${keyIdx++}`} className="font-bold text-foreground">
             {firstMatch.content}
           </strong>
         );
@@ -236,12 +200,7 @@ export const MarkdownView = React.memo(function MarkdownView({ content }: Markdo
             href={firstMatch.href}
             target="_blank"
             rel="noopener noreferrer"
-            style={{
-              color: "var(--accent-text)",
-              textDecoration: "underline",
-              textUnderlineOffset: "2px",
-              fontWeight: 500,
-            }}
+            className="font-medium text-accent-foreground underline underline-offset-2"
           >
             {firstMatch.content}
           </a>
@@ -250,15 +209,7 @@ export const MarkdownView = React.memo(function MarkdownView({ content }: Markdo
         parts.push(
           <code
             key={`c_${keyIdx++}`}
-            style={{
-              padding: "0.1rem 0.35rem",
-              borderRadius: "4px",
-              backgroundColor: "var(--bg-subtle)",
-              border: "1px solid var(--border-subtle)",
-              fontSize: "0.85em",
-              fontFamily: "monospace",
-              color: "var(--accent-text)",
-            }}
+            className="rounded border border-[var(--border-subtle)] bg-muted px-[0.35rem] py-[0.1rem] font-mono text-[0.85em] text-accent-foreground"
           >
             {firstMatch.content}
           </code>
@@ -297,13 +248,7 @@ export const MarkdownView = React.memo(function MarkdownView({ content }: Markdo
       elements.push(
         <h4
           key={`h4_${i}`}
-          style={{
-            fontSize: "0.95rem",
-            fontWeight: 700,
-            marginTop: "0.85rem",
-            marginBottom: "0.35rem",
-            color: "var(--text-main)",
-          }}
+          className="mb-[0.35rem] mt-[0.85rem] text-[0.95rem] font-bold text-foreground"
         >
           {formatInline(trimmed.slice(4))}
         </h4>
@@ -316,13 +261,7 @@ export const MarkdownView = React.memo(function MarkdownView({ content }: Markdo
       elements.push(
         <h3
           key={`h3_${i}`}
-          style={{
-            fontSize: "1.05rem",
-            fontWeight: 700,
-            marginTop: "1.1rem",
-            marginBottom: "0.45rem",
-            color: "var(--accent-text)",
-          }}
+          className="mb-[0.45rem] mt-[1.1rem] text-[1.05rem] font-bold text-accent-foreground"
         >
           {formatInline(trimmed.slice(3))}
         </h3>
@@ -335,13 +274,7 @@ export const MarkdownView = React.memo(function MarkdownView({ content }: Markdo
       elements.push(
         <h2
           key={`h2_${i}`}
-          style={{
-            fontSize: "1.2rem",
-            fontWeight: 800,
-            marginTop: "1.25rem",
-            marginBottom: "0.5rem",
-            color: "var(--text-main)",
-          }}
+          className="mb-2 mt-5 text-[1.2rem] font-extrabold text-foreground"
         >
           {formatInline(trimmed.slice(2))}
         </h2>
@@ -355,14 +288,7 @@ export const MarkdownView = React.memo(function MarkdownView({ content }: Markdo
       elements.push(
         <blockquote
           key={`bq_${i}`}
-          style={{
-            borderLeft: "3px solid var(--accent)",
-            paddingLeft: "0.75rem",
-            margin: "0.5rem 0",
-            color: "var(--text-muted)",
-            fontSize: "0.85rem",
-            fontStyle: "italic",
-          }}
+          className="my-2 border-l-[3px] border-l-[var(--accent)] pl-3 text-[0.85rem] italic text-muted-foreground"
         >
           {formatInline(trimmed.slice(2))}
         </blockquote>
@@ -381,7 +307,7 @@ export const MarkdownView = React.memo(function MarkdownView({ content }: Markdo
       currentListType = targetType;
       const itemContent = trimmed.replace(/^[-*]\s+|^\d+\.\s+/, "");
       currentList.push(
-        <li key={`li_${i}`} style={{ fontSize: "0.85rem", lineHeight: 1.5, color: "var(--text-main)" }}>
+        <li key={`li_${i}`} className="text-[0.85rem] leading-[1.5] text-foreground">
           {formatInline(itemContent)}
         </li>
       );
@@ -394,11 +320,7 @@ export const MarkdownView = React.memo(function MarkdownView({ content }: Markdo
       elements.push(
         <hr
           key={`hr_${i}`}
-          style={{
-            margin: "1rem 0",
-            border: "none",
-            borderTop: "1px solid var(--border-subtle)",
-          }}
+          className="my-4 border-0 border-t border-[var(--border-subtle)]"
         />
       );
       continue;
@@ -410,12 +332,7 @@ export const MarkdownView = React.memo(function MarkdownView({ content }: Markdo
       elements.push(
         <p
           key={`p_${i}`}
-          style={{
-            fontSize: "0.85rem",
-            lineHeight: 1.6,
-            marginBottom: "0.4rem",
-            color: "var(--text-main)",
-          }}
+          className="mb-[0.4rem] text-[0.85rem] leading-[1.6] text-foreground"
         >
           {formatInline(line)}
         </p>
@@ -425,5 +342,5 @@ export const MarkdownView = React.memo(function MarkdownView({ content }: Markdo
 
   flushList();
 
-  return <div style={{ wordBreak: "break-word" }}>{elements}</div>;
+  return <div className="break-words">{elements}</div>;
 });

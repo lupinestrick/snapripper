@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { cn } from "@/lib/utils";
 
 /**
  * 贪心最小高度优先瀑布流分列算法：保证各列独立纵向堆叠，不被横向卡片拉伸行高
@@ -36,6 +37,7 @@ interface MasonryColumnsProps<T> {
   minColumnWidth?: number;
   maxColumns?: number;
   gap?: string;
+  className?: string;
 }
 
 export function MasonryColumns<T>({
@@ -46,6 +48,7 @@ export function MasonryColumns<T>({
   minColumnWidth = 280,
   maxColumns = 3,
   gap = "0.55rem",
+  className,
 }: MasonryColumnsProps<T>) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [desiredCols, setDesiredCols] = useState<number>(() => {
@@ -94,7 +97,7 @@ export function MasonryColumns<T>({
     <div
       ref={containerRef}
       data-slot="masonry-columns"
-      className="flex w-full items-start"
+      className={cn("flex w-full items-start", className)}
       style={{ gap }}
     >
       {columns.map((colItems, colIdx) => (

@@ -19,6 +19,7 @@ import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { SegmentGroup } from "@/components/ui/segment-group";
+import { cn } from "@/lib/utils";
 import type { ClusterCompressionReport, ClusterGranularity } from "@/types/ai";
 import type { SideberyTab } from "@/types/sidebery";
 import { shouldHandleRowKeyActivation } from "@/utils/a11y";
@@ -112,74 +113,35 @@ export function MicroClusterInspectorModal({
       <Dialog.Backdrop style={{ zIndex: 110 }} />
       <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 120 }}>
         <Dialog.Content
-          style={{
-            maxWidth: "660px",
-            width: "94vw",
-            maxHeight: "82vh",
-            backgroundColor: "var(--bg-card)",
-            border: "1px solid var(--border-card)",
-            borderRadius: "1rem",
-            color: "var(--text-main)",
-            display: "flex",
-            flexDirection: "column",
-            overflow: "hidden",
-            boxShadow: "0 20px 40px rgba(0,0,0,0.45)",
-          }}
+          className="w-[94vw] max-w-[660px] max-h-[82vh]"
+          style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}
         >
           {/* Header */}
-          <div
-            style={{
-              padding: "0.8rem 1.2rem",
-              borderBottom: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-surface)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-              <Layers size={15} style={{ color: "var(--accent)" }} />
-              <Dialog.Title style={{ fontSize: "0.92rem", fontWeight: 600 }}>
+          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.2rem] py-[0.8rem]">
+            <div className="flex flex-wrap items-center gap-2">
+              <Layers size={15} className="text-[var(--accent)]" />
+              <Dialog.Title className="text-[0.92rem] font-semibold">
                 预聚类微簇 ({activeReport.clusters.length})
               </Dialog.Title>
-              <Badge variant="subtle" size="sm" style={{ fontSize: "0.68rem" }}>
+              <Badge variant="subtle" size="sm" className="text-[0.68rem]">
                 {activeReport.nonExemptCount} 标签 · 压缩 {activeReport.compressionRatio}%
               </Badge>
               {refineNames.size > 0 && (
-                <Badge
-                  variant="subtle"
-                  size="sm"
-                  style={{
-                    fontSize: "0.66rem",
-                    backgroundColor: "var(--accent-subtle)",
-                    color: "var(--accent-text)",
-                  }}
-                >
+                <Badge variant="subtle" size="sm" className="bg-accent text-[0.66rem] text-accent-foreground">
                   AI 已精炼 {refineNames.size}
                 </Badge>
               )}
             </div>
             <Dialog.CloseTrigger asChild>
-              <Button variant="ghost" size="xs" pill onClick={onClose} style={{ padding: "4px" }}>
+              <Button variant="ghost" size="xs" pill onClick={onClose} className="p-1">
                 <X size={15} aria-hidden="true" />
               </Button>
             </Dialog.CloseTrigger>
           </div>
 
           {/* Quick Controls Toolbar */}
-          <div
-            style={{
-              padding: "0.55rem 1.1rem",
-              borderBottom: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-card)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              flexWrap: "wrap",
-              gap: "0.5rem",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-card px-[1.1rem] py-[0.55rem]">
+            <div className="flex flex-wrap items-center gap-[0.45rem]">
               <SegmentGroup
                 value={granularity}
                 onChange={onChangeGranularity}
@@ -193,15 +155,7 @@ export function MicroClusterInspectorModal({
                 ariaLabel="微簇聚拢预设"
               />
               {isCustomClusterPolicy && (
-                <Badge
-                  variant="subtle"
-                  size="sm"
-                  style={{
-                    fontSize: "0.66rem",
-                    backgroundColor: "var(--accent-subtle)",
-                    color: "var(--accent-text)",
-                  }}
-                >
+                <Badge variant="subtle" size="sm" className="bg-accent text-[0.66rem] text-accent-foreground">
                   自定义
                 </Badge>
               )}
@@ -211,7 +165,7 @@ export function MicroClusterInspectorModal({
               </Button>
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
+            <div className="flex items-center gap-[0.4rem]">
               {hasOverrides && (
                 <Button variant="ghost" size="xs" pill onClick={onResetOverrides}>
                   <RotateCcw size={12} />
@@ -243,32 +197,9 @@ export function MicroClusterInspectorModal({
           </div>
 
           {/* Search & Quick Filter Bar */}
-          <div
-            style={{
-              padding: "0.5rem 1.1rem",
-              borderBottom: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-surface)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              flexWrap: "wrap",
-              gap: "0.5rem",
-            }}
-          >
-            <div
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "0.35rem",
-                padding: "0.25rem 0.6rem",
-                borderRadius: "9999px",
-                backgroundColor: "var(--bg-card)",
-                border: "1px solid var(--border-subtle)",
-                flex: "1 1 190px",
-                maxWidth: "280px",
-              }}
-            >
-              <Search size={12} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.1rem] py-2">
+            <div className="inline-flex max-w-[280px] flex-[1_1_190px] items-center gap-[0.35rem] rounded-full border border-[var(--border-subtle)] bg-card px-[0.6rem] py-1">
+              <Search size={12} className="shrink-0 text-muted-foreground" />
               <input
                 ref={searchInputRef}
                 type="text"
@@ -276,14 +207,7 @@ export function MicroClusterInspectorModal({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 aria-label="搜索簇 ID、名称、域名或标题"
                 placeholder="搜索簇 ID、名称、域名或标题…"
-                style={{
-                  border: "none",
-                  background: "transparent",
-                  color: "var(--text-main)",
-                  fontSize: "0.73rem",
-                  width: "100%",
-                  outline: "none",
-                }}
+                className="w-full border-none bg-transparent text-[0.73rem] text-foreground outline-none"
               />
               {searchQuery && (
                 <button
@@ -294,21 +218,14 @@ export function MicroClusterInspectorModal({
                   }}
                   aria-label="清空搜索"
                   title="清空搜索"
-                  style={{
-                    border: "none",
-                    background: "transparent",
-                    color: "var(--text-muted)",
-                    cursor: "pointer",
-                    padding: 0,
-                    display: "inline-flex",
-                  }}
+                  className="inline-flex cursor-pointer border-none bg-transparent p-0 text-muted-foreground"
                 >
                   <X size={11} aria-hidden="true" />
                 </button>
               )}
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.3rem" }}>
+            <div className="flex flex-wrap items-center gap-[0.3rem]">
               {(
                 [
                   { key: "all", label: "全部" },
@@ -325,17 +242,12 @@ export function MicroClusterInspectorModal({
                     type="button"
                     aria-pressed={active}
                     onClick={() => setFilterMode(chip.key)}
-                    style={{
-                      padding: "2px 8px",
-                      borderRadius: "9999px",
-                      fontSize: "0.68rem",
-                      border: "1px solid",
-                      borderColor: active ? "var(--accent-border)" : "var(--border-subtle)",
-                      backgroundColor: active ? "var(--accent-subtle)" : "var(--bg-card)",
-                      color: active ? "var(--accent-text)" : "var(--text-muted)",
-                      fontWeight: active ? 600 : 400,
-                      cursor: "pointer",
-                    }}
+                    className={cn(
+                      "cursor-pointer rounded-full border px-2 py-0.5 text-[0.68rem]",
+                      active
+                        ? "border-[var(--accent-border)] bg-accent font-semibold text-accent-foreground"
+                        : "border-[var(--border-subtle)] bg-card font-normal text-muted-foreground"
+                    )}
                   >
                     {chip.label}
                   </button>
@@ -345,25 +257,9 @@ export function MicroClusterInspectorModal({
           </div>
 
           {/* Cluster List */}
-          <div
-            style={{
-              flex: 1,
-              overflowY: "auto",
-              padding: "0.85rem 1.1rem",
-              display: "flex",
-              flexDirection: "column",
-              gap: "0.45rem",
-            }}
-          >
+          <div className="flex flex-1 flex-col gap-[0.45rem] overflow-y-auto px-[1.1rem] py-[0.85rem]">
             {filtered.length === 0 ? (
-              <div
-                style={{
-                  padding: "2rem 1rem",
-                  textAlign: "center",
-                  fontSize: "0.78rem",
-                  color: "var(--text-muted)",
-                }}
-              >
+              <div className="px-4 py-8 text-center text-[0.78rem] text-muted-foreground">
                 没有匹配的微簇
               </div>
             ) : (
@@ -398,59 +294,24 @@ export function MicroClusterInspectorModal({
                         setExpandedIds((prev) => ({ ...prev, [clu.id]: !prev[clu.id] }));
                       }
                     }}
-                    style={{
-                      padding: "0.55rem 0.75rem",
-                      borderRadius: "0.6rem",
-                      backgroundColor: "var(--bg-surface)",
-                      border: `1px solid ${isExpanded ? "var(--accent-border)" : "var(--border-subtle)"}`,
-                      opacity: isExcluded ? 0.52 : 1,
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "0.25rem",
-                      flexShrink: 0,
-                      cursor: isEditingThis ? "default" : "pointer",
-                      transition: "border-color 0.12s ease, opacity 0.12s ease",
-                    }}
+                    className={cn(
+                      "flex shrink-0 flex-col gap-1 rounded-[0.6rem] border bg-[var(--bg-surface)] px-3 py-[0.55rem] transition-[border-color,opacity] duration-150",
+                      isExpanded ? "border-[var(--accent-border)]" : "border-[var(--border-subtle)]",
+                      isExcluded ? "opacity-[0.52]" : "opacity-100",
+                      isEditingThis ? "cursor-default" : "cursor-pointer"
+                    )}
                   >
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: "0.5rem",
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "0.45rem",
-                          minWidth: 0,
-                          flex: 1,
-                        }}
-                      >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 flex-1 items-center gap-[0.45rem]">
                         <ChevronDown
                           size={14}
                           aria-hidden="true"
-                          style={{
-                            color: "var(--text-muted)",
-                            flexShrink: 0,
-                            transform: isExpanded ? "rotate(0deg)" : "rotate(-90deg)",
-                            transition: "transform 0.15s ease",
-                          }}
+                          className={cn(
+                            "shrink-0 text-muted-foreground transition-transform duration-150",
+                            isExpanded ? "rotate-0" : "-rotate-90"
+                          )}
                         />
-                        <span
-                          style={{
-                            fontFamily: "monospace",
-                            fontSize: "0.68rem",
-                            padding: "1px 5px",
-                            borderRadius: "4px",
-                            backgroundColor: "var(--accent-subtle)",
-                            color: "var(--accent-text)",
-                            fontWeight: 600,
-                            flexShrink: 0,
-                          }}
-                        >
+                        <span className="shrink-0 rounded-[4px] bg-accent px-[5px] py-px font-mono text-[0.68rem] font-semibold text-accent-foreground">
                           {clu.id}
                         </span>
                         {isEditingThis ? (
@@ -467,54 +328,31 @@ export function MicroClusterInspectorModal({
                               else if (e.key === "Escape") setEditingClusterId(null);
                             }}
                             onBlur={() => commitRename(clu.id)}
-                            style={{
-                              flex: 1,
-                              minWidth: "120px",
-                              padding: "2px 6px",
-                              borderRadius: "4px",
-                              border: "1px solid var(--accent-border)",
-                              backgroundColor: "var(--bg-card)",
-                              color: "var(--text-main)",
-                              fontSize: "0.78rem",
-                              outline: "none",
-                            }}
+                            className="min-w-[120px] flex-1 rounded-[4px] border border-[var(--accent-border)] bg-card px-1.5 py-0.5 text-[0.78rem] text-foreground outline-none"
                           />
                         ) : (
                           <span
-                            style={{
-                              fontSize: "0.8rem",
-                              fontWeight: 600,
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                              textDecoration: isExcluded ? "line-through" : "none",
-                            }}
+                            className={cn(
+                              "truncate text-[0.8rem] font-semibold",
+                              isExcluded && "line-through"
+                            )}
                             title={displayName}
                           >
                             {displayName}
                           </span>
                         )}
                         {!isEditingThis && manualName && (
-                          <Badge variant="subtle" size="sm" style={{ fontSize: "0.62rem", flexShrink: 0 }}>
+                          <Badge variant="subtle" size="sm" className="shrink-0 text-[0.62rem]">
                             手动
                           </Badge>
                         )}
                         {!isEditingThis && !manualName && aiName && (
-                          <Badge
-                            variant="subtle"
-                            size="sm"
-                            style={{
-                              fontSize: "0.62rem",
-                              backgroundColor: "var(--accent-subtle)",
-                              color: "var(--accent-text)",
-                              flexShrink: 0,
-                            }}
-                          >
+                          <Badge variant="subtle" size="sm" className="shrink-0 bg-accent text-[0.62rem] text-accent-foreground">
                             AI
                           </Badge>
                         )}
                         {!isEditingThis && isExcluded && (
-                          <Badge variant="outline" size="sm" style={{ fontSize: "0.62rem", flexShrink: 0 }}>
+                          <Badge variant="outline" size="sm" className="shrink-0 text-[0.62rem]">
                             已排除
                           </Badge>
                         )}
@@ -522,7 +360,7 @@ export function MicroClusterInspectorModal({
 
                       <div
                         onClick={(e) => e.stopPropagation()}
-                        style={{ display: "flex", alignItems: "center", gap: "0.25rem", flexShrink: 0 }}
+                        className="flex shrink-0 items-center gap-1"
                       >
                         <Button
                           variant="ghost"
@@ -533,7 +371,7 @@ export function MicroClusterInspectorModal({
                             setEditingClusterId(clu.id);
                             setEditingClusterName(displayName);
                           }}
-                          style={{ width: 24, height: 24, padding: 0, color: "var(--text-muted)" }}
+                          className="h-6 w-6 p-0 text-muted-foreground"
                         >
                           <Edit3 size={12} aria-hidden="true" />
                         </Button>
@@ -543,32 +381,21 @@ export function MicroClusterInspectorModal({
                           title={isExcluded ? "恢复纳入整理" : "排除出本次整理"}
                           aria-label={isExcluded ? `恢复微簇 ${clu.id}` : `排除微簇 ${clu.id}`}
                           onClick={() => onToggleExcludeCluster(clu.id)}
-                          style={{
-                            width: 24,
-                            height: 24,
-                            padding: 0,
-                            color: isExcluded ? "var(--accent)" : "var(--text-muted)",
-                          }}
+                          className={cn(
+                            "h-6 w-6 p-0",
+                            isExcluded ? "text-[var(--accent)]" : "text-muted-foreground"
+                          )}
                         >
                           {isExcluded ? <RotateCcw size={12} aria-hidden="true" /> : <EyeOff size={12} aria-hidden="true" />}
                         </Button>
-                        <Badge variant="outline" size="sm" style={{ fontSize: "0.65rem" }}>
+                        <Badge variant="outline" size="sm" className="text-[0.65rem]">
                           {clu.tabCount} 标签
                         </Badge>
                       </div>
                     </div>
 
                     {!isExpanded && clu.sampleTitles.length > 0 && (
-                      <div
-                        style={{
-                          fontSize: "0.7rem",
-                          color: "var(--text-muted)",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          paddingLeft: "1.2rem",
-                        }}
-                      >
+                      <div className="truncate pl-[1.2rem] text-[0.7rem] text-muted-foreground">
                         {clu.sampleTitles.join(" · ")}
                       </div>
                     )}
@@ -576,59 +403,23 @@ export function MicroClusterInspectorModal({
                     {isExpanded && (
                       <div
                         onClick={(e) => e.stopPropagation()}
-                        style={{
-                          marginTop: "0.35rem",
-                          paddingTop: "0.45rem",
-                          borderTop: "1px solid var(--border-subtle)",
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: "0.3rem",
-                          maxHeight: "240px",
-                          overflowY: "auto",
-                          cursor: "default",
-                        }}
+                        className="mt-[0.35rem] flex max-h-[240px] cursor-default flex-col gap-[0.3rem] overflow-y-auto border-t border-[var(--border-subtle)] pt-[0.45rem]"
                       >
                         {clusterTabs.length === 0 ? (
-                          <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", padding: "0.25rem 0" }}>
+                          <div className="py-1 text-[0.72rem] text-muted-foreground">
                             未找到匹配的标签页
                           </div>
                         ) : (
                           clusterTabs.map((tab, idx) => (
                             <div
                               key={`${tab.id}_${idx}`}
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "space-between",
-                                gap: "0.5rem",
-                                padding: "0.35rem 0.5rem",
-                                borderRadius: "0.45rem",
-                                backgroundColor: "var(--bg-card)",
-                                border: "1px solid var(--border-subtle)",
-                              }}
+                              className="flex items-center justify-between gap-2 rounded-[0.45rem] border border-[var(--border-subtle)] bg-card px-2 py-[0.35rem]"
                             >
-                              <div style={{ minWidth: 0, flex: 1 }}>
-                                <div
-                                  style={{
-                                    fontSize: "0.75rem",
-                                    fontWeight: 500,
-                                    color: "var(--text-main)",
-                                    overflow: "hidden",
-                                    textOverflow: "ellipsis",
-                                    whiteSpace: "nowrap",
-                                  }}
-                                >
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate text-[0.75rem] font-medium text-foreground">
                                   {tab.title || "(无标题)"}
                                 </div>
-                                <div
-                                  style={{
-                                    fontSize: "0.67rem",
-                                    color: "var(--text-muted)",
-                                    overflow: "hidden",
-                                    textOverflow: "ellipsis",
-                                    whiteSpace: "nowrap",
-                                  }}
-                                >
+                                <div className="truncate text-[0.67rem] text-muted-foreground">
                                   {tab.url}
                                 </div>
                               </div>
@@ -638,7 +429,7 @@ export function MicroClusterInspectorModal({
                                 title="在浏览器中打开"
                                 aria-label={`在浏览器中打开 ${tab.title || tab.url}`}
                                 onClick={() => window.open(tab.url, "_blank", "noopener,noreferrer")}
-                                style={{ padding: "0.2rem", height: "22px", flexShrink: 0 }}
+                                className="h-[22px] shrink-0 p-[0.2rem]"
                               >
                                 <ExternalLink size={12} aria-hidden="true" />
                               </Button>

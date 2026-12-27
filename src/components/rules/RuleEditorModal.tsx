@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
 import { Input } from "@/components/ui/input";
 import { UnifiedSelect, type UnifiedSelectOption } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import { X, Plus, Trash2, Check, Eye, Copy, GitMerge } from "lucide-react";
 
 interface RuleEditorModalProps {
@@ -230,59 +231,30 @@ export function RuleEditorModal({
       <Dialog.Backdrop style={{ zIndex: 110 }} />
       <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 120 }}>
         <Dialog.Content
-          style={{
-            maxWidth: "620px",
-            width: "94vw",
-            maxHeight: "88vh",
-            backgroundColor: "var(--bg-card)",
-            border: "1px solid var(--border-card)",
-            borderRadius: "1rem",
-            color: "var(--text-main)",
-            display: "flex",
-            flexDirection: "column",
-            overflow: "hidden",
-            boxShadow: "0 20px 40px rgba(0,0,0,0.45)",
-          }}
+          className="max-h-[88vh] w-[94vw] max-w-[620px] rounded-2xl border border-border bg-card text-foreground shadow-[0_20px_40px_rgba(0,0,0,0.45)]"
+          style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}
         >
           {/* Header */}
-          <div
-            style={{
-              padding: "0.8rem 1.2rem",
-              borderBottom: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-surface)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-            }}
-          >
-            <Dialog.Title style={{ fontSize: "0.95rem", fontWeight: 600 }}>
+          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.2rem] py-[0.8rem]">
+            <Dialog.Title className="text-[0.95rem] font-semibold">
               {isNew ? "新建规则" : "编辑规则"}
             </Dialog.Title>
             <Dialog.CloseTrigger asChild>
-              <Button variant="ghost" size="xs" pill onClick={requestClose} style={{ padding: "4px" }}>
+              <Button variant="ghost" size="xs" pill onClick={requestClose} className="p-1">
                 <X size={16} aria-hidden="true" />
               </Button>
             </Dialog.CloseTrigger>
           </div>
 
           {/* Body */}
-          <div
-            style={{
-              flex: 1,
-              overflowY: "auto",
-              padding: "1.1rem 1.2rem",
-              display: "flex",
-              flexDirection: "column",
-              gap: "1rem",
-            }}
-          >
-            {validationIssues.some(issue => issue.severity === "error") && <div role="alert" style={{ color: "var(--danger, #b45309)", fontSize: "0.78rem" }}>
+          <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-[1.2rem] py-[1.1rem]">
+            {validationIssues.some(issue => issue.severity === "error") && <div role="alert" className="text-[0.78rem] text-[var(--danger)]">
               {validationIssues.filter(issue => issue.severity === "error").map((issue, i) => <div key={i}>{issue.path}：{issue.message}</div>)}
             </div>}
             {/* Name + Color + Threshold */}
-            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: "0.75rem", alignItems: "end" }}>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
               <div>
-                <label htmlFor="rule-editor-name" style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>
+                <label htmlFor="rule-editor-name" className="mb-[0.3rem] block text-[0.75rem] text-muted-foreground">
                   规则 / 分组名称
                 </label>
                 <Input
@@ -296,7 +268,7 @@ export function RuleEditorModal({
 
               {actionType !== "moveToPanel" && actionType !== "exempt" && (
                 <div>
-                  <label htmlFor="rule-editor-threshold" style={{ display: "block", fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>
+                  <label htmlFor="rule-editor-threshold" className="mb-[0.3rem] block text-[0.75rem] text-muted-foreground">
                     成组阈值
                   </label>
                   <Input
@@ -308,15 +280,15 @@ export function RuleEditorModal({
                     onChange={(e) =>
                       setDraft({ ...draft, minThreshold: Math.max(1, parseInt(e.target.value) || 1) })
                     }
-                    style={{ width: "76px", textAlign: "center" }}
+                    className="w-[76px] text-center"
                   />
                 </div>
               )}
             </div>
 
             {/* Color Swatches + Scope */}
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-[0.35rem]">
                 {COLOR_SWATCHES.map((c) => (
                   <button
                     key={c}
@@ -325,19 +297,16 @@ export function RuleEditorModal({
                     title={c}
                     aria-pressed={draft.color === c}
                     onClick={() => setDraft({ ...draft, color: c })}
-                    style={{
-                      width: "18px",
-                      height: "18px",
-                      borderRadius: "50%",
-                      backgroundColor: c,
-                      border: draft.color === c ? "2px solid var(--text-main)" : "2px solid transparent",
-                      cursor: "pointer",
-                    }}
+                    className={cn(
+                      "h-[18px] w-[18px] cursor-pointer rounded-full border-2",
+                      draft.color === c ? "border-foreground" : "border-transparent"
+                    )}
+                    style={{ backgroundColor: c }}
                   />
                 ))}
               </div>
 
-              <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+              <div className="flex flex-wrap items-center gap-[0.4rem]">
                 <UnifiedSelect
                   value={draft.scope}
                   onChange={(val) =>
@@ -388,50 +357,30 @@ export function RuleEditorModal({
             </div>
 
             {/* Condition Group DSL */}
-            <div
-              style={{
-                padding: "0.85rem",
-                borderRadius: "0.75rem",
-                backgroundColor: "var(--bg-surface)",
-                border: "1px solid var(--border-subtle)",
-                display: "flex",
-                flexDirection: "column",
-                gap: "0.6rem",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
-                <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>匹配条件 (When)</span>
-                <div role="radiogroup" aria-label="条件匹配模式" style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>
-                  {(["all", "any"] as RuleMatchMode[]).map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      role="radio"
-                      aria-checked={(draft.matchMode || "all") === mode}
-                      onClick={() => setDraft({ ...draft, matchMode: mode })}
-                      style={{
-                        padding: "2px 8px",
-                        borderRadius: "9999px",
-                        fontSize: "0.7rem",
-                        border: "1px solid",
-                        borderColor:
-                          (draft.matchMode || "all") === mode
-                            ? "var(--accent-border)"
-                            : "var(--border-subtle)",
-                        backgroundColor:
-                          (draft.matchMode || "all") === mode
-                            ? "var(--accent-subtle)"
-                            : "transparent",
-                        color:
-                          (draft.matchMode || "all") === mode
-                            ? "var(--accent-text)"
-                            : "var(--text-muted)",
-                        cursor: "pointer",
-                      }}
-                    >
-                      {mode === "all" ? "满足全部 (AND)" : "满足任一 (OR)"}
-                    </button>
-                  ))}
+            <div className="flex flex-col gap-[0.6rem] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-[0.85rem]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[0.78rem] font-semibold">匹配条件 (When)</span>
+                <div role="radiogroup" aria-label="条件匹配模式" className="flex items-center gap-1">
+                  {(["all", "any"] as RuleMatchMode[]).map((mode) => {
+                    const checked = (draft.matchMode || "all") === mode;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        role="radio"
+                        aria-checked={checked}
+                        onClick={() => setDraft({ ...draft, matchMode: mode })}
+                        className={cn(
+                          "cursor-pointer rounded-full border px-2 py-[2px] text-[0.7rem]",
+                          checked
+                            ? "border-[var(--accent-border)] bg-accent text-accent-foreground"
+                            : "border-[var(--border-subtle)] bg-transparent text-muted-foreground"
+                        )}
+                      >
+                        {mode === "all" ? "满足全部 (AND)" : "满足任一 (OR)"}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -439,17 +388,15 @@ export function RuleEditorModal({
                 <div
                   key={cond.id}
                   data-condition-row=""
+                  className="grid items-center gap-[0.4rem]"
                   style={{
-                    display: "grid",
                     gridTemplateColumns: isNarrowLayout
                       ? "minmax(0, 1fr) minmax(0, 1fr) auto"
                       : "102px 94px 1fr 28px",
                     gridTemplateAreas: isNarrowLayout ? '"field op remove" "value value value"' : undefined,
-                    gap: "0.4rem",
-                    alignItems: "center",
                   }}
                 >
-                  <div style={isNarrowLayout ? { gridArea: "field", minWidth: 0 } : { minWidth: 0 }}>
+                  <div className="min-w-0" style={isNarrowLayout ? { gridArea: "field" } : undefined}>
                   <UnifiedSelect
                     value={cond.field}
                     onChange={(val) =>
@@ -468,7 +415,7 @@ export function RuleEditorModal({
                   />
                   </div>
 
-                  <div style={isNarrowLayout ? { gridArea: "op", minWidth: 0 } : { minWidth: 0 }}>
+                  <div className="min-w-0" style={isNarrowLayout ? { gridArea: "op" } : undefined}>
                   <UnifiedSelect
                     value={cond.operator}
                     onChange={(val) =>
@@ -490,7 +437,7 @@ export function RuleEditorModal({
                   />
                   </div>
 
-                  <div style={isNarrowLayout ? { gridArea: "value", minWidth: 0 } : { minWidth: 0 }}>
+                  <div className="min-w-0" style={isNarrowLayout ? { gridArea: "value" } : undefined}>
                   {(cond.field === "panel" || cond.field === "container") && cond.operator !== "regex" ? (
                     <UnifiedSelect
                       value={cond.value || TARGET_NONE}
@@ -518,7 +465,7 @@ export function RuleEditorModal({
                           ? "正则表达式"
                           : "值（多值用逗号分隔）"
                       }
-                      style={{ fontSize: "0.76rem", padding: "0.32rem 0.55rem" }}
+                      className="px-[0.55rem] py-[0.32rem] text-[0.76rem]"
                     />
                   )}
                   </div>
@@ -531,11 +478,8 @@ export function RuleEditorModal({
                     aria-label={`删除条件 ${idx + 1}`}
                     title="删除条件"
                     onClick={() => handleRemoveCondition(idx)}
-                    style={{
-                      padding: "4px",
-                      color: "var(--text-muted)",
-                      ...(isNarrowLayout ? { gridArea: "remove", justifySelf: "end" } : {}),
-                    }}
+                    className="p-1 text-muted-foreground"
+                    style={isNarrowLayout ? { gridArea: "remove", justifySelf: "end" } : undefined}
                   >
                     <Trash2 size={13} aria-hidden="true" />
                   </Button>
@@ -549,7 +493,7 @@ export function RuleEditorModal({
                   size="xs"
                   pill
                   onClick={handleAddCondition}
-                  style={{ fontSize: "0.72rem" }}
+                  className="text-[0.72rem]"
                 >
                   <Plus size={12} />
                   <span>添加条件</span>
@@ -558,19 +502,9 @@ export function RuleEditorModal({
             </div>
 
             {/* Action Selector */}
-            <div
-              style={{
-                padding: "0.85rem",
-                borderRadius: "0.75rem",
-                backgroundColor: "var(--bg-surface)",
-                border: "1px solid var(--border-subtle)",
-                display: "flex",
-                flexDirection: "column",
-                gap: "0.55rem",
-              }}
-            >
-              <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>执行动作 (Then)</span>
-              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+            <div className="flex flex-col gap-[0.55rem] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-[0.85rem]">
+              <span className="text-[0.78rem] font-semibold">执行动作 (Then)</span>
+              <div className="flex flex-wrap items-center gap-2">
                 <UnifiedSelect
                   value={actionType}
                   onChange={(val) =>
@@ -621,20 +555,11 @@ export function RuleEditorModal({
 
             {/* Live Match Preview */}
             {snapshotTabs.length > 0 && (
-              <div
-                style={{
-                  padding: "0.65rem 0.85rem",
-                  borderRadius: "0.65rem",
-                  backgroundColor: "var(--bg-surface)",
-                  border: "1px dashed var(--border-card)",
-                  fontSize: "0.74rem",
-                  color: "var(--text-muted)",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
+              <div className="rounded-[0.65rem] border border-dashed border-border bg-[var(--bg-surface)] px-[0.85rem] py-[0.65rem] text-[0.74rem] text-muted-foreground">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     当前快照预计命中{" "}
-                    <strong style={{ color: liveMatches.length > 0 ? "var(--accent-text)" : "var(--text-main)" }}>
+                    <strong className={liveMatches.length > 0 ? "text-accent-foreground" : "text-foreground"}>
                       {liveMatches.length}
                     </strong>{" "}
                     个标签
@@ -645,21 +570,14 @@ export function RuleEditorModal({
                       variant="ghost"
                       size="xs"
                       onClick={() => setShowAllMatchesModal(true)}
-                      style={{ fontSize: "0.72rem", color: "var(--accent-text)", padding: "0 0.4rem", height: "22px" }}
+                      className="h-[22px] px-[0.4rem] text-[0.72rem] text-accent-foreground"
                     >
                       查看全部
                     </Button>
                   )}
                 </div>
                 {liveMatches.length > 0 && (
-                  <div
-                    style={{
-                      marginTop: "0.3rem",
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                    }}
-                  >
+                  <div className="mt-[0.3rem] overflow-hidden text-ellipsis whitespace-nowrap">
                     样本：{liveMatches.slice(0, 3).map((t) => t.title || t.url).join(" · ")}
                   </div>
                 )}
@@ -668,19 +586,8 @@ export function RuleEditorModal({
           </div>
 
           {/* Footer */}
-          <div
-            style={{
-              padding: "0.75rem 1.2rem",
-              borderTop: "1px solid var(--border-subtle)",
-              backgroundColor: "var(--bg-surface)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              flexWrap: "wrap",
-              gap: "0.5rem",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flex: 1, minWidth: 0, maxWidth: "230px" }}>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.2rem] py-3">
+            <div className="flex min-w-0 max-w-[230px] flex-1 items-center gap-[0.45rem]">
               {isNew && existingRules && existingRules.length > 0 && onMergeIntoExisting && (
                 <UnifiedSelect
                   value={mergeTargetId}
@@ -696,7 +603,7 @@ export function RuleEditorModal({
                 />
               )}
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+            <div className="flex items-center gap-2">
               <Button variant="outline" size="xs" pill onClick={requestClose}>
                 取消
               </Button>
@@ -723,51 +630,20 @@ export function RuleEditorModal({
         <Dialog.Backdrop style={{ zIndex: 130 }} />
         <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 140 }}>
           <Dialog.Content
-            style={{
-              width: "min(600px, 92vw)",
-              maxHeight: "82vh",
-              borderRadius: "1rem",
-              display: "flex",
-              flexDirection: "column",
-              overflow: "hidden",
-              border: "1px solid var(--border-card)",
-              backgroundColor: "var(--bg-card)",
-              boxShadow: "0 20px 44px rgba(0, 0, 0, 0.45)",
-            }}
+            className="max-h-[82vh] w-[min(600px,92vw)] rounded-2xl border border-border bg-card shadow-[0_20px_44px_rgba(0,0,0,0.45)]"
+            style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}
           >
-            <header
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "0.65rem",
-                padding: "0.9rem 1.25rem",
-                background: "var(--bg-surface)",
-                borderBottom: "1px solid var(--border-subtle)",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", minWidth: 0 }}>
-                <div
-                  style={{
-                    width: 28,
-                    height: 28,
-                    borderRadius: "0.55rem",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    backgroundColor: "color-mix(in srgb, var(--accent) 12%, transparent)",
-                    color: "var(--accent)",
-                    flexShrink: 0,
-                  }}
-                >
+            <header className="flex items-center justify-between gap-[0.65rem] border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-[0.9rem]">
+              <div className="flex min-w-0 items-center gap-[0.55rem]">
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[0.55rem] bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] text-[var(--accent)]">
                   <Eye size={14} />
                 </div>
-                <Dialog.Title style={{ fontSize: "0.95rem", fontWeight: 700, color: "var(--text-main)", margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <Dialog.Title className="m-0 overflow-hidden text-ellipsis whitespace-nowrap text-[0.95rem] font-bold text-foreground">
                   {draft?.name || "当前规则"} · 预计命中标签
                 </Dialog.Title>
               </div>
               <Dialog.CloseTrigger asChild>
-                <Button variant="ghost" size="xs" title="关闭" style={{ width: 28, height: 28, padding: 0 }}>
+                <Button variant="ghost" size="xs" title="关闭" className="h-7 w-7 p-0">
                   <X size={16} aria-hidden="true" />
                 </Button>
               </Dialog.CloseTrigger>
@@ -788,40 +664,23 @@ export function RuleEditorModal({
 
               return (
                 <>
-                  <div
-                    style={{
-                      padding: "0.75rem 1.25rem",
-                      borderBottom: "1px solid var(--border-subtle)",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "0.6rem",
-                      backgroundColor: "var(--bg-card)",
-                    }}
-                  >
+                  <div className="flex items-center gap-[0.6rem] border-b border-[var(--border-subtle)] bg-card px-5 py-3">
                     <Input
                       type="text"
                       size="sm"
                       value={matchSearch}
                       onChange={(e) => setMatchSearch(e.target.value)}
                       placeholder="按标题或 URL 搜索命中标签..."
-                      style={{ flex: 1, fontSize: "0.78rem" }}
+                      className="flex-1 text-[0.78rem]"
                     />
-                    <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", flexShrink: 0 }}>
+                    <span className="shrink-0 text-[0.72rem] text-muted-foreground">
                       {q ? `${filtered.length} / ${liveMatches.length}` : `${liveMatches.length} 页`}
                     </span>
                   </div>
 
-                  <div
-                    style={{
-                      padding: "1rem 1.25rem",
-                      overflowY: "auto",
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "0.5rem",
-                    }}
-                  >
+                  <div className="flex flex-col gap-2 overflow-y-auto px-5 py-4">
                     {filtered.length === 0 ? (
-                      <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", textAlign: "center", padding: "1.5rem 0" }}>
+                      <div className="py-6 text-center text-[0.8rem] text-muted-foreground">
                         没有符合搜索条件的标签页
                       </div>
                     ) : (
@@ -830,55 +689,23 @@ export function RuleEditorModal({
                         return (
                           <div
                             key={`${tab.id}_${idx}`}
-                            style={{
-                              padding: "0.65rem 0.85rem",
-                              borderRadius: "0.65rem",
-                              border: "1px solid var(--border-subtle)",
-                              backgroundColor: "var(--bg-surface)",
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "space-between",
-                              gap: "0.75rem",
-                            }}
+                            className="flex items-center justify-between gap-3 rounded-[0.65rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.85rem] py-[0.65rem]"
                           >
-                            <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "0.2rem" }}>
-                              <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", minWidth: 0 }}>
+                            <div className="flex min-w-0 flex-1 flex-col gap-[0.2rem]">
+                              <div className="flex min-w-0 items-center gap-[0.45rem]">
                                 <span
                                   title={tab.title || "(无标题)"}
-                                  style={{
-                                    fontSize: "0.8rem",
-                                    fontWeight: 600,
-                                    color: "var(--text-main)",
-                                    overflow: "hidden",
-                                    textOverflow: "ellipsis",
-                                    whiteSpace: "nowrap",
-                                  }}
+                                  className="overflow-hidden text-ellipsis whitespace-nowrap text-[0.8rem] font-semibold text-foreground"
                                 >
                                   {tab.title || "(无标题)"}
                                 </span>
-                                <span
-                                  style={{
-                                    fontSize: "0.65rem",
-                                    padding: "0.1rem 0.4rem",
-                                    borderRadius: "9999px",
-                                    backgroundColor: "var(--bg-card)",
-                                    border: "1px solid var(--border-subtle)",
-                                    color: "var(--text-muted)",
-                                    flexShrink: 0,
-                                  }}
-                                >
+                                <span className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-card px-[0.4rem] py-[0.1rem] text-[0.65rem] text-muted-foreground">
                                   {panelLabel}
                                 </span>
                               </div>
                               <div
                                 title={tab.url}
-                                style={{
-                                  fontSize: "0.72rem",
-                                  color: "var(--text-muted)",
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
-                                  whiteSpace: "nowrap",
-                                }}
+                                className="overflow-hidden text-ellipsis whitespace-nowrap text-[0.72rem] text-muted-foreground"
                               >
                                 {tab.url}
                               </div>
@@ -891,7 +718,7 @@ export function RuleEditorModal({
                               onClick={() => {
                                 navigator.clipboard?.writeText(tab.url);
                               }}
-                              style={{ width: 26, height: 26, padding: 0, flexShrink: 0 }}
+                              className="h-[26px] w-[26px] shrink-0 p-0"
                             >
                               <Copy size={13} />
                             </Button>

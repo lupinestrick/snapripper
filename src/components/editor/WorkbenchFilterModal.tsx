@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useMemo } from "react";
-import { createListCollection } from "@ark-ui/react/select";
 import { Dialog } from "@/components/ui/dialog";
 import { UnifiedSelect } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -81,45 +80,36 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
   );
 
   const containerOptions = useMemo(
-    () =>
-      createListCollection({
-        items: [
-          { label: "全部容器", value: "all" },
-          ...Object.values(rawSnapshot?.containers || {}).map((container) => ({
-            label: container.name || container.id,
-            value: `container:${container.id}`,
-          })),
-        ],
-      }),
+    () => [
+      { label: "全部容器", value: "all" },
+      ...Object.values(rawSnapshot?.containers || {}).map((container) => ({
+        label: container.name || container.id,
+        value: `container:${container.id}`,
+      })),
+    ],
     [rawSnapshot?.containers]
   );
 
   const ruleOptions = useMemo(
-    () =>
-      createListCollection({
-        items: [
-          { label: "全部规则（不限）", value: "all" },
-          ...rulesSettings.rules.map((rule) => ({
-            label: rule.enabled ? rule.name : `${rule.name}（已停用）`,
-            value: `rule:${rule.id}`,
-          })),
-        ],
-      }),
+    () => [
+      { label: "全部规则（不限）", value: "all" },
+      ...rulesSettings.rules.map((rule) => ({
+        label: rule.enabled ? rule.name : `${rule.name}（已停用）`,
+        value: `rule:${rule.id}`,
+      })),
+    ],
     [rulesSettings.rules]
   );
 
   const aiTagSummaries = useMemo(() => summarizeTabTags(aiTabTags || {}), [aiTabTags]);
   const aiTagOptions = useMemo(
-    () =>
-      createListCollection({
-        items: [
-          { label: "全部 AI 标签", value: "all" },
-          ...aiTagSummaries.map((item) => ({
-            label: `#${item.tag} (${item.count})`,
-            value: `tag:${item.tag}`,
-          })),
-        ],
-      }),
+    () => [
+      { label: "全部 AI 标签", value: "all" },
+      ...aiTagSummaries.map((item) => ({
+        label: `#${item.tag} (${item.count})`,
+        value: `tag:${item.tag}`,
+      })),
+    ],
     [aiTagSummaries]
   );
 
@@ -165,44 +155,27 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
       <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 120 }}>
         {isOpen && (
           <Dialog.Content
+            className="w-[92vw] max-w-[440px] max-h-[85vh] rounded-2xl border border-border bg-card text-foreground shadow-[0_20px_40px_rgba(0,0,0,0.45)]"
             style={{
-              maxWidth: "440px",
-              width: "92vw",
-              maxHeight: "85vh",
-              backgroundColor: "var(--bg-card)",
-              border: "1px solid var(--border-card)",
-              borderRadius: "1rem",
-              color: "var(--text-main)",
               display: "flex",
               flexDirection: "column",
               overflow: "hidden",
-              boxShadow: "0 20px 40px rgba(0,0,0,0.45)",
             }}
           >
             {/* Header */}
-            <div
-              style={{
-                padding: "0.8rem 1.15rem",
-                borderBottom: "1px solid var(--border-subtle)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                backgroundColor: "var(--bg-surface)",
-                borderRadius: "calc(1rem - 1px) calc(1rem - 1px) 0 0",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
-                <Filter size={15} style={{ color: "var(--accent)" }} />
-                <Dialog.Title style={{ fontSize: "0.9rem", fontWeight: 600 }}>工作台筛选</Dialog.Title>
+            <div className="flex items-center justify-between rounded-t-[calc(1rem-1px)] border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.15rem] py-[0.8rem]">
+              <div className="flex items-center gap-[0.45rem]">
+                <Filter size={15} className="text-[var(--accent)]" />
+                <Dialog.Title className="text-[0.9rem] font-semibold">工作台筛选</Dialog.Title>
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+              <div className="flex items-center gap-[0.35rem]">
                 {hasActiveFilters && (
                   <Button
                     variant="ghost"
                     size="xs"
                     pill
                     onClick={handleResetFilters}
-                    style={{ fontSize: "0.7rem", color: "var(--accent-text)", padding: "2px 6px" }}
+                    className="px-1.5 py-0.5 text-[0.7rem] text-accent-foreground"
                   >
                     <RotateCcw size={11} />
                     <span>重置筛选</span>
@@ -214,7 +187,7 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
                     size="xs"
                     pill
                     onClick={onClose}
-                    style={{ color: "var(--text-muted)", padding: "4px" }}
+                    className="p-1 text-muted-foreground"
                   >
                     <X size={15} aria-hidden="true" />
                   </Button>
@@ -223,12 +196,12 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
             </div>
 
             {/* Body */}
-            <div style={{ padding: "1.1rem", display: "flex", flexDirection: "column", gap: "0.85rem", overflowY: "auto", flex: 1, minHeight: 0 }}>
+            <div className="flex min-h-0 flex-1 flex-col gap-[0.85rem] overflow-y-auto p-[1.1rem]">
               {/* Rule Filter */}
               <UnifiedSelect
                 label="按规则筛选"
                 value={ruleFilter ? `rule:${ruleFilter}` : "all"}
-                options={ruleOptions.items}
+                options={ruleOptions}
                 onChange={(selection) =>
                   setRuleFilter(
                     selection.startsWith("rule:")
@@ -251,19 +224,14 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
                         size="xs"
                         disabled={aiTaggingTask.isRunning}
                         onClick={handleClearAiTags}
-                        style={{
-                          fontSize: "0.68rem",
-                          color: "var(--accent-text)",
-                          padding: 0,
-                          minHeight: "auto",
-                        }}
+                        className="min-h-0 p-0 text-[0.68rem] text-accent-foreground"
                       >
                         清空打标 ({Object.keys(aiTabTags || {}).length})
                       </Button>
                     ) : undefined
                   }
                   value={aiTagFilter ? `tag:${aiTagFilter}` : "all"}
-                  options={aiTagOptions.items}
+                  options={aiTagOptions}
                   onChange={(selection) =>
                     setAiTagFilter(
                       selection.startsWith("tag:")
@@ -282,11 +250,11 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
               )}
 
               {/* Container Filter */}
-              {containerOptions.items.length > 1 && (
+              {containerOptions.length > 1 && (
                 <UnifiedSelect
                   label="容器筛选"
                   value={containerFilter ? `container:${containerFilter}` : "all"}
-                  options={containerOptions.items}
+                  options={containerOptions}
                   onChange={(selection) =>
                     setContainerFilter(
                       selection.startsWith("container:")
@@ -298,15 +266,7 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
                 />
               )}
 
-              <div
-                style={{
-                  borderTop: "1px solid var(--border-subtle)",
-                  paddingTop: "0.75rem",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "0.65rem",
-                }}
-              >
+              <div className="flex flex-col gap-[0.65rem] border-t border-[var(--border-subtle)] pt-3">
                 <SwitchRow
                   variant="inline"
                   fontSize="0.78rem"
@@ -334,16 +294,7 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
             </div>
 
             {/* Footer */}
-            <div
-              style={{
-                padding: "0.75rem 1.15rem",
-                borderTop: "1px solid var(--border-subtle)",
-                backgroundColor: "var(--bg-surface)",
-                borderRadius: "0 0 calc(1rem - 1px) calc(1rem - 1px)",
-                display: "flex",
-                justifyContent: "flex-end",
-              }}
-            >
+            <div className="flex justify-end rounded-b-[calc(1rem-1px)] border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.15rem] py-3">
               <Button variant="solid" size="xs" pill onClick={onClose}>
                 完成
               </Button>

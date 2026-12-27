@@ -13,6 +13,7 @@ import { SnapshotFileHopupModal } from "./SnapshotFileHopupModal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
+import { cn } from "@/lib/utils";
 import {
   Layers,
   Sparkles,
@@ -48,7 +49,7 @@ export function SidebarDrawerTrigger() {
       pill
       onClick={() => setMobileDrawerOpen(true)}
       title="打开导航栏"
-      style={{ color: "var(--text-main)", padding: "0.35rem", flexShrink: 0 }}
+      className="shrink-0 p-[0.35rem] text-foreground"
     >
       <Menu size={16} />
     </Button>
@@ -249,45 +250,21 @@ export function AppSidebar() {
         aria-modal={isMobile ? true : undefined}
         aria-label={isMobile ? "导航" : undefined}
         tabIndex={isMobile ? -1 : undefined}
-        className={isMobile ? "sr-drawer-panel" : undefined}
-        style={{
-          width: effectiveCompact ? "64px" : isMobile ? "224px" : "210px",
-          transition: "width 0.2s cubic-bezier(0.4, 0, 0.2, 1)",
-          backgroundColor: "var(--bg-surface)",
-          borderRight: "1px solid var(--border-subtle)",
-          display: "flex",
-          flexDirection: "column",
-          flexShrink: 0,
-          overflowY: "auto",
-          userSelect: "none",
-          ...(isMobile
-            ? {
-                position: "fixed",
-                top: 0,
-                bottom: 0,
-                left: 0,
-                zIndex: 100,
-                boxShadow: "8px 0 28px rgba(0, 0, 0, 0.28)",
-              }
-            : {
-                position: "relative",
-                zIndex: 40,
-              }),
-        }}
+        className={cn(
+          "flex shrink-0 select-none flex-col overflow-y-auto border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] transition-[width] duration-200 ease-[cubic-bezier(0.4,0,0.2,1)]",
+          effectiveCompact ? "w-16" : isMobile ? "w-56" : "w-[210px]",
+          isMobile
+            ? "sr-drawer-panel fixed inset-y-0 left-0 z-[100] shadow-[8px_0_28px_rgba(0,0,0,0.28)]"
+            : "relative z-40"
+        )}
       >
 
         {/* Nav Items */}
         <nav
-          style={{
-            padding: "0.75rem 0.5rem",
-            display: "flex",
-            flexDirection: "column",
-            gap: "0.35rem",
-            flex: 1,
-            minHeight: 0,
-            overflowX: "hidden",
-            overflowY: hasActiveSublist ? "hidden" : "auto",
-          }}
+          className={cn(
+            "flex min-h-0 flex-1 flex-col gap-[0.35rem] overflow-x-hidden px-2 py-3",
+            hasActiveSublist ? "overflow-y-hidden" : "overflow-y-auto"
+          )}
         >
           <div ref={navGroupRef} className="sr-nav-group">
             <span
@@ -308,31 +285,20 @@ export function AppSidebar() {
                     navBtnRefs.current[item.page] = el;
                   }}
                   variant="ghost"
-                  className="sr-nav-btn"
+                  className={cn(
+                    "sr-nav-btn flex w-full shrink-0 items-center gap-[0.65rem] text-[0.825rem]",
+                    effectiveCompact ? "justify-center px-0 py-[0.55rem]" : "justify-start px-3 py-2",
+                    isActive ? "font-semibold text-primary-foreground" : "font-medium text-muted-foreground"
+                  )}
                   data-active={isActive ? "true" : "false"}
                   aria-current={isActive ? "page" : undefined}
                   onClick={() => {
                     setActivePage(item.page);
                     if (isMobile) setMobileDrawerOpen(false);
                   }}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: effectiveCompact ? "center" : "flex-start",
-                    gap: "0.65rem",
-                    padding: effectiveCompact ? "0.55rem 0" : "0.5rem 0.75rem",
-                    fontSize: "0.825rem",
-                    fontWeight: isActive ? 600 : 500,
-                    width: "100%",
-                    color: isActive ? "var(--accent-fg, #ffffff)" : "var(--text-muted)",
-                    flexShrink: 0,
-                  }}
                   title={effectiveCompact ? item.label : undefined}
                 >
-                  <div
-                    className="sr-nav-icon"
-                    style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "18px" }}
-                  >
+                  <div className="sr-nav-icon flex w-[18px] items-center justify-center">
                     {item.icon}
                   </div>
                   {!effectiveCompact && <span>{item.label}</span>}
@@ -345,65 +311,46 @@ export function AppSidebar() {
           {isSidebarPanelMode && !effectiveCompact && !isMobile && (
             <>
               <div
-                style={{
-                  marginTop: "0.35rem",
-                  paddingTop: "0.5rem",
-                  borderTop: "1px solid var(--border-subtle)",
-                  paddingLeft: isCompact ? 0 : "0.75rem",
-                  paddingRight: isCompact ? 0 : "0.5rem",
-                  paddingBottom: "0.15rem",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: isCompact ? "center" : "flex-start",
-                  gap: "0.65rem",
-                  color: "var(--text-muted)",
-                  fontSize: "0.825rem",
-                  fontWeight: 600,
-                  flexShrink: 0,
-                }}
+                className={cn(
+                  "mt-[0.35rem] flex shrink-0 items-center gap-[0.65rem] border-t border-[var(--border-subtle)] pb-[0.15rem] pt-2 text-[0.825rem] font-semibold text-muted-foreground",
+                  isCompact ? "justify-center px-0" : "justify-start pl-3 pr-2"
+                )}
                 title={isCompact ? "面板" : undefined}
               >
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "18px" }}>
+                <div className="flex w-[18px] items-center justify-center">
                   <LayoutList size={17} />
                 </div>
                 {!isCompact && <span>面板</span>}
               </div>
 
               {!isCompact && (
-                <div
-                  className="sr-sidebar-sublist-in"
-                  style={{
-                    flex: 1,
-                    minHeight: 0,
-                    overflowY: "auto",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.2rem",
-                    padding: "0.15rem 0.25rem 0.15rem 0.1rem",
-                  }}
-                >
+                <div className="sr-sidebar-sublist-in flex min-h-0 flex-1 flex-col gap-[0.2rem] overflow-y-auto py-[0.15rem] pl-[0.1rem] pr-1">
                   {!rawSnapshot || panelEntries.length === 0 ? (
                     <EmptyState
                       title="暂无已加载面板"
                       minHeight="72px"
-                      style={{ padding: "0.65rem 0.5rem" }}
+                      className="px-2 py-[0.65rem]"
                     />
                   ) : (
                     <>
                       <Button
                         variant="ghost"
                         size="xs"
-                        className="sr-sidebar-subitem"
+                        className="sr-sidebar-subitem min-h-[30px] w-full justify-between px-[0.55rem] py-[0.38rem] text-left"
                         data-active={panelFilter === null ? "true" : "false"}
                         aria-current={panelFilter === null ? "true" : undefined}
                         aria-pressed={panelFilter === null}
                         onClick={() => handleSelectSidebarPanel(null)}
-                        style={{ minHeight: 30, padding: "0.38rem 0.55rem", width: "100%", justifyContent: "space-between", textAlign: "left" }}
                       >
-                        <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        <span className="min-w-0 flex-1 truncate">
                           全部标签
                         </span>
-                        <span style={{ fontSize: "0.7rem", color: panelFilter === null ? "var(--accent-text)" : "var(--text-muted)", flexShrink: 0 }}>
+                        <span
+                          className={cn(
+                            "shrink-0 text-[0.7rem]",
+                            panelFilter === null ? "text-accent-foreground" : "text-muted-foreground"
+                          )}
+                        >
                           {allTabs.length}
                         </span>
                       </Button>
@@ -415,18 +362,22 @@ export function AppSidebar() {
                             key={panel.id}
                             variant="ghost"
                             size="xs"
-                            className="sr-sidebar-subitem"
+                            className="sr-sidebar-subitem min-h-[30px] w-full justify-between px-[0.55rem] py-[0.38rem] text-left"
                             data-active={isActive ? "true" : "false"}
                             aria-current={isActive ? "true" : undefined}
                             aria-pressed={isActive}
                             onClick={() => handleSelectSidebarPanel(panel.id)}
                             title={`${panel.name} (${panel.count})`}
-                            style={{ minHeight: 30, padding: "0.38rem 0.55rem", width: "100%", justifyContent: "space-between", textAlign: "left" }}
                           >
-                            <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            <span className="min-w-0 flex-1 truncate">
                               {panel.name}
                             </span>
-                            <span style={{ fontSize: "0.7rem", color: isActive ? "var(--accent-text)" : "var(--text-muted)", flexShrink: 0 }}>
+                            <span
+                              className={cn(
+                                "shrink-0 text-[0.7rem]",
+                                isActive ? "text-accent-foreground" : "text-muted-foreground"
+                              )}
+                            >
                               {panel.count}
                             </span>
                           </Button>
@@ -443,48 +394,25 @@ export function AppSidebar() {
           {isSidebarChatHistoryMode && !effectiveCompact && !isMobile && (
             <>
               <div
-                style={{
-                  marginTop: "0.35rem",
-                  paddingTop: "0.5rem",
-                  borderTop: "1px solid var(--border-subtle)",
-                  paddingLeft: isCompact ? 0 : "0.75rem",
-                  paddingRight: isCompact ? 0 : "0.5rem",
-                  paddingBottom: "0.15rem",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: isCompact ? "center" : "flex-start",
-                  gap: "0.65rem",
-                  color: "var(--text-muted)",
-                  fontSize: "0.825rem",
-                  fontWeight: 600,
-                  flexShrink: 0,
-                }}
+                className={cn(
+                  "mt-[0.35rem] flex shrink-0 items-center gap-[0.65rem] border-t border-[var(--border-subtle)] pb-[0.15rem] pt-2 text-[0.825rem] font-semibold text-muted-foreground",
+                  isCompact ? "justify-center px-0" : "justify-start pl-3 pr-2"
+                )}
                 title={isCompact ? "对话历史" : undefined}
               >
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "18px" }}>
+                <div className="flex w-[18px] items-center justify-center">
                   <History size={17} />
                 </div>
                 {!isCompact && <span>对话历史</span>}
               </div>
 
               {!isCompact && (
-                <div
-                  className="sr-sidebar-sublist-in"
-                  style={{
-                    flex: 1,
-                    minHeight: 0,
-                    overflowY: "auto",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.2rem",
-                    padding: "0.15rem 0.25rem 0.15rem 0.1rem",
-                  }}
-                >
+                <div className="sr-sidebar-sublist-in flex min-h-0 flex-1 flex-col gap-[0.2rem] overflow-y-auto py-[0.15rem] pl-[0.1rem] pr-1">
                   {!aiChatSessions || aiChatSessions.length === 0 ? (
                     <EmptyState
                       title="暂无历史对话"
                       minHeight="72px"
-                      style={{ padding: "0.65rem 0.5rem" }}
+                      className="px-2 py-[0.65rem]"
                     />
                   ) : (
                     aiChatSessions.map((session) => {
@@ -494,19 +422,10 @@ export function AppSidebar() {
                       return (
                         <div
                           key={session.id}
-                          className="sr-sidebar-subitem sr-session-row"
+                          className="sr-sidebar-subitem sr-session-row flex min-h-[30px] w-full items-center gap-[0.15rem] rounded-lg py-[0.15rem] pl-[0.45rem] pr-[0.35rem]"
                           data-session-row={session.id}
                           data-active={isActive ? "true" : "false"}
                           data-editing={isEditing ? "true" : "false"}
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "0.15rem",
-                            width: "100%",
-                            minHeight: 30,
-                            padding: "0.15rem 0.35rem 0.15rem 0.45rem",
-                            borderRadius: "0.5rem",
-                          }}
                         >
                           {isEditing ? (
                             <>
@@ -524,15 +443,7 @@ export function AppSidebar() {
                                   }
                                 }}
                                 aria-label="对话名称"
-                                style={{
-                                  flex: 1,
-                                  minWidth: 0,
-                                  padding: "2px 6px",
-                                  borderRadius: "4px",
-                                  border: "1px solid var(--accent-border)",
-                                  backgroundColor: "var(--bg-card)",
-                                  fontSize: "0.74rem",
-                                }}
+                                className="min-w-0 flex-1 rounded-[4px] border border-[var(--accent-border)] bg-card px-1.5 py-0.5 text-[0.74rem]"
                               />
                               <Button
                                 variant="ghost"
@@ -543,7 +454,7 @@ export function AppSidebar() {
                                 }}
                                 title="保存名称"
                                 aria-label="保存名称"
-                                style={{ padding: "2px", minHeight: "auto", color: "var(--success)" }}
+                                className="min-h-0 p-0.5 text-[var(--success)]"
                               >
                                 <Check size={12} aria-hidden="true" />
                               </Button>
@@ -552,55 +463,29 @@ export function AppSidebar() {
                             <>
                               <button
                                 type="button"
-                                className="sr-sidebar-subitem"
+                                className="sr-sidebar-subitem flex min-h-[26px] min-w-0 flex-1 cursor-pointer items-center rounded-[0.35rem] border-0 bg-transparent px-[0.15rem] py-[0.2rem] text-left font-[inherit] text-inherit"
                                 data-active={isActive ? "true" : "false"}
                                 aria-current={isActive ? "true" : undefined}
                                 aria-pressed={isActive}
                                 aria-label={session.title}
                                 onClick={() => selectAiChatSession(session.id)}
-                                style={{
-                                  flex: 1,
-                                  minWidth: 0,
-                                  minHeight: 26,
-                                  padding: "0.2rem 0.15rem",
-                                  border: "none",
-                                  background: "transparent",
-                                  textAlign: "left",
-                                  cursor: "pointer",
-                                  color: "inherit",
-                                  font: "inherit",
-                                  display: "flex",
-                                  alignItems: "center",
-                                  borderRadius: "0.35rem",
-                                }}
                               >
                                 <span
-                                  style={{
-                                    flex: 1,
-                                    minWidth: 0,
-                                    display: "flex",
-                                    alignItems: "center",
-                                    gap: "0.3rem",
-                                  }}
+                                  className="flex min-w-0 flex-1 items-center gap-[0.3rem]"
                                   title={session.title}
                                 >
                                   {isSessionGenerating && (
                                     <Loader2
                                       size={11}
-                                      className="animate-spin"
-                                      style={{ color: "var(--accent)", flexShrink: 0 }}
+                                      className="shrink-0 animate-spin text-[var(--accent)]"
                                       aria-hidden="true"
                                     />
                                   )}
                                   <span
-                                    style={{
-                                      flex: 1,
-                                      minWidth: 0,
-                                      overflow: "hidden",
-                                      textOverflow: "ellipsis",
-                                      whiteSpace: "nowrap",
-                                      fontWeight: isActive ? 600 : 400,
-                                    }}
+                                    className={cn(
+                                      "min-w-0 flex-1 truncate",
+                                      isActive ? "font-semibold" : "font-normal"
+                                    )}
                                   >
                                     {session.title}
                                   </span>
@@ -616,7 +501,7 @@ export function AppSidebar() {
                                   }}
                                   title="编辑名称"
                                   aria-label="编辑名称"
-                                  style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)" }}
+                                  className="min-h-0 p-0.5 text-muted-foreground"
                                 >
                                   <Edit3 size={11} aria-hidden="true" />
                                 </Button>
@@ -628,7 +513,7 @@ export function AppSidebar() {
                                   }}
                                   title={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
                                   aria-label={isSessionGenerating ? "停止生成并删除对话" : "删除对话"}
-                                  style={{ padding: "2px", minHeight: "auto", color: "var(--text-muted)" }}
+                                  className="min-h-0 p-0.5 text-muted-foreground"
                                 >
                                   <Trash2 size={11} aria-hidden="true" />
                                 </Button>
@@ -647,15 +532,7 @@ export function AppSidebar() {
 
         {/* Sidebar Footer: Option A Card + Bottom Collapse Control + File Pill */}
         {!effectiveCompact ? (
-          <div
-            style={{
-              padding: "0.55rem 0.65rem 0.7rem",
-              display: "flex",
-              flexDirection: "column",
-              gap: "0.45rem",
-              flexShrink: 0,
-            }}
-          >
+          <div className="flex shrink-0 flex-col gap-[0.45rem] px-[0.65rem] pb-[0.7rem] pt-[0.55rem]">
             {/* 1. Option A Hero + Segmented Composition Overview Card */}
             {!uiSettings?.hideSidebarOverviewCard && (
               <button
@@ -671,87 +548,45 @@ export function AppSidebar() {
                     ? `点击查看快照多维分析 (已成组 ${composition.groupedCount} · 散落 ${composition.looseCount} · 重复 ${composition.duplicateTabCount} · 豁免 ${composition.exemptCount})`
                     : "点击查看快照多维分析"
                 }
-                style={{
-                  width: "100%",
-                  padding: "0.65rem 0.72rem",
-                  borderRadius: "0.8rem",
-                  border: rawSnapshot
-                    ? `1px solid ${overviewHovered ? "var(--accent-border)" : "var(--border-subtle)"}`
-                    : `1px dashed ${overviewHovered ? "var(--accent-border)" : "var(--border-card)"}`,
-                  backgroundColor: overviewHovered ? "var(--bg-card)" : "var(--bg-subtle)",
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "stretch",
-                  gap: "0.38rem",
-                  textAlign: "left",
-                  cursor: "pointer",
-                  transition: "border-color 0.15s ease, background-color 0.15s ease",
-                }}
+                className={cn(
+                  "flex w-full cursor-pointer flex-col items-stretch gap-[0.38rem] rounded-[0.8rem] border px-[0.72rem] py-[0.65rem] text-left transition-colors duration-150",
+                  rawSnapshot ? "border-solid" : "border-dashed",
+                  overviewHovered
+                    ? "border-[var(--accent-border)] bg-card"
+                    : rawSnapshot
+                      ? "border-[var(--border-subtle)] bg-secondary"
+                      : "border-border bg-secondary"
+                )}
               >
                 {rawSnapshot ? (
                   <>
                     {/* Row 1: Hero Total + Analyze Prompt */}
-                    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "0.35rem" }}>
-                      <div style={{ display: "flex", alignItems: "baseline", gap: "0.26rem", minWidth: 0 }}>
-                        <span
-                          style={{
-                            fontSize: "1.12rem",
-                            fontWeight: 700,
-                            color: "var(--text-main)",
-                            lineHeight: 1.1,
-                            fontVariantNumeric: "tabular-nums",
-                          }}
-                        >
+                    <div className="flex items-baseline justify-between gap-[0.35rem]">
+                      <div className="flex min-w-0 items-baseline gap-[0.26rem]">
+                        <span className="text-[1.12rem] font-bold leading-[1.1] tabular-nums text-foreground">
                           {totalTabs}
                         </span>
-                        <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+                        <span className="whitespace-nowrap text-[0.7rem] text-muted-foreground">
                           标签
                         </span>
                       </div>
                       <span
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "1px",
-                          fontSize: "0.68rem",
-                          fontWeight: 500,
-                          color: overviewHovered ? "var(--accent)" : "var(--text-muted)",
-                          whiteSpace: "nowrap",
-                          transition: "color 0.15s ease",
-                        }}
+                        className={cn(
+                          "inline-flex items-center gap-px whitespace-nowrap text-[0.68rem] font-medium transition-colors duration-150",
+                          overviewHovered ? "text-[var(--accent)]" : "text-muted-foreground"
+                        )}
                       >
                         <ChevronRight size={12} />
                       </span>
                     </div>
 
                     {/* Row 2: Secondary Scale Summary */}
-                    <div
-                      style={{
-                        fontSize: "0.67rem",
-                        color: "var(--text-muted)",
-                        lineHeight: 1.2,
-                        fontVariantNumeric: "tabular-nums",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
+                    <div className="truncate text-[0.67rem] leading-[1.2] tabular-nums text-muted-foreground">
                       {panelCount} 面板 · {domainCount} 域名
                     </div>
 
                     {/* Row 3: 4px Segmented Structure Bar */}
-                    <div
-                      style={{
-                        width: "100%",
-                        height: "4px",
-                        borderRadius: "9999px",
-                        backgroundColor: "var(--border-subtle)",
-                        overflow: "hidden",
-                        display: "flex",
-                        gap: "1px",
-                        marginTop: "0.06rem",
-                      }}
-                    >
+                    <div className="mt-[0.06rem] flex h-1 w-full gap-px overflow-hidden rounded-full bg-[var(--border-subtle)]">
                       {[
                         { key: "grouped", count: composition.groupedCount, color: "var(--accent-solid)" },
                         { key: "loose", count: composition.looseCount, color: "var(--border-card)" },
@@ -762,37 +597,25 @@ export function AppSidebar() {
                         .map((seg) => (
                           <div
                             key={seg.key}
+                            className="h-full basis-0 transition-[flex-grow,background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
                             style={{
                               flexGrow: seg.count,
-                              flexBasis: 0,
-                              height: "100%",
                               backgroundColor: seg.color,
-                              transition: "flex-grow 320ms cubic-bezier(0.22, 1, 0.36, 1), background-color 200ms ease",
                             }}
                           />
                         ))}
                     </div>
 
                     {/* Row 4: Grouped vs Duplicate Focus Pair */}
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: "0.35rem",
-                        fontSize: "0.67rem",
-                        fontVariantNumeric: "tabular-nums",
-                      }}
-                    >
-                      <span style={{ color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+                    <div className="flex items-center justify-between gap-[0.35rem] text-[0.67rem] tabular-nums">
+                      <span className="whitespace-nowrap text-muted-foreground">
                         已组 {composition.groupedCount}
                       </span>
                       <span
-                        style={{
-                          fontWeight: 500,
-                          color: duplicateCount > 0 ? "var(--accent-secondary)" : "var(--success)",
-                          whiteSpace: "nowrap",
-                        }}
+                        className={cn(
+                          "whitespace-nowrap font-medium",
+                          duplicateCount > 0 ? "text-[var(--accent-secondary)]" : "text-[var(--success)]"
+                        )}
                       >
                         {duplicateCount > 0 ? `重复 ${duplicateCount}` : "无重复"}
                       </span>
@@ -800,41 +623,26 @@ export function AppSidebar() {
                   </>
                 ) : (
                   <>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.35rem" }}>
-                      <span style={{ fontSize: "0.75rem", fontWeight: 600, color: "var(--text-main)" }}>
+                    <div className="flex items-center justify-between gap-[0.35rem]">
+                      <span className="text-[0.75rem] font-semibold text-foreground">
                         快照分析
                       </span>
                       <ChevronRight
                         size={13}
-                        style={{ color: overviewHovered ? "var(--accent)" : "var(--text-muted)" }}
+                        className={overviewHovered ? "text-[var(--accent)]" : "text-muted-foreground"}
                       />
                     </div>
-                    <div style={{ fontSize: "0.67rem", color: "var(--text-muted)" }}>
+                    <div className="text-[0.67rem] text-muted-foreground">
                       暂无快照 · 点击查看详情
                     </div>
-                    <div
-                      style={{
-                        width: "100%",
-                        height: "4px",
-                        borderRadius: "9999px",
-                        backgroundColor: "var(--border-subtle)",
-                      }}
-                    />
+                    <div className="h-1 w-full rounded-full bg-[var(--border-subtle)]" />
                   </>
                 )}
               </button>
             )}
 
             {/* 2. Bottom Row: Circular Collapse Button + Snapshot File Selector Pill */}
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "0.45rem",
-                paddingTop: "0.08rem",
-                minWidth: 0,
-              }}
-            >
+            <div className="flex min-w-0 items-center gap-[0.45rem] pt-[0.08rem]">
               <button
                 type="button"
                 onClick={() => {
@@ -847,22 +655,12 @@ export function AppSidebar() {
                 }}
                 onMouseEnter={() => setCollapseHovered(true)}
                 onMouseLeave={() => setCollapseHovered(false)}
-                style={{
-                  width: "30px",
-                  height: "30px",
-                  minWidth: "30px",
-                  padding: 0,
-                  borderRadius: "50%",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  color: "var(--text-main)",
-                  border: `1px solid ${collapseHovered ? "var(--accent-border)" : "var(--border-subtle)"}`,
-                  backgroundColor: collapseHovered ? "var(--bg-card)" : "var(--bg-subtle)",
-                  flexShrink: 0,
-                  cursor: "pointer",
-                  transition: "border-color 0.15s ease, background-color 0.15s ease",
-                }}
+                className={cn(
+                  "flex size-[30px] min-w-[30px] shrink-0 cursor-pointer items-center justify-center rounded-full border p-0 text-foreground transition-colors duration-150",
+                  collapseHovered
+                    ? "border-[var(--accent-border)] bg-card"
+                    : "border-[var(--border-subtle)] bg-secondary"
+                )}
                 title={isMobile ? "关闭导航抽屉" : "收起导航栏"}
               >
                 <ArrowLeft size={14} />
@@ -877,82 +675,43 @@ export function AppSidebar() {
                 onMouseEnter={() => setSelectorHovered(true)}
                 onMouseLeave={() => setSelectorHovered(false)}
                 title={rawSnapshot ? `管理或切换快照 (${fileName || "未命名快照"})` : "导入或粘贴快照"}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  padding: "0.42rem 0.6rem",
-                  borderRadius: "0.7rem",
-                  border: `1px solid ${selectorHovered ? "var(--accent-border)" : "var(--border-subtle)"}`,
-                  backgroundColor: selectorHovered ? "var(--bg-card)" : "var(--bg-subtle)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "0.4rem",
-                  cursor: "pointer",
-                  transition: "border-color 0.15s ease, background-color 0.15s ease",
-                }}
+                className={cn(
+                  "flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-[0.4rem] rounded-[0.7rem] border px-[0.6rem] py-[0.42rem] transition-colors duration-150",
+                  selectorHovered
+                    ? "border-[var(--accent-border)] bg-card"
+                    : "border-[var(--border-subtle)] bg-secondary"
+                )}
               >
                 <span
-                  style={{
-                    flex: 1,
-                    minWidth: 0,
-                    fontSize: "0.75rem",
-                    fontWeight: 500,
-                    color: rawSnapshot ? "var(--text-main)" : "var(--text-muted)",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                    textAlign: "left",
-                  }}
+                  className={cn(
+                    "min-w-0 flex-1 truncate text-left text-[0.75rem] font-medium",
+                    rawSnapshot ? "text-foreground" : "text-muted-foreground"
+                  )}
                 >
                   {rawSnapshot ? fileName || "已加载快照" : "导入 / 切换快照"}
                 </span>
-                <ChevronsUpDown size={13} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
+                <ChevronsUpDown size={13} className="shrink-0 text-muted-foreground" />
               </button>
             </div>
           </div>
         ) : (
-          <div
-            style={{
-              padding: "0.5rem 0.4rem 0.75rem",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              gap: "0.5rem",
-              flexShrink: 0,
-            }}
-          >
+          <div className="flex shrink-0 flex-col items-center gap-2 px-[0.4rem] pb-3 pt-2">
             <Button
               variant="outline"
               size="xs"
               onClick={() => setSnapshotFileModalOpen(true)}
-              style={{
-                position: "relative",
-                width: "34px",
-                height: "34px",
-                minWidth: "34px",
-                padding: 0,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                backgroundColor: "var(--bg-subtle)",
-                borderColor: "var(--border-subtle)",
-                borderRadius: "0.6rem",
-                color: rawSnapshot ? "var(--accent)" : "var(--text-muted)",
-              }}
+              className={cn(
+                "relative flex size-[34px] min-w-[34px] items-center justify-center rounded-[0.6rem] border-[var(--border-subtle)] bg-secondary p-0",
+                rawSnapshot ? "text-[var(--accent)]" : "text-muted-foreground"
+              )}
               title={rawSnapshot ? `快照文件与数据中心 (${fileName || "已加载快照"})` : "快照文件与数据中心"}
             >
               {rawSnapshot && (
                 <span
-                  style={{
-                    position: "absolute",
-                    top: "4px",
-                    right: "4px",
-                    width: "5px",
-                    height: "5px",
-                    borderRadius: "50%",
-                    backgroundColor: duplicateCount > 0 ? "var(--accent-secondary)" : "var(--success)",
-                  }}
+                  className={cn(
+                    "absolute right-1 top-1 size-[5px] rounded-full",
+                    duplicateCount > 0 ? "bg-[var(--accent-secondary)]" : "bg-[var(--success)]"
+                  )}
                 />
               )}
               <FileText size={15} />
@@ -966,21 +725,12 @@ export function AppSidebar() {
               }}
               onMouseEnter={() => setCollapseHovered(true)}
               onMouseLeave={() => setCollapseHovered(false)}
-              style={{
-                width: "30px",
-                height: "30px",
-                minWidth: "30px",
-                padding: 0,
-                borderRadius: "50%",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                color: "var(--text-main)",
-                border: `1px solid ${collapseHovered ? "var(--accent-border)" : "var(--border-subtle)"}`,
-                backgroundColor: collapseHovered ? "var(--bg-card)" : "var(--bg-subtle)",
-                cursor: "pointer",
-                transition: "border-color 0.15s ease, background-color 0.15s ease",
-              }}
+              className={cn(
+                "flex size-[30px] min-w-[30px] cursor-pointer items-center justify-center rounded-full border p-0 text-foreground transition-colors duration-150",
+                collapseHovered
+                  ? "border-[var(--accent-border)] bg-card"
+                  : "border-[var(--border-subtle)] bg-secondary"
+              )}
               title="展开导航栏"
             >
               <ArrowRight size={14} />
@@ -996,16 +746,9 @@ export function AppSidebar() {
         mobileDrawerOpen && (
           <>
             <div
-              className="sr-drawer-backdrop"
+              className="sr-drawer-backdrop fixed inset-0 z-[95] bg-black/45 backdrop-blur-[2px]"
               aria-hidden="true"
               onClick={() => setMobileDrawerOpen(false)}
-              style={{
-                position: "fixed",
-                inset: 0,
-                backgroundColor: "rgba(0, 0, 0, 0.45)",
-                backdropFilter: "blur(2px)",
-                zIndex: 95,
-              }}
             />
             {sidebarElement}
           </>

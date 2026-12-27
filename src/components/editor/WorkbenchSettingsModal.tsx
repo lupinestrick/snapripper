@@ -7,6 +7,8 @@ import { UnifiedSelect } from "@/components/ui/select";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import { SwitchRow } from "@/components/ui/switch";
 import { ProgressBar } from "@/components/ui/progress";
+import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
+import { cn } from "@/lib/utils";
 import { useConfigStore, WorkbenchPanelLayout, WorkbenchStyle } from "@/store/useConfigStore";
 import { useGlobalAiTaggingRunner } from "@/hooks/useGlobalAiTaggingRunner";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
@@ -101,38 +103,21 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
   return (
     <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <Dialog.Backdrop style={{ zIndex: 110 }} />
-      <Dialog.Positioner style={{ zIndex: 120 }}>
+      <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 120 }}>
         {isOpen && (
           <Dialog.Content
+            className="w-[92vw] max-w-[460px] max-h-[85vh] rounded-2xl border border-border bg-card text-foreground shadow-[0_20px_40px_rgba(0,0,0,0.45)]"
             style={{
-              maxWidth: "460px",
-              width: "92vw",
-              maxHeight: "85vh",
-              backgroundColor: "var(--bg-card)",
-              border: "1px solid var(--border-card)",
-              borderRadius: "1rem",
-              color: "var(--text-main)",
               display: "flex",
               flexDirection: "column",
               overflow: "hidden",
-              boxShadow: "0 20px 40px rgba(0,0,0,0.45)",
             }}
           >
             {/* Header */}
-            <div
-              style={{
-                padding: "0.8rem 1.15rem",
-                borderBottom: "1px solid var(--border-subtle)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                backgroundColor: "var(--bg-surface)",
-                flexShrink: 0,
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
-                <Settings size={15} style={{ color: "var(--accent)" }} />
-                <Dialog.Title style={{ fontSize: "0.9rem", fontWeight: 600 }}>工作台设置</Dialog.Title>
+            <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.15rem] py-[0.8rem]">
+              <div className="flex items-center gap-[0.45rem]">
+                <Settings size={15} className="text-[var(--accent)]" />
+                <Dialog.Title className="text-[0.9rem] font-semibold">工作台设置</Dialog.Title>
               </div>
               <Dialog.CloseTrigger asChild>
                 <Button
@@ -140,7 +125,7 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                   size="xs"
                   pill
                   onClick={onClose}
-                  style={{ color: "var(--text-muted)", padding: "4px" }}
+                  className="p-1 text-muted-foreground"
                 >
                   <X size={15} aria-hidden="true" />
                 </Button>
@@ -148,13 +133,13 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
             </div>
 
             {/* Body */}
-            <div style={{ flex: 1, minHeight: 0, padding: "1.1rem", overflowY: "auto", display: "flex", flexDirection: "column", gap: "1.1rem" }}>
+            <div className="flex min-h-0 flex-1 flex-col gap-[1.1rem] overflow-y-auto p-[1.1rem]">
               {/* 1. Workbench Style */}
               <div>
-                <div style={{ fontSize: "0.78rem", fontWeight: 600, color: "var(--text-main)", marginBottom: "0.5rem" }}>
+                <div className="mb-2 text-[0.78rem] font-semibold text-foreground">
                   工作台风格
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.45rem" }}>
+                <div className="grid grid-cols-3 gap-[0.45rem]">
                   {STYLE_OPTIONS.map((opt) => {
                     const active = currentStyle === opt.id;
                     return (
@@ -164,27 +149,16 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                         aria-pressed={active}
                         title={opt.hint}
                         onClick={() => setUISettings({ workbenchStyle: opt.id })}
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          gap: "0.3rem",
-                          padding: "0.6rem 0.4rem",
-                          borderRadius: "0.65rem",
-                          border: "1px solid",
-                          borderColor: active ? "var(--accent-solid)" : "var(--border-subtle)",
-                          backgroundColor: active ? "var(--accent-subtle)" : "var(--bg-surface)",
-                          color: active ? "var(--accent-text)" : "var(--text-muted)",
-                          fontSize: "0.75rem",
-                          fontWeight: active ? 600 : 500,
-                          cursor: "pointer",
-                          transition: "all 0.12s ease",
-                        }}
+                        className={cn(
+                          "flex cursor-pointer flex-col items-center justify-center gap-[0.3rem] rounded-[0.65rem] border px-[0.4rem] py-[0.6rem] text-[0.75rem] transition-all duration-150",
+                          active
+                            ? "border-primary bg-accent font-semibold text-accent-foreground"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-surface)] font-medium text-muted-foreground"
+                        )}
                       >
                         {opt.icon}
                         <span>{opt.label}</span>
-                        <span style={{ fontSize: "0.66rem", fontWeight: 400, opacity: 0.8 }}>{opt.hint}</span>
+                        <span className="text-[0.66rem] font-normal opacity-80">{opt.hint}</span>
                       </button>
                     );
                   })}
@@ -193,21 +167,20 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
 
               {/* 2. Panel Layout Mode (classic style only) */}
               <div
-                style={{
-                  borderTop: "1px solid var(--border-subtle)",
-                  paddingTop: "0.9rem",
-                  opacity: currentStyle === "classic" ? 1 : 0.5,
-                }}
+                className={cn(
+                  "border-t border-[var(--border-subtle)] pt-[0.9rem]",
+                  currentStyle === "classic" ? "opacity-100" : "opacity-50"
+                )}
               >
-                <div style={{ fontSize: "0.78rem", fontWeight: 600, color: "var(--text-main)", marginBottom: "0.5rem" }}>
+                <div className="mb-2 text-[0.78rem] font-semibold text-foreground">
                   面板排列方式
                   {currentStyle !== "classic" && (
-                    <span style={{ fontSize: "0.68rem", fontWeight: 400, color: "var(--text-muted)", marginLeft: "0.4rem" }}>
+                    <span className="ml-[0.4rem] text-[0.68rem] font-normal text-muted-foreground">
                       仅经典树形生效
                     </span>
                   )}
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))", gap: "0.45rem" }}>
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(110px,1fr))] gap-[0.45rem]">
                   {LAYOUT_OPTIONS.map((opt) => {
                     const active = currentLayout === opt.id;
                     return (
@@ -216,23 +189,12 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                         type="button"
                         aria-pressed={active}
                         onClick={() => setUISettings({ workbenchPanelLayout: opt.id })}
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          gap: "0.35rem",
-                          padding: "0.6rem 0.4rem",
-                          borderRadius: "0.65rem",
-                          border: "1px solid",
-                          borderColor: active ? "var(--accent-solid)" : "var(--border-subtle)",
-                          backgroundColor: active ? "var(--accent-subtle)" : "var(--bg-surface)",
-                          color: active ? "var(--accent-text)" : "var(--text-muted)",
-                          fontSize: "0.75rem",
-                          fontWeight: active ? 600 : 500,
-                          cursor: "pointer",
-                          transition: "all 0.12s ease",
-                        }}
+                        className={cn(
+                          "flex cursor-pointer flex-col items-center justify-center gap-[0.35rem] rounded-[0.65rem] border px-[0.4rem] py-[0.6rem] text-[0.75rem] transition-all duration-150",
+                          active
+                            ? "border-primary bg-accent font-semibold text-accent-foreground"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-surface)] font-medium text-muted-foreground"
+                        )}
                       >
                         {opt.icon}
                         <span>{opt.label}</span>
@@ -243,14 +205,14 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
               </div>
 
               {/* 3. Interface Display Options */}
-              <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "0.9rem", display: "flex", flexDirection: "column", gap: "0.7rem" }}>
-                <div style={{ fontSize: "0.78rem", fontWeight: 600, color: "var(--text-main)" }}>
+              <div className="flex flex-col gap-[0.7rem] border-t border-[var(--border-subtle)] pt-[0.9rem]">
+                <div className="text-[0.78rem] font-semibold text-foreground">
                   界面显示
                 </div>
 
                 {/* Density */}
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
-                  <span style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>列表密度</span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[0.76rem] text-muted-foreground">列表密度</span>
                   <SegmentGroup
                     size="sm"
                     ariaLabel="列表密度"
@@ -264,8 +226,8 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                 </div>
 
                 {/* URL Display */}
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
-                  <span style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>网址显示</span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[0.76rem] text-muted-foreground">网址显示</span>
                   <SegmentGroup
                     size="sm"
                     ariaLabel="网址显示"
@@ -280,8 +242,8 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                 </div>
 
                 {/* Row Actions Display */}
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
-                  <span style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>行尾操作按钮</span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[0.76rem] text-muted-foreground">行尾操作按钮</span>
                   <SegmentGroup
                     size="sm"
                     ariaLabel="行尾操作按钮"
@@ -296,7 +258,7 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                 </div>
 
                 {/* Display Toggles */}
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
+                <div className="flex flex-col gap-[0.4rem]">
                   <SwitchRow
                     variant="inline"
                     label="显示树形缩进引导线"
@@ -325,8 +287,8 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
               </div>
 
               {/* 4. Interaction */}
-              <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "0.9rem" }}>
-                <div style={{ fontSize: "0.78rem", fontWeight: 600, color: "var(--text-main)", marginBottom: "0.6rem" }}>
+              <div className="border-t border-[var(--border-subtle)] pt-[0.9rem]">
+                <div className="mb-[0.6rem] text-[0.78rem] font-semibold text-foreground">
                   交互选项
                 </div>
                 <SwitchRow
@@ -339,10 +301,10 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
               </div>
 
               {/* 5. AI Tab Tagging Action & Options */}
-              <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "0.9rem", display: "flex", flexDirection: "column", gap: "0.65rem" }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", fontSize: "0.78rem", fontWeight: 600, color: "var(--text-main)" }}>
-                    <Tag size={13} style={{ color: "var(--accent)" }} />
+              <div className="flex flex-col gap-[0.65rem] border-t border-[var(--border-subtle)] pt-[0.9rem]">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-[0.35rem] text-[0.78rem] font-semibold text-foreground">
+                    <Tag size={13} className="text-[var(--accent)]" />
                     <span>AI 标签页打标</span>
                   </div>
                   <SwitchRow
@@ -354,7 +316,7 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                   />
                 </div>
 
-                <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
+                <div className="flex flex-wrap items-center gap-[0.45rem]">
                   <Button
                     type="button"
                     size="xs"
@@ -362,7 +324,7 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                     variant={isTagging ? "subtle" : "solid"}
                     disabled={(!isTagging && !taggingConfig.enabled) || !rawSnapshot || allTabs.length === 0}
                     onClick={() => handleRunBatchTagging(!isTagging && taggedCount > 0 && untaggedCount > 0)}
-                    style={{ fontSize: "0.74rem" }}
+                    className="text-[0.74rem]"
                   >
                     {isTagging ? <Loader2 size={12} className="animate-spin" /> : <Tag size={12} />}
                     <span>
@@ -385,7 +347,7 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                       variant="outline"
                       disabled={!taggingConfig.enabled || !rawSnapshot || allTabs.length === 0}
                       onClick={() => handleRunBatchTagging(false)}
-                      style={{ fontSize: "0.72rem" }}
+                      className="text-[0.72rem]"
                     >
                       全量重标
                     </Button>
@@ -398,7 +360,7 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                       variant="ghost"
                       disabled={isTagging}
                       onClick={handleClearAiTabTags}
-                      style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}
+                      className="text-[0.72rem] text-muted-foreground"
                     >
                       <Trash2 size={12} />
                       <span>清空打标</span>
@@ -420,12 +382,10 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                 )}
 
                 <div
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.55rem",
-                    opacity: taggingConfig.enabled ? 1 : 0.6,
-                  }}
+                  className={cn(
+                    "flex flex-col gap-[0.55rem]",
+                    taggingConfig.enabled ? "opacity-100" : "opacity-60"
+                  )}
                 >
                   <UnifiedSelect
                     label="每批处理页数"
@@ -449,7 +409,12 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
                   />
                 </div>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem", opacity: taggingConfig.enabled ? 1 : 0.6 }}>
+                <div
+                  className={cn(
+                    "flex flex-col gap-[0.4rem]",
+                    taggingConfig.enabled ? "opacity-100" : "opacity-60"
+                  )}
+                >
                   <SwitchRow
                     variant="inline"
                     fontSize="0.75rem"
@@ -490,16 +455,7 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
             </div>
 
             {/* Footer */}
-            <div
-              style={{
-                padding: "0.75rem 1.15rem",
-                borderTop: "1px solid var(--border-subtle)",
-                backgroundColor: "var(--bg-surface)",
-                display: "flex",
-                justifyContent: "flex-end",
-                flexShrink: 0,
-              }}
-            >
+            <div className="flex shrink-0 justify-end border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.15rem] py-3">
               <Button variant="solid" size="xs" pill onClick={onClose}>
                 完成
               </Button>
