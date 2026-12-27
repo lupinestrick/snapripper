@@ -98,6 +98,7 @@ import { BlueprintCanvasModal } from "./BlueprintCanvasModal";
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Input, Textarea } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { HorizontalStrip } from "@/components/ui/horizontal-strip";
 import { Popover } from "@/components/ui/popover";
@@ -2049,7 +2050,8 @@ export function AIPage() {
                           )}
                         >
                           {isEditing ? (
-                            <input
+                            <Input
+                              size="xs"
                               type="text"
                               autoFocus
                               value={editingTitleValue}
@@ -2627,7 +2629,8 @@ export function AIPage() {
                               key={idx}
                               className="flex flex-wrap items-center gap-[0.35rem]"
                             >
-                              <input
+                              <Input
+                                size="xs"
                                 type="text"
                                 value={cat.name}
                                 placeholder="大类名称"
@@ -2636,9 +2639,10 @@ export function AIPage() {
                                   next[idx] = { ...next[idx], name: e.target.value };
                                   setEditingOutlineDraft({ ...editingOutlineDraft, categories: next });
                                 }}
-                                className="min-w-[110px] shrink basis-[150px] rounded-[0.45rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-[0.28rem] text-[0.73rem] text-foreground outline-none"
+                                className="w-auto min-w-[110px] shrink basis-[150px] rounded-[0.45rem] bg-[var(--bg-surface)] px-2 py-[0.28rem] text-[0.73rem]"
                               />
-                              <input
+                              <Input
+                                size="xs"
                                 type="text"
                                 value={cat.description || ""}
                                 placeholder="边界说明（可选）"
@@ -2647,7 +2651,7 @@ export function AIPage() {
                                   next[idx] = { ...next[idx], description: e.target.value };
                                   setEditingOutlineDraft({ ...editingOutlineDraft, categories: next });
                                 }}
-                                className="min-w-[140px] flex-[1_1_180px] rounded-[0.45rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-[0.28rem] text-[0.72rem] text-foreground outline-none"
+                                className="w-auto min-w-[140px] flex-[1_1_180px] rounded-[0.45rem] bg-[var(--bg-surface)] px-2 py-[0.28rem] text-[0.72rem]"
                               />
                               <Button
                                 variant="ghost"
@@ -3117,8 +3121,8 @@ export function AIPage() {
               </Popover.Positioner>
             </Popover.Root>
 
-            <textarea
-              className="sr-ai-composer-input max-h-[150px] flex-1 resize-none overflow-y-auto border-0 bg-transparent py-1 font-[inherit] text-[0.875rem] leading-[1.45] text-foreground outline-none"
+            <Textarea
+              className="sr-ai-composer-input max-h-[150px] flex-1 resize-none overflow-y-auto border-0 bg-transparent px-0 py-1 font-[inherit] text-[0.875rem] leading-[1.45] text-foreground focus-visible:outline-none"
               ref={textareaRef}
               rows={1}
               value={inputPrompt}

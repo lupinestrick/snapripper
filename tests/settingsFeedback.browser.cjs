@@ -506,10 +506,10 @@ async function main() {
 
     await check("clear-cache confirm dialog is described and toast announces status", async () => {
       await page.getByRole("button", { name: /清除缓存|清除快照与本地缓存/ }).click();
-      const dialog = page.getByRole("dialog", { name: "清除本地缓存" });
+      const dialog = page.getByRole("alertdialog", { name: "清除本地缓存" });
       await dialog.waitFor();
       const desc = await page.evaluate(() => {
-        const dlg = document.querySelector('[role="dialog"]');
+        const dlg = document.querySelector('[role="alertdialog"]');
         const id = dlg?.getAttribute("aria-describedby") || "";
         const el = id ? document.getElementById(id) : null;
         return { id, text: el?.textContent || "" };
@@ -569,14 +569,14 @@ async function main() {
       await dialog.getByLabel("API Base URL").fill("http://evil.example/v1");
       await dialog.getByRole("button", { name: "获取模型列表" }).click();
       await dialog.getByText(/HTTPS/).waitFor();
-      assert.equal(await page.getByRole("dialog", { name: "确认发送 API Key" }).count(), 0);
+      assert.equal(await page.getByRole("alertdialog", { name: "确认发送 API Key" }).count(), 0);
       assert.equal(proxiedUrls.length, 0);
     });
 
     await check("non-official https fetch asks for confirmation before sending the key", async () => {
       await dialog.getByLabel("API Base URL").fill("https://evil.example/v1");
       await dialog.getByRole("button", { name: "获取模型列表" }).click();
-      const confirm = page.getByRole("dialog", { name: "确认发送 API Key" });
+      const confirm = page.getByRole("alertdialog", { name: "确认发送 API Key" });
       await confirm.waitFor();
       assert.match(await confirm.textContent(), /evil\.example/);
       await confirm.getByRole("button", { name: "取消" }).click();
@@ -650,7 +650,7 @@ async function main() {
       await listbox.waitFor({ state: "detached" });
 
       await page.getByRole("button", { name: "删除此自定义供应商" }).click();
-      const confirm = page.getByRole("dialog", { name: "删除自定义供应商" });
+      const confirm = page.getByRole("alertdialog", { name: "删除自定义供应商" });
       await confirm.waitFor();
       await confirm.getByRole("button", { name: "删除", exact: true }).click();
       await confirm.waitFor({ state: "detached" });

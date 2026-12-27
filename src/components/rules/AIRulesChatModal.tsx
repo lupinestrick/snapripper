@@ -48,7 +48,7 @@ import {
 import { Dialog } from "@/components/ui/dialog";
 import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, Textarea } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { CollapsibleSection } from "@/components/ui/collapsible";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -921,7 +921,8 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                                     className="flex min-w-0 flex-1 items-center gap-1"
                                     onClick={(e) => e.stopPropagation()}
                                   >
-                                    <input
+                                    <Input
+                                      size="xs"
                                       type="text"
                                       value={editingTitleValue}
                                       onChange={(e) => setEditingTitleValue(e.target.value)}
@@ -930,7 +931,7 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                                         if (e.key === "Escape") setEditingSessionId(null);
                                       }}
                                       autoFocus
-                                      className="min-w-0 flex-1 rounded-[4px] border border-[var(--border-subtle)] bg-card px-[0.35rem] py-[0.15rem] text-[0.74rem] text-foreground outline-none"
+                                      className="min-w-0 flex-1 rounded-[4px] bg-card px-[0.35rem] py-[0.15rem] text-[0.74rem]"
                                     />
                                     <button
                                       type="button"
@@ -1652,8 +1653,8 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                     </Popover.Positioner>
                   </Popover.Root>
                 )}
-                <textarea
-                  className="sr-ai-composer-input max-h-[120px] flex-1 resize-none overflow-y-auto border-0 bg-transparent py-1 font-[inherit] text-[0.84rem] leading-[1.45] text-foreground outline-none"
+                <Textarea
+                  className="sr-ai-composer-input max-h-[120px] flex-1 resize-none overflow-y-auto border-0 bg-transparent px-0 py-1 font-[inherit] text-[0.84rem] leading-[1.45] text-foreground focus-visible:outline-none"
                   rows={1}
                   value={inputPrompt}
                   onChange={(e) => setInputPrompt(e.target.value)}

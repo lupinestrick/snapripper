@@ -17,6 +17,7 @@ import {
 import { Dialog } from "@/components/ui/dialog";
 import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import { cn } from "@/lib/utils";
@@ -315,7 +316,8 @@ export function MicroClusterInspectorModal({
                           {clu.id}
                         </span>
                         {isEditingThis ? (
-                          <input
+                          <Input
+                            size="xs"
                             type="text"
                             autoFocus
                             aria-label="簇名称"
@@ -328,7 +330,7 @@ export function MicroClusterInspectorModal({
                               else if (e.key === "Escape") setEditingClusterId(null);
                             }}
                             onBlur={() => commitRename(clu.id)}
-                            className="min-w-[120px] flex-1 rounded-[4px] border border-[var(--accent-border)] bg-card px-1.5 py-0.5 text-[0.78rem] text-foreground outline-none"
+                            className="min-w-[120px] flex-1 rounded-[4px] border-[var(--accent-border)] bg-card px-1.5 py-0.5 text-[0.78rem]"
                           />
                         ) : (
                           <span

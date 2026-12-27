@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Copy, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 
 interface MarkdownViewProps {
@@ -318,9 +319,9 @@ export const MarkdownView = React.memo(function MarkdownView({ content }: Markdo
     if (trimmed === "---" || trimmed === "***") {
       flushList();
       elements.push(
-        <hr
+        <Separator
           key={`hr_${i}`}
-          className="my-4 border-0 border-t border-[var(--border-subtle)]"
+          className="my-4"
         />
       );
       continue;

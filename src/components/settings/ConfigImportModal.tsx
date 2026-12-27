@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Alert } from "@/components/ui/alert";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import { cn } from "@/lib/utils";
@@ -254,9 +255,9 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
             </Dialog.Description>
 
             {parsed.kind === "unknown" && (
-              <div
-                role="alert"
-                className="flex flex-col gap-[0.35rem] rounded-[0.6rem] border border-[var(--danger-border)] px-[0.8rem] py-[0.65rem]"
+              <Alert
+                variant="destructive"
+                className="flex flex-col gap-[0.35rem] px-[0.8rem] py-[0.65rem]"
                 style={{
                   backgroundColor: "var(--danger-subtle)",
                   color: "var(--danger)",
@@ -267,7 +268,7 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
                   <span>无法识别此文件</span>
                 </div>
                 <div className="text-[0.75rem]">{parsed.error}</div>
-              </div>
+              </Alert>
             )}
 
             {parsed.kind === "credentials" && (
@@ -408,9 +409,9 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
                 )}
 
                 {preview.errors.length > 0 && (
-                  <div
-                    role="alert"
-                    className="flex flex-col gap-[0.35rem] rounded-[0.6rem] border border-[var(--danger-border)] px-[0.8rem] py-[0.65rem]"
+                  <Alert
+                    variant="destructive"
+                    className="flex flex-col gap-[0.35rem] px-[0.8rem] py-[0.65rem]"
                     style={{
                       backgroundColor: "var(--danger-subtle)",
                       color: "var(--danger)",
@@ -425,13 +426,13 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
                         <div key={i} className="[overflow-wrap:anywhere]">· {message}</div>
                       ))}
                     </div>
-                  </div>
+                  </Alert>
                 )}
 
                 {preview.warnings.length > 0 && (
-                  <div
-                    role="status"
-                    className="flex flex-col gap-[0.35rem] rounded-[0.6rem] border border-[var(--warning-border)] px-[0.8rem] py-[0.65rem]"
+                  <Alert
+                    variant="warning"
+                    className="flex flex-col gap-[0.35rem] px-[0.8rem] py-[0.65rem]"
                     style={{
                       backgroundColor: "var(--warning-subtle)",
                       color: "var(--warning)",
@@ -446,7 +447,7 @@ export function ConfigImportModal({ isOpen, onClose, source }: ConfigImportModal
                         <div key={i} className="[overflow-wrap:anywhere]">· {message}</div>
                       ))}
                     </div>
-                  </div>
+                  </Alert>
                 )}
 
                 <div

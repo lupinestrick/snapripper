@@ -12,6 +12,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -723,11 +724,12 @@ function BlueprintCanvasModalContent({
                         backgroundColor: cat.color || PALETTE[idx % PALETTE.length],
                       }}
                     />
-                    <input
+                    <Input
+                      size="xs"
                       type="text"
                       value={cat.name}
                       onChange={(e) => handleRenameCategory(idx, e.target.value)}
-                      className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 py-px text-[0.8rem] font-semibold text-foreground outline-none"
+                      className="min-w-0 flex-1 rounded border-transparent bg-transparent px-1 py-px text-[0.8rem] font-semibold"
                     />
                     <span className="shrink-0 text-[0.7rem] text-muted-foreground">
                       {totalCatTabs}

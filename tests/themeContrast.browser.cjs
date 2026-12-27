@@ -375,7 +375,7 @@ async function main() {
 
     await check(`${theme}: confirm dialog is centered classic layout with readable danger button`, async () => {
       await page.getByRole("button", { name: "清除快照与本地缓存" }).first().click();
-      const dialog = page.getByRole("dialog", { name: "清除本地缓存" });
+      const dialog = page.getByRole("alertdialog", { name: "清除本地缓存" });
       await dialog.waitFor();
       assert.ok(
         (await page.locator('[data-dialog-layout="classic"]').count()) >= 1,

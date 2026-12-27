@@ -315,7 +315,7 @@ export function runSettingsFeedbackTests(): boolean {
   check(() => {
     const feedback = readSource("src/components/ui/FeedbackHost.tsx");
     assert.match(feedback, /getToastAriaProps\(/, "toasts should apply status/alert aria semantics");
-    assert.match(feedback, /Dialog\.Description/, "confirm dialog body should be bound as the dialog description");
+    assert.match(feedback, /(?:Dialog|AlertDialog)\.Description/, "confirm dialog body should be bound as the dialog description");
   }, "FeedbackHost exposes live toast semantics and a described confirm dialog");
 
   check(() => {

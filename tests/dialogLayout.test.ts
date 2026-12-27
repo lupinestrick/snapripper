@@ -57,12 +57,15 @@ export function runDialogLayoutTests(): boolean {
     ];
     for (const file of files) {
       const source = readSource(file);
-      const positioners = countMatches(source, /<Dialog\.Positioner\b/g);
+      const positioners = countMatches(
+        source,
+        /<(?:Dialog\.Positioner|AlertDialog\.Content)\b/g
+      );
       const optOuts = countMatches(source, /CLASSIC_DIALOG_LAYOUT/g);
-      assert.ok(positioners > 0, `${file} should render at least one Dialog.Positioner`);
+      assert.ok(positioners > 0, `${file} should render at least one Dialog.Positioner or AlertDialog.Content`);
       assert.ok(
         optOuts >= positioners,
-        `${file} has ${positioners} Dialog.Positioner(s) but only ${optOuts} classic layout opt-out(s)`
+        `${file} has ${positioners} dialog(s) but only ${optOuts} classic layout opt-out(s)`
       );
     }
   }, "confirm dialog and small modals explicitly declare classic layout");

@@ -3,7 +3,7 @@
 import React from "react";
 import { useFeedbackStore, ToastType } from "@/store/useFeedbackStore";
 import { useConfigStore } from "@/store/useConfigStore";
-import { Dialog } from "@/components/ui/dialog";
+import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
 import { getToastAriaProps } from "@/utils/feedbackA11y";
@@ -92,79 +92,79 @@ export function FeedbackHost() {
         </div>
       )}
 
-      {/* Unified Confirm Dialog */}
+      {/* Unified Confirm AlertDialog */}
       {pendingConfirm && (
-        <Dialog.Root
+        <AlertDialog.Root
           open
           onOpenChange={(open) => {
             if (!open) resolveConfirm(false);
           }}
         >
-          <Dialog.Backdrop style={{ zIndex: 1340 }} />
-          <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 1350 }}>
-            <Dialog.Content
-              style={{
-                maxWidth: "400px",
-                width: "92vw",
-                backgroundColor: "var(--bg-card)",
-                border: "1px solid var(--border-card)",
-                borderRadius: "0.95rem",
-                color: "var(--text-main)",
-                overflow: "hidden",
-                boxShadow: "0 20px 44px rgba(0, 0, 0, 0.45)",
-              }}
+          <AlertDialog.Portal>
+            <AlertDialog.Overlay />
+            <div
+              {...CLASSIC_DIALOG_LAYOUT}
+              className="fixed inset-0 z-[1350] flex items-center justify-center p-4"
             >
-              <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.1rem] py-[0.8rem]">
-                <Dialog.Title className="text-[0.9rem] font-semibold">
-                  {pendingConfirm.title || "确认操作"}
-                </Dialog.Title>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  pill
-                  onClick={() => resolveConfirm(false)}
-                  aria-label="关闭"
-                  title="关闭"
-                  className="p-1"
-                >
-                  <X size={14} aria-hidden="true" />
-                </Button>
-              </div>
+              <AlertDialog.Content>
+                <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.1rem] py-[0.8rem]">
+                  <AlertDialog.Title>
+                    {pendingConfirm.title || "确认操作"}
+                  </AlertDialog.Title>
+                  <AlertDialog.Close asChild>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      pill
+                      onClick={() => resolveConfirm(false)}
+                      aria-label="关闭"
+                      title="关闭"
+                      className="p-1"
+                    >
+                      <X size={14} aria-hidden="true" />
+                    </Button>
+                  </AlertDialog.Close>
+                </div>
 
-              <Dialog.Description className="m-0 px-[1.1rem] py-4 text-[0.82rem] leading-[1.55] text-[var(--text-muted)]">
-                {pendingConfirm.message}
-              </Dialog.Description>
+                <AlertDialog.Description className="px-[1.1rem] py-4">
+                  {pendingConfirm.message}
+                </AlertDialog.Description>
 
-              <div className="flex justify-end gap-[0.45rem] border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.1rem] py-[0.7rem]">
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  pill
-                  onClick={() => resolveConfirm(false)}
-                >
-                  {pendingConfirm.cancelLabel || "取消"}
-                </Button>
-                <Button
-                  variant="solid"
-                  size="xs"
-                  pill
-                  onClick={() => resolveConfirm(true)}
-                  style={
-                    pendingConfirm.destructive
-                      ? {
-                          backgroundColor: "var(--danger)",
-                          borderColor: "var(--danger)",
-                          color: "var(--danger-fg)",
-                        }
-                      : undefined
-                  }
-                >
-                  {pendingConfirm.confirmLabel || "确认"}
-                </Button>
-              </div>
-            </Dialog.Content>
-          </Dialog.Positioner>
-        </Dialog.Root>
+                <div className="flex justify-end gap-[0.45rem] border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.1rem] py-[0.7rem]">
+                  <AlertDialog.Cancel asChild>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      pill
+                      onClick={() => resolveConfirm(false)}
+                    >
+                      {pendingConfirm.cancelLabel || "取消"}
+                    </Button>
+                  </AlertDialog.Cancel>
+                  <AlertDialog.Action asChild>
+                    <Button
+                      variant="solid"
+                      size="xs"
+                      pill
+                      onClick={() => resolveConfirm(true)}
+                      style={
+                        pendingConfirm.destructive
+                          ? {
+                              backgroundColor: "var(--danger)",
+                              borderColor: "var(--danger)",
+                              color: "var(--danger-fg)",
+                            }
+                          : undefined
+                      }
+                    >
+                      {pendingConfirm.confirmLabel || "确认"}
+                    </Button>
+                  </AlertDialog.Action>
+                </div>
+              </AlertDialog.Content>
+            </div>
+          </AlertDialog.Portal>
+        </AlertDialog.Root>
       )}
     </>
   );

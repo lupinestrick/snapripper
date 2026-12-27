@@ -5,6 +5,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
 import { Badge } from "@/components/ui/badge";
+import { Alert } from "@/components/ui/alert";
 import { UnifiedSelect } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { useConfigStore } from "@/store/useConfigStore";
@@ -82,10 +83,7 @@ export function RuleImportModal({ source, onClose }: {
             </Dialog.Description>
 
             {errors.length > 0 && (
-              <div
-                role="alert"
-                className="flex flex-col gap-[0.35rem] rounded-[0.6rem] border border-[var(--danger-border)] bg-[var(--danger-subtle)] px-[0.8rem] py-[0.65rem] text-[var(--danger)]"
-              >
+              <Alert variant="destructive" className="flex flex-col gap-[0.35rem] px-[0.8rem] py-[0.65rem]">
                 <div className="flex items-center gap-[0.4rem] font-semibold">
                   <AlertTriangle size={14} />
                   <span>校验未通过（{errors.length} 项），未修改现有规则</span>
@@ -97,14 +95,11 @@ export function RuleImportModal({ source, onClose }: {
                     </div>
                   ))}
                 </div>
-              </div>
+              </Alert>
             )}
 
             {warnings.length > 0 && (
-              <div
-                role="status"
-                className="flex flex-col gap-[0.35rem] rounded-[0.6rem] border border-[var(--warning-border)] bg-[var(--warning-subtle)] px-[0.8rem] py-[0.65rem] text-[var(--warning)]"
-              >
+              <Alert variant="warning" className="flex flex-col gap-[0.35rem] px-[0.8rem] py-[0.65rem]">
                 <div className="flex items-center gap-[0.4rem] font-semibold">
                   <AlertTriangle size={14} />
                   <span>注意（{warnings.length} 项）</span>
@@ -116,7 +111,7 @@ export function RuleImportModal({ source, onClose }: {
                     </div>
                   ))}
                 </div>
-              </div>
+              </Alert>
             )}
 
             {parsed.valid && plan && (
