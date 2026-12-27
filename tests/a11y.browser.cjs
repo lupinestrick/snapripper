@@ -436,8 +436,13 @@ async function main() {
       await dialog.waitFor();
       assert.equal(await dialog.getAttribute("aria-modal"), "true", "drawer should be aria-modal");
       assert.equal(
-        await page.evaluate(() => document.body.style.overflow),
-        "hidden",
+        await page.evaluate(
+          () =>
+            document.body.hasAttribute("data-scroll-locked") ||
+            document.body.style.overflow === "hidden" ||
+            getComputedStyle(document.body).overflow === "hidden"
+        ),
+        true,
         "body scroll should be locked while drawer is open"
       );
       const focusInside = await page.evaluate(() => {
@@ -463,9 +468,13 @@ async function main() {
 
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "detached" });
-      assert.notEqual(
-        await page.evaluate(() => document.body.style.overflow),
-        "hidden",
+      assert.equal(
+        await page.evaluate(
+          () =>
+            document.body.hasAttribute("data-scroll-locked") ||
+            document.body.style.overflow === "hidden"
+        ),
+        false,
         "body scroll should be restored after closing the drawer"
       );
       const restoredLabel = await page.evaluate(() => document.activeElement?.getAttribute("aria-label") || "");

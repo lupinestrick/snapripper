@@ -9,12 +9,11 @@ import {
   createLatestRequestGate,
   type LatestRequestGate,
 } from "@/utils/providerModelFetch";
-import { resolveListboxKeyAction } from "@/utils/listbox";
 import { AI_PROVIDERS, AIProtocolType } from "@/types/ai";
-import { createPortal } from "react-dom";
-import { Dialog, useDialogPortalContainer } from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { EditableCombobox } from "@/components/ui/combobox";
 import { cn } from "@/lib/utils";
 import { SESSION_MODELS_CACHE_KEY } from "@/constants/storageKeys";
 import { X, Plus, Check, RefreshCw, Loader2, ChevronDown } from "lucide-react";
@@ -131,71 +130,8 @@ export function AddProviderForm({
   if (!requestGateRef.current) {
     requestGateRef.current = createLatestRequestGate();
   }
-  const modelFieldRef = useRef<HTMLDivElement>(null);
   const modelInputRef = useRef<HTMLInputElement>(null);
-  const modelListboxRef = useRef<HTMLDivElement>(null);
-  const dialogPortalContainer = useDialogPortalContainer();
-  const [listboxCoords, setListboxCoords] = useState<{
-    position: "fixed" | "absolute";
-    left: number;
-    width: number;
-    top?: number;
-    bottom?: number;
-    maxHeight: number;
-  } | null>(null);
-
-  const updateListboxCoords = useCallback(() => {
-    const inputEl = modelInputRef.current;
-    if (!inputEl) return;
-    const inputRect = inputEl.getBoundingClientRect();
-    const spaceAbove = inputRect.top - 12;
-    const spaceBelow = window.innerHeight - inputRect.bottom - 12;
-    const openAbove = spaceAbove >= 160 || spaceAbove >= spaceBelow;
-    const maxHeight = Math.max(100, Math.min(230, openAbove ? spaceAbove : spaceBelow));
-
-    const portalEl = dialogPortalContainer?.current;
-    const containingBlock = portalEl
-      ? portalEl.closest<HTMLElement>(".sr-dialog-content") || (portalEl.offsetParent as HTMLElement | null)
-      : null;
-
-    if (containingBlock) {
-      const dialogRect = containingBlock.getBoundingClientRect();
-      setListboxCoords({
-        position: "absolute",
-        left: inputRect.left - dialogRect.left,
-        width: inputRect.width,
-        ...(openAbove
-          ? { bottom: dialogRect.bottom - inputRect.top + 4 }
-          : { top: inputRect.bottom - dialogRect.top + 4 }),
-        maxHeight,
-      });
-    } else {
-      setListboxCoords({
-        position: "fixed",
-        left: inputRect.left,
-        width: inputRect.width,
-        ...(openAbove
-          ? { bottom: window.innerHeight - inputRect.top + 4 }
-          : { top: inputRect.bottom + 4 }),
-        maxHeight,
-      });
-    }
-  }, [dialogPortalContainer]);
-
-  useEffect(() => {
-    if (!isModelDropdownOpen || fetchedModels.length === 0) {
-      setListboxCoords(null);
-      return;
-    }
-    updateListboxCoords();
-    const handleReposition = () => updateListboxCoords();
-    window.addEventListener("resize", handleReposition);
-    window.addEventListener("scroll", handleReposition, true);
-    return () => {
-      window.removeEventListener("resize", handleReposition);
-      window.removeEventListener("scroll", handleReposition, true);
-    };
-  }, [isModelDropdownOpen, fetchedModels.length, updateListboxCoords]);
+  const modelContentRef = useRef<HTMLDivElement | null>(null);
 
   const runFetchModels = useCallback(
     async (
@@ -335,54 +271,6 @@ export function AddProviderForm({
       }
     };
   }, [closeModelDropdownRef, closeModelDropdown]);
-
-  // Close only the open model listbox on Escape without dismissing an enclosing dialog.
-  useEffect(() => {
-    if (!isActive || !isModelDropdownOpen || fetchedModels.length === 0) return;
-    const handleCaptureKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      const target = event.target as Node | null;
-      if (
-        target &&
-        !modelFieldRef.current?.contains(target) &&
-        !modelListboxRef.current?.contains(target)
-      ) {
-        return;
-      }
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation?.();
-      closeModelDropdown();
-    };
-    document.addEventListener("keydown", handleCaptureKeyDown, true);
-    return () => {
-      document.removeEventListener("keydown", handleCaptureKeyDown, true);
-    };
-  }, [isActive, isModelDropdownOpen, fetchedModels.length, closeModelDropdown]);
-
-  const handleModelKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    const action = resolveListboxKeyAction(e.key, {
-      isOpen: isModelDropdownOpen,
-      count: visibleModels.length,
-      activeIndex: activeModelIndex,
-    });
-    if (action.type === "none") return;
-    e.preventDefault();
-    if (action.type === "open") {
-      setIsSearchingModel(false);
-      setIsModelDropdownOpen(true);
-      setActiveModelIndex(action.index);
-    } else if (action.type === "move") {
-      setActiveModelIndex(action.index);
-    } else if (action.type === "select") {
-      const picked = visibleModels[action.index];
-      if (picked) selectModel(picked);
-    } else if (action.type === "close") {
-      e.stopPropagation();
-      e.nativeEvent.stopImmediatePropagation?.();
-      closeModelDropdown();
-    }
-  };
 
   const handleProtocolChange = (nextType: AIProtocolType) => {
     setType(nextType);
@@ -571,12 +459,11 @@ export function AddProviderForm({
 
         <div
           className="relative"
-          ref={modelFieldRef}
           onBlur={(e) => {
             const nextFocus = e.relatedTarget as Node | null;
             if (
               !e.currentTarget.contains(nextFocus) &&
-              !modelListboxRef.current?.contains(nextFocus)
+              !modelContentRef.current?.contains(nextFocus)
             ) {
               closeModelDropdown();
             }
@@ -599,65 +486,101 @@ export function AddProviderForm({
               <span>{isFetchingModels ? "获取中..." : "获取模型列表"}</span>
             </button>
           </div>
-          <div className="relative">
-            <Input
-              id="add-provider-model"
-              ref={modelInputRef}
-              type="text"
-              role="combobox"
-              aria-expanded={isModelDropdownOpen}
-              aria-controls="add-provider-model-listbox"
-              aria-autocomplete="list"
-              aria-activedescendant={
-                isModelDropdownOpen && activeModelIndex >= 0
-                  ? `add-provider-model-option-${activeModelIndex}`
-                  : undefined
-              }
-              value={model}
-              onFocus={() => {
+          <EditableCombobox
+            open={isModelDropdownOpen}
+            onOpenChange={(nextOpen) => {
+              if (nextOpen) {
                 setIsSearchingModel(false);
-                setActiveModelIndex(-1);
-                if (fetchedModels.length > 0) setIsModelDropdownOpen(true);
-              }}
-              onKeyDown={handleModelKeyDown}
-              onChange={(e) => {
-                setModel(e.target.value);
-                setIsSearchingModel(true);
-                if (fetchedModels.length > 0) setIsModelDropdownOpen(true);
-              }}
-              placeholder={
-                fetchedModels.length > 0
-                  ? `点击选择模型（已获取 ${fetchedModels.length} 个），或输入筛选`
-                  : "点击「获取模型列表」后选择，或手动输入模型 ID"
+                setIsModelDropdownOpen(true);
+              } else {
+                closeModelDropdown();
               }
-              className="pr-8"
-            />
-            {fetchedModels.length > 0 && (
-              <button
-                type="button"
-                aria-label="展开/收起模型列表"
-                aria-expanded={isModelDropdownOpen}
-                aria-controls="add-provider-model-listbox"
-                onClick={() => {
-                  setIsSearchingModel(false);
-                  setActiveModelIndex(-1);
-                  setIsModelDropdownOpen((prev) => !prev);
-                }}
-                onMouseDown={(e) => e.preventDefault()}
-                title="展开/收起模型列表"
-                className="absolute right-[0.45rem] top-1/2 flex -translate-y-1/2 cursor-pointer items-center border-0 bg-transparent p-0.5 text-muted-foreground"
-              >
-                <ChevronDown
-                  size={14}
-                  aria-hidden="true"
-                  className={cn(
-                    "transition-transform duration-150 ease-in-out",
-                    isModelDropdownOpen ? "rotate-180" : "rotate-0"
+            }}
+            onDismiss={closeModelDropdown}
+            showContent={fetchedModels.length > 0}
+            options={visibleModels}
+            getOptionValue={(m) => m}
+            getOptionTitle={(m) => m}
+            selectedValue={model}
+            activeIndex={activeModelIndex}
+            onActiveIndexChange={setActiveModelIndex}
+            onSelect={selectModel}
+            listboxId="add-provider-model-listbox"
+            listboxLabel="可用模型"
+            optionIdPrefix="add-provider-model-option"
+            maxHeight={230}
+            zIndex={1350}
+            emptyContent={
+              <div role="presentation" className="px-[0.65rem] py-2 text-[0.76rem] text-muted-foreground">
+                无匹配模型
+              </div>
+            }
+            optionClassName={() =>
+              "block overflow-hidden text-ellipsis whitespace-nowrap font-[ui-monospace,SFMono-Regular,Menlo,monospace]"
+            }
+            renderOption={(m) => m}
+          >
+            {({ handleKeyDown, activeDescendantId, contentRef }) => {
+              modelContentRef.current = contentRef.current;
+              return (
+                <>
+                  <Input
+                    id="add-provider-model"
+                    ref={modelInputRef}
+                    type="text"
+                    role="combobox"
+                    aria-expanded={isModelDropdownOpen}
+                    aria-controls="add-provider-model-listbox"
+                    aria-autocomplete="list"
+                    aria-activedescendant={activeDescendantId}
+                    value={model}
+                    onFocus={() => {
+                      setIsSearchingModel(false);
+                      setActiveModelIndex(-1);
+                      if (fetchedModels.length > 0) setIsModelDropdownOpen(true);
+                    }}
+                    onKeyDown={handleKeyDown}
+                    onChange={(e) => {
+                      setModel(e.target.value);
+                      setIsSearchingModel(true);
+                      if (fetchedModels.length > 0) setIsModelDropdownOpen(true);
+                    }}
+                    placeholder={
+                      fetchedModels.length > 0
+                        ? `点击选择模型（已获取 ${fetchedModels.length} 个），或输入筛选`
+                        : "点击「获取模型列表」后选择，或手动输入模型 ID"
+                    }
+                    className="pr-8"
+                  />
+                  {fetchedModels.length > 0 && (
+                    <button
+                      type="button"
+                      aria-label="展开/收起模型列表"
+                      aria-expanded={isModelDropdownOpen}
+                      aria-controls="add-provider-model-listbox"
+                      onClick={() => {
+                        setIsSearchingModel(false);
+                        setActiveModelIndex(-1);
+                        setIsModelDropdownOpen((prev) => !prev);
+                      }}
+                      onMouseDown={(e) => e.preventDefault()}
+                      title="展开/收起模型列表"
+                      className="absolute right-[0.45rem] top-1/2 flex -translate-y-1/2 cursor-pointer items-center border-0 bg-transparent p-0.5 text-muted-foreground"
+                    >
+                      <ChevronDown
+                        size={14}
+                        aria-hidden="true"
+                        className={cn(
+                          "transition-transform duration-150 ease-in-out",
+                          isModelDropdownOpen ? "rotate-180" : "rotate-0"
+                        )}
+                      />
+                    </button>
                   )}
-                />
-              </button>
-            )}
-          </div>
+                </>
+              );
+            }}
+          </EditableCombobox>
           {fetchHint && (
             <div
               role="status"
@@ -669,59 +592,6 @@ export function AddProviderForm({
               {fetchHint}
             </div>
           )}
-          {isModelDropdownOpen && fetchedModels.length > 0 && listboxCoords && typeof document !== "undefined" &&
-            createPortal(
-              <div
-                ref={modelListboxRef}
-                id="add-provider-model-listbox"
-                role="listbox"
-                aria-label="可用模型"
-                className="z-[1350] flex flex-col gap-0.5 overflow-y-auto rounded-[0.65rem] border border-border bg-card p-[0.35rem] shadow-[var(--shadow-popover)]"
-                style={{
-                  position: listboxCoords.position,
-                  left: listboxCoords.left,
-                  width: listboxCoords.width,
-                  ...(listboxCoords.top !== undefined ? { top: listboxCoords.top } : {}),
-                  ...(listboxCoords.bottom !== undefined ? { bottom: listboxCoords.bottom } : {}),
-                  maxHeight: listboxCoords.maxHeight,
-                }}
-              >
-                {visibleModels.length === 0 ? (
-                  <div role="presentation" className="px-[0.65rem] py-2 text-[0.76rem] text-muted-foreground">
-                    无匹配模型
-                  </div>
-                ) : (
-                  visibleModels.map((m, index) => {
-                    const isHighlighted = index === activeModelIndex;
-                    const isSelected = m === model;
-                    return (
-                      <button
-                        key={m}
-                        id={`add-provider-model-option-${index}`}
-                        type="button"
-                        role="option"
-                        aria-selected={isSelected}
-                        tabIndex={-1}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onMouseEnter={() => setActiveModelIndex(index)}
-                        onClick={() => selectModel(m)}
-                        className={cn(
-                          "block w-full shrink-0 cursor-pointer overflow-hidden text-ellipsis whitespace-nowrap rounded-[0.45rem] border px-[0.65rem] py-[0.45rem] text-left font-[ui-monospace,SFMono-Regular,Menlo,monospace] text-[0.8rem] leading-[1.4]",
-                          isHighlighted ? "border-[var(--accent-border)]" : "border-transparent",
-                          isHighlighted || isSelected
-                            ? "bg-accent text-accent-foreground"
-                            : "bg-transparent text-foreground"
-                        )}
-                        title={m}
-                      >
-                        {m}
-                      </button>
-                    );
-                  })
-                )}
-              </div>,
-              dialogPortalContainer?.current ?? document.body
-            )}
         </div>
       </div>
 

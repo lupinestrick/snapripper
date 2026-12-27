@@ -11,6 +11,7 @@ import { checkAICallLimits } from "@/services/aiService";
 import { scoreScheme } from "@/services/schemeQuality";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { CollapsibleSection } from "@/components/ui/collapsible";
 import { Dialog } from "@/components/ui/dialog";
 import { Popover } from "@/components/ui/popover";
 import { ProgressBar } from "@/components/ui/progress";
@@ -1077,9 +1078,25 @@ export const SchemeCard = React.memo(function SchemeCard({
               </header>
 
               <div className="flex flex-col gap-2 overflow-y-auto px-5 py-4">
-                {modalCluster.members && <details><summary>原始本地结构 · {modalCluster.members.length} 个微簇</summary>
-                  <ul>{modalCluster.members.map(c => <li key={c.id}>{c.labelHint} · {c.tabCount} 页 · {c.sourcePanelNames.join(" / ")}</li>)}</ul>
-                </details>}
+                {modalCluster.members && (
+                  <CollapsibleSection
+                    chevronPosition="left"
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-[0.78rem]"
+                    trigger={
+                      <span className="font-medium text-foreground">
+                        原始本地结构 · {modalCluster.members.length} 个微簇
+                      </span>
+                    }
+                  >
+                    <ul className="m-0 mt-2 flex flex-col gap-1 pl-4 text-muted-foreground">
+                      {modalCluster.members.map((c) => (
+                        <li key={c.id}>
+                          {c.labelHint} · {c.tabCount} 页 · {c.sourcePanelNames.join(" / ")}
+                        </li>
+                      ))}
+                    </ul>
+                  </CollapsibleSection>
+                )}
                 {(() => {
                   const matchedTabs = selectTabsByIds(flatTabById, modalCluster.tabIds);
                   if (matchedTabs.length === 0) {

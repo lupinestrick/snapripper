@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
+import { CollapsibleSection } from "@/components/ui/collapsible";
 import { UnifiedSelect } from "@/components/ui/select";
 import { MasonryColumns } from "@/components/ui/MasonryColumns";
 import { cn } from "@/lib/utils";
@@ -564,8 +565,15 @@ function ChangesSummaryView({
   return (
     <div className="flex flex-col gap-4">
       {filteredHierarchy.length > 0 && (
-        <details className="rounded-lg border border-[var(--border-subtle)] p-3">
-          <summary className="cursor-pointer text-[13px] text-foreground">层级调整 · {filteredHierarchy.length} 项</summary>
+        <CollapsibleSection
+          chevronPosition="left"
+          className="rounded-lg border border-[var(--border-subtle)] p-3"
+          trigger={
+            <span className="text-[13px] text-foreground">
+              层级调整 · {filteredHierarchy.length} 项
+            </span>
+          }
+        >
           <div className="max-h-[240px] overflow-y-auto pt-2">
             {filteredHierarchy.map(tab => (
               <div key={tab.id} className="py-[5px] text-[12px] text-muted-foreground">
@@ -573,7 +581,7 @@ function ChangesSummaryView({
               </div>
             ))}
           </div>
-        </details>
+        </CollapsibleSection>
       )}
       {/* 1. Newly Created Groups */}
       {filteredGroups.length > 0 && (

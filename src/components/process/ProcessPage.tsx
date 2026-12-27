@@ -44,6 +44,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { CollapsibleSection } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { SwitchRow } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -1652,10 +1653,16 @@ export function ProcessPage() {
                   {crossPanelMerge ? "勾选的合并可跨面板移动标签。" : "勾选的合并仅在各自面板内生效。"}
                 </p>
 
-                <details open className="flex flex-col gap-2">
-                  <summary className="cursor-pointer text-[0.8rem] font-semibold text-foreground">
-                    {refineSession.plan.names.size} 个命名建议
-                  </summary>
+                <CollapsibleSection
+                  defaultOpen
+                  chevronPosition="left"
+                  className="flex flex-col gap-2"
+                  trigger={
+                    <span className="text-[0.8rem] font-semibold text-foreground">
+                      {refineSession.plan.names.size} 个命名建议
+                    </span>
+                  }
+                >
                   <div className="mt-[0.55rem] flex flex-col gap-2">
                     {refineSession.report.clusters
                       .filter((c) => refineSession.plan.names.has(c.id))
@@ -1736,7 +1743,7 @@ export function ProcessPage() {
                         );
                       })}
                   </div>
-                </details>
+                </CollapsibleSection>
 
                 {refineSession.plan.merges.length > 0 && (
                   <div className="flex flex-col gap-2">

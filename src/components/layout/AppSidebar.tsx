@@ -7,12 +7,12 @@ import { flattenTabTree } from "@/services/snapshotParser";
 import { computeSnapshotComposition } from "@/services/snapshotDataService";
 import { extractDomain } from "@/utils/urlHelper";
 import { shouldSubmitOnEnter } from "@/utils/imeSubmit";
-import { getFocusableElements, trapFocusKeyDown } from "@/utils/a11y";
 import { confirmAndDeleteAiChatSession } from "@/services/aiChatSessionActions";
 import { SnapshotFileHopupModal } from "./SnapshotFileHopupModal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Sheet } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import {
   Layers,
@@ -90,7 +90,6 @@ export function AppSidebar() {
   const [editingTitleValue, setEditingTitleValue] = useState("");
   const navGroupRef = useRef<HTMLDivElement>(null);
   const navBtnRefs = useRef<Partial<Record<AppPage, HTMLButtonElement | null>>>({});
-  const drawerPanelRef = useRef<HTMLElement | null>(null);
   const lastFocusedBeforeDrawerRef = useRef<HTMLElement | null>(null);
   const [navIndicator, setNavIndicator] = useState<{ top: number; height: number; ready: boolean }>({
     top: 0,
@@ -122,40 +121,6 @@ export function AppSidebar() {
   useEffect(() => {
     setSidebarCollapsed(isMobile || isCompact);
   }, [isMobile, isCompact, setSidebarCollapsed]);
-
-  useEffect(() => {
-    if (!isMobile || !mobileDrawerOpen) return;
-    const panel = drawerPanelRef.current;
-    lastFocusedBeforeDrawerRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousBodyOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    if (panel) {
-      const focusables = getFocusableElements(panel);
-      (focusables[0] ?? panel).focus();
-    }
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setMobileDrawerOpen(false);
-        return;
-      }
-      if (e.key === "Tab" && panel) {
-        trapFocusKeyDown(panel, e);
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousBodyOverflow;
-      const restoreTarget = lastFocusedBeforeDrawerRef.current;
-      lastFocusedBeforeDrawerRef.current = null;
-      if (restoreTarget && document.contains(restoreTarget)) {
-        restoreTarget.focus();
-      }
-    };
-  }, [isMobile, mobileDrawerOpen, setMobileDrawerOpen]);
 
   const allTabs = useMemo(
     () => (rawSnapshot ? flattenTabTree(rootNodes) : []),
@@ -245,17 +210,10 @@ export function AppSidebar() {
 
   const sidebarElement = (
       <aside
-        ref={drawerPanelRef}
-        role={isMobile ? "dialog" : undefined}
-        aria-modal={isMobile ? true : undefined}
-        aria-label={isMobile ? "导航" : undefined}
-        tabIndex={isMobile ? -1 : undefined}
         className={cn(
-          "flex shrink-0 select-none flex-col overflow-y-auto border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] transition-[width] duration-200 ease-[cubic-bezier(0.4,0,0.2,1)]",
-          effectiveCompact ? "w-16" : isMobile ? "w-56" : "w-[210px]",
-          isMobile
-            ? "sr-drawer-panel fixed inset-y-0 left-0 z-[100] shadow-[8px_0_28px_rgba(0,0,0,0.28)]"
-            : "relative z-40"
+          "flex shrink-0 select-none flex-col overflow-y-auto bg-[var(--bg-surface)] transition-[width] duration-200 ease-[cubic-bezier(0.4,0,0.2,1)]",
+          effectiveCompact ? "w-16" : isMobile ? "h-full w-full" : "w-[210px]",
+          !isMobile && "relative z-40 border-r border-[var(--border-subtle)]"
         )}
       >
 
@@ -743,16 +701,29 @@ export function AppSidebar() {
   return (
     <>
       {isMobile ? (
-        mobileDrawerOpen && (
-          <>
-            <div
-              className="sr-drawer-backdrop fixed inset-0 z-[95] bg-black/45 backdrop-blur-[2px]"
-              aria-hidden="true"
-              onClick={() => setMobileDrawerOpen(false)}
-            />
+        <Sheet.Root open={mobileDrawerOpen} onOpenChange={setMobileDrawerOpen}>
+          <Sheet.Content
+            side="left"
+            aria-label="导航"
+            aria-describedby={undefined}
+            onOpenAutoFocus={() => {
+              lastFocusedBeforeDrawerRef.current =
+                document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            }}
+            onCloseAutoFocus={(e) => {
+              const target = lastFocusedBeforeDrawerRef.current;
+              lastFocusedBeforeDrawerRef.current = null;
+              if (target && document.contains(target)) {
+                e.preventDefault();
+                target.focus();
+              }
+            }}
+            className="sr-drawer-panel w-56 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0 shadow-[8px_0_28px_rgba(0,0,0,0.28)]"
+          >
+            <Sheet.Title className="sr-only">导航</Sheet.Title>
             {sidebarElement}
-          </>
-        )
+          </Sheet.Content>
+        </Sheet.Root>
       ) : (
         sidebarElement
       )}

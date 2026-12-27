@@ -13,7 +13,6 @@ import {
 import { clusterSnapshotTabs } from "@/services/tabClusterEngine";
 import type { DedupKeepStrategy } from "@/services/treeOperations";
 import { parseCustomExemptPatterns } from "@/utils/urlHelper";
-import { resolveListboxKeyAction } from "@/utils/listbox";
 import { CLEAR_CACHE_CONFIRM_MESSAGE, CLEAR_CACHE_CONFIRM_TITLE } from "@/constants/settingsDialogs";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
 import {
@@ -68,6 +67,8 @@ import { useGlobalAiTaggingRunner } from "@/hooks/useGlobalAiTaggingRunner";
 import { Dialog } from "@/components/ui/dialog";
 import { Popover } from "@/components/ui/popover";
 import { Card } from "@/components/ui/card";
+import { EditableCombobox } from "@/components/ui/combobox";
+import { UnifiedTabs } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import {
   Bot,
@@ -636,28 +637,6 @@ export function SettingsPage() {
       skipModelFocusOpenRef.current = true;
       input.focus();
       skipModelFocusOpenRef.current = false;
-    }
-  };
-
-  const handleSettingsModelKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    const action = resolveListboxKeyAction(e.key, {
-      isOpen: modelDropdownOpen,
-      count: filteredSettingsModels.length,
-      activeIndex: modelActiveIndex,
-    });
-    if (action.type === "none") return;
-    e.preventDefault();
-    if (action.type === "open") {
-      setIsSearchingModels(false);
-      setModelDropdownOpen(true);
-      setModelActiveIndex(action.index);
-    } else if (action.type === "move") {
-      setModelActiveIndex(action.index);
-    } else if (action.type === "select") {
-      const picked = filteredSettingsModels[action.index];
-      if (picked) selectSettingsModel(picked);
-    } else if (action.type === "close") {
-      closeModelDropdown();
     }
   };
 
@@ -1887,80 +1866,45 @@ export function SettingsPage() {
                 }
               }}
             >
-              <DebouncedInput
-                id="settings-model-name"
-                ref={modelInputRef}
-                type="text"
-                role="combobox"
-                aria-expanded={modelDropdownOpen}
-                aria-controls="settings-model-listbox"
-                aria-autocomplete="list"
-                aria-activedescendant={
-                  modelDropdownOpen && modelActiveIndex >= 0
-                    ? `settings-model-option-${modelActiveIndex}`
-                    : undefined
+              <EditableCombobox
+                open={modelDropdownOpen}
+                onOpenChange={(nextOpen) => {
+                  if (nextOpen) {
+                    setIsSearchingModels(false);
+                    setModelDropdownOpen(true);
+                  } else {
+                    closeModelDropdown();
+                  }
+                }}
+                onDismiss={closeModelDropdown}
+                options={orderedProviderModels.length === 0 ? [] : filteredSettingsModels}
+                getOptionValue={(m) => m}
+                selectedValue={aiConfig.model}
+                activeIndex={modelActiveIndex}
+                onActiveIndexChange={setModelActiveIndex}
+                onSelect={selectSettingsModel}
+                listboxId="settings-model-listbox"
+                listboxLabel="可用模型"
+                optionIdPrefix="settings-model-option"
+                maxHeight={220}
+                zIndex={60}
+                contentClassName="rounded-[var(--radius-btn,6px)] border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[0_10px_25px_-5px_rgba(0,0,0,0.4)]"
+                headerContent={
+                  orderedProviderModels.length > 0 ? (
+                    <div
+                      role="presentation"
+                      className="mb-[0.15rem] flex justify-between border-b border-[var(--border-subtle)] px-[0.45rem] py-[0.2rem] text-[0.68rem] font-semibold text-muted-foreground"
+                    >
+                      <span>
+                        {modelQuery
+                          ? `搜索 "${aiConfig.model?.trim()}" (${filteredSettingsModels.length})`
+                          : `可用模型 (${filteredSettingsModels.length})`}
+                      </span>
+                    </div>
+                  ) : undefined
                 }
-                placeholder="输入以搜索或直接填写模型标识符"
-                value={aiConfig.model || ""}
-                onFocus={() => {
-                  if (skipModelFocusOpenRef.current) return;
-                  setModelActiveIndex(-1);
-                  setModelDropdownOpen(true);
-                }}
-                onKeyDown={handleSettingsModelKeyDown}
-                onCommit={(val) => {
-                  const currentAIConfig = useConfigStore.getState().aiConfig;
-                  const slot = getAPIKeySlot(currentAIConfig.provider, currentAIConfig.type);
-                  setAIConfig({
-                    model: val,
-                    models: {
-                      ...(currentAIConfig.models || {}),
-                      [slot]: val,
-                    },
-                  });
-                  setIsSearchingModels(true);
-                  setModelDropdownOpen(true);
-                }}
-                className="w-full rounded-[var(--radius-btn,6px)] border border-[var(--border-subtle)] bg-muted py-2 pl-3 pr-[2.2rem] text-[0.85rem] text-foreground outline-none"
-              />
-
-              {/* Embedded dropdown button on the right inside the input */}
-              <button
-                type="button"
-                aria-label="展开/收起模型列表"
-                aria-expanded={modelDropdownOpen}
-                aria-haspopup="listbox"
-                aria-controls="settings-model-listbox"
-                onClick={() => {
-                  setIsSearchingModels(false);
-                  setModelActiveIndex(-1);
-                  setModelDropdownOpen((prev) => !prev);
-                }}
-                title={orderedProviderModels.length > 0 ? "展开模型列表下拉菜单" : "暂无获取到的模型，可点击右上角「获取模型列表」"}
-                className={cn(
-                  "absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[4px] border-none bg-transparent transition-all duration-150 hover:bg-card",
-                  modelDropdownOpen ? "text-[var(--accent)]" : "text-muted-foreground"
-                )}
-              >
-                <ChevronDown
-                  size={15}
-                  aria-hidden="true"
-                  className={cn(
-                    "transition-transform duration-150",
-                    modelDropdownOpen ? "rotate-180" : "rotate-0"
-                  )}
-                />
-              </button>
-
-              {/* Dropdown Menu Popup */}
-              {modelDropdownOpen && (
-                <div
-                  id="settings-model-listbox"
-                  role="listbox"
-                  aria-label="可用模型"
-                  className="absolute left-0 right-0 top-[calc(100%+4px)] z-[60] flex max-h-[220px] flex-col gap-[0.15rem] overflow-y-auto rounded-[var(--radius-btn,6px)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-[0.35rem] shadow-[0_10px_25px_-5px_rgba(0,0,0,0.4)]"
-                >
-                  {orderedProviderModels.length === 0 ? (
+                emptyContent={
+                  orderedProviderModels.length === 0 ? (
                     <div
                       role="presentation"
                       className="px-3 py-[0.6rem] text-center text-[0.78rem] text-muted-foreground"
@@ -1968,78 +1912,114 @@ export function SettingsPage() {
                       暂无已获取的模型，请点击右上角「获取模型列表」
                     </div>
                   ) : (
+                    <div
+                      role="presentation"
+                      className="px-[0.65rem] py-[0.55rem] text-center text-[0.76rem] text-muted-foreground"
+                    >
+                      无匹配项，当前输入将作为自定义模型使用
+                    </div>
+                  )
+                }
+                optionClassName={() =>
+                  "rounded-[var(--radius-btn,4px)] px-[0.55rem] py-[0.35rem] font-mono text-[0.78rem]"
+                }
+                renderOption={(m, { isSelected }) => {
+                  const slot = getAPIKeySlot(aiConfig.provider, aiConfig.type);
+                  const isPinned = (aiConfig.pinnedModels?.[slot] || []).includes(m);
+                  return (
                     <>
-                      <div
-                        role="presentation"
-                        className="mb-[0.15rem] flex justify-between border-b border-[var(--border-subtle)] px-[0.45rem] py-[0.2rem] text-[0.68rem] font-semibold text-muted-foreground"
-                      >
-                        <span>
-                          {modelQuery
-                            ? `搜索 "${aiConfig.model?.trim()}" (${filteredSettingsModels.length})`
-                            : `可用模型 (${filteredSettingsModels.length})`}
-                        </span>
+                      <div className="flex min-w-0 items-center gap-[0.35rem]">
+                        {isPinned && <Pin size={11} aria-hidden="true" className="shrink-0 text-[var(--accent)]" />}
+                        <span className="truncate">{m}</span>
                       </div>
-
-                      {filteredSettingsModels.length === 0 ? (
-                        <div
-                          role="presentation"
-                          className="px-[0.65rem] py-[0.55rem] text-center text-[0.76rem] text-muted-foreground"
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            togglePinnedModel(slot, m);
+                          }}
+                          title={isPinned ? "取消置顶" : "置顶模型"}
+                          aria-label={isPinned ? `取消置顶模型 ${m}` : `置顶模型 ${m}`}
+                          className={cn(
+                            "flex cursor-pointer items-center border-none bg-transparent p-0.5",
+                            isPinned ? "text-[var(--accent)]" : "text-muted-foreground"
+                          )}
                         >
-                          无匹配项，当前输入将作为自定义模型使用
-                        </div>
-                      ) : (
-                        filteredSettingsModels.map((m, index) => {
-                          const isSelected = aiConfig.model === m;
-                          const isHighlighted = index === modelActiveIndex;
-                          const slot = getAPIKeySlot(aiConfig.provider, aiConfig.type);
-                          const isPinned = (aiConfig.pinnedModels?.[slot] || []).includes(m);
-                          return (
-                            <div
-                              key={m}
-                              id={`settings-model-option-${index}`}
-                              role="option"
-                              aria-selected={isSelected}
-                              onMouseDown={(e) => e.preventDefault()}
-                              onMouseEnter={() => setModelActiveIndex(index)}
-                              onClick={() => selectSettingsModel(m)}
-                              className={cn(
-                                "flex cursor-pointer items-center justify-between rounded-[var(--radius-btn,4px)] border px-[0.55rem] py-[0.35rem] text-left font-mono text-[0.78rem] outline-none transition-all duration-150",
-                                isSelected || isHighlighted
-                                  ? "border-[var(--accent-border)] bg-accent text-accent-foreground"
-                                  : "border-transparent bg-transparent text-foreground"
-                              )}
-                            >
-                              <div className="flex min-w-0 items-center gap-[0.35rem]">
-                                {isPinned && <Pin size={11} aria-hidden="true" className="shrink-0 text-[var(--accent)]" />}
-                                <span className="truncate">{m}</span>
-                              </div>
-                              <div className="flex shrink-0 items-center gap-1">
-                                <button
-                                  type="button"
-                                  tabIndex={-1}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    togglePinnedModel(slot, m);
-                                  }}
-                                  title={isPinned ? "取消置顶" : "置顶模型"}
-                                  aria-label={isPinned ? `取消置顶模型 ${m}` : `置顶模型 ${m}`}
-                                  className={cn(
-                                    "flex cursor-pointer items-center border-none bg-transparent p-0.5",
-                                    isPinned ? "text-[var(--accent)]" : "text-muted-foreground"
-                                  )}
-                                >
-                                  <Pin size={12} aria-hidden="true" />
-                                </button>
-                                {isSelected && <Check size={13} aria-hidden="true" className="shrink-0 text-[var(--accent)]" />}
-                              </div>
-                            </div>
-                          );
-                        })
-                      )}
+                          <Pin size={12} aria-hidden="true" />
+                        </button>
+                        {isSelected && <Check size={13} aria-hidden="true" className="shrink-0 text-[var(--accent)]" />}
+                      </div>
                     </>
-                  )}
-                </div>
-              )}
+                  );
+                }}
+              >
+                {({ handleKeyDown, activeDescendantId }) => (
+                  <>
+                    <DebouncedInput
+                      id="settings-model-name"
+                      ref={modelInputRef}
+                      type="text"
+                      role="combobox"
+                      aria-expanded={modelDropdownOpen}
+                      aria-controls="settings-model-listbox"
+                      aria-autocomplete="list"
+                      aria-activedescendant={activeDescendantId}
+                      placeholder="输入以搜索或直接填写模型标识符"
+                      value={aiConfig.model || ""}
+                      onFocus={() => {
+                        if (skipModelFocusOpenRef.current) return;
+                        setModelActiveIndex(-1);
+                        setModelDropdownOpen(true);
+                      }}
+                      onKeyDown={handleKeyDown}
+                      onCommit={(val) => {
+                        const currentAIConfig = useConfigStore.getState().aiConfig;
+                        const slot = getAPIKeySlot(currentAIConfig.provider, currentAIConfig.type);
+                        setAIConfig({
+                          model: val,
+                          models: {
+                            ...(currentAIConfig.models || {}),
+                            [slot]: val,
+                          },
+                        });
+                        setIsSearchingModels(true);
+                        setModelDropdownOpen(true);
+                      }}
+                      className="w-full rounded-[var(--radius-btn,6px)] border border-[var(--border-subtle)] bg-muted py-2 pl-3 pr-[2.2rem] text-[0.85rem] text-foreground outline-none"
+                    />
+
+                    {/* Embedded dropdown button on the right inside the input */}
+                    <button
+                      type="button"
+                      aria-label="展开/收起模型列表"
+                      aria-expanded={modelDropdownOpen}
+                      aria-haspopup="listbox"
+                      aria-controls="settings-model-listbox"
+                      onClick={() => {
+                        setIsSearchingModels(false);
+                        setModelActiveIndex(-1);
+                        setModelDropdownOpen((prev) => !prev);
+                      }}
+                      title={orderedProviderModels.length > 0 ? "展开模型列表下拉菜单" : "暂无获取到的模型，可点击右上角「获取模型列表」"}
+                      className={cn(
+                        "absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[4px] border-none bg-transparent transition-all duration-150 hover:bg-card",
+                        modelDropdownOpen ? "text-[var(--accent)]" : "text-muted-foreground"
+                      )}
+                    >
+                      <ChevronDown
+                        size={15}
+                        aria-hidden="true"
+                        className={cn(
+                          "transition-transform duration-150",
+                          modelDropdownOpen ? "rotate-180" : "rotate-0"
+                        )}
+                      />
+                    </button>
+                  </>
+                )}
+              </EditableCombobox>
             </div>
 
             {/* Pinned Models Quick Bar in SettingsPage */}
@@ -2352,36 +2332,25 @@ export function SettingsPage() {
           </div>
 
           {/* Compact 4-Template Tab Switcher */}
-          <div className="flex flex-wrap gap-[0.4rem]" role="tablist" aria-label="选择要编辑的提示词模板">
-            {PROMPT_TEMPLATE_ITEMS.map((item) => {
-              const isSelected = item.key === activePromptItem.key;
+          <UnifiedTabs
+            value={activePromptItem.key}
+            onChange={(nextKey) => setActivePromptTab(nextKey)}
+            size="sm"
+            listClassName="flex-wrap"
+            items={PROMPT_TEMPLATE_ITEMS.map((item) => {
               const isMod = modifiedPromptKeys.has(item.key);
-              return (
-                <Button
-                  key={item.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  size="xs"
-                  pill
-                  variant={isSelected ? "solid" : "outline"}
-                  onClick={() => setActivePromptTab(item.key)}
-                  className="gap-[0.35rem]"
-                >
-                  <span>{item.shortLabel}</span>
-                  {isMod && (
-                    <span
-                      title="已自定义"
-                      className={cn(
-                        "h-1.5 w-1.5 rounded-full",
-                        isSelected ? "bg-current opacity-90" : "bg-[var(--accent)] opacity-100"
-                      )}
-                    />
-                  )}
-                </Button>
-              );
+              return {
+                value: item.key,
+                label: item.shortLabel,
+                badge: isMod ? (
+                  <span
+                    title="已自定义"
+                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]"
+                  />
+                ) : undefined,
+              };
             })}
-          </div>
+          />
 
           {/* Focused Single-Template Editor */}
           <div className="sr-inset flex flex-col gap-[0.6rem] px-4 py-[0.85rem]">

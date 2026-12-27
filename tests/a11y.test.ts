@@ -125,14 +125,13 @@ export function runA11yTests(): boolean {
 
   check(() => {
     const sidebar = readSource("src/components/layout/AppSidebar.tsx");
-    assert.match(sidebar, /role=\{isMobile \? "dialog" : undefined\}/, "mobile drawer should expose role=dialog");
-    assert.match(sidebar, /aria-modal=\{isMobile \? true : undefined\}/, "mobile drawer should be aria-modal");
-    assert.match(sidebar, /aria-label=\{isMobile \? "导航" : undefined\}/, "mobile drawer should have a dialog name");
-    assert.match(sidebar, /getFocusableElements\(/, "drawer should move initial focus into itself");
-    assert.match(sidebar, /trapFocusKeyDown\(/, "drawer should trap Tab inside itself");
-    assert.match(sidebar, /document\.body\.style\.overflow = "hidden"/, "drawer should lock body scroll");
-    assert.match(sidebar, /aria-hidden="true"/, "drawer backdrop should be hidden from assistive tech");
-    assert.match(sidebar, /\.focus\(\)/, "drawer should return focus on close");
+    const sheet = readSource("src/components/ui/sheet.tsx");
+    assert.match(sidebar, /<Sheet\.Root\b/, "mobile drawer should use Sheet (Radix Dialog)");
+    assert.match(sidebar, /<Sheet\.Content\b/, "mobile drawer should render Sheet.Content");
+    assert.match(sidebar, /aria-label="导航"/, "mobile drawer should have a dialog name");
+    assert.match(sidebar, /<Sheet\.Title[^>]*>导航<\/Sheet\.Title>/, "mobile drawer should expose accessible title");
+    assert.match(sheet, /Dialog as RadixDialog/, "Sheet should be backed by Radix Dialog for focus trap, scroll lock, Escape, and focus restore");
+    assert.match(sheet, /RadixDialog\.Overlay/, "Sheet should render a modal overlay");
   }, "mobile sidebar drawer has dialog semantics, focus trap, scroll lock, and focus restore");
 
   /* ------------------------------------------------------------------ */

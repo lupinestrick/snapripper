@@ -279,13 +279,15 @@ export function runSettingsFeedbackTests(): boolean {
 
   check(() => {
     const addProvider = readSource("src/components/ai/AddProviderModal.tsx");
+    const combobox = readSource("src/components/ui/combobox.tsx");
     assert.match(addProvider, /classifyModelFetchEndpoint\(/, "AddProviderForm should classify endpoints before fetching models");
     assert.match(addProvider, /createLatestRequestGate\(/, "AddProviderForm should ignore stale model fetch results");
     assert.match(addProvider, /confirmAction\(/, "non-official endpoints should ask for confirmation before sending the API key");
-    assert.match(addProvider, /resolveListboxKeyAction\(/, "add-provider model dropdown should handle keyboard navigation");
+    assert.match(addProvider, /<EditableCombobox\b/, "add-provider model dropdown should reuse EditableCombobox");
+    assert.match(combobox, /resolveListboxKeyAction\(/, "EditableCombobox should handle keyboard navigation");
     assert.match(addProvider, /role="combobox"/, "add-provider model input should expose combobox role");
-    assert.match(addProvider, /role="listbox"/, "add-provider model dropdown should expose listbox role");
-    assert.match(addProvider, /role="option"/, "add-provider model items should expose option role");
+    assert.match(combobox, /role="listbox"/, "EditableCombobox dropdown should expose listbox role");
+    assert.match(combobox, /role="option"/, "EditableCombobox items should expose option role");
     assert.match(addProvider, /aria-expanded=/, "add-provider model combobox should expose aria-expanded");
     assert.match(addProvider, /htmlFor="add-provider-name"/, "provider name label should be associated with its input");
     assert.match(addProvider, /htmlFor="add-provider-base-url"/, "base URL label should be associated with its input");
@@ -300,7 +302,8 @@ export function runSettingsFeedbackTests(): boolean {
     assert.doesNotMatch(settings, /const \[availableModels, setAvailableModels\]/, "SettingsPage must not keep stale availableModels state");
     assert.match(settings, /getOrderedModelsForSlot\(aiConfig\)/, "settings model dropdown should derive models from the current aiConfig");
     assert.match(settings, /role="combobox"/, "settings model input should expose combobox role");
-    assert.match(settings, /resolveListboxKeyAction\(/, "settings model combobox should handle keyboard navigation");
+    assert.match(settings, /<EditableCombobox\b/, "settings model combobox should reuse EditableCombobox");
+    assert.match(readSource("src/components/ui/combobox.tsx"), /resolveListboxKeyAction\(/, "EditableCombobox should handle keyboard navigation");
     assert.match(settings, /htmlFor="settings-api-base-url"/, "API Base URL label should be associated with its input");
     assert.match(settings, /htmlFor="settings-model-name"/, "model label should be associated with its input");
     assert.match(settings, /htmlFor="settings-api-key"/, "API key label should be associated with its input");

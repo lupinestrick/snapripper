@@ -3,6 +3,7 @@
 import React from "react";
 import { RotateCcw, Settings, Sparkles, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { CollapsibleSection } from "@/components/ui/collapsible";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { SegmentGroup } from "@/components/ui/segment-group";
@@ -291,10 +292,14 @@ export function ClusterSettingsModal(props: ClusterSettingsModalProps) {
                   </div>
                   {props.tailReport && (
                     <>
-                      <details>
-                        <summary className="cursor-pointer text-muted-foreground">
-                          查看本地细分：{props.tailReport.clusters.length} 簇 · {props.tailReport.totalTabs} 项
-                        </summary>
+                      <CollapsibleSection
+                        chevronPosition="left"
+                        trigger={
+                          <span className="text-[0.78rem] text-muted-foreground">
+                            查看本地细分：{props.tailReport.clusters.length} 簇 · {props.tailReport.totalTabs} 项
+                          </span>
+                        }
+                      >
                         <ul className="m-0 mt-[0.4rem] max-h-[140px] overflow-y-auto pl-[1.1rem] text-muted-foreground">
                           {props.tailReport.clusters.map((c) => (
                             <li key={c.id}>
@@ -302,7 +307,7 @@ export function ClusterSettingsModal(props: ClusterSettingsModalProps) {
                             </li>
                           ))}
                         </ul>
-                      </details>
+                      </CollapsibleSection>
                       <Button
                         size="xs"
                         variant="outline"

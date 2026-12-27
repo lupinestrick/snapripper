@@ -6,8 +6,9 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface CollapsibleSectionProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  open?: boolean;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
   trigger: React.ReactNode;
   headerActions?: React.ReactNode;
   children: React.ReactNode;
@@ -24,7 +25,8 @@ export interface CollapsibleSectionProps {
  * 统一可折叠区块（基于 Radix UI Collapsible + Tailwind v4）
  */
 export function CollapsibleSection({
-  open,
+  open: controlledOpen,
+  defaultOpen = false,
   onOpenChange,
   trigger,
   headerActions,
@@ -37,7 +39,14 @@ export function CollapsibleSection({
   showChevron = true,
   chevronPosition = "right",
 }: CollapsibleSectionProps) {
-  const [contentOverflowVisible, setContentOverflowVisible] = useState(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
+  const isControlled = controlledOpen !== undefined;
+  const open = isControlled ? controlledOpen : uncontrolledOpen;
+  const handleOpenChange = (next: boolean) => {
+    if (!isControlled) setUncontrolledOpen(next);
+    onOpenChange?.(next);
+  };
+  const [contentOverflowVisible, setContentOverflowVisible] = useState(defaultOpen);
 
   // The grid-row collapse animation needs overflow:hidden while closed or
   // animating, but keeping it afterwards clips absolutely positioned popups
@@ -62,7 +71,7 @@ export function CollapsibleSection({
   return (
     <RadixCollapsible.Root
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={handleOpenChange}
       data-slot="collapsible"
       className={cn("sr-collapsible shrink-0", className)}
       style={style}

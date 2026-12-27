@@ -50,6 +50,7 @@ import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { CollapsibleSection } from "@/components/ui/collapsible";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Menu } from "@/components/ui/menu";
 import { Popover } from "@/components/ui/popover";
@@ -1826,12 +1827,15 @@ export function AIRulesChatModal({ isOpen, onClose }: AIRulesChatModalProps) {
                 />
 
                 {includeSnapshotContext && snapshotContext && (
-                  <details className="text-[0.74rem] text-muted-foreground">
-                    <summary className="cursor-pointer font-semibold">查看本次附带的摘要</summary>
+                  <CollapsibleSection
+                    chevronPosition="left"
+                    className="text-[0.74rem] text-muted-foreground"
+                    trigger={<span className="font-semibold">查看本次附带的摘要</span>}
+                  >
                     <pre className="mt-[0.45rem] max-h-[140px] overflow-y-auto rounded-[0.55rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-[0.65rem] whitespace-pre-wrap wrap-anywhere">
                       {snapshotContext.contextText}
                     </pre>
-                  </details>
+                  </CollapsibleSection>
                 )}
               </div>
 
