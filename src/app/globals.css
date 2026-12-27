@@ -1,4 +1,39 @@
-@layer reset, base, tokens, recipes, utilities;
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Bridge shadcn/ui semantic tokens onto SnapRipper's existing CSS variables.
+ * Note: SnapRipper --accent is the brand accent (mapped to --primary here),
+ * while shadcn --accent is the subtle hover/highlight surface (--accent-subtle). */
+@theme inline {
+  --color-background: var(--bg-canvas);
+  --color-foreground: var(--text-main);
+  --color-card: var(--bg-card);
+  --color-card-foreground: var(--text-main);
+  --color-popover: var(--bg-card);
+  --color-popover-foreground: var(--text-main);
+  --color-primary: var(--accent-solid);
+  --color-primary-foreground: var(--accent-fg);
+  --color-secondary: var(--bg-subtle);
+  --color-secondary-foreground: var(--text-main);
+  --color-muted: var(--bg-subtle);
+  --color-muted-foreground: var(--text-muted);
+  --color-accent: var(--accent-subtle);
+  --color-accent-foreground: var(--accent-text);
+  --color-destructive: var(--danger);
+  --color-destructive-foreground: var(--danger-fg);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-border: var(--border-card);
+  --color-input: var(--btn-outline-border, var(--border-card));
+  --color-ring: var(--border-focus);
+  --font-sans: var(--font-sans);
+  --radius-sm: calc(var(--radius-control, 6px) - 2px);
+  --radius-md: var(--radius-control, 6px);
+  --radius-lg: var(--radius-card, 8px);
+  --radius-xl: var(--radius-dialog, 12px);
+}
 
 /* Shared editor metrics and semantic feedback inherit each theme's palette. */
 :root, [data-theme] {
@@ -31,20 +66,22 @@
   --selection-bg: var(--accent-subtle);
 }
 
-::selection {
-  background-color: var(--accent-subtle-hover, var(--selection-bg));
-  color: var(--accent-text);
-}
+@layer base {
+  ::selection {
+    background-color: var(--accent-subtle-hover, var(--selection-bg));
+    color: var(--accent-text);
+  }
 
-::-moz-selection {
-  background-color: var(--accent-subtle-hover, var(--selection-bg));
-  color: var(--accent-text);
-}
+  ::-moz-selection {
+    background-color: var(--accent-subtle-hover, var(--selection-bg));
+    color: var(--accent-text);
+  }
 
-button:focus-visible, input:focus-visible, select:focus-visible,
-textarea:focus-visible, a:focus-visible, [tabindex]:focus-visible {
-  outline: 2px solid var(--border-focus) !important;
-  outline-offset: 3px;
+  button:focus-visible, input:focus-visible, select:focus-visible,
+  textarea:focus-visible, a:focus-visible, [tabindex]:focus-visible {
+    outline: 2px solid var(--border-focus);
+    outline-offset: 3px;
+  }
 }
 textarea.sr-ai-composer-input {
   scrollbar-width: none;
@@ -75,11 +112,13 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   background-color: color-mix(in srgb, var(--accent) 4%, var(--bg-card)) !important;
   box-shadow: 0 4px 14px -4px color-mix(in srgb, var(--accent-solid) 16%, transparent);
 }
-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):hover:not(:disabled):not(:focus),
-textarea:not(.sr-ai-composer-input):hover:not(:disabled):not(:focus),
-select:hover:not(:disabled):not(:focus) {
-  border-color: var(--accent-border) !important;
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+@layer base {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):hover:not(:disabled):not(:focus),
+  textarea:not(.sr-ai-composer-input):hover:not(:disabled):not(:focus),
+  select:hover:not(:disabled):not(:focus) {
+    border-color: var(--accent-border);
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+  }
 }
 .sr-btn {
   min-height: 28px;
@@ -825,18 +864,12 @@ select:hover:not(:disabled):not(:focus) {
 
 /* 
  * ==============================================================================
- * THEME SPECIFICATIONS (11 THEMES)
- * 1. park-light (Default): Park UI Crimson Light (Unchanged)
- * 2. park-dark: Park UI Crimson Dark (Unchanged)
- * 3. midnight: Refined Deep Slate Midnight
- * 4. nord-snow-storm: Refined Arctic Daylight
- * 5. rose-pine-dawn: Refined Warm Editorial Parchment
- * 6. matcha-latte: Botanical Matcha & Sage (New Light)
- * 7. amber-paper: Warm Sepia Cream & Amber (New Light)
- * 8. nord-dark: Refined Layered Nord Polar Night
- * 9. catppuccin-mocha: Refined Layered Catppuccin Mocha
- * 10. tokyo-night: Tokyo Night Storm (New Dark)
- * 11. emerald-obsidian: Obsidian Emerald (New Dark)
+ * THEME SPECIFICATIONS (14 THEMES across 4 families)
+ * 1. Park Neutral: park-light (Default), park-dark
+ * 2. Everforest: everforest-light-hard, everforest-light, everforest-light-soft,
+ *                everforest-dark-hard, everforest-dark, everforest-dark-soft
+ * 3. Catppuccin: catppuccin-latte, catppuccin-frappe, catppuccin-macchiato, catppuccin-mocha
+ * 4. Nord: nord-snow-storm, nord-dark
  * ==============================================================================
  */
 
@@ -1823,56 +1856,58 @@ select:hover:not(:disabled):not(:focus) {
   --border-focus: var(--theme-accent);
 }
 
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
+@layer base {
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
 
-body {
-  font-family: var(--font-sans);
-  background-color: var(--bg-canvas);
-  color: var(--text-main);
-  min-height: 100vh;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
-}
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--bg-canvas);
+    color: var(--text-main);
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
 
-@media (forced-colors: none) {
-  @supports selector(::-webkit-scrollbar) {
-    *::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
-      background: transparent;
+  @media (forced-colors: none) {
+    @supports selector(::-webkit-scrollbar) {
+      *::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+        background: transparent;
+      }
+
+      *::-webkit-scrollbar-track,
+      *::-webkit-scrollbar-corner {
+        background: transparent;
+      }
+
+      *::-webkit-scrollbar-thumb {
+        background: var(--scrollbar-thumb);
+        border-radius: 9999px;
+      }
+
+      *::-webkit-scrollbar-thumb:hover {
+        background: var(--scrollbar-hover);
+      }
     }
 
-    *::-webkit-scrollbar-track,
-    *::-webkit-scrollbar-corner {
-      background: transparent;
-    }
-
-    *::-webkit-scrollbar-thumb {
-      background: var(--scrollbar-thumb);
-      border-radius: 9999px;
-    }
-
-    *::-webkit-scrollbar-thumb:hover {
-      background: var(--scrollbar-hover);
+    /* Firefox supports a native thin size rather than an exact pixel width. */
+    @supports not selector(::-webkit-scrollbar) {
+      * {
+        scrollbar-width: thin;
+        scrollbar-color: var(--scrollbar-thumb) transparent;
+      }
     }
   }
 
-  /* Firefox supports a native thin size rather than an exact pixel width. */
-  @supports not selector(::-webkit-scrollbar) {
-    * {
-      scrollbar-width: thin;
-      scrollbar-color: var(--scrollbar-thumb) transparent;
-    }
+  input, button, select, textarea {
+    font-family: inherit;
   }
-}
-
-input, button, select, textarea {
-  font-family: inherit;
 }
 
 /* ============================================================================
