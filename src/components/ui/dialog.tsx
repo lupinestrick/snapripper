@@ -321,15 +321,24 @@ export const Dialog = {
           data-slot="dialog-content"
           className={cn("sr-dialog-content outline-none", className)}
           onEscapeKeyDown={(e) => {
-            if (!isTopmost) e.preventDefault();
+            if (!isTopmost) {
+              e.preventDefault();
+              return;
+            }
             onEscapeKeyDown?.(e);
           }}
           onPointerDownOutside={(e) => {
-            if (!isTopmost) e.preventDefault();
+            if (!isTopmost) {
+              e.preventDefault();
+              return;
+            }
             onPointerDownOutside?.(e);
           }}
           onInteractOutside={(e) => {
-            if (!isTopmost) e.preventDefault();
+            if (!isTopmost) {
+              e.preventDefault();
+              return;
+            }
             onInteractOutside?.(e);
           }}
           style={{

@@ -536,26 +536,26 @@ async function main() {
     await page.getByRole("heading", { name: "规则管理", exact: true }).waitFor({ timeout: 120000 });
 
     await check("rule grid card exposes an explicit switch and does not toggle on card click", async () => {
-      const switchInput = page.getByRole("checkbox", { name: "启用规则「规则 A」" });
-      await switchInput.waitFor();
-      const before = await switchInput.isChecked();
-      await switchInput.focus();
+      const switchControl = page.getByRole("switch", { name: "启用规则「规则 A」" });
+      await switchControl.waitFor();
+      const before = (await switchControl.getAttribute("aria-checked")) === "true";
+      await switchControl.focus();
       await page.keyboard.press("Space");
       await page.waitForFunction(
-        (sel) => {
+        ({ sel, expected }) => {
           const el = document.querySelector(sel);
-          return el && el.checked !== undefined;
+          return el && el.getAttribute("aria-checked") === String(expected);
         },
-        'input[aria-label="启用规则「规则 A」"]'
+        { sel: '[role="switch"][aria-label="启用规则「规则 A」"]', expected: !before }
       );
       await page.waitForTimeout(150);
-      const afterKey = await switchInput.isChecked();
+      const afterKey = (await switchControl.getAttribute("aria-checked")) === "true";
       assert.notEqual(afterKey, before, "Space on the explicit switch should toggle the rule");
 
       // Clicking the card title area must not toggle the rule (explicit control avoids misclicks).
       await page.getByText("规则 A", { exact: true }).first().click();
       await page.waitForTimeout(150);
-      const afterCardClick = await switchInput.isChecked();
+      const afterCardClick = (await switchControl.getAttribute("aria-checked")) === "true";
       assert.equal(afterCardClick, afterKey, "clicking the card body should not toggle the rule");
     });
 

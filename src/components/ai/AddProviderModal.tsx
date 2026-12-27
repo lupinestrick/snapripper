@@ -28,6 +28,8 @@ interface AddProviderFormProps {
   isActive: boolean;
   onCancel: () => void;
   onSuccess?: (providerId: string) => void;
+  onModelDropdownOpenChange?: (open: boolean) => void;
+  closeModelDropdownRef?: React.MutableRefObject<(() => void) | null>;
 }
 
 const memoryModelsCache = new Map<string, string[]>();
@@ -105,7 +107,13 @@ const QUICK_PROVIDER_PRESETS: {
 /**
  * 可复用的自定义供应商表单（支持独立弹窗与设置弹窗内嵌子视图，避免双层弹窗堆叠）
  */
-export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFormProps) {
+export function AddProviderForm({
+  isActive,
+  onCancel,
+  onSuccess,
+  onModelDropdownOpenChange,
+  closeModelDropdownRef,
+}: AddProviderFormProps) {
   const { addCustomProvider } = useConfigStore();
 
   const [name, setName] = useState("");
@@ -308,11 +316,49 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
     setActiveModelIndex(-1);
   };
 
-  const closeModelDropdown = () => {
+  const closeModelDropdown = useCallback(() => {
     setIsModelDropdownOpen(false);
     setIsSearchingModel(false);
     setActiveModelIndex(-1);
-  };
+  }, []);
+
+  useEffect(() => {
+    onModelDropdownOpenChange?.(isModelDropdownOpen && fetchedModels.length > 0);
+  }, [isModelDropdownOpen, fetchedModels.length, onModelDropdownOpenChange]);
+
+  useEffect(() => {
+    if (!closeModelDropdownRef) return;
+    closeModelDropdownRef.current = closeModelDropdown;
+    return () => {
+      if (closeModelDropdownRef.current === closeModelDropdown) {
+        closeModelDropdownRef.current = null;
+      }
+    };
+  }, [closeModelDropdownRef, closeModelDropdown]);
+
+  // Close only the open model listbox on Escape without dismissing an enclosing dialog.
+  useEffect(() => {
+    if (!isActive || !isModelDropdownOpen || fetchedModels.length === 0) return;
+    const handleCaptureKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      const target = event.target as Node | null;
+      if (
+        target &&
+        !modelFieldRef.current?.contains(target) &&
+        !modelListboxRef.current?.contains(target)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation?.();
+      closeModelDropdown();
+    };
+    document.addEventListener("keydown", handleCaptureKeyDown, true);
+    return () => {
+      document.removeEventListener("keydown", handleCaptureKeyDown, true);
+    };
+  }, [isActive, isModelDropdownOpen, fetchedModels.length, closeModelDropdown]);
 
   const handleModelKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     const action = resolveListboxKeyAction(e.key, {
@@ -332,6 +378,8 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
       const picked = visibleModels[action.index];
       if (picked) selectModel(picked);
     } else if (action.type === "close") {
+      e.stopPropagation();
+      e.nativeEvent.stopImmediatePropagation?.();
       closeModelDropdown();
     }
   };
@@ -691,11 +739,30 @@ export function AddProviderForm({ isActive, onCancel, onSuccess }: AddProviderFo
 }
 
 export function AddProviderModal({ isOpen, onClose }: AddProviderModalProps) {
+  const isModelDropdownOpenRef = useRef(false);
+  const closeModelDropdownRef = useRef<(() => void) | null>(null);
+
+  const handleModelDropdownOpenChange = useCallback((open: boolean) => {
+    isModelDropdownOpenRef.current = open;
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) {
+      isModelDropdownOpenRef.current = false;
+    }
+  }, [isOpen]);
+
   return (
     <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <Dialog.Backdrop style={{ zIndex: 130 }} />
       <Dialog.Positioner data-dialog-layout="classic" style={{ zIndex: 140 }}>
         <Dialog.Content
+          onEscapeKeyDown={(e) => {
+            if (isModelDropdownOpenRef.current) {
+              e.preventDefault();
+              closeModelDropdownRef.current?.();
+            }
+          }}
           style={{
             maxWidth: "520px",
             width: "92vw",
@@ -724,7 +791,13 @@ export function AddProviderModal({ isOpen, onClose }: AddProviderModalProps) {
             </Dialog.CloseTrigger>
           </div>
 
-          <AddProviderForm isActive={isOpen} onCancel={onClose} onSuccess={() => onClose()} />
+          <AddProviderForm
+            isActive={isOpen}
+            onCancel={onClose}
+            onSuccess={() => onClose()}
+            onModelDropdownOpenChange={handleModelDropdownOpenChange}
+            closeModelDropdownRef={closeModelDropdownRef}
+          />
         </Dialog.Content>
       </Dialog.Positioner>
     </Dialog.Root>

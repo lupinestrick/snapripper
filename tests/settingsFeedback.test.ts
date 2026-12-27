@@ -323,8 +323,8 @@ export function runSettingsFeedbackTests(): boolean {
       sidebar.indexOf("</nav>", sidebar.indexOf("aiChatSessions.map((session) =>"))
     );
     assert.ok(sessionBlock.length > 0, "session row block should exist");
-    assert.doesNotMatch(sessionBlock, /<Button[^>]*className="sr-sidebar-subitem"/, "session row title should be a native button inside a non-button row container");
-    assert.match(sessionBlock, /<button[^>]*className="sr-sidebar-subitem"/, "session row title button should carry the subitem styling");
+    assert.doesNotMatch(sessionBlock, /<Button[^>]*className="[^"]*\bsr-sidebar-subitem\b/, "session row title should be a native button inside a non-button row container");
+    assert.match(sessionBlock, /<button[^>]*className="[^"]*\bsr-sidebar-subitem\b/, "session row title button should carry the subitem styling");
     assert.match(sessionBlock, /aria-pressed=\{isActive\}/, "session row title should keep aria-pressed state");
     assert.doesNotMatch(sessionBlock, /<Button[^>]*>[\s\S]{0,400}?<Input/, "edit input must not be nested inside a Button");
   }, "sidebar session rows avoid nested interactive controls");

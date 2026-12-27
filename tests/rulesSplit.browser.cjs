@@ -436,7 +436,7 @@ function hopupLocator(page) {
 
 function segmentItem(hopup, label) {
   return hopup
-    .locator('[data-scope="segment-group"] [data-part="item"]')
+    .locator('[data-slot="segment-group"] [data-slot="segment-item"]')
     .filter({ hasText: label })
     .first();
 }
@@ -681,7 +681,7 @@ async function main() {
     const beforeAction = { ...((await savedRule(page, "narrow")).action || {}) };
 
     await inspector(page)
-      .locator('[aria-label="执行动作"] [data-part="item"]')
+      .locator('[aria-label="执行动作"] [data-slot="segment-item"]')
       .filter({ hasText: "仅移至面板" })
       .first()
       .click();
@@ -1041,7 +1041,7 @@ async function main() {
     await connector.waitFor();
     assert.equal(await connector.innerText(), "AND");
     await inspector(page)
-      .locator('[aria-label="条件组合方式"] [data-part="item"]')
+      .locator('[aria-label="条件组合方式"] [data-slot="segment-item"]')
       .filter({ hasText: "任一 OR" })
       .first()
       .click();

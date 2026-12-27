@@ -3,7 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 export const inputVariants = cva(
-  "w-full rounded-[var(--radius-btn,6px)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-main)] outline-none placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed disabled:opacity-50",
+  "w-full rounded-[var(--radius-btn,6px)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-[3px] focus-visible:outline-[var(--border-focus)] disabled:cursor-not-allowed disabled:opacity-50",
   {
     variants: {
       size: {

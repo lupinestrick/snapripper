@@ -286,8 +286,8 @@ async function main() {
     },
   };
 
-  const importLabel = page.locator("label", { hasText: "导入配置 / 规则" });
-  await importLabel.locator('input[type="file"]').setInputFiles({
+  const importInput = page.locator('button[aria-label="导入配置或规则"] + input[type="file"]');
+  await importInput.setInputFiles({
     name: "config-import.json",
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(importEnvelope)),
@@ -316,7 +316,7 @@ async function main() {
 
   // ------------------------------------------------------ legacy rules routing
   const legacyRules = { rules: [rule("legacy-rule", "legacy.test")] };
-  await importLabel.locator('input[type="file"]').setInputFiles({
+  await importInput.setInputFiles({
     name: "legacy-rules.json",
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(legacyRules)),
@@ -441,7 +441,10 @@ main()
       await browser?.close();
     } catch {}
     try {
-      await new Promise((resolve) => (server ? server.close(resolve) : resolve()));
+      if (server) {
+        server.closeAllConnections?.();
+        await new Promise((resolve) => server.close(resolve));
+      }
     } catch {}
     try {
       await app?.close();

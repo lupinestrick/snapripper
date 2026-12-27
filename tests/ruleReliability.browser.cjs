@@ -68,9 +68,17 @@ async function main() {
   assert.equal((await saved(page)).rules.find(r => r.id === "zero").enabled, true);
   await settingsDialog.getByRole("button", { name: "停用零匹配规则", exact: true }).click();
   await review.getByRole("button", { name: "确认停用", exact: true }).click();
+  await page.waitForFunction(
+    (k) => JSON.parse(localStorage.getItem(k)).state.rulesSettings.rules.find((r) => r.id === "zero")?.enabled === false,
+    key
+  );
   assert.equal((await saved(page)).rules.find(r => r.id === "zero").enabled, false);
   assert.equal((await saved(page)).rules.find(r => r.id === "shadow").enabled, true);
   await settingsDialog.getByRole("button", { name: "撤销规则操作", exact: true }).click();
+  await page.waitForFunction(
+    (k) => JSON.parse(localStorage.getItem(k)).state.rulesSettings.rules.find((r) => r.id === "zero")?.enabled === true,
+    key
+  );
   assert.deepEqual(await saved(page), settings);
   await settingsDialog.getByRole("button", { name: "按命中数排序", exact: true }).click();
   review = page.getByRole("dialog", { name: "确认调整规则优先级", exact: true });
@@ -78,8 +86,16 @@ async function main() {
   assert.match(await review.innerText(), /1 个普通非豁免标签/);
   assert.deepEqual((await saved(page)).rules.map(r => r.id), settings.rules.map(r => r.id));
   await review.getByRole("button", { name: "确认排序", exact: true }).click();
+  await page.waitForFunction(
+    (k) => JSON.parse(localStorage.getItem(k)).state.rulesSettings.rules[0]?.id === "broad",
+    key
+  );
   assert.equal((await saved(page)).rules[0].id, "broad");
   await settingsDialog.getByRole("button", { name: "撤销规则操作", exact: true }).click();
+  await page.waitForFunction(
+    (k) => JSON.parse(localStorage.getItem(k)).state.rulesSettings.rules[0]?.id === "narrow",
+    key
+  );
   await settingsDialog.getByRole("button", { name: "完成", exact: true }).click();
   console.log("PASS: batch confirmation, shadow protection, priority change count and undo");
 

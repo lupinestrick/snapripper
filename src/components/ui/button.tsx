@@ -6,7 +6,7 @@ import { Slot } from "radix-ui";
 import { cn } from "@/lib/utils";
 
 export const buttonVariants = cva(
-  "sr-btn inline-flex items-center justify-center gap-[0.35rem] border font-medium outline-none cursor-pointer transition-[background-color,border-color,color,box-shadow,opacity,transform] duration-150 ease-out disabled:cursor-not-allowed disabled:opacity-50",
+  "sr-btn inline-flex items-center justify-center gap-[0.35rem] border font-medium cursor-pointer transition-[background-color,border-color,color,box-shadow,opacity,transform] duration-150 ease-out focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-[3px] focus-visible:outline-[var(--border-focus)] disabled:cursor-not-allowed disabled:opacity-50",
   {
     variants: {
       variant: {

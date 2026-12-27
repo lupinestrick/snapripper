@@ -728,14 +728,14 @@ export function runWorkbenchProcessP2Tests(): boolean {
     const batchBar = readSource("src/components/editor/BatchBar.tsx");
     assert.match(batchBar, /role="toolbar"/, "batch bar exposes toolbar role");
     assert.match(batchBar, /aria-label="批量操作"/, "batch bar has accessible name");
-    assert.match(batchBar, /position: "absolute"/, "batch bar is positioned within the main canvas");
-    assert.match(batchBar, /maxWidth: "calc\(100% - 1\.5rem\)"/, "batch bar constrained to container width");
-    assert.match(batchBar, /flexWrap: "wrap"/, "batch bar wraps on narrow widths");
-    assert.match(batchBar, /justifyContent: "center"/, "batch bar items stay centered when wrapped");
+    assert.match(batchBar, /\babsolute\b/, "batch bar is positioned within the main canvas");
+    assert.match(batchBar, /max-w-\[calc\(100%-1\.5rem\)\]/, "batch bar constrained to container width");
+    assert.match(batchBar, /\bflex-wrap\b/, "batch bar wraps on narrow widths");
+    assert.match(batchBar, /\bjustify-center\b/, "batch bar items stay centered when wrapped");
     assert.match(batchBar, /aria-label="取消选择"/, "cancel selection button has accessible name");
 
     const workbench = readSource("src/components/editor/WorkbenchView.tsx");
-    assert.match(workbench, /position: "relative"[\s\S]{0,400}<TabTreeView/, "main canvas is positioning context for BatchBar");
+    assert.match(workbench, /className="[^"]*\brelative\b[^"]*"[\s\S]{0,400}<TabTreeView/, "main canvas is positioning context for BatchBar");
   }, "Bento bottom row adapts to card count and BatchBar is a wrapping accessible toolbar");
 
   console.log(`Workbench & Process UI P2 Tests Completed: ${passed} passed, ${failed} failed.\n`);
