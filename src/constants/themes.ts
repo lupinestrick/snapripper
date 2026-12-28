@@ -12,7 +12,11 @@ export type AppTheme =
   | "catppuccin-macchiato"
   | "catppuccin-mocha"
   | "nord-snow-storm"
-  | "nord-dark";
+  | "nord-dark"
+  | "quantum-rose-light"
+  | "quantum-rose-dark"
+  | "pastel-dreams-light"
+  | "pastel-dreams-dark";
 
 export interface ThemeDefinition {
   id: AppTheme;
@@ -135,12 +139,40 @@ export const THEME_DEFINITIONS: ThemeDefinition[] = [
     previewDot: "#88c0d0",
     colors: ["#2e3440", "#3b4252", "#88c0d0", "#eceff4"],
   },
+  {
+    id: "quantum-rose-light",
+    name: "Quantum Rose Light",
+    isLight: true,
+    previewDot: "#e6067a",
+    colors: ["#fff0f8", "#fff7fc", "#e6067a", "#91185c"],
+  },
+  {
+    id: "quantum-rose-dark",
+    name: "Quantum Rose Dark",
+    isLight: false,
+    previewDot: "#ff6bef",
+    colors: ["#1a0922", "#2a1435", "#ff6bef", "#ffb3ff"],
+  },
+  {
+    id: "pastel-dreams-light",
+    name: "Pastel Dreams Light",
+    isLight: true,
+    previewDot: "#a78bfa",
+    colors: ["#f7f3f9", "#ffffff", "#a78bfa", "#374151"],
+  },
+  {
+    id: "pastel-dreams-dark",
+    name: "Pastel Dreams Dark",
+    isLight: false,
+    previewDot: "#c0aafd",
+    colors: ["#1c1917", "#2d2535", "#c0aafd", "#e0e7ff"],
+  },
 ];
 
 export const THEME_FAMILIES: ThemeFamily[] = [
   {
     id: "park",
-    name: "Park Neutral",
+    name: "Default",
     subtitle: "Light / Dark",
     variants: [
       { id: "park-light", label: "Light", isLight: true, colors: ["#fcfcfc", "#f0f0f0", "#e93d82", "#cb1d63"] },
@@ -178,6 +210,24 @@ export const THEME_FAMILIES: ThemeFamily[] = [
     variants: [
       { id: "nord-snow-storm", label: "Snow Storm", isLight: true, colors: ["#d8dee9", "#eceff4", "#5e81ac", "#2e3440"] },
       { id: "nord-dark", label: "Polar Night", isLight: false, colors: ["#2e3440", "#3b4252", "#88c0d0", "#eceff4"] },
+    ],
+  },
+  {
+    id: "quantum-rose",
+    name: "Quantum Rose",
+    subtitle: "Light / Dark",
+    variants: [
+      { id: "quantum-rose-light", label: "Light", isLight: true, colors: ["#fff0f8", "#fff7fc", "#e6067a", "#91185c"] },
+      { id: "quantum-rose-dark", label: "Dark", isLight: false, colors: ["#1a0922", "#2a1435", "#ff6bef", "#ffb3ff"] },
+    ],
+  },
+  {
+    id: "pastel-dreams",
+    name: "Pastel Dreams",
+    subtitle: "Light / Dark",
+    variants: [
+      { id: "pastel-dreams-light", label: "Light", isLight: true, colors: ["#f7f3f9", "#ffffff", "#a78bfa", "#374151"] },
+      { id: "pastel-dreams-dark", label: "Dark", isLight: false, colors: ["#1c1917", "#2d2535", "#c0aafd", "#e0e7ff"] },
     ],
   },
 ];

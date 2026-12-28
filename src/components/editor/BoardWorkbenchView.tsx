@@ -278,7 +278,7 @@ export function BoardWorkbenchView({
   }, []);
 
   const handleReorderColumn = useCallback(
-    (sourceKey: string, targetKey: string) => {
+    (sourceKey: string, targetKey: string, side: "before" | "after" = "before") => {
       if (!sourceKey || !targetKey || sourceKey === targetKey) return;
       const currentKeys = orderedColumns.map((c) => c.key);
       const fromIdx = currentKeys.indexOf(sourceKey);
@@ -286,23 +286,91 @@ export function BoardWorkbenchView({
       if (fromIdx === -1 || toIdx === -1) return;
       const next = [...currentKeys];
       const [moved] = next.splice(fromIdx, 1);
-      next.splice(toIdx, 0, moved);
+      let insertIdx = next.indexOf(targetKey);
+      if (insertIdx === -1) return;
+      if (side === "after") insertIdx += 1;
+      next.splice(insertIdx, 0, moved);
       setColumnOrder(next);
     },
     [orderedColumns]
   );
 
+  const tabPanelMap = useMemo(
+    () => new Map(allTabs.map((t) => [String(t.id), t.panelId])),
+    [allTabs]
+  );
+
+  const autoScrollRafRef = useRef<number | null>(null);
+  const autoScrollSpeedRef = useRef(0);
+
+  const stopAutoScroll = useCallback(() => {
+    autoScrollSpeedRef.current = 0;
+    if (autoScrollRafRef.current !== null) {
+      cancelAnimationFrame(autoScrollRafRef.current);
+      autoScrollRafRef.current = null;
+    }
+  }, []);
+
+  const handleColsDragOver = useCallback(
+    (e: React.DragEvent<HTMLDivElement>) => {
+      if (!draggingTabIds && !draggingColKey) return;
+      const el = colsRef.current;
+      if (!el || el.scrollWidth <= el.clientWidth + 1) {
+        stopAutoScroll();
+        return;
+      }
+      const rect = el.getBoundingClientRect();
+      const EDGE = 64;
+      const MAX_SPEED = 18;
+      let speed = 0;
+      if (e.clientX < rect.left + EDGE) {
+        const ratio = Math.min(1, (rect.left + EDGE - e.clientX) / EDGE);
+        speed = -Math.ceil(ratio * MAX_SPEED);
+      } else if (e.clientX > rect.right - EDGE) {
+        const ratio = Math.min(1, (e.clientX - (rect.right - EDGE)) / EDGE);
+        speed = Math.ceil(ratio * MAX_SPEED);
+      }
+      autoScrollSpeedRef.current = speed;
+      if (speed === 0) {
+        stopAutoScroll();
+        return;
+      }
+      if (autoScrollRafRef.current === null) {
+        const tick = () => {
+          const cur = colsRef.current;
+          const s = autoScrollSpeedRef.current;
+          if (!cur || s === 0) {
+            autoScrollRafRef.current = null;
+            return;
+          }
+          cur.scrollLeft += s;
+          autoScrollRafRef.current = requestAnimationFrame(tick);
+        };
+        autoScrollRafRef.current = requestAnimationFrame(tick);
+      }
+    },
+    [draggingTabIds, draggingColKey, stopAutoScroll]
+  );
+
+  useEffect(() => {
+    if (!draggingTabIds && !draggingColKey) stopAutoScroll();
+  }, [draggingTabIds, draggingColKey, stopAutoScroll]);
+
+  useEffect(() => () => stopAutoScroll(), [stopAutoScroll]);
+
   const handleDropTabsToPanel = useCallback(
     (tabIds: string[], targetPanelId: string) => {
       setDraggingTabIds(null);
+      stopAutoScroll();
       if (tabIds.length === 0 || !targetPanelId) return;
-      const tabPanelMap = new Map(allTabs.map((t) => [String(t.id), t.panelId]));
-      const needsMove = tabIds.some((id) => tabPanelMap.get(String(id)) !== targetPanelId);
-      if (!needsMove) return;
+      const movedIds = tabIds.filter((id) => tabPanelMap.get(String(id)) !== targetPanelId);
+      if (movedIds.length === 0) return;
       data.selectIds(tabIds);
       data.actions.moveToPanel(targetPanelId);
+      const targetPanelName = panels.find((p) => p.id === targetPanelId)?.name || targetPanelId;
+      toast.success(`已移入「${targetPanelName}」（${movedIds.length} 项）`);
     },
-    [allTabs, data]
+    [tabPanelMap, panels, data, stopAutoScroll]
   );
   const trimmed = query.trim();
   const { results, total } = useMemo(
@@ -726,12 +794,18 @@ export function BoardWorkbenchView({
             data-col-width={colWidth}
             onScroll={updateColsFade}
             onWheel={handleColsWheel}
+            onDragOver={handleColsDragOver}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) stopAutoScroll();
+            }}
+            onDrop={stopAutoScroll}
           >
             {orderedColumns.map((column) => (
               <BoardColumn
                 key={column.key}
                 column={column}
                 data={data}
+                tabPanelMap={tabPanelMap}
                 rowHeight={rowHeight}
                 urlDisplay={urlDisplay}
                 dimExempt={dimExempt}
@@ -769,6 +843,7 @@ export function BoardWorkbenchView({
 function BoardColumn({
   column,
   data,
+  tabPanelMap,
   rowHeight,
   urlDisplay,
   dimExempt,
@@ -790,6 +865,7 @@ function BoardColumn({
 }: {
   column: BoardColumnView;
   data: BoardData;
+  tabPanelMap: Map<string, string | undefined>;
   rowHeight: number;
   urlDisplay: "domain" | "full" | "hidden";
   dimExempt: boolean;
@@ -807,9 +883,9 @@ function BoardColumn({
   onColDragStart: (key: string) => void;
   onColDragEnd: () => void;
   onDropTabs: (ids: string[], targetPanelId: string) => void;
-  onReorderCol: (sourceKey: string, targetKey: string) => void;
+  onReorderCol: (sourceKey: string, targetKey: string, side: "before" | "after") => void;
 }) {
-  const [dropHover, setDropHover] = useState<"none" | "valid" | "invalid" | "col">("none");
+  const [dropHover, setDropHover] = useState<"none" | "valid" | "invalid" | "col-before" | "col-after">("none");
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameDraft, setRenameDraft] = useState("");
   const renameInputRef = useRef<HTMLInputElement | null>(null);
@@ -865,7 +941,12 @@ function BoardColumn({
   }, [draggingTabIds, draggingColKey]);
   const activeDropTarget =
     draggingTabIds && (dropHover === "valid" || dropHover === "invalid") ? dropHover : undefined;
-  const activeColDrop = Boolean(draggingColKey && dropHover === "col");
+  const activeColDrop =
+    draggingColKey && (dropHover === "col-before" || dropHover === "col-after")
+      ? dropHover === "col-after"
+        ? "after"
+        : "before"
+      : undefined;
   const isBoardFiltering = boardFilterQuery.trim().length > 0;
   const filteredResult = useMemo(() => {
     if (!isBoardFiltering) {
@@ -959,18 +1040,28 @@ function BoardColumn({
       if (draggingColKey && draggingColKey !== column.key) {
         e.preventDefault();
         e.dataTransfer.dropEffect = "move";
-        setDropHover("col");
+        const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+        const side = e.clientX >= rect.left + rect.width / 2 ? "col-after" : "col-before";
+        setDropHover((prev) => (prev === side ? prev : side));
       }
       return;
     }
     if (draggingTabIds || types.includes(DND_TABS_MIME)) {
-      e.preventDefault();
       if (column.kind === "panel" && column.panelId) {
+        const ids = draggingTabIds || [];
+        const hasMovable =
+          ids.length === 0 || ids.some((id) => tabPanelMap.get(String(id)) !== column.panelId);
+        if (!hasMovable) {
+          setDropHover((prev) => (prev === "none" ? prev : "none"));
+          return;
+        }
+        e.preventDefault();
         e.dataTransfer.dropEffect = "move";
-        setDropHover("valid");
+        setDropHover((prev) => (prev === "valid" ? prev : "valid"));
       } else {
+        e.preventDefault();
         e.dataTransfer.dropEffect = "none";
-        setDropHover("invalid");
+        setDropHover((prev) => (prev === "invalid" ? prev : "invalid"));
       }
     }
   };
@@ -982,11 +1073,15 @@ function BoardColumn({
   };
 
   const handleDrop = (e: React.DragEvent) => {
+    const prevSide: "before" | "after" = dropHover === "col-after" ? "after" : "before";
     setDropHover("none");
     const colKey = e.dataTransfer.getData(DND_COL_MIME) || draggingColKey;
     if (colKey) {
       e.preventDefault();
-      onReorderCol(colKey, column.key);
+      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      const side: "before" | "after" =
+        e.clientX >= rect.left + rect.width / 2 ? "after" : prevSide;
+      onReorderCol(colKey, column.key, side);
       onColDragEnd();
       return;
     }
@@ -1017,7 +1112,7 @@ function BoardColumn({
         data-dragging={draggingColKey === column.key ? "true" : undefined}
         data-filter-empty={isFilterEmpty ? "true" : undefined}
         data-drop-target={activeDropTarget}
-        data-col-drop={activeColDrop ? "true" : undefined}
+        data-col-drop={activeColDrop}
         aria-label={`${column.name}（已折叠）`}
         ref={(el) => register(column.key, el)}
         onDragOver={handleDragOver}
@@ -1045,32 +1140,42 @@ function BoardColumn({
       data-dragging={draggingColKey === column.key ? "true" : undefined}
       data-filter-empty={isFilterEmpty ? "true" : undefined}
       data-drop-target={activeDropTarget}
-      data-col-drop={activeColDrop ? "true" : undefined}
+      data-col-drop={activeColDrop}
       aria-label={column.name}
       ref={(el) => register(column.key, el)}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <header className="wb-c-col-head">
+      <header
+        className="wb-c-col-head"
+        draggable={!isRenaming}
+        onDragStart={(e) => {
+          if (isRenaming) {
+            e.preventDefault();
+            return;
+          }
+          const target = e.target as HTMLElement | null;
+          if (target?.closest("button, input")) {
+            e.preventDefault();
+            return;
+          }
+          e.dataTransfer.setData(DND_COL_MIME, column.key);
+          e.dataTransfer.effectAllowed = "move";
+          const headerEl = e.currentTarget as HTMLElement;
+          const rect = headerEl.getBoundingClientRect();
+          e.dataTransfer.setDragImage(headerEl, Math.min(48, rect.width / 2), rect.height / 2);
+          onColDragStart(column.key);
+        }}
+        onDragEnd={() => {
+          setDropHover("none");
+          onColDragEnd();
+        }}
+      >
         <span
           className="wb-c-col-grip"
-          draggable={!isRenaming}
-          title="拖动以调整列顺序"
+          title="拖动列头可调整列顺序"
           aria-label={`拖动调整「${column.name}」顺序`}
-          onDragStart={(e) => {
-            if (isRenaming) {
-              e.preventDefault();
-              return;
-            }
-            e.dataTransfer.setData(DND_COL_MIME, column.key);
-            e.dataTransfer.effectAllowed = "move";
-            onColDragStart(column.key);
-          }}
-          onDragEnd={() => {
-            setDropHover("none");
-            onColDragEnd();
-          }}
         >
           <GripVertical size={13} />
         </span>
@@ -1302,6 +1407,14 @@ function BoardCard({
             : [node.id];
           e.dataTransfer.setData(DND_TABS_MIME, JSON.stringify(ids));
           e.dataTransfer.effectAllowed = "move";
+          if (ids.length >= 2 && typeof document !== "undefined") {
+            const ghost = document.createElement("div");
+            ghost.className = "wb-c-drag-ghost";
+            ghost.textContent = `移动 ${ids.length} 项`;
+            document.body.appendChild(ghost);
+            e.dataTransfer.setDragImage(ghost, 28, 16);
+            requestAnimationFrame(() => ghost.remove());
+          }
           onTabDragStart(ids);
         }}
         onDragEnd={onTabDragEnd}

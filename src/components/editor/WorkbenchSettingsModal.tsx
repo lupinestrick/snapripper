@@ -7,7 +7,6 @@ import { UnifiedSelect } from "@/components/ui/select";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import { SwitchRow } from "@/components/ui/switch";
 import { ProgressBar } from "@/components/ui/progress";
-import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
 import { cn } from "@/lib/utils";
 import { useConfigStore, WorkbenchPanelLayout, WorkbenchStyle } from "@/store/useConfigStore";
 import { useGlobalAiTaggingRunner } from "@/hooks/useGlobalAiTaggingRunner";
@@ -103,7 +102,7 @@ export function WorkbenchSettingsModal({ isOpen, onClose }: WorkbenchSettingsMod
   return (
     <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <Dialog.Backdrop style={{ zIndex: 110 }} />
-      <Dialog.Positioner {...CLASSIC_DIALOG_LAYOUT} style={{ zIndex: 120 }}>
+      <Dialog.Positioner style={{ zIndex: 120 }}>
         {isOpen && (
           <Dialog.Content
             className="w-[92vw] max-w-[460px] max-h-[85vh] rounded-2xl border border-border bg-card text-foreground shadow-[0_20px_40px_rgba(0,0,0,0.45)]"

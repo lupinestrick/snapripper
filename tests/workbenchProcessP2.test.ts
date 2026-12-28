@@ -716,13 +716,8 @@ export function runWorkbenchProcessP2Tests(): boolean {
     const bento = readSource("src/components/process/ProcessBentoView.tsx");
     assert.match(
       bento,
-      /gridTemplateColumns: "repeat\(auto-fit, minmax\(min\(100%, 240px\), 1fr\)\)"/,
-      "bottom row uses auto-fit grid instead of fixed 3-column balanced grid"
-    );
-    assert.equal(
-      (bento.match(/className="sr-grid-balanced"/g) || []).length,
-      1,
-      "only the top 3-card row keeps the fixed balanced grid; bottom row adapts"
+      /grid-cols-1 gap-4 lg:grid-cols-\[280px_1fr\]/,
+      "Command Rail view uses a responsive 1-column to 2-pane split layout"
     );
 
     const batchBar = readSource("src/components/editor/BatchBar.tsx");

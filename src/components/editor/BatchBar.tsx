@@ -156,7 +156,7 @@ export function BatchBar() {
   return (
     <div
       ref={barRef}
-      className="sr-float-bar-in sr-batch-bar absolute bottom-4 left-1/2 z-50 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-[0.15rem] overflow-x-auto rounded-full border border-[var(--border-subtle)] bg-[color-mix(in_srgb,var(--bg-surface)_92%,transparent)] py-[0.3rem] pl-[0.85rem] pr-2 shadow-[0_12px_28px_-8px_color-mix(in_srgb,var(--text-main)_18%,transparent),0_0_0_1px_color-mix(in_srgb,var(--text-main)_4%,transparent)] backdrop-blur-md [scrollbar-width:none]"
+      className="sr-float-bar-in sr-batch-bar absolute inset-x-0 bottom-4 z-50 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] flex-wrap items-center justify-center gap-[0.15rem] overflow-x-auto rounded-full border border-[var(--border-subtle)] bg-[color-mix(in_srgb,var(--bg-surface)_92%,transparent)] py-[0.3rem] pl-[0.85rem] pr-2 shadow-[0_12px_28px_-8px_color-mix(in_srgb,var(--text-main)_18%,transparent),0_0_0_1px_color-mix(in_srgb,var(--text-main)_4%,transparent)] backdrop-blur-md [scrollbar-width:none]"
       role="toolbar"
       aria-label="批量操作"
     >

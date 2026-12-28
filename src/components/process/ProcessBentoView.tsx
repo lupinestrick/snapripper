@@ -1,22 +1,28 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import {
   ArrowRight,
   Bot,
-  Check,
-  FolderPlus,
   Globe,
   Layers,
   Play,
   Settings,
-  Sparkles,
   Tag,
   Trash2,
+  Zap,
 } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { SegmentGroup } from "@/components/ui/segment-group";
+import { Separator } from "@/components/ui/separator";
+import { SwitchRow } from "@/components/ui/switch";
+import { useConfigStore } from "@/store/useConfigStore";
+import type { DomainMatchMode } from "@/services/domainMergeEngine";
+import type { DedupKeepStrategy } from "@/services/treeOperations";
 import { cn } from "@/lib/utils";
 import type { ClusterGranularity } from "@/types/ai";
 
@@ -85,6 +91,14 @@ export interface ProcessBentoViewProps {
   onGoToRules?: () => void;
 }
 
+type RailOpKey =
+  | "dedup"
+  | "rules"
+  | "domain"
+  | "cluster"
+  | "architect"
+  | "tagging";
+
 const GRANULARITY_OPTIONS: Array<{ value: ClusterGranularity; label: string }> = [
   { value: "coarse", label: "粗略" },
   { value: "balanced", label: "均衡" },
@@ -96,455 +110,602 @@ const CLUSTER_MODE_OPTIONS: Array<{ value: "local" | "ai"; label: string }> = [
   { value: "ai", label: "AI 聚拢" },
 ];
 
-function StrategyPill({
-  label,
-  active,
-  onClick,
-}: {
-  label: string;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        "inline-flex cursor-pointer items-center gap-[0.3rem] rounded-full border px-[9px] py-[3px] text-[length:var(--font-caption)] transition-all duration-150",
-        active
-          ? "border-[var(--accent-border)] bg-accent font-semibold text-accent-foreground"
-          : "border-[var(--border-subtle)] bg-card font-medium text-muted-foreground"
-      )}
-    >
-      <Check size={11} className={active ? "opacity-100" : "opacity-25"} />
-      <span>{label}</span>
-    </button>
-  );
-}
+const DEDUP_KEEP_OPTIONS: Array<{ value: DedupKeepStrategy; label: string }> = [
+  { value: "first", label: "保留最早" },
+  { value: "last", label: "保留最新" },
+  { value: "deepest", label: "保留最深" },
+];
 
-function toneBadgeClass(tone: "danger" | "success" | "accent" | "neutral"): string {
-  if (tone === "danger") {
-    return "bg-[var(--danger-subtle)] text-[var(--danger)]";
-  }
-  if (tone === "success") {
-    return "bg-[var(--success-subtle)] text-[var(--success)]";
-  }
-  if (tone === "accent") {
-    return "bg-accent text-accent-foreground";
-  }
-  return "";
-}
+const DOMAIN_MODE_OPTIONS: Array<{ value: DomainMatchMode; label: string }> = [
+  { value: "suffix", label: "主域名" },
+  { value: "full", label: "完整域名" },
+  { value: "keyword", label: "关键词" },
+  { value: "custom", label: "正则" },
+];
 
-function IconCircle({
-  children,
-  accent,
-  size = 32,
-}: {
-  children: React.ReactNode;
-  accent?: boolean;
-  size?: number;
-}) {
-  return (
-    <span
-      className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-[10px]",
-        accent ? "bg-accent text-[var(--accent)]" : "bg-muted text-muted-foreground"
-      )}
-      style={{ width: size, height: size }}
-    >
-      {children}
-    </span>
-  );
-}
+const DOMAIN_THRESHOLD_OPTIONS = [
+  { value: "2", label: "≥ 2" },
+  { value: "3", label: "≥ 3" },
+  { value: "4", label: "≥ 4" },
+  { value: "5", label: "≥ 5" },
+] as const;
 
-function getTagBadgeText(p: ProcessBentoViewProps): string {
-  if (p.isRefiningClusters) return "簇先验中…";
-  if (p.isRunningTagGroup) {
-    return p.aiTaggingPhase === "verify" ? "复核中…" : "打标中…";
-  }
-  if (p.aiTaggedPageCount > 0) return `已打标 ${p.aiTaggedPageCount} 页`;
-  if (p.aiTaggingCoupled) {
-    return p.aiTaggingVerify ? "三阶自检打标" : "双相打标建组";
-  }
-  return "待打标";
-}
+/**
+ * 处理中心主视图：Command Rail（左侧命令栏 + 右侧检视面板，基于 shadcn/ui）
+ */
+export function ProcessBentoView(props: ProcessBentoViewProps) {
+  const [selectedOp, setSelectedOp] = useState<RailOpKey>("cluster");
+  const {
+    uiSettings,
+    setUISettings,
+    domainMergeConfig,
+    setDomainMergeConfig,
+    aiTaggingConfig,
+    setAITaggingConfig,
+  } = useConfigStore();
 
-export function ProcessBentoView(p: ProcessBentoViewProps) {
-  const isAI = p.clusterMode === "ai";
-  const scopeEmpty = Boolean(p.scopeEmpty);
-  const clusterDisabled = scopeEmpty || (isAI && p.refineUnavailable);
-
-  const cleanupCards = [
+  const ops: Array<{
+    key: RailOpKey;
+    title: string;
+    metric: string;
+    desc: string;
+    icon: React.ReactNode;
+  }> = [
     {
       key: "dedup",
-      step: "1",
-      title: "URL 去重",
-      description: "保持原有树形结构不变，安全清理重复打开的相同页面。",
-      metric: p.totalDuplicateTabs > 0 ? `${p.totalDuplicateTabs} 重复` : "已无重复",
-      statusColor: p.totalDuplicateTabs > 0 ? "bg-[var(--danger)]" : "bg-[var(--success)]",
-      tone: (p.totalDuplicateTabs > 0 ? "danger" : "success") as "danger" | "success",
-      done: p.totalDuplicateTabs === 0,
-      icon: <Trash2 size={16} />,
-      actionLabel: p.totalDuplicateTabs > 0 ? "预览清理" : "再次检查",
-      onClick: p.onRunDedup,
+      title: "网址去重",
+      metric:
+        props.totalDuplicateTabs > 0
+          ? `${props.totalDuplicateTabs} 重复`
+          : "干净",
+      desc: "自动识别重复 URL（保护固定标签页），按策略保留唯一项。",
+      icon: <Trash2 size={15} aria-hidden="true" />,
     },
     {
       key: "rules",
-      step: "2",
-      title: "规则分组",
-      description: "按已启用的分类规则，将匹配的标签自动归组或移入目标面板。",
-      metric: `${p.activeRulesCount} 条启用`,
-      statusColor: p.activeRulesCount > 0 ? "bg-[var(--accent)]" : "bg-muted-foreground",
-      tone: "neutral" as const,
-      done: false,
-      icon: <FolderPlus size={16} />,
-      actionLabel: "预览分组",
-      onClick: p.onRunRules,
+      title: "规则引擎",
+      metric: `${props.activeRulesCount} 条启用`,
+      desc: "按优先级执行自定义确定性规则，支持分组、移动与豁免。",
+      icon: <Zap size={15} aria-hidden="true" />,
     },
     {
       key: "domain",
-      step: "3",
-      title: "同域名合并",
-      description: "把同一主域名下的散落标签页聚合成折叠组，减少根目录杂乱。",
-      metric: `阈值 ≥${p.domainMinThreshold}`,
-      statusColor: "bg-muted-foreground",
-      tone: "neutral" as const,
-      done: false,
-      icon: <Globe size={16} />,
-      actionLabel: "预览合并",
-      onClick: p.onRunDomainMerge,
+      title: "同域归并",
+      metric: `≥ ${props.domainMinThreshold} 页`,
+      desc: "将散落的同域名标签页自动收束到统一分组。",
+      icon: <Globe size={15} aria-hidden="true" />,
+    },
+    {
+      key: "cluster",
+      title: "微簇聚拢",
+      metric: `${props.multiTabClustersCount} 个微簇`,
+      desc: "本地结构聚拢或交由 AI 命名/建议合并，先预览后应用。",
+      icon: <Layers size={15} aria-hidden="true" />,
+    },
+    {
+      key: "architect",
+      title: "AI 重组规划",
+      metric: props.hasAICache
+        ? `${props.aiCacheCategoryCount} 类方案`
+        : "待生成",
+      desc: "通过 AI Architect 生成完整目录方案，一键映射回快照。",
+      icon: <Bot size={15} aria-hidden="true" />,
+    },
+    {
+      key: "tagging",
+      title: "AI 标签整理",
+      metric: `${props.aiTaggedPageCount} 页已标`,
+      desc: "批量为标签页打上主题/状态标签，并可按标签自动建组。",
+      icon: <Tag size={15} aria-hidden="true" />,
     },
   ];
 
-  const aiCards = [
-    {
-      key: "aiMap",
-      title: "AI 方案映射",
-      description: p.hasAICache
-        ? "将 AI 架构师生成的分类方案预览并合并至当前工作台。"
-        : "尚无 AI 分类缓存，前往 AI 架构师生成方案后可在此一键落地。",
-      metric: p.hasAICache ? `${p.aiCacheCategoryCount} 分类缓存` : "无缓存",
-      tone: (p.hasAICache ? "success" : "neutral") as "success" | "neutral",
-      icon: <Bot size={16} />,
-      disabled: p.hasAICache && scopeEmpty,
-      onClick: p.hasAICache ? p.onRunAIMap : p.onGoToArchitect,
-    },
-    ...(p.aiTaggingEnabled
-      ? [
-          {
-            key: "tagGroup",
-            title: "AI 标签建组",
-            description: p.aiTaggingCoupled
-              ? "结合微簇先验命名高纯度簇，再定向补标长尾页并按主标签建组预览。"
-              : "按设置中的固定词表逐页打标，再按主标签自动区分并建组预览。",
-            metric: getTagBadgeText(p),
-            tone: (p.aiTaggedPageCount > 0 ? "accent" : "neutral") as "accent" | "neutral",
-            icon: <Tag size={16} />,
-            disabled: scopeEmpty || !p.hasSnapshot || p.isRunningTagGroup || p.isRefiningClusters,
-            onClick: p.onRunTagGroup,
-          },
-        ]
-      : []),
-  ];
+  const activeOp = ops.find((o) => o.key === selectedOp) ?? ops[0];
+
+  const isClusterAiBlocked =
+    selectedOp === "cluster" &&
+    props.clusterMode === "ai" &&
+    (props.refineUnavailable || props.isRefiningClusters || !!props.scopeEmpty);
+  const isRunDisabled =
+    !props.hasSnapshot ||
+    (selectedOp === "tagging" && props.isRunningTagGroup) ||
+    isClusterAiBlocked ||
+    (selectedOp === "cluster" && !!props.scopeEmpty);
+
+  const handleRunActive = () => {
+    if (selectedOp === "dedup") props.onRunDedup();
+    else if (selectedOp === "rules") props.onRunRules();
+    else if (selectedOp === "domain") props.onRunDomainMerge();
+    else if (selectedOp === "cluster") props.onRunClusterAction();
+    else if (selectedOp === "architect") {
+      if (props.hasAICache) props.onRunAIMap();
+      else props.onGoToArchitect();
+    } else if (selectedOp === "tagging") props.onRunTagGroup();
+  };
+
+  const runLabel =
+    selectedOp === "cluster"
+      ? props.clusterMode === "ai"
+        ? props.isRefiningClusters
+          ? "AI 聚拢中…"
+          : props.refineCount > 0
+            ? `AI 聚拢（${props.refineCount}）`
+            : "执行 AI 聚拢"
+        : "执行本地聚拢"
+      : selectedOp === "architect"
+        ? props.hasAICache
+          ? "应用 AI 方案"
+          : "前往 AI 规划"
+        : selectedOp === "tagging" && props.isRunningTagGroup
+          ? "处理中…"
+          : `执行${activeOp.title}`;
 
   return (
-    <div className="sr-cq flex flex-col gap-[0.95rem]">
-      {/* Compact Clickable Status Summary Strip (replaces redundant 4 KPI cards) */}
-      <div className="flex flex-wrap items-center justify-between gap-x-[0.7rem] gap-y-[0.45rem] rounded-[0.85rem] border border-border bg-[var(--bg-surface)] px-[0.85rem] py-[0.55rem] text-[0.75rem]">
-        <div className="flex flex-wrap items-center gap-[0.35rem]">
-          <button
-            type="button"
-            onClick={p.onGoToWorkbench}
-            title={`范围：${p.scopeLabel}（点击前往工作台）`}
-            className={cn(
-              "inline-flex items-center gap-[0.35rem] rounded-full border border-[var(--border-subtle)] bg-card px-[9px] py-[3px] font-semibold text-foreground [font:inherit] tabular-nums",
-              p.onGoToWorkbench ? "cursor-pointer" : "cursor-default"
-            )}
-          >
-            <span>{p.totalTabs.toLocaleString()} 标签</span>
-            <span className="font-normal text-muted-foreground">· {p.scopeLabel}</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={scopeEmpty}
-            onClick={p.onRunDedup}
-            title={p.totalDuplicateTabs > 0 ? "点击预览 URL 去重清理" : "快照已无重复，点击可再次检查"}
-            className={cn(
-              "inline-flex items-center gap-[0.35rem] rounded-full border px-[9px] py-[3px] font-semibold [font:inherit] tabular-nums",
-              p.totalDuplicateTabs > 0
-                ? "border-[var(--danger-border)] bg-[var(--danger-subtle)] text-[var(--danger)]"
-                : "border-[var(--success-border)] bg-[var(--success-subtle)] text-[var(--success)]",
-              scopeEmpty ? "cursor-not-allowed" : "cursor-pointer"
-            )}
-          >
-            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
-            <span>{p.totalDuplicateTabs > 0 ? `重复 ${p.totalDuplicateTabs}` : "无重复"}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={p.onGoToRules}
-            title="点击前往规则管理"
-            className={cn(
-              "inline-flex items-center gap-[0.3rem] rounded-full border border-[var(--border-subtle)] bg-card px-[9px] py-[3px] font-medium text-foreground [font:inherit] tabular-nums",
-              p.onGoToRules ? "cursor-pointer" : "cursor-default"
-            )}
-          >
-            <span className="text-muted-foreground">规则</span>
-            <span className="font-semibold">{p.activeRulesCount}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={p.onOpenClusterInspector}
-            title="点击查看与调整预聚类微簇"
-            className="inline-flex cursor-pointer items-center gap-[0.3rem] rounded-full border border-[var(--accent-border)] bg-accent px-[9px] py-[3px] font-semibold text-accent-foreground [font:inherit] tabular-nums"
-          >
-            <span>微簇 {p.multiTabClustersCount}</span>
-            <span className="font-normal opacity-[0.78]">· 摘要 {p.refineCount}</span>
-          </button>
-        </div>
-
-        <span
-          className={cn(
-            "text-[0.71rem] tabular-nums",
-            (p.undoCount || 0) > 0
-              ? "font-semibold text-accent-foreground"
-              : "font-normal text-muted-foreground"
-          )}
-        >
-          {(p.undoCount || 0) > 0 ? `本会话已应用 ${p.undoCount} 步整理` : "尚未应用整理变更"}
-        </span>
-      </div>
-
-      {/* Promoted One-Click Pipeline Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-[0.55rem] rounded-[0.85rem] border border-border bg-card px-[0.9rem] py-[0.6rem]">
-        <div className="flex flex-wrap items-center gap-[0.45rem]">
-          <span className="mr-[0.2rem] text-[0.76rem] font-bold text-foreground">
-            一键流水线
+    <div className="flex flex-col gap-4">
+      {/* Slim Status Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[0.78rem]">
+          <span className="font-semibold text-foreground">
+            处理范围：{props.scopeLabel}
           </span>
-          {p.presets.map((preset) => (
+          <Separator orientation="vertical" className="hidden h-4 sm:block" />
+          <span className="text-muted-foreground tabular-nums">
+            标签 <strong className="text-foreground">{props.totalTabs}</strong>
+          </span>
+          <span className="text-muted-foreground tabular-nums">
+            重复{" "}
+            <strong
+              className={
+                props.totalDuplicateTabs > 0
+                  ? "text-[var(--warning)]"
+                  : "text-foreground"
+              }
+            >
+              {props.totalDuplicateTabs}
+            </strong>
+          </span>
+          <span className="text-muted-foreground tabular-nums">
+            微簇{" "}
+            <strong className="text-foreground">
+              {props.multiTabClustersCount}
+            </strong>
+          </span>
+          <span className="text-muted-foreground tabular-nums">
+            规则{" "}
+            <strong className="text-foreground">
+              {props.activeRulesCount}
+            </strong>
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          {props.onGoToWorkbench && (
             <Button
-              key={preset.id}
-              variant={preset.id === "quick" ? "subtle" : "outline"}
+              variant="ghost"
               size="xs"
               pill
-              disabled={scopeEmpty || (p.clusterMode === "ai" && p.refineUnavailable && preset.steps.enableLocalCluster)}
-              onClick={() => p.onRunPreset(preset)}
+              onClick={props.onGoToWorkbench}
             >
-              <Play size={10} />
-              <span>{preset.title}</span>
-            </Button>
-          ))}
-        </div>
-        <Button variant="ghost" size="xs" pill onClick={p.onOpenPipelineModal} className="text-[0.72rem]">
-          <Settings size={12} />
-          <span>自定义步骤</span>
-        </Button>
-      </div>
-
-      {/* Featured Bento Card: Unified Clustering (stacks cleanly below 680px) */}
-      <section className="sr-process-hero rounded-2xl border border-[var(--accent-border)] bg-card px-[1.35rem] py-[1.2rem]">
-        <div className="flex min-w-0 flex-col gap-[0.55rem]">
-          <div className="flex flex-wrap items-center gap-[0.55rem]">
-            <IconCircle accent size={36}>
-              {isAI ? <Sparkles size={16} /> : <Layers size={16} />}
-            </IconCircle>
-            <h2 className="m-0 text-[1.05rem] font-bold text-foreground">
-              微簇聚拢
-            </h2>
-            <Badge
-              variant="subtle"
-              size="sm"
-              role="button"
-              tabIndex={0}
-              title="点击查看与调整预聚类微簇"
-              onClick={p.onOpenClusterInspector}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  p.onOpenClusterInspector();
-                }
-              }}
-              className={cn(toneBadgeClass("accent"), "cursor-pointer")}
-            >
-              {isAI ? `AI 摘要 ${p.refineCount}` : `${p.multiTabClustersCount} 组 · 0 Token`}
-            </Badge>
-          </div>
-          <p className="m-0 min-h-[3em] text-[0.78rem] leading-[1.5] text-muted-foreground">
-            {isAI
-              ? "已切换至 AI 聚拢模式。将发送微簇摘要给 AI 优化命名与合并建议，所有变更需确认 DIFF 后才会写入。"
-              : "当前为本地快速聚拢模式，零 Token 消耗。如需更贴合主题的命名与合并建议，可切换「AI 聚拢」。"}
-          </p>
-          <div className="flex flex-wrap items-center gap-[0.4rem]">
-            <StrategyPill label="跨面板聚合" active={p.crossPanelMerge} onClick={p.onToggleCrossPanelMerge} />
-            <StrategyPill label="原生折叠组" active={p.createGroupTabs} onClick={p.onToggleCreateGroupTabs} />
-          </div>
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-[0.7rem] rounded-[0.85rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-[0.85rem]">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-[0.4rem]">
-              <span className="text-[0.74rem] font-semibold text-muted-foreground">聚拢方式</span>
-              {p.isCustomClusterPolicy && (
-                <Badge variant="subtle" size="sm" className="bg-accent text-[0.64rem] text-accent-foreground">
-                  自定义
+              工作台
+              {(props.undoCount ?? 0) > 0 && (
+                <Badge variant="subtle" size="sm" className="ml-1 text-[0.65rem]">
+                  {props.undoCount} 步可撤
                 </Badge>
               )}
-            </div>
-            <div className="flex shrink-0 items-center gap-[0.2rem]">
-              <Button
-                variant="ghost"
-                size="xs"
-                pill
-                onClick={p.onOpenClusterInspector}
-                className="h-6 px-2 text-[0.7rem]"
-              >
-                <Layers size={12} />
-                <span>查看微簇</span>
-              </Button>
-              <Button
-                variant="ghost"
-                size="xs"
-                pill
-                onClick={() => p.onOpenClusterSettings(isAI ? "ai" : "local")}
-                className="h-6 px-2 text-[0.7rem]"
-              >
-                <Settings size={12} />
-                <span>参数</span>
-              </Button>
-            </div>
-          </div>
-
-          <SegmentGroup
-            value={p.clusterMode}
-            onChange={p.onChangeClusterMode}
-            options={CLUSTER_MODE_OPTIONS}
-            size="sm"
-            fullWidth
-            ariaLabel="聚拢方式"
-          />
-
-          <SegmentGroup
-            value={p.clusterGranularity}
-            onChange={p.onChangeClusterGranularity}
-            options={GRANULARITY_OPTIONS}
-            size="sm"
-            fullWidth
-            ariaLabel={isAI ? "AI 精炼输入微簇粒度" : "本地聚拢粒度"}
-          />
-
+            </Button>
+          )}
           <Button
-            variant="solid"
-            size="sm"
+            variant="outline"
+            size="xs"
             pill
-            disabled={clusterDisabled}
-            onClick={p.onRunClusterAction}
-            className="w-full bg-primary font-semibold text-primary-foreground"
+            onClick={props.onOpenPipelineModal}
           >
-            {isAI ? <Sparkles size={14} /> : <Play size={13} />}
-            <span>{isAI ? (p.isRefiningClusters ? "AI 聚拢中…" : "通过 AI 聚拢") : "开始本地聚拢"}</span>
+            <Settings size={12} aria-hidden="true" />
+            自定义流程
           </Button>
         </div>
-      </section>
-
-      {/* Cleanup Trio: 1 col (<520), 2 cols + full-span 3rd (520–799), 3 cols (>=800) */}
-      <div className="sr-grid-balanced" style={{ gap: "0.75rem" }}>
-        {cleanupCards.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            disabled={scopeEmpty}
-            onClick={item.onClick}
-            className={cn(
-              "sr-interactive-card flex min-w-0 flex-col justify-between gap-[0.85rem] rounded-[0.9rem] border border-border bg-[var(--bg-surface)] px-[1.1rem] py-4 text-left",
-              scopeEmpty ? "cursor-not-allowed opacity-60" : "cursor-pointer opacity-100"
-            )}
-          >
-            <div className="flex flex-col gap-[0.45rem]">
-              <div className="flex items-center justify-between gap-[0.4rem]">
-                <IconCircle size={32}>{item.icon}</IconCircle>
-                <div className="flex items-center gap-[0.4rem]">
-                  <span
-                    aria-hidden="true"
-                    className={cn("h-[7px] w-[7px] shrink-0 rounded-full", item.statusColor)}
-                  />
-                  <Badge variant="subtle" size="sm" className={toneBadgeClass(item.tone)}>
-                    {item.metric}
-                  </Badge>
-                </div>
-              </div>
-              <div className="mt-[0.15rem] flex items-center gap-[0.4rem]">
-                <span
-                  className={cn(
-                    "rounded-full px-[5px] py-px text-[0.64rem] font-bold tabular-nums",
-                    item.done
-                      ? "bg-[var(--success-subtle)] text-[var(--success)]"
-                      : "bg-muted text-muted-foreground"
-                  )}
-                >
-                  {item.done ? "✓" : `0${item.step}`}
-                </span>
-                <span
-                  className={cn(
-                    "text-[0.94rem] font-bold",
-                    item.done ? "text-muted-foreground" : "text-foreground"
-                  )}
-                >
-                  {item.title}
-                </span>
-              </div>
-              <p className="m-0 text-[0.74rem] leading-[1.48] text-muted-foreground">
-                {item.description}
-              </p>
-            </div>
-            <div className="flex items-center gap-[0.3rem] text-[0.72rem] font-semibold text-accent-foreground">
-              <span>{item.actionLabel}</span>
-              <ArrowRight size={12} />
-            </div>
-          </button>
-        ))}
       </div>
 
-      {/* Bottom Row: AI Extensions (adaptive columns, no orphan column) */}
-      <div
-        className="grid gap-3"
-        style={{
-          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
-        }}
-      >
-        {aiCards.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            disabled={item.disabled}
-            onClick={item.onClick}
-            className={cn(
-              "sr-interactive-card flex min-w-0 items-center justify-between gap-3 rounded-[0.9rem] border border-border bg-[var(--bg-surface)] px-[1.05rem] py-[0.95rem] text-left",
-              item.disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer opacity-100"
-            )}
-          >
-            <div className="flex min-w-0 items-center gap-[0.65rem]">
-              <IconCircle size={32}>{item.icon}</IconCircle>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-[0.4rem]">
-                  <span className="text-[0.88rem] font-bold text-foreground">
-                    {item.title}
-                  </span>
-                  <Badge variant="subtle" size="sm" className={toneBadgeClass(item.tone)}>
-                    {item.metric}
-                  </Badge>
+      {/* 2-Pane Split: Left Command Rail + Right Inspector */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[280px_1fr]">
+        <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card">
+          <div className="px-3 py-2 text-[0.68rem] font-semibold uppercase tracking-wider text-muted-foreground">
+            快捷预设
+          </div>
+          <div className="flex flex-col gap-1 px-2 pb-2">
+            {props.presets.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                disabled={!props.hasSnapshot}
+                onClick={() => props.onRunPreset(p)}
+                className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-transparent bg-muted/50 px-2.5 py-2 text-left transition-colors hover:border-[var(--accent-border)] hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-[0.8rem] font-semibold text-foreground">
+                    {p.title}
+                  </div>
+                  <div className="truncate text-[0.68rem] text-muted-foreground">
+                    {p.subtitle}
+                  </div>
                 </div>
-                <div className="mt-0.5 text-[0.72rem] leading-[1.4] text-muted-foreground">
-                  {item.description}
+                <Play
+                  size={12}
+                  aria-hidden="true"
+                  className="shrink-0 text-[var(--accent)]"
+                />
+              </button>
+            ))}
+          </div>
+
+          <Separator />
+
+          <div className="px-3 py-2 text-[0.68rem] font-semibold uppercase tracking-wider text-muted-foreground">
+            单步操作
+          </div>
+          <div className="flex flex-col gap-0.5 px-2 pb-2">
+            {ops.map((op) => {
+              const isSelected = op.key === selectedOp;
+              return (
+                <button
+                  key={op.key}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => setSelectedOp(op.key)}
+                  className={cn(
+                    "flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border-0 px-2.5 py-2 text-left text-[0.8rem] transition-colors",
+                    isSelected
+                      ? "bg-accent font-semibold text-accent-foreground"
+                      : "bg-transparent text-foreground hover:bg-muted/70"
+                  )}
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span
+                      className={
+                        isSelected
+                          ? "text-accent-foreground"
+                          : "text-muted-foreground"
+                      }
+                    >
+                      {op.icon}
+                    </span>
+                    <span className="truncate">{op.title}</span>
+                  </span>
+                  <span className="shrink-0 text-[0.68rem] text-muted-foreground tabular-nums">
+                    {op.metric}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Right Detail Inspector */}
+        <Card.Root className="flex min-h-[380px] flex-col justify-between p-6">
+          <div className="flex flex-col gap-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[var(--accent-border)] bg-accent text-accent-foreground">
+                  {activeOp.icon}
+                </div>
+                <div>
+                  <h2 className="m-0 text-[1.05rem] font-bold text-foreground">
+                    {activeOp.title}
+                  </h2>
+                  <p className="m-0 mt-0.5 text-[0.8rem] text-muted-foreground">
+                    {activeOp.desc}
+                  </p>
                 </div>
               </div>
+              <Badge variant="subtle" size="sm">
+                {activeOp.metric}
+              </Badge>
             </div>
-            <ArrowRight size={14} className="shrink-0 text-muted-foreground" />
-          </button>
-        ))}
+
+            <Separator />
+
+            {/* Global Strategy Switches */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <SwitchRow
+                variant="card"
+                label="跨面板合并"
+                description="允许同簇或规则跨面板合并"
+                checked={props.crossPanelMerge}
+                onChange={props.onToggleCrossPanelMerge}
+              />
+              <SwitchRow
+                variant="card"
+                label="创建分组标签"
+                description="为整理结果自动生成父级分组"
+                checked={props.createGroupTabs}
+                onChange={props.onToggleCreateGroupTabs}
+              />
+            </div>
+
+            {/* Op-specific controls */}
+            {selectedOp === "dedup" && (
+              <div className="flex flex-col gap-3 rounded-xl border border-[var(--border-subtle)] bg-muted/40 p-4">
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-[0.74rem] font-medium text-muted-foreground">
+                    重复项保留策略
+                  </span>
+                  <SegmentGroup
+                    fullWidth
+                    size="sm"
+                    ariaLabel="重复项保留策略"
+                    value={uiSettings?.dedupKeepStrategy || "first"}
+                    onChange={(next) => setUISettings({ dedupKeepStrategy: next })}
+                    options={DEDUP_KEEP_OPTIONS}
+                  />
+                </div>
+                <SwitchRow
+                  variant="inline"
+                  label="自动清理空分组"
+                  description="去重后移除没有子标签的空分组节点"
+                  checked={!!uiSettings?.autoCleanEmptyGroups}
+                  onChange={(checked) => setUISettings({ autoCleanEmptyGroups: checked })}
+                />
+              </div>
+            )}
+
+            {selectedOp === "rules" && (
+              <div className="flex flex-col gap-3 rounded-xl border border-[var(--border-subtle)] bg-muted/40 p-4">
+                <SwitchRow
+                  variant="inline"
+                  label="将启用规则作为 AI 软先验"
+                  description="允许 AI Architect 参考现有规则分类意图（仅只读提示）"
+                  checked={!!uiSettings?.aiArchitectUseRulePriors}
+                  onChange={(checked) => setUISettings({ aiArchitectUseRulePriors: checked })}
+                />
+                {props.onGoToRules && (
+                  <div className="flex items-center gap-2 pt-0.5">
+                    <Button variant="outline" size="xs" pill onClick={props.onGoToRules}>
+                      打开规则库编辑
+                      <ArrowRight size={12} aria-hidden="true" />
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {selectedOp === "domain" && (
+              <div className="flex flex-col gap-3 rounded-xl border border-[var(--border-subtle)] bg-muted/40 p-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-[0.74rem] font-medium text-muted-foreground">
+                      匹配模式
+                    </span>
+                    <SegmentGroup
+                      fullWidth
+                      size="sm"
+                      ariaLabel="同域匹配模式"
+                      value={domainMergeConfig.matchMode}
+                      onChange={(next) => setDomainMergeConfig({ matchMode: next })}
+                      options={DOMAIN_MODE_OPTIONS}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-[0.74rem] font-medium text-muted-foreground">
+                      最少成组阈值
+                    </span>
+                    <SegmentGroup
+                      fullWidth
+                      size="sm"
+                      ariaLabel="同域归并最少阈值"
+                      value={String(Math.min(5, Math.max(2, domainMergeConfig.minThreshold || 2)))}
+                      onChange={(next) => setDomainMergeConfig({ minThreshold: Number(next) })}
+                      options={DOMAIN_THRESHOLD_OPTIONS}
+                    />
+                  </div>
+                </div>
+                {domainMergeConfig.matchMode === "custom" && (
+                  <div className="flex flex-col gap-1.5">
+                    <label
+                      htmlFor="process-domain-pattern"
+                      className="text-[0.74rem] font-medium text-muted-foreground"
+                    >
+                      自定义正则 / 域名规则
+                    </label>
+                    <Input
+                      id="process-domain-pattern"
+                      size="sm"
+                      value={domainMergeConfig.customPattern}
+                      onChange={(e) => setDomainMergeConfig({ customPattern: e.target.value })}
+                      placeholder="例如：github\\.com|gitlab\\.com"
+                      className="bg-card font-mono text-[0.78rem]"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {selectedOp === "cluster" && (
+              <div className="flex flex-col gap-3 rounded-xl border border-[var(--border-subtle)] bg-muted/40 p-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-[0.74rem] font-medium text-muted-foreground">
+                      聚拢模式
+                    </span>
+                    <SegmentGroup
+                      fullWidth
+                      size="sm"
+                      ariaLabel="聚拢模式"
+                      value={props.clusterMode}
+                      onChange={props.onChangeClusterMode}
+                      options={CLUSTER_MODE_OPTIONS}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-[0.74rem] font-medium text-muted-foreground">
+                      粒度{props.isCustomClusterPolicy ? " · 自定义" : ""}
+                    </span>
+                    <SegmentGroup
+                      fullWidth
+                      size="sm"
+                      ariaLabel="聚拢粒度"
+                      value={props.clusterGranularity}
+                      onChange={props.onChangeClusterGranularity}
+                      options={GRANULARITY_OPTIONS}
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    pill
+                    onClick={props.onOpenClusterInspector}
+                  >
+                    查看微簇详情
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    pill
+                    onClick={() => props.onOpenClusterSettings(props.clusterMode)}
+                  >
+                    <Settings size={12} aria-hidden="true" />
+                    高级策略
+                  </Button>
+                </div>
+                {props.clusterMode === "ai" && props.refineUnavailable && (
+                  <Alert variant="warning">
+                    当前范围暂无可交由 AI 精炼的候选微簇，可切换为「本地聚拢」或调整粒度。
+                  </Alert>
+                )}
+              </div>
+            )}
+
+            {selectedOp === "architect" && (
+              <div className="flex flex-col gap-3 rounded-xl border border-[var(--border-subtle)] bg-muted/40 p-4">
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-[0.74rem] font-medium text-muted-foreground">
+                    规划流程
+                  </span>
+                  <SegmentGroup
+                    fullWidth
+                    size="sm"
+                    ariaLabel="AI 规划流程"
+                    value={uiSettings?.aiArchitectSkipOutline ? "direct" : "outline"}
+                    onChange={(next) =>
+                      setUISettings({
+                        aiArchitectSkipOutline: next === "direct",
+                        aiArchitectFlowMode: next === "direct" ? "direct" : "outline",
+                      })
+                    }
+                    options={[
+                      { value: "outline" as const, label: "两阶段大纲" },
+                      { value: "direct" as const, label: "一步直出" },
+                    ]}
+                  />
+                </div>
+                <SwitchRow
+                  variant="inline"
+                  label="融合 AI 标签"
+                  description="使用已生成的主题标签辅助分类命名"
+                  checked={uiSettings?.aiArchitectUseAiTags !== false}
+                  onChange={(checked) => setUISettings({ aiArchitectUseAiTags: checked })}
+                />
+                <SwitchRow
+                  variant="inline"
+                  label="参考规则软先验"
+                  description="将启用规则作为只读分类参考传给 AI"
+                  checked={!!uiSettings?.aiArchitectUseRulePriors}
+                  onChange={(checked) => setUISettings({ aiArchitectUseRulePriors: checked })}
+                />
+              </div>
+            )}
+
+            {selectedOp === "architect" && props.hasAICache && (
+              <Alert
+                variant="success"
+                className="flex flex-wrap items-center justify-between gap-3"
+              >
+                <span>
+                  已缓存方案：{props.aiCacheCategoryCount} 个分类，可直接预览并应用。
+                </span>
+                <Button
+                  variant="outline"
+                  size="xs"
+                  pill
+                  onClick={props.onGoToArchitect}
+                >
+                  打开工作台
+                </Button>
+              </Alert>
+            )}
+
+            {selectedOp === "tagging" && (
+              <div className="flex flex-col gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-muted/40 p-4">
+                <SwitchRow
+                  variant="inline"
+                  label="启用 AI 标签"
+                  description="允许批量打标并用于后续建组与规划"
+                  checked={!!aiTaggingConfig?.enabled}
+                  onChange={(checked) => setAITaggingConfig({ enabled: checked })}
+                />
+                <SwitchRow
+                  variant="inline"
+                  label="联动微簇聚拢"
+                  description="按高纯度标签辅助优化微簇归类"
+                  checked={aiTaggingConfig?.clusterCoupling !== false}
+                  onChange={(checked) => setAITaggingConfig({ clusterCoupling: checked })}
+                />
+                <SwitchRow
+                  variant="inline"
+                  label="低置信度复核"
+                  description="对不确定标签二次核验后再写入"
+                  checked={!!aiTaggingConfig?.verifyLowConfidenceTags}
+                  onChange={(checked) => setAITaggingConfig({ verifyLowConfidenceTags: checked })}
+                />
+              </div>
+            )}
+
+            {selectedOp === "tagging" && props.isRunningTagGroup && (
+              <Alert variant="default">
+                正在执行：{props.aiTaggingPhase || "AI 标签处理中..."}
+              </Alert>
+            )}
+
+            {!props.hasSnapshot && (
+              <Alert variant="warning">
+                请先在左侧导入 Sidebery 快照后再执行处理操作。
+              </Alert>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-4">
+            {selectedOp === "rules" && props.onGoToRules && (
+              <Button variant="outline" size="sm" pill onClick={props.onGoToRules}>
+                管理规则
+              </Button>
+            )}
+            {selectedOp === "architect" && props.hasAICache && (
+              <Button
+                variant="outline"
+                size="sm"
+                pill
+                onClick={props.onGoToArchitect}
+              >
+                前往 AI 规划
+                <ArrowRight size={14} aria-hidden="true" />
+              </Button>
+            )}
+            <Button
+              variant="solid"
+              size="sm"
+              pill
+              disabled={isRunDisabled}
+              onClick={handleRunActive}
+            >
+              {selectedOp === "architect" && !props.hasAICache ? (
+                <ArrowRight size={14} aria-hidden="true" />
+              ) : (
+                <Play size={13} aria-hidden="true" />
+              )}
+              {runLabel}
+            </Button>
+          </div>
+        </Card.Root>
       </div>
     </div>
   );

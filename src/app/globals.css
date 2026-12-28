@@ -875,7 +875,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
 
 /* 
  * ==============================================================================
- * THEME SPECIFICATIONS (14 THEMES across 4 families)
+ * THEME SPECIFICATIONS (18 THEMES across 6 families)
  * 1. Park Neutral: park-light (Default), park-dark
  * 2. Everforest: everforest-light-hard, everforest-light, everforest-light-soft,
  *                everforest-dark-hard, everforest-dark, everforest-dark-soft
@@ -1697,6 +1697,218 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   --scrollbar-hover: #45475a;
 }
 
+[data-theme="quantum-rose-light"] {
+  color-scheme: light;
+
+  /* Backgrounds (tweakcn Quantum Rose Light) */
+  --bg-canvas: #fff0f8;
+  --bg-primary: #ffedf6;
+  --bg-surface: #fff7fc;
+  --bg-card: #fff7fc;
+  --bg-subtle: #ffe3f2;
+  --bg-hover: rgba(145, 24, 92, 0.08);
+  --shadow-inset: inset 0 1px 2px rgba(145, 24, 92, 0.08);
+
+  /* Borders */
+  --border-base: #f9d5e8;
+  --border-subtle: color-mix(in srgb, var(--text-main) 12%, transparent);
+  --border-card: #ffc7e6;
+  --border-focus: #e6067a;
+
+  /* Texts (adjusted slightly for WCAG AA >= 4.5:1 on both #fff0f8 and #fff7fc) */
+  --text-main: #91185c;
+  --text-muted: #b03072;
+
+  /* Accents (tweakcn Quantum Rose Light) */
+  --accent: #e6067a;
+  --accent-solid: #cf056e;
+  --accent-hover: #b50460;
+  --accent-subtle: rgba(230, 6, 122, 0.12);
+  --accent-subtle-hover: rgba(230, 6, 122, 0.2);
+  --accent-border: rgba(230, 6, 122, 0.34);
+  --accent-text: #c20466;
+  --accent-fg: #ffffff;
+
+  /* System Feedback */
+  --danger: #a81e4b;
+  --danger-hover: #8f183f;
+  --danger-fg: #ffffff;
+  --success: #1a7248;
+  --warning: #8a5600;
+  --accent-secondary: #8a5600;
+
+  /* Buttons */
+  --radius-btn: 8px;
+  --btn-outline-bg: #fff7fc;
+  --btn-outline-hover-bg: #ffe3f2;
+  --btn-outline-border: #ffc7e6;
+  --btn-outline-hover-border: #e6067a;
+  --btn-ghost-hover: rgba(145, 24, 92, 0.07);
+
+  /* Scrollbar */
+  --scrollbar-thumb: #f4b8da;
+  --scrollbar-hover: #e68ec0;
+}
+
+[data-theme="quantum-rose-dark"] {
+  color-scheme: dark;
+
+  /* Backgrounds (tweakcn Quantum Rose Dark) */
+  --bg-canvas: #1a0922;
+  --bg-primary: #1c0d25;
+  --bg-surface: #2a1435;
+  --bg-card: #2a1435;
+  --bg-subtle: #331941;
+  --bg-hover: rgba(255, 179, 255, 0.09);
+  --shadow-inset: inset 0 1px 3px rgba(0, 0, 0, 0.45);
+
+  /* Borders */
+  --border-base: #331941;
+  --border-subtle: color-mix(in srgb, var(--text-main) 14%, transparent);
+  --border-card: #4a1b5f;
+  --border-focus: #ff6bef;
+
+  /* Texts */
+  --text-main: #ffb3ff;
+  --text-muted: #d67ad6;
+
+  /* Accents (tweakcn Quantum Rose Dark) */
+  --accent: #ff6bef;
+  --accent-solid: #ff6bef;
+  --accent-hover: #ff8df2;
+  --accent-subtle: rgba(255, 107, 239, 0.16);
+  --accent-subtle-hover: rgba(255, 107, 239, 0.25);
+  --accent-border: rgba(255, 107, 239, 0.42);
+  --accent-text: #ff99f3;
+  --accent-fg: #180518;
+
+  /* System Feedback */
+  --danger: #ff4f8e;
+  --danger-hover: #ff6fa3;
+  --danger-fg: #180518;
+  --success: #52d194;
+  --warning: #f5b651;
+  --accent-secondary: #f5b651;
+
+  /* Buttons */
+  --radius-btn: 8px;
+  --btn-outline-bg: #2a1435;
+  --btn-outline-hover-bg: #46204f;
+  --btn-outline-border: #4a1b5f;
+  --btn-outline-hover-border: #ff6bef;
+  --btn-ghost-hover: rgba(255, 179, 255, 0.1);
+
+  /* Scrollbar */
+  --scrollbar-thumb: #46204f;
+  --scrollbar-hover: #5a1f5d;
+}
+
+[data-theme="pastel-dreams-light"] {
+  color-scheme: light;
+
+  /* Backgrounds (tweakcn Pastel Dreams Light) */
+  --bg-canvas: #f7f3f9;
+  --bg-primary: #f3e8ff;
+  --bg-surface: #ffffff;
+  --bg-card: #ffffff;
+  --bg-subtle: #f3e8ff;
+  --bg-hover: rgba(55, 65, 81, 0.06);
+  --shadow-inset: inset 0 1px 2px rgba(55, 65, 81, 0.06);
+
+  /* Borders */
+  --border-base: #efe6fb;
+  --border-subtle: color-mix(in srgb, var(--text-main) 10%, transparent);
+  --border-card: #e9d8fd;
+  --border-focus: #a78bfa;
+
+  /* Texts (adjusted slightly for WCAG AA >= 4.5:1 on both #f7f3f9 and #ffffff) */
+  --text-main: #374151;
+  --text-muted: #5d6472;
+
+  /* Accents (brand #a78bfa; darkened solid/text tokens for WCAG AA >= 4.5:1) */
+  --accent: #a78bfa;
+  --accent-solid: #6d4fd6;
+  --accent-hover: #5c3ec4;
+  --accent-subtle: rgba(167, 139, 250, 0.16);
+  --accent-subtle-hover: rgba(167, 139, 250, 0.25);
+  --accent-border: rgba(167, 139, 250, 0.42);
+  --accent-text: #5b3ec0;
+  --accent-fg: #ffffff;
+
+  /* System Feedback */
+  --danger: #b8324a;
+  --danger-hover: #9f293e;
+  --danger-fg: #ffffff;
+  --success: #1f7349;
+  --warning: #8a5600;
+  --accent-secondary: #8a5600;
+
+  /* Buttons */
+  --radius-btn: 10px;
+  --btn-outline-bg: #ffffff;
+  --btn-outline-hover-bg: #f3e5f5;
+  --btn-outline-border: #e9d8fd;
+  --btn-outline-hover-border: #a78bfa;
+  --btn-ghost-hover: rgba(55, 65, 81, 0.06);
+
+  /* Scrollbar */
+  --scrollbar-thumb: #ddd0f5;
+  --scrollbar-hover: #c4b5fd;
+}
+
+[data-theme="pastel-dreams-dark"] {
+  color-scheme: dark;
+
+  /* Backgrounds (tweakcn Pastel Dreams Dark) */
+  --bg-canvas: #1c1917;
+  --bg-primary: #20182b;
+  --bg-surface: #2d2535;
+  --bg-card: #2d2535;
+  --bg-subtle: #3f324a;
+  --bg-hover: rgba(224, 231, 255, 0.08);
+  --shadow-inset: inset 0 1px 3px rgba(0, 0, 0, 0.4);
+
+  /* Borders */
+  --border-base: #2a2232;
+  --border-subtle: color-mix(in srgb, var(--text-main) 12%, transparent);
+  --border-card: #3f324a;
+  --border-focus: #c0aafd;
+
+  /* Texts */
+  --text-main: #e0e7ff;
+  --text-muted: #9ca3af;
+
+  /* Accents (tweakcn Pastel Dreams Dark) */
+  --accent: #c0aafd;
+  --accent-solid: #c0aafd;
+  --accent-hover: #d1c1fe;
+  --accent-subtle: rgba(192, 170, 253, 0.16);
+  --accent-subtle-hover: rgba(192, 170, 253, 0.25);
+  --accent-border: rgba(192, 170, 253, 0.4);
+  --accent-text: #d1c1fe;
+  --accent-fg: #1c1917;
+
+  /* System Feedback */
+  --danger: #fca5a5;
+  --danger-hover: #fdbcbc;
+  --danger-fg: #1c1917;
+  --success: #6ee7b7;
+  --warning: #fcd34d;
+  --accent-secondary: #fcd34d;
+
+  /* Buttons */
+  --radius-btn: 10px;
+  --btn-outline-bg: #2d2535;
+  --btn-outline-hover-bg: #3f324a;
+  --btn-outline-border: #3f324a;
+  --btn-outline-hover-border: #c0aafd;
+  --btn-ghost-hover: rgba(224, 231, 255, 0.09);
+
+  /* Scrollbar */
+  --scrollbar-thumb: #3f324a;
+  --scrollbar-hover: #534263;
+}
+
 /* ==========================================================================
  * Catppuccin accent customization
  * `data-accent` is set on <html> (boot script + theme sync). Only Catppuccin
@@ -2080,11 +2292,11 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
 @keyframes sr-float-bar-in {
   from {
     opacity: 0;
-    transform: translate(-50%, 10px) scale(0.97);
+    transform: translateY(10px) scale(0.97);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, 0) scale(1);
+    transform: translateY(0) scale(1);
   }
 }
 

@@ -213,11 +213,13 @@ function AccentSwatch({
   label,
   selected,
   onClick,
+  className,
 }: {
   hex: string;
   label: string;
   selected: boolean;
   onClick: () => void;
+  className?: string;
 }) {
   return (
     <button
@@ -227,10 +229,11 @@ function AccentSwatch({
       aria-pressed={selected}
       onClick={onClick}
       className={cn(
-        "aspect-square w-full cursor-pointer rounded-full border-none p-0 transition-[box-shadow,transform] duration-150",
+        "aspect-square w-full cursor-pointer rounded-full border-none p-0 transition-[box-shadow,transform] duration-150 hover:scale-105",
         selected
           ? "shadow-[0_0_0_2px_var(--bg-card),0_0_0_4px_var(--accent)]"
-          : "shadow-[inset_0_0_0_1px_rgba(0,0,0,0.14)]"
+          : "shadow-[inset_0_0_0_1px_rgba(0,0,0,0.14)]",
+        className
       )}
       style={{ backgroundColor: hex }}
     />
@@ -1052,7 +1055,7 @@ export function SettingsPage() {
                       />
                     </div>
                   );
-                })() : activeFamily.id === "park" || activeFamily.id === "nord" ? (
+                })() : activeFamily.variants.length === 2 ? (
                   <div className="grid grid-cols-2 gap-[0.4rem]">
                     {activeFamily.variants.map((v) => {
                       const selected = v.id === effectiveTheme;
@@ -1219,20 +1222,28 @@ export function SettingsPage() {
                     )}
 
                     {activeFamily.id === "nord" && (
-                      <div className="flex flex-col gap-[0.55rem]">
+                      <div className="flex flex-col gap-2">
                         {NORD_ACCENT_GROUPS.map((group) => {
                           const isFrost = group.id === "frost";
                           const currentVal = isFrost ? nordFrostAccent : nordAuroraAccent;
                           const defaultVal = isFrost ? "default" : "none";
                           const isDefault = currentVal === defaultVal;
                           return (
-                            <div key={group.id}>
-                              <div className="mb-1 flex items-center justify-between gap-2 text-[0.68rem] text-muted-foreground">
-                                <span className="font-semibold">
-                                  {group.label} · <span className="font-normal">{group.hint}</span>
-                                </span>
+                            <div
+                              key={group.id}
+                              className="flex flex-col gap-2 rounded-[var(--radius-control,8px)] border border-[var(--border-subtle)] bg-muted/60 px-2.5 py-2"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex min-w-0 items-baseline gap-1.5">
+                                  <span className="text-[0.72rem] font-semibold text-foreground">
+                                    {group.label}
+                                  </span>
+                                  <span className="truncate text-[0.66rem] text-muted-foreground">
+                                    {group.hint}
+                                  </span>
+                                </div>
                                 <Button
-                                  variant={isDefault ? "subtle" : "outline"}
+                                  variant={isDefault ? "ghost" : "outline"}
                                   size="xs"
                                   pill
                                   onClick={() =>
@@ -1240,17 +1251,13 @@ export function SettingsPage() {
                                       ? setNordFrostAccent("default")
                                       : setNordAuroraAccent("none")
                                   }
-                                  className="min-h-0 px-1.5 py-px text-[0.64rem]"
+                                  disabled={isDefault}
+                                  className="h-auto min-h-0 shrink-0 px-1.5 py-[2px] text-[0.64rem] leading-none"
                                 >
                                   {isFrost ? "默认" : "关闭"}
                                 </Button>
                               </div>
-                              <div
-                                className="grid gap-[0.4rem]"
-                                style={{
-                                  gridTemplateColumns: `repeat(${group.accents.length}, 1fr)`,
-                                }}
-                              >
+                              <div className="flex flex-wrap items-center gap-2">
                                 {group.accents.map((opt) => {
                                   const selected = currentVal === opt.name;
                                   return (
@@ -1259,6 +1266,7 @@ export function SettingsPage() {
                                       hex={opt.hex}
                                       label={opt.label}
                                       selected={selected}
+                                      className="size-7 shrink-0"
                                       onClick={() => {
                                         if (isFrost) {
                                           setNordFrostAccent(
@@ -1462,10 +1470,10 @@ export function SettingsPage() {
 
         {/* Option C: Toast & Time Format Controls */}
         <div className="sr-cq mt-[0.85rem] border-t border-[var(--border-subtle)] pt-[0.85rem]">
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(220px,100%),1fr))] gap-3">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(220px,100%),1fr))] items-end gap-3">
           {/* Toast Mode */}
           <div className="flex flex-col gap-[0.35rem]">
-            <span className="text-[0.78rem] font-medium text-muted-foreground">Toast 通知级别</span>
+            <span className="flex min-h-6 items-center text-[0.78rem] font-medium text-muted-foreground">Toast 通知级别</span>
             <SegmentGroup
               fullWidth
               size="sm"
@@ -1481,13 +1489,13 @@ export function SettingsPage() {
 
           {/* Toast Position */}
           <div className="flex flex-col gap-[0.35rem]">
-            <div className="flex flex-wrap items-center justify-between gap-[0.4rem]">
+            <div className="flex min-h-6 flex-wrap items-center justify-between gap-[0.4rem]">
               <span className="text-[0.78rem] font-medium text-muted-foreground">Toast 显示位置</span>
               <Button
                 variant="ghost"
                 size="xs"
                 onClick={() => toast.warning("测试通知：当前位置与通知级别已生效")}
-                className="min-h-0 p-0 text-[0.72rem] text-accent-foreground"
+                className="h-auto min-h-0 px-1 py-0 text-[0.72rem] leading-none text-accent-foreground"
               >
                 <Bell size={11} />
                 <span>发送测试通知</span>
@@ -1509,7 +1517,7 @@ export function SettingsPage() {
 
           {/* Time Format */}
           <div className="flex flex-col gap-[0.35rem]">
-            <span className="text-[0.78rem] font-medium text-muted-foreground">时间显示格式</span>
+            <span className="flex min-h-6 items-center text-[0.78rem] font-medium text-muted-foreground">时间显示格式</span>
             <SegmentGroup
               fullWidth
               size="sm"
@@ -2021,72 +2029,6 @@ export function SettingsPage() {
                 )}
               </EditableCombobox>
             </div>
-
-            {/* Pinned Models Quick Bar in SettingsPage */}
-            {(() => {
-              const slot = getAPIKeySlot(aiConfig.provider, aiConfig.type);
-              const pinnedList = aiConfig.pinnedModels?.[slot] || [];
-              const curModel = (aiConfig.model || "").trim();
-              const canPinCurrent = Boolean(curModel && !pinnedList.includes(curModel));
-              if (pinnedList.length === 0 && !canPinCurrent) return null;
-              return (
-                <div className="mt-[0.45rem] flex flex-wrap items-center gap-[0.35rem]">
-                  <span className="inline-flex items-center gap-[0.2rem] text-[0.7rem] text-muted-foreground">
-                    <Pin size={10} />
-                    置顶模型:
-                  </span>
-                  {pinnedList.map((pm) => {
-                    const isActive = isActiveModel(aiConfig, pm);
-                    return (
-                      <Badge
-                        key={pm}
-                        variant={isActive ? "subtle" : "outline"}
-                        size="sm"
-                        className={cn(
-                          "inline-flex items-center gap-1 px-[7px] py-px font-mono text-[0.7rem]",
-                          !isActive && "bg-muted text-foreground"
-                        )}
-                      >
-                        {isActive && (
-                          <Check size={10} className="shrink-0 text-[var(--accent)]" />
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          onClick={() => selectAIModel(pm)}
-                          aria-label={`切换到模型 ${pm}`}
-                          className="min-h-0 p-0 font-mono text-[inherit] text-inherit"
-                        >
-                          {pm}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          onClick={() => togglePinnedModel(slot, pm)}
-                          title="取消置顶"
-                          aria-label={`取消置顶模型 ${pm}`}
-                          className="min-h-0 p-0 text-[0.75rem] leading-none text-muted-foreground"
-                        >
-                          ×
-                        </Button>
-                      </Badge>
-                    );
-                  })}
-                  {canPinCurrent && (
-                    <Button
-                      variant="outline"
-                      size="xs"
-                      pill
-                      onClick={() => togglePinnedModel(slot, curModel)}
-                      className="min-h-0 gap-[0.2rem] border-dashed border-border bg-transparent px-[7px] py-px text-[0.68rem] text-muted-foreground"
-                    >
-                      <Pin size={10} />
-                      <span>置顶当前</span>
-                    </Button>
-                  )}
-                </div>
-              );
-            })()}
           </div>
 
           <div className="col-span-2">
