@@ -160,7 +160,8 @@ export function normalizeCategoryKeywords(raw: string[] | undefined): string[] {
   return out;
 }
 
-const IGNORED_SEARCH_DOMAINS = new Set(["other", "unknown", "group", "file:", "data:", "blob:"]);
+const IGNORED_SEARCH_DOMAINS = new Set(["other", "unknown", "group"]);
+const MIN_SEARCH_DOMAIN_LENGTH = 4;
 
 export interface CategoryKeywordMatch {
   keyword: string;
@@ -186,7 +187,7 @@ export function buildTabSearchIndex(tabs: SideberyTab[]): TabSearchIndex {
       url: (t.url || "").toLowerCase(),
     });
     const d = extractDomain(t.url).toLowerCase();
-    if (d && d.length >= 4 && !d.includes(":") && !IGNORED_SEARCH_DOMAINS.has(d)) {
+    if (d && d.length >= MIN_SEARCH_DOMAIN_LENGTH && !d.includes(":") && !IGNORED_SEARCH_DOMAINS.has(d)) {
       domains.add(d);
     }
   }
@@ -218,7 +219,15 @@ export function extractMentionedDomains(
   const matched: string[] = [];
   for (const rawDomain of knownDomains) {
     const domain = rawDomain.trim().toLowerCase();
-    if (!domain || domain.length < 4 || seen.has(domain)) continue;
+    if (
+      !domain ||
+      domain.length < MIN_SEARCH_DOMAIN_LENGTH ||
+      domain.includes(":") ||
+      IGNORED_SEARCH_DOMAINS.has(domain) ||
+      seen.has(domain)
+    ) {
+      continue;
+    }
     if (!lower.includes(domain)) continue;
     const boundaryRe = new RegExp(`(?:^|[^a-z0-9.-])${escapeRegExp(domain)}(?:$|[^a-z0-9.-])`, "i");
     if (boundaryRe.test(lower)) {
@@ -229,13 +238,22 @@ export function extractMentionedDomains(
   return matched;
 }
 
+/** Prepend real snapshot domains mentioned in description ahead of model keywords, deduped case-insensitively. */
+export function mergeCategoryKeywords(
+  description: string | undefined,
+  keywords: string[] | undefined,
+  knownDomains: Iterable<string>
+): string[] {
+  const mentioned = extractMentionedDomains(description, knownDomains);
+  return normalizeCategoryKeywords([...mentioned, ...(keywords || [])]);
+}
+
 /** Combine description-mentioned snapshot domains with category keywords and annotate live hit counts. */
 export function resolveCategoryKeywordMatches(
   category: { description?: string; keywords?: string[] },
   index: TabSearchIndex
 ): CategoryKeywordMatch[] {
-  const mentioned = extractMentionedDomains(category.description, index.domains);
-  const terms = normalizeCategoryKeywords([...mentioned, ...(category.keywords || [])]);
+  const terms = mergeCategoryKeywords(category.description, category.keywords, index.domains);
   return terms.map((keyword) => ({
     keyword,
     hits: countKeywordTabHits(keyword, index),

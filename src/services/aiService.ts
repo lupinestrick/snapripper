@@ -17,8 +17,7 @@ import { matchTabWithRule } from "./ruleEngine";
 import { isGroupTab } from "./snapshotParser";
 import {
   buildTabSearchIndex,
-  extractMentionedDomains,
-  normalizeCategoryKeywords,
+  mergeCategoryKeywords,
 } from "./overviewAiAnalysis";
 
 const PRESET_COLORS = [
@@ -1981,9 +1980,8 @@ export async function analyzeTabProportions(
       : Math.round(rawVal);
 
     const description = typeof cat.description === "string" ? cat.description : "";
-    const mentionedDomains = extractMentionedDomains(description, searchIndex.domains);
     const rawKeywords = Array.isArray(cat.keywords) ? cat.keywords.map(String) : [];
-    const mergedKeywords = normalizeCategoryKeywords([...mentionedDomains, ...rawKeywords]);
+    const mergedKeywords = mergeCategoryKeywords(description, rawKeywords, searchIndex.domains);
 
     return {
       id: `cat_${i}_${Date.now()}`,

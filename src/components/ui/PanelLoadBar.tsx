@@ -10,6 +10,7 @@ interface PanelLoad {
   count: number;
   color?: string;
   detail?: string;
+  detailTone?: "warning" | "muted";
 }
 
 export function resolvePanelLoadColor(
@@ -88,7 +89,14 @@ export function PanelLoadBar({
           : `${panel.count.toLocaleString()} 项 · 占比 ${pct(panel.count)}%`}
       </span>
       {panel.detail && (
-        <span className="text-[11px] text-[var(--warning)]">{panel.detail}</span>
+        <span
+          className={cn(
+            "text-[11px]",
+            panel.detailTone === "muted" ? "text-[var(--text-muted)]" : "text-[var(--warning)]"
+          )}
+        >
+          {panel.detail}
+        </span>
       )}
       {onSelect && selectHint && (
         <span className="text-[11px] text-[var(--text-muted)]">{selectHint}</span>

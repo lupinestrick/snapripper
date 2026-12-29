@@ -7,6 +7,7 @@ import {
   buildTabSearchIndex,
   pickBestCategoryKeyword,
   resolveCategoryKeywordMatches,
+  type TabSearchIndex,
 } from "@/services/overviewAiAnalysis";
 import { Badge } from "@/components/ui/badge";
 import { PanelLoadBar } from "@/components/ui/PanelLoadBar";
@@ -15,6 +16,7 @@ import { Sparkles } from "lucide-react";
 interface TopicProportionCardProps {
   report: ProportionReport | null;
   tabs: SideberyTab[];
+  searchIndex?: TabSearchIndex;
   isStale?: boolean;
   onJumpToQuery: (query: string) => void;
   action?: React.ReactNode;
@@ -24,20 +26,26 @@ interface TopicProportionCardProps {
 export function TopicProportionCard({
   report,
   tabs,
+  searchIndex,
   isStale = false,
   onJumpToQuery,
   action,
   emptyAction,
 }: TopicProportionCardProps) {
+  const internalIndex = useMemo(
+    () => (searchIndex ? null : buildTabSearchIndex(tabs)),
+    [searchIndex, tabs]
+  );
+  const resolvedIndex = searchIndex ?? internalIndex!;
+
   const bestByCategoryId = useMemo(() => {
     const map = new Map<string, { keyword: string; hits: number } | null>();
     if (!report) return map;
-    const index = buildTabSearchIndex(tabs);
     for (const cat of report.categories) {
-      map.set(cat.id, pickBestCategoryKeyword(resolveCategoryKeywordMatches(cat, index)));
+      map.set(cat.id, pickBestCategoryKeyword(resolveCategoryKeywordMatches(cat, resolvedIndex)));
     }
     return map;
-  }, [report, tabs]);
+  }, [report, resolvedIndex]);
 
   const hasAnySearchable = useMemo(() => {
     for (const best of bestByCategoryId.values()) {
@@ -98,6 +106,7 @@ export function TopicProportionCard({
             count: cat.ratio,
             color: cat.color,
             detail: best ? `筛选「${best.keyword}」（${best.hits} 项）` : "无可匹配关键词",
+            detailTone: best ? "muted" : "warning",
           };
         })}
         onSelect={

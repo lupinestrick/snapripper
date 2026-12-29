@@ -171,9 +171,12 @@ export async function runOverviewAiAnalysisTests(): Promise<boolean> {
 
   // 4b. Keyword hit verification & domain boundary fallback from description
   assert.deepEqual(
-    extractMentionedDomains("来自 example.com 和 github.com 的文档", ["x.com", "example.com", "github.com"]),
-    ["example.com", "github.com"],
-    "domain boundary prevents x.com from matching inside example.com"
+    extractMentionedDomains(
+      "来自 example.com、sub.github.com、x.com 和 other file: 的文档",
+      ["x.com", "example.com", "github.com", "other", "file:"]
+    ),
+    ["x.com", "example.com"],
+    "domain boundary keeps standalone x.com, blocks sub.github.com→github.com, and filters ignored/protocol tokens"
   );
   const searchIdx = buildTabSearchIndex(SAMPLE_TABS);
   const matches = resolveCategoryKeywordMatches(

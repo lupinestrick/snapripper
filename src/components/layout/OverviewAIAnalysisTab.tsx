@@ -307,6 +307,7 @@ export function OverviewAIAnalysisTab({
           <TopicProportionCard
             report={proportionReport}
             tabs={allTabs}
+            searchIndex={tabSearchIndex}
             isStale={isStale && isAnalyzing}
             onJumpToQuery={onJumpToQuery}
           />
