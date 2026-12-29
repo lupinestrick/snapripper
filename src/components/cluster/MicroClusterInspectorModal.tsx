@@ -56,8 +56,9 @@ export interface MicroClusterInspectorModalProps {
   refineDisabled: boolean;
   onRunAIRefine: () => void;
   onCancelAIRefine?: () => void;
-  markTagsCount?: number;
-  onMarkTagsOnly?: () => void;
+  writeTagCount?: number;
+  writeTagsDisabled?: boolean;
+  onWriteTagsOnly?: () => void;
 }
 
 export function MicroClusterInspectorModal({
@@ -81,8 +82,9 @@ export function MicroClusterInspectorModal({
   refineDisabled,
   onRunAIRefine,
   onCancelAIRefine,
-  markTagsCount = 0,
-  onMarkTagsOnly,
+  writeTagCount = 0,
+  writeTagsDisabled = false,
+  onWriteTagsOnly,
 }: MicroClusterInspectorModalProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [filterMode, setFilterMode] = useState<ClusterInspectorFilter>("all");
@@ -193,21 +195,21 @@ export function MicroClusterInspectorModal({
                   <span>取消精炼</span>
                 </Button>
               )}
-              {onMarkTagsOnly && (
+              {onWriteTagsOnly && (
                 <Button
                   variant="outline"
                   size="xs"
                   pill
-                  disabled={isRefining || markTagsCount <= 0}
-                  onClick={onMarkTagsOnly}
+                  disabled={isRefining || writeTagsDisabled || writeTagCount <= 0}
+                  onClick={onWriteTagsOnly}
                   title={
-                    markTagsCount > 0
-                      ? "仅将高纯度微簇命名增量写入标签（不修改树状结构）"
+                    writeTagCount > 0
+                      ? "仅将高纯度微簇命名增量写入 AI 标签（不修改树状结构）"
                       : "请先运行 AI 精炼或手动重命名微簇"
                   }
                 >
                   <Tag size={12} aria-hidden="true" />
-                  <span>{markTagsCount > 0 ? `仅写入标记 (${markTagsCount})` : "仅写入标记"}</span>
+                  <span>{writeTagCount > 0 ? `仅写入标签 (${writeTagCount})` : "仅写入标签"}</span>
                 </Button>
               )}
               <Button

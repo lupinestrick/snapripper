@@ -345,6 +345,17 @@ export interface ExtractClusterTagPatchOptions {
   excludedClusterIds?: Iterable<string>;
 }
 
+function stripTagHash(label: string | undefined): string {
+  return String(label || "").trim().replace(/^#+/, "").trim();
+}
+
+function isTabEligibleForTagWrite(tab: SideberyTab | undefined, skipExempt: boolean): boolean {
+  if (!tab) return true;
+  if (tab.isGroup) return false;
+  if (skipExempt && (tab.pinned || isExemptUrl(tab.url, tab.pinned))) return false;
+  return true;
+}
+
 /**
  * Extract an incremental, high-purity tag patch from resolved cluster names
  * without modifying the snapshot tree structure.
@@ -381,8 +392,7 @@ export function extractClusterTagPatch(
   for (const c of report.clusters) {
     if (excludedSet.has(c.id)) continue;
     if (c.cohesionReason === "tail_misc" || c.cohesionReason === "group_subtree") continue;
-    const rawName = nameByClusterId.get(c.id)?.trim() || "";
-    const cleanTag = rawName ? rawName.replace(/^#+/, "").trim() : "";
+    const cleanTag = stripTagHash(nameByClusterId.get(c.id));
     if (!cleanTag) continue;
     if (
       !isHighPurityClusterForTagInheritance(c, options?.topicTagsByTab, {
@@ -397,11 +407,7 @@ export function extractClusterTagPatch(
 
     for (const rawTid of c.tabIds) {
       const tid = String(rawTid);
-      const tab = tabById.get(tid);
-      if (tab) {
-        if (tab.isGroup) continue;
-        if (skipExempt && (tab.pinned || isExemptUrl(tab.url, tab.pinned))) continue;
-      }
+      if (!isTabEligibleForTagWrite(tabById.get(tid), skipExempt)) continue;
 
       const prevTags = existingTabTags[tid] || [];
       const hasTopicTag = prevTags.some((t) => !statusTagSet.has(String(t || "").trim()));
@@ -448,7 +454,7 @@ export function extractRefinePriors(
   const anchorSet = new Set<string>();
   const anchorVocabulary: string[] = [];
   for (const rawLabel of labels.values()) {
-    const clean = String(rawLabel || "").trim().replace(/^#+/, "").trim();
+    const clean = stripTagHash(rawLabel);
     if (!clean || clean.length > 16 || anchorSet.has(clean)) continue;
     anchorSet.add(clean);
     anchorVocabulary.push(clean);
@@ -464,7 +470,7 @@ export function extractRefinePriors(
       (mappedCategoryKey && labels.get(mappedCategoryKey)) ||
       edits?.get(c.id)?.trim() ||
       plan.names.get(c.id)?.trim();
-    const cleanTag = resolvedName ? resolvedName.replace(/^#+/, "").trim() : "";
+    const cleanTag = stripTagHash(resolvedName);
 
     if (cleanTag) {
       nameByClusterId.set(c.id, cleanTag);
@@ -485,11 +491,7 @@ export function extractRefinePriors(
     for (const rawTid of c.tabIds) {
       const tid = String(rawTid);
       if (directTagPatch[tid]) continue;
-      const tab = tabById.get(tid);
-      if (tab) {
-        if (tab.isGroup) continue;
-        if (skipExempt && (tab.pinned || isExemptUrl(tab.url, tab.pinned))) continue;
-      }
+      if (!isTabEligibleForTagWrite(tabById.get(tid), skipExempt)) continue;
       const prevTags = existingTabTags[tid] || [];
       if (prevTags.length > 0) continue;
       phase2CandidateCount += 1;

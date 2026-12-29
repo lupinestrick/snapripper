@@ -37,7 +37,10 @@ import { DiffHopupModal } from "./DiffHopupModal";
 import { DiffSettingsModal } from "./DiffSettingsModal";
 import { ClusterSettingsModal } from "@/components/cluster/ClusterSettingsModal";
 import { MicroClusterInspectorModal } from "@/components/cluster/MicroClusterInspectorModal";
-import { useClusterRefineController } from "@/components/cluster/useClusterRefineController";
+import {
+  applyClusterTagPatchWithFeedback,
+  useClusterRefineController,
+} from "@/components/cluster/useClusterRefineController";
 import { flattenTabTree } from "@/services/snapshotParser";
 import { getDuplicateUrlSet, isTabInDuplicateSet } from "@/services/treeOperations";
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
@@ -1419,9 +1422,10 @@ export function ProcessPage() {
             });
           }}
           onCancelAIRefine={cancelAIRefine}
-          markTagsCount={clusterRefine.markTagCount}
-          onMarkTagsOnly={() => {
-            if (clusterRefine.applyMarkTagsOnly()) setClusterInspectorOpen(false);
+          writeTagCount={clusterRefine.writeTagCount}
+          writeTagsDisabled={clusterRefine.isTaggingRunning}
+          onWriteTagsOnly={() => {
+            if (clusterRefine.applyClusterTagsOnly()) setClusterInspectorOpen(false);
           }}
         />
       )}
@@ -1648,28 +1652,31 @@ export function ProcessPage() {
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={isRunningTagGroup || refinePriors.directTaggedTabCount === 0}
+                    disabled={
+                      isRunningTagGroup ||
+                      isRefiningClusters ||
+                      refinePriors.directTaggedTabCount === 0
+                    }
                     onClick={() => {
-                      if (useSnapshotStore.getState().aiTaggingTask.isRunning) {
-                        toast.warning("AI 批量打标正在运行，请稍后再写入微簇标记");
-                        return;
+                      if (!refineSession || !validSession(refineSession)) return;
+                      if (
+                        applyClusterTagPatchWithFeedback(
+                          refinePriors.directTagPatch,
+                          refinePriors.directTaggedTabCount
+                        )
+                      ) {
+                        setReviewOpen(false);
                       }
-                      if (refinePriors.directTaggedTabCount === 0) return;
-                      mergeAiTabTags(refinePriors.directTagPatch);
-                      setReviewOpen(false);
-                      toast.success(
-                        `已写入 ${refinePriors.directTaggedTabCount} 页微簇标记（树结构未改动）`
-                      );
                     }}
                     title={
                       refinePriors.directTaggedTabCount > 0
-                        ? "仅写入高纯度微簇标记供 AI 架构师与工作台调用，不改动树状结构"
-                        : "当前无新增可写入的高纯度微簇标记"
+                        ? "仅写入高纯度微簇标签供 AI 架构师与工作台调用，不改动树状结构"
+                        : "当前无新增可写入的高纯度微簇标签"
                     }
                   >
                     {refinePriors.directTaggedTabCount > 0
-                      ? `仅写入标记 (${refinePriors.directTaggedTabCount})`
-                      : "仅写入标记"}
+                      ? `仅写入标签 (${refinePriors.directTaggedTabCount})`
+                      : "仅写入标签"}
                   </Button>
                 )}
                 <Button

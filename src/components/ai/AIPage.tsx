@@ -3123,9 +3123,10 @@ export function AIPage() {
           }
           onRunAIRefine={() => void handleRunArchitectClusterRefine(effectiveClusterReport || clusterReport)}
           onCancelAIRefine={architectClusterRefine.cancelRefine}
-          markTagsCount={architectClusterRefine.markTagCount}
-          onMarkTagsOnly={() => {
-            if (architectClusterRefine.applyMarkTagsOnly()) setClusterInspectorOpen(false);
+          writeTagCount={architectClusterRefine.writeTagCount}
+          writeTagsDisabled={architectClusterRefine.isTaggingRunning}
+          onWriteTagsOnly={() => {
+            if (architectClusterRefine.applyClusterTagsOnly()) setClusterInspectorOpen(false);
           }}
         />
       )}

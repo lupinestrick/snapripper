@@ -40,6 +40,27 @@ interface UseClusterRefineControllerOptions {
 }
 
 /**
+ * Shared guard + merge + feedback helper for writing high-purity micro-cluster
+ * tags to `aiTabTags` without modifying the snapshot tree structure.
+ */
+export function applyClusterTagPatchWithFeedback(
+  directTagPatch: Record<string, string[]>,
+  directTaggedTabCount: number
+): boolean {
+  if (useSnapshotStore.getState().aiTaggingTask.isRunning) {
+    toast.warning("AI 批量打标正在运行，请稍后再写入微簇标签");
+    return false;
+  }
+  if (directTaggedTabCount <= 0) {
+    toast.info("当前没有可新增写入的高纯度微簇标签（请先运行 AI 精炼或重命名微簇）");
+    return false;
+  }
+  useSnapshotStore.getState().mergeAiTabTags(directTagPatch);
+  toast.success(`已写入 ${directTaggedTabCount} 页微簇标签（树结构未改动）`);
+  return true;
+}
+
+/**
  * Shared micro-cluster override state and streaming AI refine runner used by
  * both ProcessPage and AIPage so progress, abort, and staleness checks stay identical.
  */
@@ -268,12 +289,10 @@ export function useClusterRefineController({
   const protectHubDomains = useConfigStore((s) => s.uiSettings?.refineProtectHubDomains ?? true);
   const aiTabTags = useSnapshotStore((s) => s.aiTabTags);
   const rootNodes = useSnapshotStore((s) => s.rootNodes);
-  const mergeAiTabTags = useSnapshotStore((s) => s.mergeAiTabTags);
-  const allTabs = useMemo(() => flattenTabTree(rootNodes), [rootNodes]);
+  const isTaggingRunning = useSnapshotStore((s) => s.aiTaggingTask.isRunning);
 
-  const markTagResult = useMemo(() => {
-    const baseReport = effectiveClusterReport || clusterReport;
-    if (!baseReport || (refineNames.size === 0 && manualNames.size === 0)) {
+  const tagPatchResult = useMemo(() => {
+    if (!clusterReport || (refineNames.size === 0 && manualNames.size === 0)) {
       return { directTagPatch: {} as Record<string, string[]>, directTaggedTabCount: 0 };
     }
     const nameByClusterId = new Map<string, string>();
@@ -283,11 +302,11 @@ export function useClusterRefineController({
     for (const [id, name] of manualNames) {
       if (name.trim()) nameByClusterId.set(id, name);
     }
-    const result = extractClusterTagPatch(baseReport, nameByClusterId, {
+    const result = extractClusterTagPatch(clusterReport, nameByClusterId, {
       topicTagsByTab,
       existingTabTags: aiTabTags,
       taggingConfig: aiTaggingConfig,
-      tabs: allTabs,
+      tabs: flattenTabTree(rootNodes),
       protectHubDomains,
       excludedClusterIds,
     });
@@ -296,31 +315,22 @@ export function useClusterRefineController({
       directTaggedTabCount: result.directTaggedTabCount,
     };
   }, [
-    effectiveClusterReport,
     clusterReport,
     refineNames,
     manualNames,
     topicTagsByTab,
     aiTabTags,
     aiTaggingConfig,
-    allTabs,
+    rootNodes,
     protectHubDomains,
     excludedClusterIds,
   ]);
 
-  const applyMarkTagsOnly = (): boolean => {
-    if (useSnapshotStore.getState().aiTaggingTask.isRunning) {
-      toast.warning("AI 批量打标正在运行，请稍后再写入微簇标记");
-      return false;
-    }
-    if (markTagResult.directTaggedTabCount === 0) {
-      toast.info("当前没有可新增写入的高纯度微簇标记（请先运行 AI 精炼或重命名微簇）");
-      return false;
-    }
-    mergeAiTabTags(markTagResult.directTagPatch);
-    toast.success(`已写入 ${markTagResult.directTaggedTabCount} 页微簇标记（树结构未改动）`);
-    return true;
-  };
+  const applyClusterTagsOnly = (): boolean =>
+    applyClusterTagPatchWithFeedback(
+      tagPatchResult.directTagPatch,
+      tagPatchResult.directTaggedTabCount
+    );
 
   return {
     refineNames,
@@ -329,9 +339,10 @@ export function useClusterRefineController({
     overrides,
     effectiveClusterReport,
     isRefining,
+    isTaggingRunning,
     refineProgress,
-    markTagCount: markTagResult.directTaggedTabCount,
-    applyMarkTagsOnly,
+    writeTagCount: tagPatchResult.directTaggedTabCount,
+    applyClusterTagsOnly,
     renameCluster,
     toggleExcludeCluster,
     resetOverrides,
