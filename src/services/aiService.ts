@@ -14,6 +14,7 @@ import { SideberyTab, CategorizationRule } from "@/types/sidebery";
 import { cleanUrlForAI, extractDomain, isExemptUrl, redactSensitiveTextForAI } from "@/utils/urlHelper";
 import { AI_EVIDENCE_POLICY, DEFAULT_PROPORTION_ANALYSIS_PROMPT, DEFAULT_RULES_GENERATOR_PROMPT } from "@/constants/aiPrompts";
 import { matchTabWithRule } from "./ruleEngine";
+import { isGroupTab } from "./snapshotParser";
 
 const PRESET_COLORS = [
   "#3b82f6", // blue
@@ -1872,7 +1873,7 @@ export async function analyzeTabProportions(
 ): Promise<ProportionReport> {
   onProgress?.("正在提取标签指纹并过滤固定与特殊页面...");
 
-  const nonExemptTabs = tabs.filter((t) => !isExemptUrl(t.url, t.pinned));
+  const nonExemptTabs = tabs.filter((t) => !isGroupTab(t) && !isExemptUrl(t.url, t.pinned));
   const excludedCount = tabs.length - nonExemptTabs.length;
 
   if (nonExemptTabs.length === 0) {
@@ -2016,7 +2017,7 @@ export async function classifyTabs(
   onProgress?: (current: number, total: number) => void
 ): Promise<Map<string, string>> {
   const result = new Map<string, string>();
-  const nonExemptTabs = tabs.filter((t) => !isExemptUrl(t.url, t.pinned));
+  const nonExemptTabs = tabs.filter((t) => !isGroupTab(t) && !isExemptUrl(t.url, t.pinned));
 
   const chunkSize = 60;
   const total = nonExemptTabs.length;
@@ -2168,7 +2169,7 @@ export async function classifyTabsWithRulesOrAI(
   matchedByRuleCount: number;
   matchedByAICount: number;
 }> {
-  const nonExemptTabs = tabs.filter((t) => !isExemptUrl(t.url, t.pinned));
+  const nonExemptTabs = tabs.filter((t) => !isGroupTab(t) && !isExemptUrl(t.url, t.pinned));
   const total = nonExemptTabs.length;
   const classificationMap = new Map<string, string>();
   let generatedRules: CategorizationRule[] | undefined;
@@ -2257,7 +2258,7 @@ export async function findSimilarTabsForCategory(
   associatedRule?: CategorizationRule,
   onProgress?: (status: string, current: number, total: number) => void
 ): Promise<string[]> {
-  const nonExemptTabs = tabs.filter((t) => !isExemptUrl(t.url, t.pinned));
+  const nonExemptTabs = tabs.filter((t) => !isGroupTab(t) && !isExemptUrl(t.url, t.pinned));
   const matchedIds = new Set<string>();
 
   // 1. 若关联了规则，优先通过规则引擎进行秒级精确匹配

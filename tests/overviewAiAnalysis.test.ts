@@ -87,7 +87,7 @@ export async function runOverviewAiAnalysisTests(): Promise<boolean> {
   const structure = buildOverviewStructureSummary(
     {
       totalTabs: 3,
-      nonExemptCount: 2,
+      organizableCount: 2,
       pinnedCount: 1,
       exemptCount: 1,
       groupCount: 0,
@@ -105,6 +105,7 @@ export async function runOverviewAiAnalysisTests(): Promise<boolean> {
     },
     true
   );
+  assert.ok(structure.includes("非组豁免 1（含固定 1）"), "avoids double-counting pinned tabs in summary");
   assert.ok(structure.includes("规则覆盖：现有规则 4 条"), "includes rule coverage");
   assert.ok(structure.includes("重复 URL 标签 1"), "includes duplicate count");
   assert.ok(structure.includes("空面板 1"), "includes empty panel count");

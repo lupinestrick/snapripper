@@ -133,20 +133,20 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
 
     let groupCount = 0;
     let pinnedCount = 0;
-    let internalExemptCount = 0;
+    let otherExemptCount = 0;
     let duplicateTabCount = 0;
 
     for (const t of allTabs) {
       const pId = t.panelId || "main";
       panelCounts.set(pId, (panelCounts.get(pId) || 0) + 1);
 
-      // Partition tabs mutually exclusively so organizable + group + pinned + internalExempt === totalTabs.
+      // Mutually exclusive partition: organizable + group + pinned + otherExempt === totalTabs.
       if (isGroupTab(t)) {
         groupCount++;
       } else if (t.pinned) {
         pinnedCount++;
       } else if (isExemptUrl(t.url, false)) {
-        internalExemptCount++;
+        otherExemptCount++;
       }
       if (isTabInDuplicateSet(t, duplicateUrls)) duplicateTabCount++;
 
@@ -236,7 +236,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
     const taggedTabCount = Object.keys(aiTabTags || {}).length;
     const aiTagSummary = summarizeTabTags(aiTabTags || {});
 
-    const exemptCount = pinnedCount + internalExemptCount;
+    const exemptCount = pinnedCount + otherExemptCount;
     const organizableCount = Math.max(0, allTabs.length - groupCount - exemptCount);
 
     return {
@@ -244,7 +244,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
       panelCount: panelEntriesList.length,
       groupCount,
       pinnedCount,
-      internalExemptCount,
+      otherExemptCount,
       exemptCount,
       organizableCount,
       duplicateTabCount,
@@ -482,7 +482,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                     <div className="mt-[0.15rem] text-[1.15rem] font-bold">
                       {analytics.pinnedCount}{" "}
                       <span className="text-[0.75rem] font-medium text-muted-foreground">
-                        / {analytics.internalExemptCount}
+                        / {analytics.otherExemptCount}
                       </span>
                     </div>
                   </div>
@@ -1006,6 +1006,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                 currentFingerprint={currentFingerprint}
                 structureMetrics={{
                   totalTabs: analytics.totalTabs,
+                  organizableCount: analytics.organizableCount,
                   pinnedCount: analytics.pinnedCount,
                   exemptCount: analytics.exemptCount,
                   groupCount: analytics.groupCount,

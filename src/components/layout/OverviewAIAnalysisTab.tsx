@@ -96,10 +96,7 @@ export function OverviewAIAnalysisTab({
 
   const hasProviders = (aiConfig.customProviders || []).length > 0;
   const redactEnabled = uiSettings?.redactSensitiveForAI !== false;
-  const currentNonExemptCount = Math.max(
-    0,
-    structureMetrics.totalTabs - structureMetrics.groupCount - structureMetrics.exemptCount
-  );
+  const currentNonExemptCount = structureMetrics.organizableCount;
   const isStale = useMemo(
     () => isProportionReportStale(proportionReport, currentFingerprint, currentNonExemptCount),
     [proportionReport, currentFingerprint, currentNonExemptCount]
@@ -143,7 +140,6 @@ export function OverviewAIAnalysisTab({
       const structureSummary = buildOverviewStructureSummary(
         {
           ...structureMetrics,
-          nonExemptCount: currentNonExemptCount,
           ruleMatchedTotal: resolvedHeavy.ruleMatchedTotal,
           ruleEligibleCount: resolvedHeavy.ruleEligibleCount,
           ruleCoveragePct: resolvedHeavy.ruleCoveragePct,
@@ -304,10 +300,10 @@ export function OverviewAIAnalysisTab({
       {/* Report Content */}
       {proportionReport && (
         <>
-          {/* Proportion Distribution Bar */}
+          {/* Proportion Distribution Bar (skip redundant badge when stale Alert is visible above) */}
           <TopicProportionCard
             report={proportionReport}
-            isStale={isStale}
+            isStale={isStale && isAnalyzing}
             onJumpToQuery={onJumpToQuery}
           />
 
