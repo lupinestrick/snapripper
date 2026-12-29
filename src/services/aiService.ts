@@ -1864,6 +1864,7 @@ export async function analyzeTabProportions(
   customPrompt?: string,
   options?: {
     signal?: AbortSignal;
+    onUsage?: AICallOptions["onUsage"];
     structureSummary?: string;
     tabsSummaryOverride?: string;
     snapshotFingerprint?: string;
@@ -1884,16 +1885,25 @@ export async function analyzeTabProportions(
   const promptTemplate = (customPrompt && customPrompt.trim()) ? customPrompt.trim() : DEFAULT_PROPORTION_ANALYSIS_PROMPT;
   const tabsJson = options?.tabsSummaryOverride?.trim() || generateTabsSummary(nonExemptTabs);
   const structureText = options?.structureSummary?.trim() || "";
-  let userPrompt = promptTemplate.includes("{{tabsSummary}}")
-    ? promptTemplate.replace("{{tabsSummary}}", tabsJson)
-    : `${promptTemplate}\n\n${tabsJson}`;
 
-  if (userPrompt.includes("{{structureSummary}}")) {
-    userPrompt = userPrompt.replace(
-      "{{structureSummary}}",
-      structureText || "（未提供额外结构指标摘要）"
-    );
-  } else if (structureText) {
+  let hasTabsPlaceholder = false;
+  let hasStructurePlaceholder = false;
+  // Single-pass replacement with callback prevents cross-placeholder or `$` sequence interpretation inside untrusted titles.
+  let userPrompt = promptTemplate.replace(
+    /\{\{(tabsSummary|structureSummary)\}\}/g,
+    (_match, key: string) => {
+      if (key === "tabsSummary") {
+        hasTabsPlaceholder = true;
+        return tabsJson;
+      }
+      hasStructurePlaceholder = true;
+      return structureText || "（未提供额外结构指标摘要）";
+    }
+  );
+  if (!hasTabsPlaceholder) {
+    userPrompt = `${userPrompt}\n\n${tabsJson}`;
+  }
+  if (!hasStructurePlaceholder && structureText) {
     userPrompt = `${userPrompt}\n\n【快照多维结构指标摘要】：\n${structureText}`;
   }
 
@@ -1902,6 +1912,7 @@ export async function analyzeTabProportions(
 
   const rawContent = await sendAIChatRequest(config, systemPrompt, userPrompt, {
     signal: options?.signal,
+    onUsage: options?.onUsage,
   });
 
   onProgress?.("AI 响应完成，正在解析并校验分类结构...");
@@ -1982,11 +1993,16 @@ export async function analyzeTabProportions(
         .slice(0, 4)
     : undefined;
 
+  const suggestedAction =
+    typeof parsed?.suggestedAction === "string" && parsed.suggestedAction.trim()
+      ? parsed.suggestedAction.trim()
+      : undefined;
+
   return {
     totalAnalyzed: nonExemptTabs.length,
     excludedCount,
     categories,
-    suggestedAction: parsed.suggestedAction || "建议按上述比例分类并折叠为分组。",
+    ...(suggestedAction ? { suggestedAction } : {}),
     ...(observations && observations.length > 0 ? { observations } : {}),
     generatedAt: Date.now(),
     ...(options?.snapshotFingerprint ? { snapshotFingerprint: options.snapshotFingerprint } : {}),

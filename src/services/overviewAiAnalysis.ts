@@ -2,38 +2,34 @@ import type { CategorySkeletonPreset, ProportionReport } from "@/types/ai";
 import type { SideberyTab } from "@/types/sidebery";
 import type { ClusterReport } from "@/services/overviewAnalyticsCache";
 import { extractDomain, isExemptUrl, redactSensitiveTextForAI } from "@/utils/urlHelper";
-import { disambiguatePresetName } from "@/services/architectContextPack";
+import { createSkeletonPresetId, disambiguatePresetName } from "@/services/architectContextPack";
 
-export interface OverviewAnalysisPanelRow {
+export interface OverviewDistributionRow {
   id: string;
   name: string;
   count: number;
   pct: number;
 }
 
-export interface OverviewAnalysisContainerRow {
-  id: string;
-  name: string;
-  count: number;
-  pct: number;
-}
-
-export interface OverviewStructureInput {
+export interface OverviewStructureMetrics {
   totalTabs: number;
-  nonExemptCount: number;
   pinnedCount: number;
   exemptCount: number;
   groupCount: number;
   duplicateTabCount: number;
   emptyPanelCount: number;
-  panelRows: OverviewAnalysisPanelRow[];
-  containerRows: OverviewAnalysisContainerRow[];
+  taggedTabCount: number;
   ruleCount: number;
+  panelRows: OverviewDistributionRow[];
+  containerRows: OverviewDistributionRow[];
+}
+
+export interface OverviewStructureInput extends OverviewStructureMetrics {
+  nonExemptCount: number;
   ruleMatchedTotal: number;
   ruleEligibleCount: number;
   ruleCoveragePct: number;
   unmatchedRuleCount: number;
-  taggedTabCount: number;
   clusterReport: ClusterReport;
 }
 
@@ -44,6 +40,18 @@ const MAX_SAMPLE_TITLES_PER_DOMAIN = 3;
 const MAX_CLUSTERS_IN_DIGEST = 16;
 const MAX_KEYWORDS_PER_CATEGORY = 5;
 
+function formatTopRows(
+  rows: OverviewDistributionRow[],
+  limit: number,
+  safe: (text: string) => string
+): string {
+  const formatted = [...rows]
+    .sort((a, b) => b.count - a.count)
+    .slice(0, limit)
+    .map((r) => `${safe(r.name)}(${r.count}, ${r.pct}%)`);
+  return formatted.length > 0 ? formatted.join("；") : "无";
+}
+
 /**
  * Build a compact, zero-URL multi-dimensional structure digest for AI Snapshot Analysis.
  */
@@ -53,23 +61,13 @@ export function buildOverviewStructureSummary(
 ): string {
   const safe = (text: string) => redactSensitiveTextForAI(text, redact);
 
-  const panels = [...input.panelRows]
-    .sort((a, b) => b.count - a.count)
-    .slice(0, MAX_PANELS_IN_SUMMARY)
-    .map((p) => `${safe(p.name)}(${p.count}, ${p.pct}%)`);
-
-  const containers = [...input.containerRows]
-    .sort((a, b) => b.count - a.count)
-    .slice(0, MAX_CONTAINERS_IN_SUMMARY)
-    .map((c) => `${safe(c.name)}(${c.count}, ${c.pct}%)`);
-
   const lines = [
     `规模：总标签 ${input.totalTabs}，可整理 ${input.nonExemptCount}，固定 ${input.pinnedCount}，豁免 ${input.exemptCount}，原生组 ${input.groupCount}`,
     `冗余与空面板：重复 URL 标签 ${input.duplicateTabCount}，空面板 ${input.emptyPanelCount}`,
     `规则覆盖：现有规则 ${input.ruleCount} 条，命中 ${input.ruleMatchedTotal} / ${input.ruleEligibleCount}（${input.ruleCoveragePct}%），未命中 ${input.unmatchedRuleCount}`,
     `AI 标签：已打标 ${input.taggedTabCount} 页`,
-    `面板分布：${panels.length > 0 ? panels.join("；") : "无"}`,
-    `容器分布：${containers.length > 0 ? containers.join("；") : "无"}`,
+    `面板分布：${formatTopRows(input.panelRows, MAX_PANELS_IN_SUMMARY, safe)}`,
+    `容器分布：${formatTopRows(input.containerRows, MAX_CONTAINERS_IN_SUMMARY, safe)}`,
     `微簇聚类：共 ${input.clusterReport.clusters.length} 簇，压缩率 ${input.clusterReport.compressionRatio}%`,
   ];
 
@@ -169,9 +167,6 @@ export function buildSkeletonPresetFromProportionReport(
   baseName = "快照 AI 分析骨架"
 ): CategorySkeletonPreset {
   const name = disambiguatePresetName(baseName, existingPresets);
-  const id =
-    globalThis.crypto?.randomUUID?.() ||
-    `ctx_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
   const categories = report.categories
     .map((c) => {
@@ -195,7 +190,7 @@ export function buildSkeletonPresetFromProportionReport(
     .filter((item): item is NonNullable<typeof item> => item !== null);
 
   return {
-    id,
+    id: createSkeletonPresetId(),
     name,
     categories,
   };

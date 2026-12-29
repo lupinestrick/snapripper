@@ -54,18 +54,24 @@ export function PanelLoadBar({
   label = "面板负载分布",
   selectHint = "点击在工作台查看",
   compact = false,
+  formatMode = "count",
 }: {
   panels: PanelLoad[];
   onSelect?: (panelId: string) => void;
   label?: string;
   selectHint?: string;
   compact?: boolean;
+  formatMode?: "count" | "percent";
 }) {
   const total = panels.reduce((sum, panel) => sum + panel.count, 0);
   const color = (index: number) =>
     resolvePanelLoadColor(panels[index].color, index);
+  const pct = (count: number) =>
+    total > 0 ? ((count / total) * 100).toFixed(1) : "0.0";
   const description = (panel: PanelLoad) =>
-    `${panel.name}：${panel.count} 项 · ${total > 0 ? ((panel.count / total) * 100).toFixed(1) : "0.0"}%`;
+    formatMode === "percent"
+      ? `${panel.name}：${pct(panel.count)}%`
+      : `${panel.name}：${panel.count} 项 · ${pct(panel.count)}%`;
   const tooltip = (panel: PanelLoad, index: number) => (
     <div className="flex flex-col gap-1.5">
       <span className="flex items-center gap-[7px] font-semibold">
@@ -77,8 +83,9 @@ export function PanelLoadBar({
         {panel.name}
       </span>
       <span className="tabular-nums text-[var(--text-muted)]">
-        {panel.count.toLocaleString()} 项 · 占比{" "}
-        {total > 0 ? ((panel.count / total) * 100).toFixed(1) : "0.0"}%
+        {formatMode === "percent"
+          ? `占比 ${pct(panel.count)}%`
+          : `${panel.count.toLocaleString()} 项 · 占比 ${pct(panel.count)}%`}
       </span>
       {panel.detail && (
         <span className="text-[11px] text-[var(--warning)]">{panel.detail}</span>
@@ -96,7 +103,11 @@ export function PanelLoadBar({
     <div data-slot="panel-load-bar">
       <div
         role="group"
-        aria-label={`${label}，共 ${total} 项`}
+        aria-label={
+          formatMode === "percent"
+            ? `${label}，共 ${total}%`
+            : `${label}，共 ${total} 项`
+        }
         className={cn(
           "flex w-full rounded-[4px]",
           compact ? "h-2 gap-[2px]" : "h-[10px] gap-[3px]",
@@ -164,9 +175,11 @@ export function PanelLoadBar({
                 {panel.name}
               </span>
               <span className="whitespace-nowrap tabular-nums text-[var(--text-muted)]">
-                {compact
-                  ? panel.count
-                  : `${panel.count} · ${total > 0 ? ((panel.count / total) * 100).toFixed(1) : "0.0"}%`}
+                {formatMode === "percent"
+                  ? `${pct(panel.count)}%`
+                  : compact
+                    ? panel.count
+                    : `${panel.count} · ${pct(panel.count)}%`}
               </span>
             </button>
           </Tooltip>

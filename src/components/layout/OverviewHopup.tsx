@@ -1,6 +1,6 @@
 "use client";
 
-import React, { startTransition, useEffect, useMemo, useState } from "react";
+import React, { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
 import { flattenTabTree, isGroupTab } from "@/services/snapshotParser";
@@ -68,6 +68,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
   const [heavyAnalytics, setHeavyAnalytics] = useState<OverviewHeavyAnalytics | null>(null);
   const [heavyPending, setHeavyPending] = useState(false);
   const [selectedClusterId, setSelectedClusterId] = useState<string | null>(null);
+  const heavyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const allTabs = useMemo(
     () => (isOpen && rawSnapshot ? flattenTabTree(rootNodes) : []),
@@ -91,6 +92,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
     let cancelled = false;
     setHeavyPending(true);
     const timer = setTimeout(() => {
+      heavyTimerRef.current = null;
       if (cancelled) return;
       const next = computeOverviewHeavyAnalytics({
         rawSnapshot,
@@ -108,9 +110,11 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
         setHeavyPending(false);
       });
     }, 0);
+    heavyTimerRef.current = timer;
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      if (heavyTimerRef.current === timer) heavyTimerRef.current = null;
     };
   }, [isOpen, rawSnapshot, initialSnapshot, activeWindowId, rootNodes, allTabs, rules, exemptPinned, exemptInternalPages]);
 
@@ -264,8 +268,13 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
   );
 
   const ensureHeavyAnalytics = () => {
+    if (!rawSnapshot) return null;
+    if (heavyTimerRef.current) {
+      clearTimeout(heavyTimerRef.current);
+      heavyTimerRef.current = null;
+    }
     const next = computeOverviewHeavyAnalytics({
-      rawSnapshot: rawSnapshot!,
+      rawSnapshot,
       initialSnapshot,
       activeWindowId,
       rootNodes,
@@ -942,20 +951,23 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
               </>
             )}
 
-            {activeTab === "ai_analysis" && (
+            {/* Keep mounted while dialog is open so switching tabs does not silently abort an in-flight AI analysis. */}
+            <div className={activeTab === "ai_analysis" ? undefined : "hidden"}>
               <OverviewAIAnalysisTab
                 allTabs={allTabs}
                 currentFingerprint={currentFingerprint}
-                panelRows={analytics.panelRows}
-                containerRows={analytics.containerRows}
-                totalTabs={analytics.totalTabs}
-                pinnedCount={analytics.pinnedCount}
-                exemptCount={analytics.exemptCount}
-                groupCount={analytics.groupCount}
-                duplicateTabCount={analytics.duplicateTabCount}
-                emptyPanelCount={analytics.emptyPanels.length}
-                taggedTabCount={analytics.taggedTabCount}
-                ruleCount={rules.length}
+                structureMetrics={{
+                  totalTabs: analytics.totalTabs,
+                  pinnedCount: analytics.pinnedCount,
+                  exemptCount: analytics.exemptCount,
+                  groupCount: analytics.groupCount,
+                  duplicateTabCount: analytics.duplicateTabCount,
+                  emptyPanelCount: analytics.emptyPanels.length,
+                  taggedTabCount: analytics.taggedTabCount,
+                  ruleCount: rules.length,
+                  panelRows: analytics.panelRows,
+                  containerRows: analytics.containerRows,
+                }}
                 heavyAnalytics={heavyAnalytics}
                 ensureHeavyAnalytics={ensureHeavyAnalytics}
                 onJumpToQuery={(query) => jumpToWorkbench({ query })}
@@ -968,7 +980,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                   onClose();
                 }}
               />
-            )}
+            </div>
           </div>
         </Dialog.Content>
       </Dialog.Positioner>

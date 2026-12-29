@@ -452,6 +452,13 @@ export function disambiguatePresetName(base: string, existing: CategorySkeletonP
   return `${clean} (${n})`;
 }
 
+export function createSkeletonPresetId(): string {
+  const raw =
+    globalThis.crypto?.randomUUID?.() ||
+    `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  return `skel_${raw}`;
+}
+
 /** Non-destructively merge selected sections of a context pack into store patches. */
 export function applyContextPack(
   pack: ArchitectContextPack,
@@ -477,11 +484,8 @@ export function applyContextPack(
   if (selection.categories && pack.categories.length > 0) {
     const rawName = pack.name || nextSkeletonPresetName(current.skeletonPresets);
     const presetName = disambiguatePresetName(rawName, current.skeletonPresets);
-    const id =
-      globalThis.crypto?.randomUUID?.() ||
-      `ctx_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const newPreset: CategorySkeletonPreset = {
-      id: `skel_${id}`,
+      id: createSkeletonPresetId(),
       name: presetName,
       categories: pack.categories.map(({ targetPanelName: _tp, ...rest }) => rest),
     };

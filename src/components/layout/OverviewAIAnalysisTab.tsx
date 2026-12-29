@@ -12,10 +12,8 @@ import {
   buildOverviewStructureSummary,
   buildSkeletonPresetFromProportionReport,
   isProportionReportStale,
-  type OverviewAnalysisContainerRow,
-  type OverviewAnalysisPanelRow,
+  type OverviewStructureMetrics,
 } from "@/services/overviewAiAnalysis";
-import { isExemptUrl } from "@/utils/urlHelper";
 import { AIModelDropdown } from "@/components/ai/AIModelDropdown";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -35,36 +33,33 @@ import {
 interface OverviewAIAnalysisTabProps {
   allTabs: SideberyTab[];
   currentFingerprint: string;
-  panelRows: OverviewAnalysisPanelRow[];
-  containerRows: OverviewAnalysisContainerRow[];
-  totalTabs: number;
-  pinnedCount: number;
-  exemptCount: number;
-  groupCount: number;
-  duplicateTabCount: number;
-  emptyPanelCount: number;
-  taggedTabCount: number;
-  ruleCount: number;
+  structureMetrics: OverviewStructureMetrics;
   heavyAnalytics: OverviewHeavyAnalytics | null;
-  ensureHeavyAnalytics: () => OverviewHeavyAnalytics;
+  ensureHeavyAnalytics: () => OverviewHeavyAnalytics | null;
   onJumpToQuery: (query: string) => void;
   onGoToArchitect: () => void;
   onGoToSettings: () => void;
 }
 
+function normalizeKeywords(raw: string[] | undefined): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw || []) {
+    if (typeof item !== "string") continue;
+    const clean = item.trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  return out;
+}
+
 export function OverviewAIAnalysisTab({
   allTabs,
   currentFingerprint,
-  panelRows,
-  containerRows,
-  totalTabs,
-  pinnedCount,
-  exemptCount,
-  groupCount,
-  duplicateTabCount,
-  emptyPanelCount,
-  taggedTabCount,
-  ruleCount,
+  structureMetrics,
   heavyAnalytics,
   ensureHeavyAnalytics,
   onJumpToQuery,
@@ -80,12 +75,14 @@ export function OverviewAIAnalysisTab({
     aiPrompts,
     uiSettings,
     setUISettings,
+    recordAIUsage,
   } = useConfigStore();
 
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [progressText, setProgressText] = useState("");
   const [errorText, setErrorText] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const runFingerprintRef = useRef<string | null>(null);
   const fingerprintRef = useRef(currentFingerprint);
   fingerprintRef.current = currentFingerprint;
 
@@ -95,20 +92,45 @@ export function OverviewAIAnalysisTab({
     };
   }, []);
 
+  // Abort immediately if the user switches snapshots while an analysis is in flight.
+  useEffect(() => {
+    if (
+      isAnalyzing &&
+      runFingerprintRef.current &&
+      runFingerprintRef.current !== currentFingerprint
+    ) {
+      abortRef.current?.abort();
+      abortRef.current = null;
+      runFingerprintRef.current = null;
+      setIsAnalyzing(false);
+      setProgressText("");
+      toast.warning("快照已切换，已取消进行中的 AI 分析。");
+    }
+  }, [currentFingerprint, isAnalyzing]);
+
   const hasProviders = (aiConfig.customProviders || []).length > 0;
   const redactEnabled = uiSettings?.redactSensitiveForAI !== false;
-  const currentNonExemptCount = useMemo(
-    () => allTabs.filter((t) => !isExemptUrl(t.url, t.pinned)).length,
-    [allTabs]
+  const currentNonExemptCount = Math.max(
+    0,
+    structureMetrics.totalTabs - structureMetrics.exemptCount
   );
   const isStale = useMemo(
     () => isProportionReportStale(proportionReport, currentFingerprint, currentNonExemptCount),
     [proportionReport, currentFingerprint, currentNonExemptCount]
   );
 
+  const hasAnyKeyword = useMemo(
+    () =>
+      Boolean(
+        proportionReport?.categories.some((c) => normalizeKeywords(c.keywords).length > 0)
+      ),
+    [proportionReport]
+  );
+
   const handleCancel = () => {
     abortRef.current?.abort();
     abortRef.current = null;
+    runFingerprintRef.current = null;
     setIsAnalyzing(false);
     setProgressText("");
   };
@@ -127,32 +149,27 @@ export function OverviewAIAnalysisTab({
     }
 
     const resolvedHeavy = heavyAnalytics ?? ensureHeavyAnalytics();
+    if (!resolvedHeavy) return;
+
     const runFingerprint = currentFingerprint;
     const controller = new AbortController();
     abortRef.current = controller;
+    runFingerprintRef.current = runFingerprint;
 
     setIsAnalyzing(true);
     setErrorText(null);
     setProgressText("正在生成多维结构摘要…");
 
+    let recordedUsage = false;
     try {
       const structureSummary = buildOverviewStructureSummary(
         {
-          totalTabs,
+          ...structureMetrics,
           nonExemptCount: currentNonExemptCount,
-          pinnedCount,
-          exemptCount,
-          groupCount,
-          duplicateTabCount,
-          emptyPanelCount,
-          panelRows,
-          containerRows,
-          ruleCount,
           ruleMatchedTotal: resolvedHeavy.ruleMatchedTotal,
           ruleEligibleCount: resolvedHeavy.ruleEligibleCount,
           ruleCoveragePct: resolvedHeavy.ruleCoveragePct,
           unmatchedRuleCount: resolvedHeavy.unmatchedRuleCount,
-          taggedTabCount,
           clusterReport: resolvedHeavy.clusterReport,
         },
         redactEnabled
@@ -171,11 +188,19 @@ export function OverviewAIAnalysisTab({
         aiPrompts?.proportionAnalysisPrompt,
         {
           signal: controller.signal,
+          onUsage: (u) => {
+            recordedUsage = true;
+            recordAIUsage(u);
+          },
           structureSummary,
           tabsSummaryOverride: tabsDigest,
           snapshotFingerprint: runFingerprint,
         }
       );
+
+      if (!recordedUsage) {
+        recordAIUsage({ promptTokens: 0, completionTokens: 0 });
+      }
 
       if (controller.signal.aborted) return;
       if (fingerprintRef.current !== runFingerprint) {
@@ -185,14 +210,15 @@ export function OverviewAIAnalysisTab({
 
       setProportionReport(report);
       toast.success("快照 AI 分析完成");
-    } catch (err: any) {
-      if (controller.signal.aborted || err?.name === "AbortError") {
+    } catch (err: unknown) {
+      if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
         return;
       }
-      setErrorText(err?.message || "AI 分析失败，请稍后重试。");
+      setErrorText(err instanceof Error ? err.message : "AI 分析失败，请稍后重试。");
     } finally {
       if (abortRef.current === controller) {
         abortRef.current = null;
+        runFingerprintRef.current = null;
         setIsAnalyzing(false);
         setProgressText("");
       }
@@ -312,66 +338,80 @@ export function OverviewAIAnalysisTab({
               </span>
             </div>
             <PanelLoadBar
-              panels={proportionReport.categories.map((cat) => ({
-                id: cat.id,
-                name: cat.name,
-                count: cat.ratio,
-                color: cat.color,
-              }))}
-              onSelect={(catId) => {
-                const target = proportionReport.categories.find((c) => c.id === catId);
-                const firstKw = target?.keywords?.[0];
-                if (firstKw) onJumpToQuery(firstKw);
-              }}
+              formatMode="percent"
+              label="主题占比分布"
+              selectHint={hasAnyKeyword ? "点击按首个关键词筛选" : ""}
+              panels={proportionReport.categories.map((cat) => {
+                const kws = normalizeKeywords(cat.keywords);
+                return {
+                  id: cat.id,
+                  name: cat.name,
+                  count: cat.ratio,
+                  color: cat.color,
+                  detail: hasAnyKeyword && kws.length === 0 ? "无关键词可筛选" : undefined,
+                };
+              })}
+              onSelect={
+                hasAnyKeyword
+                  ? (catId) => {
+                      const target = proportionReport.categories.find((c) => c.id === catId);
+                      const firstKw = normalizeKeywords(target?.keywords)[0];
+                      if (firstKw) onJumpToQuery(firstKw);
+                    }
+                  : undefined
+              }
             />
           </div>
 
           {/* Category Cards */}
           <div className="grid grid-cols-[repeat(auto-fit,minmax(230px,1fr))] gap-[0.55rem]">
-            {proportionReport.categories.map((cat) => (
-              <div
-                key={cat.id}
-                className="flex flex-col gap-1.5 rounded-[0.65rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-3"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-1.5">
-                    <span
-                      className="size-2.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: cat.color }}
-                    />
-                    <span className="truncate text-[0.79rem] font-semibold text-foreground">
-                      {cat.name}
-                    </span>
+            {proportionReport.categories.map((cat) => {
+              const keywords = normalizeKeywords(cat.keywords);
+              return (
+                <div
+                  key={cat.id}
+                  className="flex flex-col gap-1.5 rounded-[0.65rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span
+                        className="size-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: cat.color }}
+                      />
+                      <span className="truncate text-[0.79rem] font-semibold text-foreground">
+                        {cat.name}
+                      </span>
+                    </div>
+                    <Badge variant="subtle" size="sm" className="shrink-0 text-[0.68rem]">
+                      {cat.ratio}%
+                    </Badge>
                   </div>
-                  <Badge variant="subtle" size="sm" className="shrink-0 text-[0.68rem]">
-                    {cat.ratio}%
-                  </Badge>
+                  {cat.description && (
+                    <p className="m-0 text-[0.72rem] leading-relaxed text-muted-foreground">
+                      {cat.description}
+                    </p>
+                  )}
+                  {keywords.length > 0 && (
+                    <div className="mt-0.5 flex flex-wrap gap-1">
+                      {keywords.map((kw) => (
+                        <Button
+                          key={kw.toLowerCase()}
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          pill
+                          onClick={() => onJumpToQuery(kw)}
+                          className="min-h-0 border-[var(--border-subtle)] bg-card px-2 py-0.5 text-[0.68rem] text-foreground"
+                          title="点击前往工作台筛选该关键词"
+                        >
+                          {kw}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                {cat.description && (
-                  <p className="m-0 text-[0.72rem] leading-relaxed text-muted-foreground">
-                    {cat.description}
-                  </p>
-                )}
-                {cat.keywords && cat.keywords.length > 0 && (
-                  <div className="mt-0.5 flex flex-wrap gap-1">
-                    {cat.keywords.map((kw) => (
-                      <Button
-                        key={kw}
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        pill
-                        onClick={() => onJumpToQuery(kw)}
-                        className="min-h-0 border-[var(--border-subtle)] bg-card px-2 py-0.5 text-[0.68rem] text-foreground"
-                        title="点击前往工作台筛选该关键词"
-                      >
-                        {kw}
-                      </Button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* Structural Observations */}

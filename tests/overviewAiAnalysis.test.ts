@@ -186,6 +186,7 @@ export async function runOverviewAiAnalysisTests(): Promise<boolean> {
               },
             },
           ],
+          usage: { prompt_tokens: 12, completion_tokens: 6 },
         }),
         { status: 200, headers: { "content-type": "application/json" } }
       );
@@ -208,6 +209,27 @@ export async function runOverviewAiAnalysisTests(): Promise<boolean> {
     assert.equal(result.snapshotFingerprint, "fp_live", "attaches snapshotFingerprint");
     assert.ok(typeof result.generatedAt === "number", "attaches generatedAt");
 
+    // Verify single-pass replacement prevents cross-placeholder substitution and `$&` expansion,
+    // and missing suggestedAction stays undefined (neutral) rather than forcing a directive fallback.
+    let usageForwarded = false;
+    const neutralResult = await analyzeTabProportions(
+      SAMPLE_TABS,
+      TEST_AI_CONFIG,
+      undefined,
+      "旧模板 {{tabsSummary}} {{structureSummary}}",
+      {
+        tabsSummaryOverride: "title={{structureSummary}} price=$&",
+        structureSummary: "UNIQUE_STRUCT_MARKER",
+        onUsage: () => {
+          usageForwarded = true;
+        },
+      }
+    );
+    assert.ok(capturedPrompt.includes("title={{structureSummary}} price=$&"), "single-pass replace avoids cross-placeholder and $& expansion");
+    assert.ok(capturedPrompt.includes("UNIQUE_STRUCT_MARKER"), "replaces real {{structureSummary}} placeholder");
+    assert.equal(usageForwarded, true, "forwards onUsage callback when response includes usage or skips cleanly");
+    assert.equal(neutralResult.suggestedAction, "保持 dev 面板结构", "preserves model suggestedAction");
+
     // Verify fallback append when custom prompt omits {{structureSummary}}
     await analyzeTabProportions(
       SAMPLE_TABS,
@@ -221,6 +243,35 @@ export async function runOverviewAiAnalysisTests(): Promise<boolean> {
     );
     assert.ok(capturedPrompt.includes("UNIQUE_STRUCT_MARKER"), "appends structureSummary when placeholder is absent");
 
+    // Verify empty suggestedAction stays undefined rather than forcing a directive default
+    globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+      if (init?.signal?.aborted) {
+        const abortErr = new Error("Aborted");
+        abortErr.name = "AbortError";
+        throw abortErr;
+      }
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  categories: [{ name: "开发", ratio: 100, description: "dev", keywords: ["rust"] }],
+                  suggestedAction: "   ",
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
+    }) as typeof fetch;
+    const omittedAction = await analyzeTabProportions(SAMPLE_TABS, TEST_AI_CONFIG, undefined, undefined, {
+      tabsSummaryOverride: digest,
+      structureSummary: structure,
+    });
+    assert.equal(omittedAction.suggestedAction, undefined, "blank suggestedAction stays undefined");
+
     // Verify AbortSignal stops the request
     const abortController = new AbortController();
     abortController.abort();
@@ -231,7 +282,7 @@ export async function runOverviewAiAnalysisTests(): Promise<boolean> {
           tabsSummaryOverride: digest,
           structureSummary: structure,
         }),
-      (err: any) => err?.name === "AbortError"
+      (err: unknown) => err instanceof Error && err.name === "AbortError"
     );
   } finally {
     globalThis.fetch = originalFetch;
