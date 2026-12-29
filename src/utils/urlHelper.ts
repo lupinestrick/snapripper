@@ -1,6 +1,10 @@
 export function extractDomain(url: string): string {
   if (!url) return "unknown";
-  if (url.startsWith("about:") || url.startsWith("chrome:") || url.startsWith("moz-extension:")) {
+  const lower = url.toLowerCase();
+  if (lower.startsWith("file:")) return "file:";
+  if (lower.startsWith("data:")) return "data:";
+  if (lower.startsWith("blob:")) return "blob:";
+  if (lower.startsWith("about:") || lower.startsWith("chrome:") || lower.startsWith("moz-extension:")) {
     return url.split("/")[0] || url;
   }
   try {
@@ -69,7 +73,10 @@ export function isExemptUrl(
     lower.startsWith("view-source:") ||
     lower.startsWith("edge:") ||
     lower.startsWith("brave:") ||
-    lower.startsWith("javascript:")
+    lower.startsWith("javascript:") ||
+    lower.startsWith("file:") ||
+    lower.startsWith("data:") ||
+    lower.startsWith("blob:")
   ) {
     return true;
   }

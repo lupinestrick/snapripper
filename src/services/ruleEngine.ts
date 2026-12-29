@@ -108,11 +108,38 @@ function matchSingleValue(
   }
 }
 
+export function isWholeWordConditionSupported(
+  field: RuleConditionField,
+  operator: RuleConditionOperator
+): boolean {
+  return (field === "title" || field === "url") && (operator === "contains" || operator === "notContains");
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function compileWholeWordRegex(term: string): RegExp | null {
+  const clean = term.trim();
+  if (!clean) return null;
+  const startsAlnum = /^[a-z0-9]/i.test(clean);
+  const endsAlnum = /[a-z0-9]$/i.test(clean);
+  const left = startsAlnum ? "(?<![a-z0-9])" : "";
+  const right = endsAlnum ? "(?![a-z0-9])" : "";
+  try {
+    return new RegExp(`${left}${escapeRegExp(clean)}${right}`, "i");
+  } catch {
+    return null;
+  }
+}
+
 export interface CompiledRuleCondition {
   readonly rawVal: string;
   readonly field: RuleConditionField;
   readonly operator: RuleConditionOperator;
+  readonly wholeWord: boolean;
   readonly terms: readonly string[];
+  readonly wholeWordRegexes: readonly (RegExp | null)[];
   readonly regex: RegExp | null;
   readonly isNegated: boolean;
   readonly baseOp: RuleConditionOperator;
@@ -138,8 +165,15 @@ const compiledConditionCache = new WeakMap<RuleCondition, CompiledRuleCondition>
 
 function getCompiledCondition(condition: RuleCondition): CompiledRuleCondition {
   const rawVal = (condition.value || "").trim();
+  const wholeWord = Boolean(condition.wholeWord);
   const cached = compiledConditionCache.get(condition);
-  if (cached && cached.rawVal === rawVal && cached.field === condition.field && cached.operator === condition.operator) {
+  if (
+    cached &&
+    cached.rawVal === rawVal &&
+    cached.field === condition.field &&
+    cached.operator === condition.operator &&
+    cached.wholeWord === wholeWord
+  ) {
     return cached;
   }
 
@@ -168,12 +202,16 @@ function getCompiledCondition(condition: RuleCondition): CompiledRuleCondition {
         : condition.operator === "notStartsWith"
           ? "startsWith"
           : condition.operator;
+  const applyWholeWord = wholeWord && isWholeWordConditionSupported(condition.field, baseOp);
+  const wholeWordRegexes = applyWholeWord ? terms.map(compileWholeWordRegex) : [];
 
   const compiled: CompiledRuleCondition = {
     rawVal,
     field: condition.field,
     operator: condition.operator,
+    wholeWord,
     terms,
+    wholeWordRegexes,
     regex,
     isNegated,
     baseOp,
@@ -186,21 +224,23 @@ function evaluateCompiledCondition(tab: SideberyTab, condition: CompiledRuleCond
   if (!condition.rawVal) return false;
 
   const haystack = getTabFieldValue(tab, condition.field);
-  // title 字段在旧版中同时检查 title 与 url，保持一致体验
-  const secondaryUrl = condition.field === "title" ? (tab.url || "").toLowerCase() : "";
 
   if (condition.operator === "regex") {
     if (!condition.regex) return false;
-    return condition.regex.test(haystack) || (secondaryUrl ? condition.regex.test(secondaryUrl) : false);
+    return condition.regex.test(haystack);
   }
 
   if (condition.terms.length === 0) return false;
 
-  const anyMatched = condition.terms.some(
-    (term) =>
-      matchSingleValue(haystack, condition.field, condition.baseOp, term) ||
-      (secondaryUrl ? matchSingleValue(secondaryUrl, "url", condition.baseOp, term) : false)
-  );
+  const useWholeWord = condition.wholeWordRegexes.length > 0;
+  const anyMatched = useWholeWord
+    ? condition.terms.some((term, idx) => {
+        const re = condition.wholeWordRegexes[idx];
+        return re ? re.test(haystack) : matchSingleValue(haystack, condition.field, condition.baseOp, term);
+      })
+    : condition.terms.some((term) =>
+        matchSingleValue(haystack, condition.field, condition.baseOp, term)
+      );
 
   return condition.isNegated ? !anyMatched : anyMatched;
 }
@@ -736,7 +776,10 @@ export function formatRuleConditionsCompact(rule: CategorizationRule): string[] 
   const normalized = normalizeRuleToDSL(rule);
   return (normalized.conditions || [])
     .filter((c) => c.value.trim())
-    .map((c) => `${FIELD_LABELS[c.field]} ${OP_LABELS[c.operator]} ${c.value.trim()}`);
+    .map((c) => {
+      const suffix = c.wholeWord && isWholeWordConditionSupported(c.field, c.operator) ? " [整词]" : "";
+      return `${FIELD_LABELS[c.field]} ${OP_LABELS[c.operator]} ${c.value.trim()}${suffix}`;
+    });
 }
 
 /**

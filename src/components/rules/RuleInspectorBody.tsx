@@ -27,6 +27,7 @@ import { SegmentGroup, type SegmentOption } from "@/components/ui/segment-group"
 import { UnifiedSelect, type UnifiedSelectOption } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import {
+  isWholeWordConditionSupported,
   normalizeRuleToDSL,
   testTabAgainstRules,
   type RulePreviewStats,
@@ -338,6 +339,7 @@ interface ConditionRowProps {
   field: RuleConditionField;
   operator: RuleConditionOperator;
   value: string;
+  wholeWord?: boolean;
   resetKey: string;
   isNarrowLayout: boolean;
   isPending?: boolean;
@@ -350,6 +352,7 @@ interface ConditionRowProps {
   targetSelect?: ConditionTargetSelectProps;
   onFieldChange: (field: RuleConditionField) => void;
   onOperatorChange: (operator: RuleConditionOperator) => void;
+  onWholeWordToggle: () => void;
   onValueCommit: (text: string) => string | null;
   onValueChangeText?: (text: string) => void;
   onValueEscape?: () => void;
@@ -361,6 +364,7 @@ function ConditionRow({
   field,
   operator,
   value,
+  wholeWord,
   resetKey,
   isNarrowLayout,
   isPending,
@@ -373,11 +377,31 @@ function ConditionRow({
   targetSelect,
   onFieldChange,
   onOperatorChange,
+  onWholeWordToggle,
   onValueCommit,
   onValueChangeText,
   onValueEscape,
   onDelete,
 }: ConditionRowProps) {
+  const showWholeWord = isWholeWordConditionSupported(field, operator);
+  const wholeWordButton = showWholeWord ? (
+    <button
+      type="button"
+      aria-pressed={Boolean(wholeWord)}
+      aria-label={`条件 ${indexNumber} 整词匹配`}
+      title={wholeWord ? "已开启整词匹配（点击关闭）" : "仅匹配完整英文词边界（点击开启）"}
+      onMouseDown={isPending ? (e) => e.preventDefault() : undefined}
+      onClick={onWholeWordToggle}
+      className={cn(
+        "h-[26px] shrink-0 cursor-pointer rounded-full border px-[0.48rem] text-[0.68rem] leading-none transition-colors",
+        wholeWord
+          ? "border-[var(--accent-border)] bg-accent text-accent-foreground"
+          : "border-[var(--border-subtle)] bg-transparent text-muted-foreground hover:text-foreground"
+      )}
+    >
+      整词
+    </button>
+  ) : null;
   const removeButton = (
     <Button
       type="button"
@@ -431,6 +455,7 @@ function ConditionRow({
             tone={isNegatedOperator(operator) ? "warning" : "default"}
             dataKind="operator"
           />
+          {wholeWordButton}
           {isNarrowLayout && removeButton}
         </div>
         {targetSelect ? (
@@ -1143,7 +1168,12 @@ export function RuleInspectorBody({
     if (!isTargetField) {
       if (pendingFieldEdit?.index === index) setPendingFieldEdit(null);
       if (current.field === field) return;
-      const nextConditions = conditions.map((condition, i) => (i === index ? { ...condition, field } : condition));
+      const nextConditions = conditions.map((condition, i) => {
+        if (i !== index) return condition;
+        const next: RuleCondition = { ...condition, field };
+        if (!isWholeWordConditionSupported(field, next.operator)) delete next.wholeWord;
+        return next;
+      });
       if (isDraft) {
         applyDraft({ conditions: nextConditions });
         return;
@@ -1204,7 +1234,12 @@ export function RuleInspectorBody({
     if (conditions[index]?.operator === operator) return;
     if (isDraft) {
       setConditionError(null);
-      const nextConditions = conditions.map((condition, i) => (i === index ? { ...condition, operator } : condition));
+      const nextConditions = conditions.map((condition, i) => {
+        if (i !== index) return condition;
+        const next: RuleCondition = { ...condition, operator };
+        if (!isWholeWordConditionSupported(next.field, operator)) delete next.wholeWord;
+        return next;
+      });
       applyDraft({ conditions: nextConditions });
       return;
     }
@@ -1222,6 +1257,24 @@ export function RuleInspectorBody({
       return;
     }
     setConditionError(null);
+  };
+
+  const handleConditionWholeWordToggle = (index: number) => {
+    setConditionError(null);
+    const current = conditions[index];
+    if (!current || !isWholeWordConditionSupported(current.field, current.operator)) return;
+    const nextConditions = conditions.map((condition, i) => {
+      if (i !== index) return condition;
+      const next: RuleCondition = { ...condition };
+      if (next.wholeWord) delete next.wholeWord;
+      else next.wholeWord = true;
+      return next;
+    });
+    if (isDraft) {
+      applyDraft({ conditions: nextConditions });
+      return;
+    }
+    commitCandidate({ ...normalized, conditions: nextConditions }, editLabel, [`conditions[${index}]`]);
   };
 
   const handleConditionValueCommit = (index: number, text: string): string | null => {
@@ -1608,6 +1661,7 @@ export function RuleInspectorBody({
                       field={effectiveField}
                       operator={condition.operator}
                       value={condition.value || ""}
+                      wholeWord={condition.wholeWord}
                       resetKey={rule.id}
                       isNarrowLayout={isNarrowLayout}
                       deleteDisabled={conditions.length <= 1}
@@ -1632,6 +1686,7 @@ export function RuleInspectorBody({
                       }
                       onFieldChange={(val) => handleConditionFieldChange(index, val)}
                       onOperatorChange={(val) => handleConditionOperatorChange(index, val)}
+                      onWholeWordToggle={() => handleConditionWholeWordToggle(index)}
                       onValueCommit={(text) => handleConditionValueCommit(index, text)}
                       onValueChangeText={(text) => handleDraftConditionValueInput(index, text)}
                       onDelete={() => handleDeleteCondition(index)}
@@ -1649,6 +1704,7 @@ export function RuleInspectorBody({
                     field={pendingCondition.field}
                     operator={pendingCondition.operator}
                     value={pendingCondition.value}
+                    wholeWord={pendingCondition.wholeWord}
                     resetKey={`${rule.id}_pending`}
                     isNarrowLayout={isNarrowLayout}
                     deleteTitle="取消添加条件"
@@ -1674,15 +1730,31 @@ export function RuleInspectorBody({
                         if (!prev) return prev;
                         const wasTarget = prev.field === "panel" || prev.field === "container";
                         const isTarget = val === "panel" || val === "container";
-                        return {
+                        const next: RuleCondition = {
                           ...prev,
                           field: val,
                           value: (wasTarget || isTarget) && prev.field !== val ? "" : prev.value,
                         };
+                        if (!isWholeWordConditionSupported(val, next.operator)) delete next.wholeWord;
+                        return next;
                       })
                     }
                     onOperatorChange={(val) =>
-                      setPendingCondition((prev) => (prev ? { ...prev, operator: val } : prev))
+                      setPendingCondition((prev) => {
+                        if (!prev) return prev;
+                        const next: RuleCondition = { ...prev, operator: val };
+                        if (!isWholeWordConditionSupported(next.field, val)) delete next.wholeWord;
+                        return next;
+                      })
+                    }
+                    onWholeWordToggle={() =>
+                      setPendingCondition((prev) => {
+                        if (!prev || !isWholeWordConditionSupported(prev.field, prev.operator)) return prev;
+                        const next: RuleCondition = { ...prev };
+                        if (next.wholeWord) delete next.wholeWord;
+                        else next.wholeWord = true;
+                        return next;
+                      })
                     }
                     onValueCommit={handlePendingConditionCommit}
                     onValueEscape={() => setPendingCondition(null)}

@@ -405,7 +405,18 @@ export function serializeSnapshot(
       windowsArr.push(sections);
     }
 
+    if (snapshot.panels && Object.keys(snapshot.panels).length > 0) {
+      copy.sidebar = {
+        ...(copy.sidebar || {}),
+        panels: {
+          ...(copy.sidebar?.panels || {}),
+          ...snapshot.panels,
+        },
+      };
+    }
+
     copy.tabs = windowsArr;
+    delete copy.panels;
     delete copy.windows;
     delete copy.rawTabsFormat;
     delete copy.extensionBaseUrl;

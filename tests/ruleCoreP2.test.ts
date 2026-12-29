@@ -5,11 +5,13 @@ import {
   RULE_HIT_DETAILS_RENDER_LIMIT,
   collectRuleHitDetails,
   compileRule,
+  formatRuleConditionsCompact,
   getVisibleRuleHitRows,
   isDomainExcludedByRule,
   matchTabWithRule,
   previewRulesOnTabs,
 } from "../src/services/ruleEngine";
+import { DEFAULT_RULES } from "../src/constants/rulePresets";
 import {
   MAX_CONDITIONS_PER_RULE,
   MAX_REGEX_LENGTH,
@@ -25,6 +27,7 @@ import {
   commitRuleReplace,
   createRuleDraft,
   getRuleFieldErrors,
+  isRuleEditorDirty,
   validateRuleCommit,
 } from "../src/components/rules/ruleCommitActions";
 import { useConfigStore } from "../src/store/useConfigStore";
@@ -625,6 +628,80 @@ export function runRuleCoreP2Tests(): boolean {
     } finally {
       Array.prototype.includes = originalIncludes;
     }
+  }
+
+  // --- P0-2: wholeWord matching + title-only scope + validation/cache/dirty sync ---
+  {
+    const wholeWordRule = makeRule("ww-rule", {
+      conditions: [
+        {
+          id: "ww_c",
+          field: "title",
+          operator: "contains",
+          value: "ai, go, rust, shop, live, repo, pull request, c++, 提示词",
+          wholeWord: true,
+        },
+      ],
+    });
+    const legacySubstrRule = makeRule("sub-rule", {
+      conditions: [{ id: "sub_c", field: "title", operator: "contains", value: "ai" }],
+    });
+
+    // Rejects embedded ASCII substrings
+    assert.equal(matchTabWithRule(makeTab("t1", "https://ulmf.org/x", { title: "Custom Order Maid 3D2" }), wholeWordRule), false);
+    assert.equal(matchTabWithRule(makeTab("t2", "https://fanstats.com/", { title: "Creator reviews you can trust" }), wholeWordRule), false);
+    assert.equal(matchTabWithRule(makeTab("t3", "https://example.com/", { title: "B-bishop release" }), wholeWordRule), false);
+    assert.equal(matchTabWithRule(makeTab("t4", "https://example.com/", { title: "Report on economics" }), wholeWordRule), false);
+    assert.equal(matchTabWithRule(makeTab("t5", "https://example.com/", { title: "Anyone know any good archive" }), wholeWordRule), false);
+    // Title condition must not match URL-only text
+    assert.equal(matchTabWithRule(makeTab("t6", "https://blog.livedoor.jp/entry", { title: "Diary entry" }), wholeWordRule), false);
+    // Matches whole ASCII words, phrases, symbols, and CJK terms
+    assert.equal(matchTabWithRule(makeTab("t7", "https://example.com/", { title: "Building an AI Agent" }), wholeWordRule), true);
+    assert.equal(matchTabWithRule(makeTab("t8", "https://example.com/", { title: "Open a Pull Request" }), wholeWordRule), true);
+    assert.equal(matchTabWithRule(makeTab("t9", "https://example.com/", { title: "Modern C++ Guide" }), wholeWordRule), true);
+    assert.equal(matchTabWithRule(makeTab("t10", "https://example.com/", { title: "优化提示词模板" }), wholeWordRule), true);
+    // Legacy rule without wholeWord preserves substring behavior on title
+    assert.equal(matchTabWithRule(makeTab("t11", "https://ulmf.org/x", { title: "Custom Order Maid 3D2" }), legacySubstrRule), true);
+
+    // Compact label includes [整词]
+    assert.ok(formatRuleConditionsCompact(wholeWordRule).some((label) => label.includes("[整词]")));
+
+    // Mutation of wholeWord invalidates compiledConditionCache (evaluated through a fresh rule wrapper)
+    const mutableCond = { id: "mc", field: "title" as const, operator: "contains" as const, value: "ai", wholeWord: true };
+    const firstRule = makeRule("mut-ww-1", { conditions: [mutableCond] });
+    assert.equal(matchTabWithRule(makeTab("m1", "https://example.com/", { title: "Maid" }), firstRule), false);
+    mutableCond.wholeWord = false;
+    const secondRule = makeRule("mut-ww-2", { conditions: [mutableCond] });
+    assert.equal(matchTabWithRule(makeTab("m1", "https://example.com/", { title: "Maid" }), secondRule), true);
+
+    // Rule validation preserves valid boolean wholeWord and rejects invalid type
+    const validRes = validateRules([wholeWordRule]);
+    assert.equal(validRes.valid, true);
+    assert.equal(validRes.rules[0].conditions?.[0].wholeWord, true);
+    const invalidRes = validateRules([
+      makeRule("bad-ww", {
+        conditions: [{ id: "bw", field: "title", operator: "contains", value: "ai", wholeWord: "yes" as any }],
+      }),
+    ]);
+    assert.equal(invalidRes.valid, false);
+    assert.ok(invalidRes.issues.some((i) => i.path.endsWith(".wholeWord")));
+
+    // Dirty check detects wholeWord toggle
+    const toggledRule = makeRule("ww-rule", {
+      conditions: [
+        {
+          id: "ww_c",
+          field: "title",
+          operator: "contains",
+          value: "ai, go, rust, shop, live, repo, pull request, c++, 提示词",
+        },
+      ],
+    });
+    assert.equal(isRuleEditorDirty(wholeWordRule, toggledRule), true);
+
+    // DEFAULT_RULES enable wholeWord on title keyword conditions while preserving legacy fields
+    assert.ok(DEFAULT_RULES.every((r) => (r.conditions || []).some((c) => c.field === "title" && c.wholeWord === true)));
+    assert.ok(DEFAULT_RULES.every((r) => Boolean(r.matchDomain) && Boolean(r.matchKeyword)));
   }
 
   console.log("Rule core, validation and diff P2 regression tests passed.");

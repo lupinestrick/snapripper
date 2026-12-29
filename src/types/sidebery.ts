@@ -87,6 +87,7 @@ export interface RuleCondition {
   field: RuleConditionField;
   operator: RuleConditionOperator;
   value: string;
+  wholeWord?: boolean;
 }
 
 export type RuleActionType = "group" | "moveToPanel" | "groupAndMove" | "exempt";

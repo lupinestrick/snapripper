@@ -62,7 +62,7 @@ const RULE_KEYS = new Set([
   "action", "matchDomain", "matchKeyword", "minThreshold", "color",
 ]);
 const ACTION_KEYS = new Set(["type", "createGroup", "targetPanelId", "targetPanelName"]);
-const CONDITION_KEYS = new Set(["id", "field", "operator", "value"]);
+const CONDITION_KEYS = new Set(["id", "field", "operator", "value", "wholeWord"]);
 const SETTING_KEYS = new Set([
   "format", "version", "exportedAt", "settings", "rules",
   "treatExistingGroupsAsUnit", "defaultMinThreshold", "crossPanelMerge", "createGroupTabs",
@@ -314,9 +314,16 @@ export function validateRules(input: unknown, context: RuleValidationContext = {
           }
         }
         if (condition.id !== undefined && (typeof condition.id !== "string" || !condition.id.trim())) add(`${cPath}.id`, "条件 ID 无效");
-        conditions.push({ id: typeof condition.id === "string" && condition.id.trim() ? condition.id : `${id}_c${cIndex}`,
-          field: condition.field as RuleCondition["field"], operator: condition.operator as RuleCondition["operator"],
-          value: typeof condition.value === "string" ? condition.value.trim() : "" });
+        if (condition.wholeWord !== undefined && typeof condition.wholeWord !== "boolean") {
+          add(`${cPath}.wholeWord`, "整词匹配开关必须是布尔值");
+        }
+        conditions.push({
+          id: typeof condition.id === "string" && condition.id.trim() ? condition.id : `${id}_c${cIndex}`,
+          field: condition.field as RuleCondition["field"],
+          operator: condition.operator as RuleCondition["operator"],
+          value: typeof condition.value === "string" ? condition.value.trim() : "",
+          ...(condition.wholeWord === true ? { wholeWord: true } : {}),
+        });
       });
     }
     if (!conditions.length && !matchDomain && !matchKeyword) add(`${path}.conditions`, "请至少填写一条有效条件");

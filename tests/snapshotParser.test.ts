@@ -165,6 +165,44 @@ export function runSnapshotParserTests() {
     "parseSnapshot does not retain raw v5 tabs in allSnapshots"
   );
 
+  // P0-1: native v5 snapshot without top-level `panels` must not leak `panels` on export,
+  // while preserving newly added/renamed panels inside `sidebar.panels` without touching `sidebar.nav`.
+  const nativeV5Input = JSON.stringify({
+    id: "native-v5",
+    time: 1700000000000,
+    sidebar: {
+      nav: ["search", "p_active", "add_tp"],
+      panels: {
+        p_active: { id: "p_active", name: "Active", type: 2 },
+        p_hidden: { id: "p_hidden", name: "Hidden", type: 2 },
+      },
+    },
+    tabs: [[[{ url: "https://a.example.com", title: "A", panelId: "p_active" }]]],
+  });
+  const parsedNativeV5 = parseSnapshot(nativeV5Input).snapshot;
+  const editedNativeV5 = {
+    ...parsedNativeV5,
+    panels: {
+      ...(parsedNativeV5.panels || {}),
+      p_active: { id: "p_active", name: "Active Renamed", type: 2 },
+      p_new: { id: "p_new", name: "New Panel", type: 2 },
+    },
+  };
+  const exportedNativeV5 = JSON.parse(serializeSnapshot(editedNativeV5, true));
+  assert(
+    !Object.prototype.hasOwnProperty.call(exportedNativeV5, "panels") &&
+      exportedNativeV5.sidebar?.panels?.p_active?.name === "Active Renamed" &&
+      exportedNativeV5.sidebar?.panels?.p_new?.name === "New Panel" &&
+      exportedNativeV5.sidebar?.panels?.p_hidden?.name === "Hidden" &&
+      JSON.stringify(exportedNativeV5.sidebar?.nav) === JSON.stringify(["search", "p_active", "add_tp"]),
+    "serializeSnapshot merges panel edits into sidebar.panels, keeps nav intact, and strips top-level panels for v5"
+  );
+  assert(
+    parsedNativeV5.sidebar?.panels?.p_active?.name === "Active" &&
+      !parsedNativeV5.sidebar?.panels?.p_new,
+    "serializeSnapshot does not mutate caller snapshot.sidebar.panels"
+  );
+
   console.log(`Snapshot Parser Tests Completed: ${passed} passed, ${failed} failed.\n`);
   return failed === 0;
 }

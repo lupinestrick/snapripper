@@ -6,7 +6,11 @@ import type {
   RuleConditionOperator,
   RulesSettings,
 } from "@/types/sidebery";
-import { mergeRuleConditions, normalizeRuleToDSL } from "@/services/ruleEngine";
+import {
+  isWholeWordConditionSupported,
+  mergeRuleConditions,
+  normalizeRuleToDSL,
+} from "@/services/ruleEngine";
 import {
   validateRules,
   type RuleValidationContext,
@@ -434,9 +438,12 @@ export function prepareConditionOperatorChange(
   const current = conditions[index];
   if (!current) return { nextRule: null, error: "条件不存在" };
   if (current.operator === operator) return { nextRule: null, error: null };
-  const nextConditions = conditions.map((condition, i) =>
-    i === index ? { ...condition, operator } : condition
-  );
+  const nextConditions = conditions.map((condition, i) => {
+    if (i !== index) return condition;
+    const next: RuleCondition = { ...condition, operator };
+    if (!isWholeWordConditionSupported(next.field, operator)) delete next.wholeWord;
+    return next;
+  });
   const candidate: CategorizationRule = { ...normalized, conditions: nextConditions };
   const errors = getRuleFieldErrors(candidate, context, [`conditions[${index}]`]);
   if (errors.length > 0) return { nextRule: null, error: errors[0].message };
@@ -457,6 +464,9 @@ function canonicalRuleShape(
       field: condition.field,
       operator: condition.operator,
       value: condition.value,
+      ...(condition.wholeWord && isWholeWordConditionSupported(condition.field, condition.operator)
+        ? { wholeWord: true }
+        : {}),
     }));
   const action = normalized.action || { type: "group" as const, createGroup: true };
   const actionType = action.type || "group";

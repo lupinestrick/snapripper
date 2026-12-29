@@ -12,6 +12,7 @@ import {
   pruneEmptyGroups,
 } from "../src/services/treeOperations";
 import {
+  extractDomain,
   isExemptUrl,
   parseCustomExemptPatterns,
 } from "../src/utils/urlHelper";
@@ -277,6 +278,17 @@ export function runTreeOperationsTests() {
       isExemptUrl("https://github.com/my-org/repo", false, parsedPatterns) === true &&
       isExemptUrl("https://github.com/other/repo", false, parsedPatterns) === false,
     "isExemptUrl matches custom domains, prefixes, and path prefixes"
+  );
+  assert(
+    isExemptUrl("file:///C:/Users/test/doc.pdf", false) === true &&
+      isExemptUrl("FILE:///C:/Users/test/doc.pdf", false) === true &&
+      isExemptUrl("data:text/html,<h1>Hi</h1>", false) === true &&
+      isExemptUrl("blob:https://example.com/uuid", false) === true &&
+      extractDomain("file:///C:/Users/test/doc.pdf") === "file:" &&
+      extractDomain("FILE:///C:/Users/test/doc.pdf") === "file:" &&
+      extractDomain("data:text/html,<h1>Hi</h1>") === "data:" &&
+      extractDomain("blob:https://example.com/uuid") === "blob:",
+    "file:, data:, and blob: URLs are exempted and return bare protocol domains"
   );
 
   // Dedup retention strategies (first, last, deepest) and empty group pruning
