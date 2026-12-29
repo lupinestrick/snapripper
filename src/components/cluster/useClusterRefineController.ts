@@ -16,6 +16,7 @@ import { checkAICallLimits } from "@/services/aiService";
 import {
   buildRefineFingerprint,
   isInspectorRefineResultCurrent,
+  type RefineSessionFingerprint,
 } from "@/services/processRefineSession";
 import { useConfigStore } from "@/store/useConfigStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
@@ -59,6 +60,8 @@ export function useClusterRefineController({
   const [refineProgress, setRefineProgress] = useState<RefineProgress | null>(null);
 
   const refineControllerRef = useRef<AbortController | null>(null);
+  const liveContextRef = useRef({ granularity, tabIds, getLiveScopeKey });
+  liveContextRef.current = { granularity, tabIds, getLiveScopeKey };
   const overrideContextRef = useRef<{
     snapshot: SideberySnapshot | null;
     scopeKey: string;
@@ -138,19 +141,20 @@ export function useClusterRefineController({
   const runRefine = async (
     targetReport: ClusterCompressionReport | null | undefined,
     options?: {
-      onPlan?: (plan: RefinePlan, report: ClusterCompressionReport) => void;
+      onPlan?: (
+        plan: RefinePlan,
+        report: ClusterCompressionReport,
+        context: { baseSnapshot: SideberySnapshot; scopeKey: string; fingerprint: RefineSessionFingerprint }
+      ) => void;
       abortMessage?: string;
       staleMessage?: string;
-      successMessage?: (count: number) => string;
     }
   ) => {
     const originSnapshot = useSnapshotStore.getState().rawSnapshot;
-    if (
-      !originSnapshot ||
-      !targetReport ||
-      isRefining ||
-      !refineCandidates(targetReport, { includeTailClusters }).length
-    ) {
+    const candidateCount = targetReport
+      ? refineCandidates(targetReport, { includeTailClusters }).length
+      : 0;
+    if (!originSnapshot || !targetReport || isRefining || refineControllerRef.current || !candidateCount) {
       return;
     }
 
@@ -161,15 +165,15 @@ export function useClusterRefineController({
       return;
     }
 
+    const originScopeKey = liveContextRef.current.getLiveScopeKey();
     const fingerprint = buildRefineFingerprint({
       baseSnapshot: originSnapshot,
-      scopeKey: getLiveScopeKey(),
-      granularity,
-      tabIds,
+      scopeKey: originScopeKey,
+      granularity: liveContextRef.current.granularity,
+      tabIds: liveContextRef.current.tabIds,
     });
 
     const controller = new AbortController();
-    refineControllerRef.current?.abort();
     refineControllerRef.current = controller;
     setIsRefining(true);
     setRefineProgress({
@@ -177,7 +181,7 @@ export function useClusterRefineController({
       startedAt: Date.now(),
       reasoningChars: 0,
       contentChars: 0,
-      clusterCount: refineCandidates(targetReport, { includeTailClusters }).length,
+      clusterCount: candidateCount,
     });
 
     try {
@@ -205,13 +209,13 @@ export function useClusterRefineController({
       if (!usageRecorded) {
         currentConfig.recordAIUsage({ promptTokens: 0, completionTokens: 0 });
       }
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || refineControllerRef.current !== controller) return;
 
       const stillCurrent = isInspectorRefineResultCurrent(fingerprint, {
         baseSnapshot: useSnapshotStore.getState().rawSnapshot,
-        scopeKey: getLiveScopeKey(),
-        granularity,
-        tabIds,
+        scopeKey: liveContextRef.current.getLiveScopeKey(),
+        granularity: liveContextRef.current.granularity,
+        tabIds: liveContextRef.current.tabIds,
       });
       if (!stillCurrent) {
         toast.warning(options?.staleMessage || "快照、范围或粒度已变化，已放弃本次 AI 精炼结果");
@@ -219,7 +223,11 @@ export function useClusterRefineController({
       }
 
       if (options?.onPlan) {
-        options.onPlan(plan, targetReport);
+        options.onPlan(plan, targetReport, {
+          baseSnapshot: originSnapshot,
+          scopeKey: originScopeKey,
+          fingerprint,
+        });
         return;
       }
 
@@ -232,7 +240,6 @@ export function useClusterRefineController({
           return next;
         });
         const msg =
-          options?.successMessage?.(plan.names.size) ||
           defaultSuccessMessage?.(plan.names.size) ||
           `已完成 ${plan.names.size} 个微簇 AI 语义命名`;
         toast.success(msg);
@@ -240,6 +247,7 @@ export function useClusterRefineController({
         toast.info("AI 未返回可采纳的新命名建议");
       }
     } catch (err: any) {
+      if (refineControllerRef.current !== controller) return;
       if (err?.name === "AbortError" || controller.signal.aborted) {
         toast.info(options?.abortMessage || "已取消 AI 聚拢");
       } else {

@@ -54,10 +54,7 @@ import { SegmentGroup } from "@/components/ui/segment-group";
 import { cn } from "@/lib/utils";
 import { ProcessBentoView } from "./ProcessBentoView";
 import {
-  applyClusterOverrides,
   buildLocalClusterOverrides,
-  reconcileClusterOverrides,
-  type ClusterOverrides,
 } from "@/services/clusterOverrides";
 import {
   buildProcessScopeKey,
@@ -68,7 +65,6 @@ import {
   buildRefineFingerprint,
   buildTagGroupingPhase1Report,
   buildTagGroupingRefineOptions,
-  isInspectorRefineResultCurrent,
   isRefineSessionValid,
   planSyncAndTagRemaining,
   type RefineSessionFingerprint,
@@ -432,19 +428,20 @@ export function ProcessPage() {
   const handleRunAIClusterRefine = async (report: ClusterCompressionReport | null, steps?: PipelineStepState) => {
     if (!rawSnapshot || isRefiningClusters || !effectiveClusterReport || !report) return;
     const currentConfig = useConfigStore.getState();
-    const originScopeKey = readLiveScopeKey();
     await clusterRefine.runRefine(report, {
       staleMessage: "快照或处理范围已变化，请重新精炼",
-      onPlan: (plan, resolvedReport) => {
+      onPlan: (plan, resolvedReport, ctx) => {
         const cachedAssignments = steps?.enableAI && aiProcessedCache
           ? new Map(Object.entries(aiProcessedCache.classificationMap || {}).filter(([, name]) => aiProcessedCache.categoryNames.includes(name))) : undefined;
-        const fingerprint = buildRefineFingerprint({
-          baseSnapshot: rawSnapshot,
-          scopeKey: originScopeKey,
-          granularity: clusterGranularity,
-          tabIds: scopedTabIds,
+        setRefineSession({
+          base: ctx.baseSnapshot,
+          scopeKey: ctx.scopeKey,
+          fingerprint: ctx.fingerprint,
+          report: resolvedReport,
+          plan,
+          steps,
+          cachedAssignments,
         });
-        setRefineSession({ base: rawSnapshot, scopeKey: originScopeKey, fingerprint, report: resolvedReport, plan, steps, cachedAssignments });
         setAcceptedMerges([]);
         setNameEdits(new Map());
         setSyncTagsOnRefineApply(

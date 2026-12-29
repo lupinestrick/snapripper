@@ -366,6 +366,10 @@ export function runWorkbenchProcessP2Tests(): boolean {
     assert.match(micro, /onCancelAIRefine/, "inspector modal exposes cancel prop");
     assert.match(micro, /取消精炼/, "inspector modal renders a cancel refine control");
     assert.match(micro, /disabled=\{isRefining\}/, "granularity switch is disabled while refining");
+    const aiPage = readSource("src/components/ai/AIPage.tsx");
+    assert.match(aiPage, /useClusterRefineController\(/, "AIPage shares useClusterRefineController");
+    assert.match(aiPage, /refineProgress=\{architectClusterRefine\.refineProgress\}/, "AIPage passes refineProgress");
+    assert.match(aiPage, /onCancelAIRefine=\{architectClusterRefine\.cancelRefine\}/, "AIPage passes cancel handler");
   }, "inspector AI refine validates staleness, passes abort signal and supports cancel");
 
   /* ------------------------------------------------------------------ */
