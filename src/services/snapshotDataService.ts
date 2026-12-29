@@ -2,8 +2,9 @@ import { SideberyPanel, SideberySnapshot, SideberyTab, TabTreeNode } from "@/typ
 import { buildTabTree, flattenTabTree, isGroupTab } from "./snapshotParser";
 import { isExemptUrl } from "@/utils/urlHelper";
 import {
+  getTabDedupKey,
   isDeduplicableTab,
-  normalizeUrlForDedup,
+  isTabInDuplicateSet,
 } from "./treeOperations";
 
 /** Count UTF-8 bytes of an already-serialized JSON string without creating a Blob. */
@@ -26,6 +27,7 @@ export interface SnapshotPanelStat {
   name: string;
   count: number;
   pct: number;
+  inNav?: boolean;
 }
 
 export interface SnapshotHealthMetrics {
@@ -103,7 +105,7 @@ export function computeSnapshotComposition(
       continue;
     }
 
-    if (tab.url && duplicateUrls.has(normalizeUrlForDedup(tab.url))) {
+    if (isTabInDuplicateSet(tab, duplicateUrls)) {
       duplicateTabCount++;
       continue;
     }
@@ -197,29 +199,30 @@ export function computeSnapshotHealth(
     } else {
       effectiveTabs++;
       if (isDeduplicableTab(tab)) {
-        const normUrl = normalizeUrlForDedup(tab.url);
-        seenNormalizedUrls.set(normUrl, (seenNormalizedUrls.get(normUrl) || 0) + 1);
+        const key = getTabDedupKey(tab);
+        seenNormalizedUrls.set(key, (seenNormalizedUrls.get(key) || 0) + 1);
       }
     }
   }
 
   // Same normalization and deduplicable-tab predicate as getDuplicateUrlSet:
-  // every tab whose normalized URL appears more than once (or is known to be
-  // duplicated in the shared set) counts as a duplicate.
+  // every tab whose container-scoped dedup key appears more than once counts as a duplicate.
   for (const tab of windowTabs) {
     if (!isDeduplicableTab(tab)) continue;
-    const normUrl = normalizeUrlForDedup(tab.url);
-    if ((seenNormalizedUrls.get(normUrl) || 0) > 1 || duplicateUrls.has(normUrl)) {
+    const key = getTabDedupKey(tab);
+    if ((seenNormalizedUrls.get(key) || 0) > 1 || duplicateUrls.has(key)) {
       duplicateTabCount++;
     }
   }
 
+  const navPanelIds = snapshot.sidebar?.nav ? new Set(snapshot.sidebar.nav) : null;
   const panelStats: SnapshotPanelStat[] = Array.from(panelCountMap.entries())
     .map(([id, count]) => ({
       id,
       name: getPanelDisplayName(id, panels),
       count,
       pct: windowTabs.length > 0 ? Math.round((count / windowTabs.length) * 100) : 0,
+      ...(navPanelIds ? { inNav: navPanelIds.has(id) } : {}),
     }))
     .sort((a, b) => b.count - a.count);
 
@@ -394,13 +397,13 @@ export function buildFilteredExportSnapshot(
         continue;
       }
       if (dedupUrls && isDeduplicableTab(node.tab)) {
-        const normalized = normalizeUrlForDedup(node.tab.url);
-        if (seenUrls.has(normalized)) {
+        const key = getTabDedupKey(node.tab);
+        if (seenUrls.has(key)) {
           removedDuplicateCount++;
           result.push(...filterNodeList(node.children));
           continue;
         }
-        seenUrls.add(normalized);
+        seenUrls.add(key);
       }
       result.push({
         ...node,

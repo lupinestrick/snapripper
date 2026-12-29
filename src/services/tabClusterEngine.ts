@@ -9,7 +9,7 @@ import {
   TabMicroCluster,
   normalizeClusterPolicy,
 } from "@/types/ai";
-import { extractDomain, isExemptUrl } from "@/utils/urlHelper";
+import { extractDomain, isExemptUrl, redactSensitiveTextForAI } from "@/utils/urlHelper";
 import { buildTabTree, getGroupTitle, isGroupTab } from "./snapshotParser";
 import { isTabEligibleForRules, type RuleEligibilityOptions } from "./ruleEngine";
 
@@ -1010,13 +1010,13 @@ export function formatClusterReportForPrompt(report: ClusterCompressionReport): 
     }
     return {
       id: c.id,
-      label: c.labelHint,
+      label: redactSensitiveTextForAI(c.labelHint),
       count: c.tabCount,
       reason: c.cohesionReason,
       domains: c.domains.slice(0, 3),
       panels: c.sourcePanelNames.slice(0, 2),
       ...(c.sourcePanelNames.length > 2 ? { panelCount: c.sourcePanelNames.length } : {}),
-      samples: c.sampleTitles.slice(0, 3),
+      samples: c.sampleTitles.slice(0, 3).map((title) => redactSensitiveTextForAI(title)),
       ...(c.aiTags && c.aiTags.length > 0 ? { aiTags: c.aiTags } : {}),
     };
   });

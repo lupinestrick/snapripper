@@ -8,7 +8,7 @@ import { DEFAULT_RULES_SETTINGS } from "@/services/ruleEngine";
 import { DomainMergeConfig, DEFAULT_DOMAIN_MERGE_CONFIG } from "@/services/domainMergeEngine";
 import { AIPromptsConfig, DEFAULT_AI_PROMPTS } from "@/constants/aiPrompts";
 import type { DedupKeepStrategy } from "@/services/treeOperations";
-import { setCustomExemptPatterns } from "@/utils/urlHelper";
+import { setCustomExemptPatterns, setRedactSensitiveForAI } from "@/utils/urlHelper";
 import { createDebouncedPersistStorage } from "./debouncedPersistStorage";
 import { CONFIG_STORAGE_KEY } from "@/constants/storageKeys";
 import type { ConfigBackupSource } from "@/types/backup";
@@ -103,6 +103,7 @@ export interface UISettings {
   autoCleanEmptyGroups?: boolean;
   dedupKeepStrategy?: DedupKeepStrategy;
   customExemptPatterns?: string[];
+  redactSensitiveForAI?: boolean;
   /** Workbench Board Filter Columns, in creation order. */
   boardColumns?: import("@/types/board").BoardFilterColumn[];
   /** Panel Columns the user closed, remembered by panel id and name. */
@@ -167,6 +168,7 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   autoCleanEmptyGroups: false,
   dedupKeepStrategy: "first",
   customExemptPatterns: [],
+  redactSensitiveForAI: true,
   boardColumns: [],
   boardClosedPanels: [],
   dataPersistenceMode: "persistent",
@@ -686,6 +688,9 @@ export const useConfigStore = create<ConfigState>()(
           if (settings.customExemptPatterns !== undefined) {
             setCustomExemptPatterns(next.customExemptPatterns);
           }
+          if (settings.redactSensitiveForAI !== undefined) {
+            setRedactSensitiveForAI(next.redactSensitiveForAI);
+          }
           return { uiSettings: next };
         }),
       setAIDropdownSettings: (settings) =>
@@ -1165,6 +1170,7 @@ export const useConfigStore = create<ConfigState>()(
                 : state.createGroupTabs;
           if (patch.uiSettings !== undefined) {
             setCustomExemptPatterns(patch.uiSettings.customExemptPatterns);
+            setRedactSensitiveForAI(patch.uiSettings.redactSensitiveForAI);
           }
           return {
             ...patch,
@@ -1301,6 +1307,7 @@ export const useConfigStore = create<ConfigState>()(
               ...(persistedState?.uiSettings || {}),
             };
             setCustomExemptPatterns(merged.customExemptPatterns);
+            setRedactSensitiveForAI(merged.redactSensitiveForAI);
             // Board column definitions the board could never show are dropped on rehydrate.
             merged.boardColumns = parseBoardColumns(merged.boardColumns)?.columns ?? [];
             merged.boardClosedPanels = parseBoardClosedPanels(merged.boardClosedPanels)?.panels ?? [];
@@ -1349,6 +1356,9 @@ export const useConfigStore = create<ConfigState>()(
 useConfigStore.subscribe((state, prevState) => {
   if (state.uiSettings?.customExemptPatterns !== prevState.uiSettings?.customExemptPatterns) {
     setCustomExemptPatterns(state.uiSettings?.customExemptPatterns);
+  }
+  if (state.uiSettings?.redactSensitiveForAI !== prevState.uiSettings?.redactSensitiveForAI) {
+    setRedactSensitiveForAI(state.uiSettings?.redactSensitiveForAI);
   }
 
   const rulesChanged = state.rulesSettings !== prevState.rulesSettings;

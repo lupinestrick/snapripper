@@ -9,8 +9,7 @@ import type { BoardFilterConditions } from "@/types/board";
 import { normalizeBoardConditions } from "./boardConditions";
 import {
   filterTreeWithMatchCount,
-  isDeduplicableTab,
-  normalizeUrlForDedup,
+  isTabInDuplicateSet,
 } from "./treeOperations";
 import { buildWorkbenchRulePredicate, type RuleEligibilityOptions } from "./ruleEngine";
 import { isGroupTab } from "./snapshotParser";
@@ -200,7 +199,7 @@ export function buildBoardTabPredicate(
     if (n.containerId && tab.containerId !== n.containerId) return false;
     if (n.onlyPinned && !tab.pinned) return false;
     if (n.onlyDuplicates) {
-      if (!isDeduplicableTab(tab) || !context.duplicateUrls.has(normalizeUrlForDedup(tab.url))) {
+      if (!isTabInDuplicateSet(tab, context.duplicateUrls)) {
         return false;
       }
     }

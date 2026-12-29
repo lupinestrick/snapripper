@@ -994,6 +994,11 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                                 className="min-h-0 px-2 py-0.5 text-[0.7rem]"
                               >
                                 {p.name} ({p.count})
+                                {p.inNav === false && (
+                                  <span className="ml-1 rounded bg-muted px-1 py-[1px] text-[0.6rem] text-muted-foreground">
+                                    隐藏
+                                  </span>
+                                )}
                               </Button>
                             );
                           })}

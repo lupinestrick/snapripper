@@ -11,7 +11,7 @@ import {
   AIProtocolType,
 } from "@/types/ai";
 import { SideberyTab, CategorizationRule } from "@/types/sidebery";
-import { cleanUrlForAI, extractDomain, isExemptUrl } from "@/utils/urlHelper";
+import { cleanUrlForAI, extractDomain, isExemptUrl, redactSensitiveTextForAI } from "@/utils/urlHelper";
 import { AI_EVIDENCE_POLICY, DEFAULT_PROPORTION_ANALYSIS_PROMPT, DEFAULT_RULES_GENERATOR_PROMPT } from "@/constants/aiPrompts";
 import { matchTabWithRule } from "./ruleEngine";
 
@@ -1780,7 +1780,7 @@ export function generateTabsSummary(tabs: SideberyTab[]): string {
         id: String(t.id),
         domain: extractDomain(t.url),
         path: cleanUrlForAI(t.url),
-        title: (t.title || "").slice(0, 45),
+        title: redactSensitiveTextForAI((t.title || "").slice(0, 45)),
       })),
       null,
       1
@@ -1792,7 +1792,7 @@ export function generateTabsSummary(tabs: SideberyTab[]): string {
   for (const t of nonExempt) {
     const domain = extractDomain(t.url);
     const existing = domainMap.get(domain);
-    const title = (t.title || "").trim();
+    const title = redactSensitiveTextForAI((t.title || "").trim());
     if (!existing) {
       const titles = new Set<string>();
       if (title) titles.add(title.slice(0, 40));

@@ -15,7 +15,7 @@ import { TabTreeNode } from "@/types/sidebery";
 import { toast } from "@/store/useFeedbackStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
-import { filterTree, buildTreeFilterPredicate, collectAncestorIdsWithMatchingDescendants } from "@/services/treeOperations";
+import { filterTree, buildTreeFilterPredicate, collectAncestorIdsWithMatchingDescendants, isTabInDuplicateSet } from "@/services/treeOperations";
 import {
   flattenVisibleTree,
   getRowScrollTopToReveal,
@@ -446,7 +446,7 @@ export function TabTreeView({
               isActive={node.id === resolvedActiveId}
               onActivate={handleActivateRow}
               isRecentlyChanged={lastChangedIds.has(node.id)}
-              isDuplicate={duplicateUrls.has(node.tab.url)}
+              isDuplicate={isTabInDuplicateSet(node.tab, duplicateUrls)}
               toggleExpand={toggleExpand}
               selectTab={handleSelectRow}
               container={node.tab.containerId ? containers[node.tab.containerId] : null}

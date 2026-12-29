@@ -1,6 +1,6 @@
 import { AIConfig, AITaggingConfig, ClusterCompressionReport, TabMicroCluster } from "@/types/ai";
 import { SideberyPanel, SideberyTab } from "@/types/sidebery";
-import { isExemptUrl } from "@/utils/urlHelper";
+import { isExemptUrl, redactSensitiveTextForAI } from "@/utils/urlHelper";
 import { clusterSnapshotTabs } from "./tabClusterEngine";
 import { getStatusTagSet, normalizeTagVocabulary } from "./aiTaggingService";
 import type { UISettings } from "@/store/useConfigStore";
@@ -298,7 +298,14 @@ export function buildRefineRequest(
       ...(profile.tagsSummary && profile.tagsSummary.length > 0
         ? { tags: profile.tagsSummary, ...(profile.tagMixed ? { tagMixed: true } : {}) }
         : {}),
-      ...(settings.refineIncludeTitles ? { label: c.labelHint, samples: [...new Set([c.sampleTitles[0], c.sampleTitles.at(-1)].filter(Boolean))] } : {})
+      ...(settings.refineIncludeTitles
+        ? {
+            label: redactSensitiveTextForAI(c.labelHint),
+            samples: [...new Set([c.sampleTitles[0], c.sampleTitles.at(-1)].filter(Boolean))].map(
+              (s) => redactSensitiveTextForAI(s)
+            ),
+          }
+        : {})
     };
   });
   if (!clusters.length) throw new Error("当前范围没有可精炼的微簇");

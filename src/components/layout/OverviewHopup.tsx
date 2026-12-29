@@ -4,6 +4,7 @@ import React, { startTransition, useEffect, useMemo, useState } from "react";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { useConfigStore } from "@/store/useConfigStore";
 import { flattenTabTree, isGroupTab } from "@/services/snapshotParser";
+import { isTabInDuplicateSet } from "@/services/treeOperations";
 import { summarizeTabTags } from "@/services/aiTaggingService";
 import {
   EMPTY_OVERVIEW_HEAVY,
@@ -131,7 +132,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
       if (isGroupTab(t)) groupCount++;
       if (t.pinned) pinnedCount++;
       if (isExemptUrl(t.url, t.pinned)) exemptCount++;
-      if (duplicateUrls.has(t.url)) duplicateTabCount++;
+      if (isTabInDuplicateSet(t, duplicateUrls)) duplicateTabCount++;
 
       const d = extractDomain(t.url);
       if (d) {

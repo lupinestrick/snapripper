@@ -3,9 +3,56 @@ import { cleanUrlForAI, isExemptUrl } from "@/utils/urlHelper";
 import { createIdAllocator } from "@/utils/idAllocator";
 import { isGroupTab } from "./snapshotParser";
 
-/** Canonical URL form used by every duplicate-detection entry point. */
+/**
+ * Canonical URL form used by every duplicate-detection entry point:
+ * strips `#hash`, lowercases http(s) hostname without leading `www.`, and trims
+ * non-root trailing `/`. Query parameters are preserved verbatim so search
+ * result pages (`?s=...`) never collide.
+ */
 export function normalizeUrlForDedup(url: string | undefined | null): string {
-  return (url || "").replace(/#.*$/, "").trim();
+  const withoutHash = (url || "").replace(/#.*$/, "").trim();
+  if (!withoutHash) return "";
+  try {
+    const parsed = new URL(withoutHash);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      parsed.hostname = parsed.hostname.toLowerCase().replace(/^www\./, "");
+      if (parsed.pathname.length > 1 && parsed.pathname.endsWith("/")) {
+        parsed.pathname = parsed.pathname.replace(/\/+$/, "") || "/";
+      }
+      const serialized = parsed.toString();
+      if (parsed.pathname === "/" && !parsed.search) {
+        return serialized.replace(/\/$/, "");
+      }
+      return serialized;
+    }
+    return withoutHash;
+  } catch {
+    return withoutHash;
+  }
+}
+
+/** Shared dedup key combining normalized URL with optional container isolation. */
+export function getTabDedupKey(
+  tab: Pick<SideberyTab, "url" | "containerId">,
+  respectContainer = true
+): string {
+  const normalized = normalizeUrlForDedup(tab.url);
+  if (!normalized) return "";
+  if (respectContainer && tab.containerId) {
+    return `${tab.containerId}\0${normalized}`;
+  }
+  return normalized;
+}
+
+/** Shared membership test matching `getDuplicateUrlSet` keys. */
+export function isTabInDuplicateSet(
+  tab: Pick<SideberyTab, "url" | "containerId" | "pinned"> & Partial<Pick<SideberyTab, "isGroup">>,
+  duplicateUrls: ReadonlySet<string>,
+  respectContainer = true
+): boolean {
+  if (!isDeduplicableTab(tab)) return false;
+  const key = getTabDedupKey(tab, respectContainer);
+  return Boolean(key && duplicateUrls.has(key));
 }
 
 /** Single source of truth for whether a tab may be deduplicated at all. */
@@ -108,10 +155,7 @@ export function buildTreeFilterPredicate(
     if (options?.panelId && tab.panelId !== options.panelId) return false;
     if (options?.showOnlyPinned && !tab.pinned) return false;
     if (options?.showOnlyDuplicates && options.duplicateUrls) {
-      if (
-        !isDeduplicableTab(tab) ||
-        !options.duplicateUrls.has(normalizeUrlForDedup(tab.url))
-      ) {
+      if (!isTabInDuplicateSet(tab, options.duplicateUrls)) {
         return false;
       }
     }
@@ -223,18 +267,22 @@ export function filterTreeWithMatchCount(
   return { tree: result.filtered, matchCount, forcedExpandedIds };
 }
 
-export function getDuplicateUrlSet(tabs: SideberyTab[]): Set<string> {
+export function getDuplicateUrlSet(
+  tabs: SideberyTab[],
+  options?: { respectContainer?: boolean }
+): Set<string> {
+  const respectContainer = options?.respectContainer ?? true;
   const urlCount = new Map<string, number>();
   for (const tab of tabs) {
     if (!isDeduplicableTab(tab)) continue;
-    const normalized = normalizeUrlForDedup(tab.url);
-    urlCount.set(normalized, (urlCount.get(normalized) || 0) + 1);
+    const key = getTabDedupKey(tab, respectContainer);
+    urlCount.set(key, (urlCount.get(key) || 0) + 1);
   }
 
   const duplicates = new Set<string>();
-  for (const [url, count] of urlCount.entries()) {
+  for (const [key, count] of urlCount.entries()) {
     if (count > 1) {
-      duplicates.add(url);
+      duplicates.add(key);
     }
   }
   return duplicates;
@@ -770,7 +818,8 @@ export function pruneEmptyGroups(nodes: TabTreeNode[]): {
 
 function collectDedupWinnerIds(
   nodes: TabTreeNode[],
-  strategy: Exclude<DedupKeepStrategy, "first">
+  strategy: Exclude<DedupKeepStrategy, "first">,
+  respectContainer: boolean
 ): Map<string, string> {
   const winners = new Map<string, { id: string; depth: number }>();
 
@@ -780,15 +829,15 @@ function collectDedupWinnerIds(
         visit(node.children, depth + 1);
         continue;
       }
-      const normalized = normalizeUrlForDedup(node.tab.url);
       if (isDeduplicableTab(node.tab)) {
-        const existing = winners.get(normalized);
+        const key = getTabDedupKey(node.tab, respectContainer);
+        const existing = winners.get(key);
         if (
           !existing ||
           strategy === "last" ||
           (strategy === "deepest" && depth > existing.depth)
         ) {
-          winners.set(normalized, { id: node.id, depth });
+          winners.set(key, { id: node.id, depth });
         }
       }
       visit(node.children, depth + 1);
@@ -796,7 +845,7 @@ function collectDedupWinnerIds(
   }
 
   visit(nodes, 0);
-  return new Map(Array.from(winners.entries()).map(([url, v]) => [url, v.id]));
+  return new Map(Array.from(winners.entries()).map(([key, v]) => [key, v.id]));
 }
 
 export function deduplicateTreeNodes(
@@ -804,15 +853,17 @@ export function deduplicateTreeNodes(
   options?: {
     keepStrategy?: DedupKeepStrategy;
     autoCleanEmptyGroups?: boolean;
+    respectContainer?: boolean;
   }
 ): {
   newNodes: TabTreeNode[];
   removedCount: number;
 } {
   const keepStrategy = options?.keepStrategy ?? "first";
-  const winnerByUrl =
-    keepStrategy === "first" ? null : collectDedupWinnerIds(nodes, keepStrategy);
-  const seenUrls = new Set<string>();
+  const respectContainer = options?.respectContainer ?? true;
+  const winnerByKey =
+    keepStrategy === "first" ? null : collectDedupWinnerIds(nodes, keepStrategy, respectContainer);
+  const seenKeys = new Set<string>();
   let removedCount = 0;
 
   function processList(list: TabTreeNode[]): TabTreeNode[] {
@@ -828,15 +879,15 @@ export function deduplicateTreeNodes(
         continue;
       }
 
-      const normalized = normalizeUrlForDedup(node.tab.url);
       if (!isDeduplicableTab(node.tab)) {
         filtered.push(node);
         continue;
       }
 
-      const isDuplicate = winnerByUrl
-        ? winnerByUrl.get(normalized) !== node.id
-        : seenUrls.has(normalized);
+      const key = getTabDedupKey(node.tab, respectContainer);
+      const isDuplicate = winnerByKey
+        ? winnerByKey.get(key) !== node.id
+        : seenKeys.has(key);
       if (isDuplicate) {
         removedCount += 1;
         // Keep unique descendants by promoting them to the current level.
@@ -845,7 +896,7 @@ export function deduplicateTreeNodes(
         continue;
       }
 
-      seenUrls.add(normalized);
+      seenKeys.add(key);
       const cleanedChildren = processList(node.children);
       filtered.push({
         ...node,

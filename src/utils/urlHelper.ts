@@ -83,7 +83,55 @@ export function isExemptUrl(
   return customPatterns.some((pattern) => matchesCustomExemptPattern(url, pattern));
 }
 
-export function cleanUrlForAI(url: string): string {
+let activeRedactSensitiveForAI = true;
+
+export function setRedactSensitiveForAI(enabled: boolean | undefined): void {
+  activeRedactSensitiveForAI = enabled !== false;
+}
+
+export function getRedactSensitiveForAI(): boolean {
+  return activeRedactSensitiveForAI;
+}
+
+const SENSITIVE_QUERY_PARAMS = new Set([
+  "pwd",
+  "password",
+  "pass",
+  "token",
+  "access_token",
+  "id_token",
+  "refresh_token",
+  "api_key",
+  "apikey",
+  "key",
+  "secret",
+  "auth",
+  "session",
+  "sid",
+  "jwt",
+  "cookie",
+  "sig",
+  "signature",
+]);
+
+const EMAIL_PATTERN_RE = /\b([a-zA-Z0-9._%+-]+)@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\b/g;
+
+/** Mask email addresses inside outbound AI prompt text when privacy redaction is enabled. */
+export function redactSensitiveTextForAI(
+  text: string,
+  enabled: boolean = activeRedactSensitiveForAI
+): string {
+  if (!enabled || !text) return text;
+  return text.replace(EMAIL_PATTERN_RE, (_match, local: string, domain: string) => {
+    const visible = local.length <= 2 ? local.slice(0, 1) : local.slice(0, 2);
+    return `${visible}***@${domain}`;
+  });
+}
+
+export function cleanUrlForAI(
+  url: string,
+  redactSensitive: boolean = activeRedactSensitiveForAI
+): string {
   try {
     const parsed = new URL(url);
     const trackingParams = [
@@ -101,12 +149,23 @@ export function cleanUrlForAI(url: string): string {
     ];
     trackingParams.forEach((param) => parsed.searchParams.delete(param));
 
+    if (redactSensitive) {
+      const nextEntries: Array<[string, string]> = [];
+      for (const [k, v] of parsed.searchParams.entries()) {
+        nextEntries.push([k, SENSITIVE_QUERY_PARAMS.has(k.toLowerCase()) ? "***" : v]);
+      }
+      parsed.search = "";
+      for (const [k, v] of nextEntries) {
+        parsed.searchParams.append(k, v);
+      }
+    }
+
     const cleanPath = parsed.pathname.length > 50 ? parsed.pathname.substring(0, 50) + "..." : parsed.pathname;
     const remainingQuery = parsed.searchParams.toString();
     const querySuffix = remainingQuery ? `?${remainingQuery}` : "";
     return `${parsed.hostname.replace(/^www\./, "")}${cleanPath === "/" ? "" : cleanPath}${querySuffix}`;
   } catch {
-    return url.substring(0, 60);
+    return redactSensitiveTextForAI(url.substring(0, 60), redactSensitive);
   }
 }
 

@@ -9,6 +9,7 @@ import { SwitchRow } from "@/components/ui/switch";
 import { useConfigStore } from "@/store/useConfigStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { flattenTabTree } from "@/services/snapshotParser";
+import { isTabInDuplicateSet } from "@/services/treeOperations";
 import { buildWorkbenchRulePredicate } from "@/services/ruleEngine";
 import { summarizeTabTags } from "@/services/aiTaggingService";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
@@ -70,12 +71,7 @@ export function WorkbenchFilterModal({ isOpen, onClose }: WorkbenchFilterModalPr
   }, [scopedTabs, rulesSettings.rules, exemptPinned, exemptInternalPages]);
 
   const duplicateTabCount = useMemo(
-    () =>
-      scopedTabs.filter((t) => {
-        if (t.pinned) return false;
-        const norm = (t.url || "").replace(/#.*$/, "").trim();
-        return duplicateUrls.has(norm) || duplicateUrls.has(t.url);
-      }).length,
+    () => scopedTabs.filter((t) => isTabInDuplicateSet(t, duplicateUrls)).length,
     [scopedTabs, duplicateUrls]
   );
 

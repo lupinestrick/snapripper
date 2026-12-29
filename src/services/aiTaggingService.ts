@@ -2,7 +2,7 @@ import { AI_EVIDENCE_POLICY, DEFAULT_TAB_TAGGING_PROMPT } from "@/constants/aiPr
 import { SideberyTab } from "@/types/sidebery";
 import { AICallSettings, AIConfig, AITaggingConfig, AIUsageStats, ClusterCompressionReport } from "@/types/ai";
 import { isGroupTab } from "./snapshotParser";
-import { extractDomain, isExemptUrl } from "@/utils/urlHelper";
+import { extractDomain, isExemptUrl, redactSensitiveTextForAI } from "@/utils/urlHelper";
 import {
   abortableDelay,
   checkAICallLimits,
@@ -457,11 +457,13 @@ export function collectVerificationCandidates(
       if (cluster.cohesionReason === "tail_misc" || cluster.cohesionReason === "group_subtree") {
         continue;
       }
-      const cleanedLabel = String(cluster.labelHint || "")
-        .replace(/^(?:🏷️|📁|🌲|📌)\s*/u, "")
-        .trim()
-        .slice(0, 24);
-      const samples = cluster.sampleTitles.slice(0, 2);
+      const cleanedLabel = redactSensitiveTextForAI(
+        String(cluster.labelHint || "")
+          .replace(/^(?:🏷️|📁|🌲|📌)\s*/u, "")
+          .trim()
+          .slice(0, 24)
+      );
+      const samples = cluster.sampleTitles.slice(0, 2).map((s) => redactSensitiveTextForAI(s));
 
       const topicFreq = new Map<string, number>();
       let taggedInCluster = 0;
@@ -999,8 +1001,11 @@ export function buildVocabularySuggestionPrompt(
     .slice(0, 35)
     .map((c) => {
       const doms = c.domains.slice(0, 3).join(", ");
-      const titles = c.sampleTitles.slice(0, 2).join(" / ");
-      return `- ${c.labelHint} (${c.tabCount}页) [${doms}]${titles ? ` 示例: ${titles}` : ""}`;
+      const titles = c.sampleTitles
+        .slice(0, 2)
+        .map((s) => redactSensitiveTextForAI(s))
+        .join(" / ");
+      return `- ${redactSensitiveTextForAI(c.labelHint)} (${c.tabCount}页) [${doms}]${titles ? ` 示例: ${titles}` : ""}`;
     });
 
   const userPrompt = `当前快照共 ${clusterReport.nonExemptCount} 个有效标签页，压缩为 ${clusterReport.clusters.length} 个微簇：\n${lines.join("\n")}`;

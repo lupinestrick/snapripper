@@ -122,6 +122,7 @@ const UI_BOOLEAN_KEYS = [
   "resetSnapshotIdOnExport",
   "resetSnapshotTimeOnExport",
   "autoCleanEmptyGroups",
+  "redactSensitiveForAI",
 ] as const;
 
 const RULE_ACTIONS = ["group", "moveToPanel", "groupAndMove", "exempt"] as const;

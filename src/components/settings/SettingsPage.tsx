@@ -3121,6 +3121,14 @@ export function SettingsPage() {
               disabled={dataPersistence.mode === "session-only"}
             />
           </div>
+          <div className="pt-1">
+            <SwitchRow
+              checked={uiSettings?.redactSensitiveForAI !== false}
+              onChange={(checked: boolean) => setUISettings({ redactSensitiveForAI: checked })}
+              label="AI 隐私脱敏"
+              description="发往外部 LLM 前遮盖邮箱地址与敏感 URL 参数值（如 pwd、token、key），不影响本地快照与导出"
+            />
+          </div>
         </div>
       </Card.Root>
 

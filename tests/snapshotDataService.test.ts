@@ -118,6 +118,26 @@ export function runSnapshotDataServiceTests() {
     "estimateJsonBytes counts UTF-8 bytes of compact JSON"
   );
 
+  // P2: panelStats marks whether each panel appears in sidebar.nav
+  const navSnap: SideberySnapshot = {
+    id: "nav-test",
+    time: 1,
+    panels: {
+      p_vis: { id: "p_vis", name: "Visible" },
+      p_hid: { id: "p_hid", name: "Hidden" },
+    },
+    sidebar: { nav: ["search", "p_vis", "add_tp"] },
+    windows: {
+      "1": { tabs: [{ id: "t1", panelId: "p_vis", parentId: -1, lvl: 0, title: "A", url: "https://a.example" }] },
+    },
+  };
+  const navHealth = computeSnapshotHealth(navSnap, buildTabTree(navSnap.windows["1"].tabs), new Set());
+  assert(
+    navHealth.panelStats.find((p) => p.id === "p_vis")?.inNav === true &&
+      navHealth.panelStats.find((p) => p.id === "p_hid")?.inNav === false,
+    "computeSnapshotHealth marks panels outside sidebar.nav with inNav=false"
+  );
+
   console.log(`Snapshot Data Service Tests Completed: ${passed} passed, ${failed} failed.\n`);
   return failed === 0;
 }

@@ -4,6 +4,9 @@ import {
   filterTreeWithMatchCount,
   buildTreeFilterPredicate,
   getDuplicateUrlSet,
+  getTabDedupKey,
+  isTabInDuplicateSet,
+  normalizeUrlForDedup,
   batchDeleteNodes,
   batchUpdatePanel,
   reorganizeTreeIntoCategories,
@@ -12,9 +15,13 @@ import {
   pruneEmptyGroups,
 } from "../src/services/treeOperations";
 import {
+  cleanUrlForAI,
   extractDomain,
+  getRedactSensitiveForAI,
   isExemptUrl,
   parseCustomExemptPatterns,
+  redactSensitiveTextForAI,
+  setRedactSensitiveForAI,
 } from "../src/utils/urlHelper";
 import { buildWorkbenchRulePredicate } from "../src/services/ruleEngine";
 import { DEFAULT_RULES } from "../src/constants/rulePresets";
@@ -38,8 +45,10 @@ export function runTreeOperationsTests() {
   const tabs = MOCK_SIDEBERY_SNAPSHOT.windows["1"].tabs;
   const tree = buildTabTree(tabs);
 
-  const duplicates = getDuplicateUrlSet(tabs);
-  assert(duplicates.size >= 2, `Detected ${duplicates.size} duplicate URLs`);
+  // MOCK_SIDEBERY_SNAPSHOT places its 2 duplicate URLs in different containers (firefox-container-1 vs default).
+  const crossContainerDuplicates = getDuplicateUrlSet(tabs, { respectContainer: false });
+  assert(crossContainerDuplicates.size >= 2, `Detected ${crossContainerDuplicates.size} cross-container duplicate URLs`);
+  assert(getDuplicateUrlSet(tabs).size === 0, "Container-aware default treats different containers as distinct");
 
   const rootToDelete = tree.find((n) => n.children.length > 0);
   if (rootToDelete) {
@@ -565,6 +574,66 @@ export function runTreeOperationsTests() {
     promotedChild?.parentId === -1 && promotedChild?.lvl === 0,
     "deduplicateTreeNodes promotes unique children of a removed duplicate parent to its level"
   );
+
+  // P2: normalizeUrlForDedup normalizes host case, www., and trailing slash while preserving query params
+  assert(
+    normalizeUrlForDedup("https://WWW.DLsite.com/work/RJ123.html/#top") ===
+      normalizeUrlForDedup("https://dlsite.com/work/RJ123.html") &&
+      normalizeUrlForDedup("https://dlpsgame.com/?s=idol+master") !==
+        normalizeUrlForDedup("https://dlpsgame.com/?s=Bloodborne") &&
+      normalizeUrlForDedup("https://example.com/") === normalizeUrlForDedup("https://example.com"),
+    "normalizeUrlForDedup strips hash/www/trailing slash while preserving query parameters"
+  );
+
+  // P2: Container-aware deduplication (default respectContainer=true) vs forced cross-container dedup
+  const containerTabs = [
+    { id: "ct1", panelId: "main", parentId: -1, lvl: 0, title: "Mail", url: "https://mail.example.com/", containerId: "firefox-container-1" },
+    { id: "ct2", panelId: "main", parentId: -1, lvl: 0, title: "Mail", url: "https://mail.example.com/", containerId: "firefox-container-2" },
+    { id: "ct3", panelId: "main", parentId: -1, lvl: 0, title: "Mail", url: "https://www.mail.example.com/#inbox", containerId: "firefox-container-1" },
+  ];
+  const containerDupSet = getDuplicateUrlSet(containerTabs);
+  assert(
+    isTabInDuplicateSet(containerTabs[0], containerDupSet) &&
+      isTabInDuplicateSet(containerTabs[2], containerDupSet) &&
+      !isTabInDuplicateSet(containerTabs[1], containerDupSet) &&
+      getTabDedupKey(containerTabs[0]) !== getTabDedupKey(containerTabs[1]),
+    "getDuplicateUrlSet and isTabInDuplicateSet respect container boundaries by default"
+  );
+  const keepContainerDedup = deduplicateTreeNodes(buildTabTree(containerTabs));
+  assert(
+    keepContainerDedup.removedCount === 1 && keepContainerDedup.newNodes.length === 2,
+    "deduplicateTreeNodes preserves same URL across different containers by default"
+  );
+  const crossContainerDedup = deduplicateTreeNodes(buildTabTree(containerTabs), { respectContainer: false });
+  assert(
+    crossContainerDedup.removedCount === 2 && crossContainerDedup.newNodes.length === 1,
+    "deduplicateTreeNodes supports respectContainer=false for forced cross-container dedup"
+  );
+
+  // P2: Optional AI privacy redaction (enabled by default, toggleable)
+  const prevRedact = getRedactSensitiveForAI();
+  try {
+    setRedactSensitiveForAI(true);
+    const redactedUrl = cleanUrlForAI("https://pan.baidu.com/s/1abc?pwd=secret123&utm_source=x&page=2");
+    assert(
+      redactedUrl.includes("pwd=%2A%2A%2A") || redactedUrl.includes("pwd=***")
+        ? !redactedUrl.includes("secret123") && redactedUrl.includes("page=2") && !redactedUrl.includes("utm_source")
+        : false,
+      "cleanUrlForAI masks sensitive query param values while preserving safe params and dropping tracking"
+    );
+    assert(
+      redactSensitiveTextForAI("Inbox | uniconkln@proton.me | Proton Mail") === "Inbox | un***@proton.me | Proton Mail",
+      "redactSensitiveTextForAI masks email addresses when enabled"
+    );
+    setRedactSensitiveForAI(false);
+    assert(
+      cleanUrlForAI("https://pan.baidu.com/s/1abc?pwd=secret123").includes("secret123") &&
+        redactSensitiveTextForAI("Inbox | uniconkln@proton.me").includes("uniconkln@proton.me"),
+      "AI privacy redaction can be disabled cleanly"
+    );
+  } finally {
+    setRedactSensitiveForAI(prevRedact);
+  }
 
   console.log(`Tree Operations Tests Completed: ${passed} passed, ${failed} failed.\n`);
   return failed === 0;
