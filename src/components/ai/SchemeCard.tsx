@@ -41,7 +41,7 @@ import {
   BookmarkPlus,
   Package,
 } from "lucide-react";
-import { buildContextPackFromScheme } from "@/services/architectContextPack";
+import { buildContextPackFromScheme, readContextPackConfigSource } from "@/services/architectContextPack";
 import { ContextPackModal } from "./ContextPackModal";
 
 interface SchemeCardProps {
@@ -77,6 +77,14 @@ export const SchemeCard = React.memo(function SchemeCard({
 }: SchemeCardProps) {
   const [allTabsClusterId, setAllTabsClusterId] = useState<string | null>(null);
   const [contextExportOpen, setContextExportOpen] = useState(false);
+  const exportPack = useMemo(() => {
+    if (!contextExportOpen) return null;
+    return buildContextPackFromScheme(
+      scheme,
+      clusterReport,
+      readContextPackConfigSource(useConfigStore.getState())
+    );
+  }, [contextExportOpen, scheme, clusterReport]);
   const [extraChipsByScheme, setExtraChipsByScheme] = useState<Record<string, Array<{ label: string; prompt: string }>>>({});
   const [isLoadingMoreChips, setIsLoadingMoreChips] = useState(false);
   const rootNodes = useSnapshotStore((s) => s.rootNodes);
@@ -1194,12 +1202,7 @@ export const SchemeCard = React.memo(function SchemeCard({
         <ContextPackModal
           open
           mode="export"
-          pack={buildContextPackFromScheme(scheme, clusterReport, {
-            corrections: useConfigStore.getState().uiSettings?.aiArchitectCorrections,
-            taggingConfig: useConfigStore.getState().aiTaggingConfig,
-            clusterPolicy: useConfigStore.getState().uiSettings?.clusterPolicy,
-            refineGoal: useConfigStore.getState().uiSettings?.refineGoal,
-          })}
+          pack={exportPack}
           onClose={() => setContextExportOpen(false)}
         />
       )}

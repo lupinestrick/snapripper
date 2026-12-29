@@ -60,6 +60,7 @@ export function ContextPackModal({ open, mode, pack, onClose }: ContextPackModal
 
   useEffect(() => {
     if (!open) return;
+    setExportFormat("json");
     setCopied(false);
     setRawImportText("");
     setSelection({ categories: true, corrections: true, vocabulary: true, policy: true });
@@ -171,7 +172,8 @@ export function ContextPackModal({ open, mode, pack, onClose }: ContextPackModal
           </header>
 
           <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
-            {mode === "export" && pack ? (
+            {mode === "export" ? (
+              pack ? (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <SegmentGroup
@@ -203,6 +205,9 @@ export function ContextPackModal({ open, mode, pack, onClose }: ContextPackModal
                   </Button>
                 </div>
               </>
+              ) : (
+                <Alert variant="warning">当前没有可导出的框架上下文</Alert>
+              )
             ) : (
               <>
                 <div className="flex items-center justify-between gap-2">
@@ -234,6 +239,9 @@ export function ContextPackModal({ open, mode, pack, onClose }: ContextPackModal
                 />
                 {parseResult && !parseResult.ok && (
                   <Alert variant="destructive">{parseResult.errors.join("；")}</Alert>
+                )}
+                {parseResult && parseResult.warnings.length > 0 && (
+                  <Alert variant="warning">{parseResult.warnings.join("；")}</Alert>
                 )}
                 {parsedPack && (
                   <div className="flex flex-col gap-2 rounded-lg border border-[var(--border-subtle)] bg-muted/40 p-3">

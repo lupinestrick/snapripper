@@ -620,10 +620,24 @@ export function normalizeConfigSections(
                 ? p.categories
                     .map((c: any) => {
                       const domains = Array.isArray(c?.domains)
-                        ? c.domains.map((d: unknown) => String(d || "").trim()).filter(Boolean).slice(0, 8)
+                        ? Array.from(
+                            new Set(
+                              c.domains
+                                .filter((d: unknown): d is string => typeof d === "string")
+                                .map((d: string) => d.trim().toLowerCase())
+                                .filter(Boolean)
+                            )
+                          ).slice(0, 5)
                         : [];
                       const keywords = Array.isArray(c?.keywords)
-                        ? c.keywords.map((k: unknown) => String(k || "").trim()).filter(Boolean).slice(0, 8)
+                        ? Array.from(
+                            new Set(
+                              c.keywords
+                                .filter((k: unknown): k is string => typeof k === "string")
+                                .map((k: string) => k.trim().toLowerCase())
+                                .filter(Boolean)
+                            )
+                          ).slice(0, 5)
                         : [];
                       return {
                         name: String(c?.name || "").trim(),

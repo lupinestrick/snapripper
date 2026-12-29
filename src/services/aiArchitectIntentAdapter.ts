@@ -73,6 +73,20 @@ export function parseSkeletonDraftText(text: string): CategorySkeletonItem[] {
 }
 
 /**
+ * Resolves active Category Skeleton items, keeping preset `domains`/`keywords`
+ * priors intact whenever no custom draft text overrides the preset.
+ */
+export function resolveSkeletonCategories(
+  draft: string | undefined,
+  activePreset: CategorySkeletonPreset | null | undefined
+): CategorySkeletonItem[] {
+  if (draft === undefined && activePreset) {
+    return activePreset.categories;
+  }
+  return parseSkeletonDraftText(resolveSkeletonDraftText(draft, activePreset));
+}
+
+/**
  * Resolves the active Category Skeleton draft text: a stored draft (including an
  * explicitly cleared "") wins over the selected preset's categories.
  */

@@ -11,6 +11,7 @@ import {
 } from "@/types/ai";
 import { nextSkeletonPresetName } from "./aiArchitectIntentAdapter";
 import { normalizeTagVocabulary } from "./aiTaggingService";
+import { redactSensitiveTextForAI } from "@/utils/urlHelper";
 
 /**
  * Portable, zero-privacy reorganization framework context pack (`snapripper-context`).
@@ -25,7 +26,11 @@ const MAX_CATEGORIES = 16;
 const MAX_PRIORS_PER_CATEGORY = 5;
 const MAX_CORRECTIONS = 12;
 const MAX_VOCAB_ITEMS = 120;
+const MAX_STATUS_TAGS = 20;
+const MANUAL_PRIOR_WEIGHT = 100;
 const IGNORED_DOMAINS = new Set(["other", "unknown", "group"]);
+
+type RefineGoal = "names" | "names-and-merges";
 
 export interface ContextPackCategory extends CategorySkeletonItem {
   targetPanelName?: string;
@@ -33,7 +38,7 @@ export interface ContextPackCategory extends CategorySkeletonItem {
 
 export interface ContextPackPolicy {
   clusterPolicy?: ClusterPolicy;
-  refineGoal?: "names" | "names-and-merges";
+  refineGoal?: RefineGoal;
 }
 
 export interface ArchitectContextPack {
@@ -66,14 +71,32 @@ export interface ContextPackConfigSource {
   corrections?: ArchitectCorrectionExample[];
   taggingConfig?: Partial<AITaggingConfig>;
   clusterPolicy?: ClusterPolicy;
-  refineGoal?: "names" | "names-and-merges";
+  refineGoal?: RefineGoal;
+}
+
+/** Read the shared framework context source fields from a config store snapshot. */
+export function readContextPackConfigSource(state: {
+  uiSettings?: {
+    aiArchitectCorrections?: ArchitectCorrectionExample[];
+    clusterPolicy?: ClusterPolicy;
+    refineGoal?: RefineGoal;
+  };
+  aiTaggingConfig?: Partial<AITaggingConfig>;
+}): ContextPackConfigSource {
+  return {
+    corrections: state.uiSettings?.aiArchitectCorrections,
+    taggingConfig: state.aiTaggingConfig,
+    clusterPolicy: state.uiSettings?.clusterPolicy,
+    refineGoal: state.uiSettings?.refineGoal,
+  };
 }
 
 function cleanUniqueList(items: unknown[] | undefined, limit: number, lower = false): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const raw of items || []) {
-    const cleaned = String(raw || "").trim();
+    if (typeof raw !== "string") continue;
+    const cleaned = raw.trim();
     if (!cleaned) continue;
     const key = lower ? cleaned.toLowerCase() : cleaned;
     if (seen.has(key)) continue;
@@ -92,13 +115,15 @@ function extractTopPriors(
 ): string[] {
   const counts = new Map<string, number>();
   for (const raw of existing || []) {
-    const clean = String(raw || "").trim().toLowerCase();
+    if (typeof raw !== "string") continue;
+    const clean = raw.trim().toLowerCase();
     if (!clean || (field === "domains" && IGNORED_DOMAINS.has(clean))) continue;
-    counts.set(clean, (counts.get(clean) || 0) + 100);
+    counts.set(clean, (counts.get(clean) || 0) + MANUAL_PRIOR_WEIGHT);
   }
   for (const c of clusters) {
     for (const raw of c[field] || []) {
-      const clean = String(raw || "").trim().toLowerCase();
+      if (typeof raw !== "string") continue;
+      const clean = raw.trim().toLowerCase();
       if (!clean || (field === "domains" && IGNORED_DOMAINS.has(clean))) continue;
       counts.set(clean, (counts.get(clean) || 0) + Math.max(1, c.tabCount));
     }
@@ -109,21 +134,27 @@ function extractTopPriors(
     .map(([k]) => k);
 }
 
-function sanitizeCorrections(raw: ArchitectCorrectionExample[] | undefined): ArchitectCorrectionExample[] {
+function sanitizeCorrections(raw: unknown[] | undefined): ArchitectCorrectionExample[] {
   const seen = new Set<string>();
   const result: ArchitectCorrectionExample[] = [];
-  for (const item of raw || []) {
-    const clusterLabel = String(item?.clusterLabel || "").trim();
-    const targetCategory = String(item?.targetCategory || "").trim();
+  for (const candidate of raw || []) {
+    if (!candidate || typeof candidate !== "object") continue;
+    const item = candidate as Partial<ArchitectCorrectionExample>;
+    if (typeof item.clusterLabel !== "string" || typeof item.targetCategory !== "string") continue;
+    const clusterLabel = redactSensitiveTextForAI(item.clusterLabel.trim(), true);
+    const targetCategory = item.targetCategory.trim();
     if (!clusterLabel || !targetCategory) continue;
     const key = clusterLabel.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
     result.push({
       clusterLabel,
-      domains: cleanUniqueList(item.domains, 3, true),
+      domains: cleanUniqueList(Array.isArray(item.domains) ? item.domains : undefined, 3, true),
       targetCategory,
-      timestamp: typeof item.timestamp === "number" && Number.isFinite(item.timestamp) ? item.timestamp : Date.now(),
+      timestamp:
+        typeof item.timestamp === "number" && Number.isFinite(item.timestamp)
+          ? item.timestamp
+          : Date.now(),
     });
     if (result.length >= MAX_CORRECTIONS) break;
   }
@@ -143,7 +174,7 @@ function buildBaseMeta(name: string, config: ContextPackConfigSource) {
     name: name.trim() || "整理框架上下文",
     corrections: sanitizeCorrections(config.corrections),
     vocabulary: normalizeTagVocabulary(config.taggingConfig?.vocabulary || []).slice(0, MAX_VOCAB_ITEMS),
-    statusTags: normalizeTagVocabulary(config.taggingConfig?.statusTags || []).slice(0, 20),
+    statusTags: normalizeTagVocabulary(config.taggingConfig?.statusTags || []).slice(0, MAX_STATUS_TAGS),
     ...(Object.keys(policy).length > 0 ? { policy } : {}),
   };
 }
@@ -248,10 +279,9 @@ export function formatContextPackAsMarkdown(pack: ArchitectContextPack): string 
     }
   }
 
-  if (pack.vocabulary.length > 0 || pack.statusTags.length > 0) {
-    lines.push("", "## 标签词表", "");
-    if (pack.vocabulary.length > 0) lines.push(`- 主题标签：${pack.vocabulary.join("、")}`);
-    if (pack.statusTags.length > 0) lines.push(`- 状态标签：${pack.statusTags.join("、")}`);
+  if (pack.vocabulary.length > 0) {
+    lines.push("", "## 主题标签词表", "");
+    lines.push(`- ${pack.vocabulary.join("、")}`);
   }
 
   if (pack.policy?.clusterPolicy || pack.policy?.refineGoal) {
@@ -329,26 +359,49 @@ export function parseContextPack(rawJson: string): ContextPackParseResult {
       });
       if (categories.length >= MAX_CATEGORIES) break;
     }
+    if (obj.categories.length > MAX_CATEGORIES) {
+      warnings.push(`分类骨架超出上限 ${MAX_CATEGORIES} 类，已自动截断`);
+    }
   } else if (obj.categories !== undefined) {
-    warnings.push("categories 字段不是数组，已忽略");
+    warnings.push("忽略无效的 categories 字段");
   }
 
   const corrections = Array.isArray(obj.corrections)
-    ? sanitizeCorrections(obj.corrections as ArchitectCorrectionExample[])
+    ? sanitizeCorrections(obj.corrections)
     : [];
-  const vocabulary = Array.isArray(obj.vocabulary)
-    ? normalizeTagVocabulary(obj.vocabulary.map((v) => String(v || ""))).slice(0, MAX_VOCAB_ITEMS)
+  if (Array.isArray(obj.corrections) && obj.corrections.length > MAX_CORRECTIONS) {
+    warnings.push(`纠偏样例超出上限 ${MAX_CORRECTIONS} 条，已自动截断`);
+  }
+  const rawVocab = Array.isArray(obj.vocabulary)
+    ? obj.vocabulary.filter((v): v is string => typeof v === "string")
     : [];
-  const statusTags = Array.isArray(obj.statusTags)
-    ? normalizeTagVocabulary(obj.statusTags.map((v) => String(v || ""))).slice(0, 20)
+  const normalizedVocab = normalizeTagVocabulary(rawVocab);
+  if (normalizedVocab.length > MAX_VOCAB_ITEMS) {
+    warnings.push(`主题词表超出上限 ${MAX_VOCAB_ITEMS} 项，已自动截断`);
+  }
+  const vocabulary = normalizedVocab.slice(0, MAX_VOCAB_ITEMS);
+
+  const rawStatus = Array.isArray(obj.statusTags)
+    ? obj.statusTags.filter((v): v is string => typeof v === "string")
     : [];
+  const normalizedStatus = normalizeTagVocabulary(rawStatus);
+  if (normalizedStatus.length > MAX_STATUS_TAGS) {
+    warnings.push(`状态标签超出上限 ${MAX_STATUS_TAGS} 项，已自动截断`);
+  }
+  const statusTags = normalizedStatus.slice(0, MAX_STATUS_TAGS);
 
   let policy: ContextPackPolicy | undefined;
   if (obj.policy && typeof obj.policy === "object" && !Array.isArray(obj.policy)) {
     const rawPolicy = obj.policy as Record<string, unknown>;
     const nextPolicy: ContextPackPolicy = {};
-    if (rawPolicy.clusterPolicy && typeof rawPolicy.clusterPolicy === "object") {
+    if (
+      rawPolicy.clusterPolicy &&
+      typeof rawPolicy.clusterPolicy === "object" &&
+      !Array.isArray(rawPolicy.clusterPolicy)
+    ) {
       nextPolicy.clusterPolicy = normalizeClusterPolicy(rawPolicy.clusterPolicy as Partial<ClusterPolicy>);
+    } else if (rawPolicy.clusterPolicy !== undefined) {
+      warnings.push("忽略无效的 clusterPolicy 字段");
     }
     if (rawPolicy.refineGoal === "names" || rawPolicy.refineGoal === "names-and-merges") {
       nextPolicy.refineGoal = rawPolicy.refineGoal;
@@ -381,6 +434,24 @@ export function parseContextPack(rawJson: string): ContextPackParseResult {
   return { ok: true, pack, errors: [], warnings };
 }
 
+interface ContextPackApplyUIPatch {
+  aiArchitectSkeletonPresets?: CategorySkeletonPreset[];
+  aiArchitectActiveSkeletonId?: string;
+  aiArchitectSkeletonDraft?: undefined;
+  aiArchitectCorrections?: ArchitectCorrectionExample[];
+  clusterPolicy?: ClusterPolicy;
+  refineGoal?: RefineGoal;
+}
+
+function disambiguatePresetName(base: string, existing: CategorySkeletonPreset[]): string {
+  const used = new Set(existing.map((p) => p.name.trim().toLowerCase()));
+  const clean = base.trim();
+  if (!used.has(clean.toLowerCase())) return clean;
+  let n = 2;
+  while (used.has(`${clean} (${n})`.toLowerCase())) n += 1;
+  return `${clean} (${n})`;
+}
+
 /** Non-destructively merge selected sections of a context pack into store patches. */
 export function applyContextPack(
   pack: ArchitectContextPack,
@@ -392,33 +463,20 @@ export function applyContextPack(
     statusTags: string[];
   }
 ): {
-  uiPatch: {
-    aiArchitectSkeletonPresets?: CategorySkeletonPreset[];
-    aiArchitectActiveSkeletonId?: string;
-    aiArchitectSkeletonDraft?: undefined;
-    aiArchitectCorrections?: ArchitectCorrectionExample[];
-    clusterPolicy?: ClusterPolicy;
-    refineGoal?: "names" | "names-and-merges";
-  };
+  uiPatch: ContextPackApplyUIPatch;
   taggingPatch: {
     vocabulary?: string[];
     statusTags?: string[];
   };
   appliedSummary: string[];
 } {
-  const uiPatch: {
-    aiArchitectSkeletonPresets?: CategorySkeletonPreset[];
-    aiArchitectActiveSkeletonId?: string;
-    aiArchitectSkeletonDraft?: undefined;
-    aiArchitectCorrections?: ArchitectCorrectionExample[];
-    clusterPolicy?: ClusterPolicy;
-    refineGoal?: "names" | "names-and-merges";
-  } = {};
+  const uiPatch: ContextPackApplyUIPatch = {};
   const taggingPatch: { vocabulary?: string[]; statusTags?: string[] } = {};
   const appliedSummary: string[] = [];
 
   if (selection.categories && pack.categories.length > 0) {
-    const presetName = pack.name || nextSkeletonPresetName(current.skeletonPresets);
+    const rawName = pack.name || nextSkeletonPresetName(current.skeletonPresets);
+    const presetName = disambiguatePresetName(rawName, current.skeletonPresets);
     const id =
       globalThis.crypto?.randomUUID?.() ||
       `ctx_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -435,33 +493,32 @@ export function applyContextPack(
   }
 
   if (selection.corrections && pack.corrections.length > 0) {
-    const seen = new Set<string>();
-    const merged: ArchitectCorrectionExample[] = [];
-    for (const item of [...pack.corrections, ...current.corrections]) {
-      const key = item.clusterLabel.trim().toLowerCase();
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      merged.push(item);
-      if (merged.length >= MAX_CORRECTIONS) break;
-    }
+    const existingKeys = new Set(current.corrections.map((c) => c.clusterLabel.trim().toLowerCase()));
+    const merged = sanitizeCorrections([...pack.corrections, ...current.corrections]);
+    const addedCount = merged.filter((c) => !existingKeys.has(c.clusterLabel.trim().toLowerCase())).length;
     uiPatch.aiArchitectCorrections = merged;
-    appliedSummary.push(`纠偏 ${pack.corrections.length} 条`);
+    appliedSummary.push(addedCount > 0 ? `纠偏新增 ${addedCount} 条` : `纠偏已更新（共 ${merged.length} 条）`);
   }
 
   if (selection.vocabulary && (pack.vocabulary.length > 0 || pack.statusTags.length > 0)) {
+    let addedVocab = 0;
     if (pack.vocabulary.length > 0) {
-      taggingPatch.vocabulary = normalizeTagVocabulary([
+      const nextVocab = normalizeTagVocabulary([
         ...current.vocabulary,
         ...pack.vocabulary,
       ]).slice(0, MAX_VOCAB_ITEMS);
+      taggingPatch.vocabulary = nextVocab;
+      addedVocab += Math.max(0, nextVocab.length - normalizeTagVocabulary(current.vocabulary).length);
     }
     if (pack.statusTags.length > 0) {
-      taggingPatch.statusTags = normalizeTagVocabulary([
+      const nextStatus = normalizeTagVocabulary([
         ...current.statusTags,
         ...pack.statusTags,
-      ]).slice(0, 20);
+      ]).slice(0, MAX_STATUS_TAGS);
+      taggingPatch.statusTags = nextStatus;
+      addedVocab += Math.max(0, nextStatus.length - normalizeTagVocabulary(current.statusTags).length);
     }
-    appliedSummary.push(`词表 ${pack.vocabulary.length + pack.statusTags.length} 项`);
+    appliedSummary.push(addedVocab > 0 ? `词表新增 ${addedVocab} 项` : "词表无新增项");
   }
 
   if (selection.policy && pack.policy) {

@@ -103,14 +103,14 @@ export function runArchitectContextPackTests(): boolean {
   assert.ok(pack.categories[0].keywords?.includes("rust"), "extracts keywords from linked clusterIds");
   assert.deepEqual(pack.categories[1].domains, ["reddit.com"]);
 
-  // Markdown rendering
+  // Markdown rendering omits status tags (GLOSSARY Status Tag isolation)
   const md = formatContextPackAsMarkdown(pack);
   assert.ok(md.includes("# 开发框架方案"));
   assert.ok(md.includes("github.com"));
   assert.ok(md.includes("Rust 资料"));
-  assert.ok(md.includes("待读"));
+  assert.ok(!md.includes("待读"), "status tags stay isolated from AI-facing Markdown");
 
-  // Parse validation: valid, wrong format, invalid JSON, empty, oversized
+  // Parse validation: valid, wrong format, invalid JSON, empty, oversized, warnings, array clusterPolicy, non-string entries
   const parsedOk = parseContextPack(serialized);
   assert.equal(parsedOk.ok, true);
   assert.equal(parsedOk.pack?.categories.length, 2);
@@ -122,10 +122,31 @@ export function runArchitectContextPackTests(): boolean {
     parseContextPack(JSON.stringify({ format: ARCHITECT_CONTEXT_PACK_FORMAT, padding: "x".repeat(ARCHITECT_CONTEXT_PACK_MAX_BYTES) })).ok,
     false
   );
+  const badPolicy = parseContextPack(
+    JSON.stringify({
+      format: ARCHITECT_CONTEXT_PACK_FORMAT,
+      version: 1,
+      categories: [{ name: "A", domains: ["ok.test", { bad: 1 }] }],
+      policy: { clusterPolicy: [] },
+    })
+  );
+  assert.equal(badPolicy.ok, true);
+  assert.equal(badPolicy.pack?.policy, undefined, "array clusterPolicy is ignored");
+  assert.deepEqual(badPolicy.pack?.categories[0].domains, ["ok.test"], "non-string items are rejected");
+  assert.ok(badPolicy.warnings.length >= 1, "warnings are surfaced for invalid policy fields");
 
-  // Non-destructive merge & selective checkboxes
+  // Email redaction inside corrections.clusterLabel
+  const emailPack = buildContextPackFromSettings("邮件框架", [], {
+    corrections: [{ clusterLabel: "Inbox | alice@proton.me", domains: ["mail.proton.me"], targetCategory: "邮件", timestamp: 1 }],
+  });
+  assert.ok(!JSON.stringify(emailPack).includes("alice@proton.me"), "corrections mask email addresses");
+
+  // Non-destructive merge, preset name collision disambiguation, policy:true, selective checkboxes
   const existingState = {
-    skeletonPresets: [{ id: "old", name: "旧骨架", categories: [{ name: "生活" }] }],
+    skeletonPresets: [
+      { id: "old", name: "旧骨架", categories: [{ name: "生活" }] },
+      { id: "dup", name: "开发框架方案", categories: [{ name: "旧版" }] },
+    ],
     corrections: [
       { clusterLabel: "旧纠偏", domains: ["a.test"], targetCategory: "生活", timestamp: 500 },
       { clusterLabel: "Rust 资料", domains: ["old.rs"], targetCategory: "旧分类", timestamp: 500 },
@@ -135,16 +156,21 @@ export function runArchitectContextPackTests(): boolean {
   };
   const applied = applyContextPack(
     parsedOk.pack!,
-    { categories: true, corrections: true, vocabulary: true, policy: false },
+    { categories: true, corrections: true, vocabulary: true, policy: true },
     existingState
   );
-  assert.equal(applied.uiPatch.aiArchitectSkeletonPresets?.length, 2, "preserves existing skeleton presets");
+  assert.equal(applied.uiPatch.aiArchitectSkeletonPresets?.length, 3, "preserves existing skeleton presets");
+  assert.equal(
+    applied.uiPatch.aiArchitectSkeletonPresets?.[2].name,
+    "开发框架方案 (2)",
+    "disambiguates colliding preset names"
+  );
   assert.equal(applied.uiPatch.aiArchitectSkeletonDraft, undefined, "clears draft so preset priors take effect");
   assert.equal(applied.uiPatch.aiArchitectCorrections?.length, 2, "deduplicates corrections by clusterLabel");
   assert.equal(applied.uiPatch.aiArchitectCorrections?.[0].targetCategory, "开发与代码", "incoming correction takes precedence");
   assert.deepEqual(applied.taggingPatch.vocabulary, ["生活", "Rust", "前端"]);
   assert.deepEqual(applied.taggingPatch.statusTags, ["待归档", "待读"]);
-  assert.equal(applied.uiPatch.clusterPolicy, undefined, "skips policy when unchecked");
+  assert.equal(applied.uiPatch.clusterPolicy?.maxClusters, 38, "applies policy when checked");
 
   // Skeleton prompt renders domains/keywords priors cleanly
   const promptBlock = formatCategorySkeletonForPrompt(pack.categories)!;

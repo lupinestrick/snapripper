@@ -18,8 +18,7 @@ import { buildArchitectTagSignals, getTopicTagsForTab } from "@/services/aiArchi
 import { buildArchitectRuleSignals } from "@/services/aiArchitectRuleAdapter";
 import {
   formatSkeletonDraftText,
-  parseSkeletonDraftText,
-  resolveSkeletonDraftText,
+  resolveSkeletonCategories,
   recordCorrectionExample,
 } from "@/services/aiArchitectIntentAdapter";
 import { getProviderMeta, checkAICallLimits } from "@/services/aiService";
@@ -625,17 +624,10 @@ export function AIPage() {
       ) || null,
     [uiSettings?.aiArchitectSkeletonPresets, uiSettings?.aiArchitectActiveSkeletonId]
   );
-  // Draft text is persisted in uiSettings; an unset draft falls back to the active preset.
-  const skeletonDraftText = resolveSkeletonDraftText(
-    uiSettings?.aiArchitectSkeletonDraft,
-    activeSkeletonPreset
-  );
+  // Draft text is persisted in uiSettings; an unset draft falls back to the active preset (preserving priors).
   const activeSkeletonCategories = useMemo<CategorySkeletonItem[]>(
-    () =>
-      uiSettings?.aiArchitectSkeletonDraft === undefined && activeSkeletonPreset
-        ? activeSkeletonPreset.categories
-        : parseSkeletonDraftText(skeletonDraftText),
-    [uiSettings?.aiArchitectSkeletonDraft, activeSkeletonPreset, skeletonDraftText]
+    () => resolveSkeletonCategories(uiSettings?.aiArchitectSkeletonDraft, activeSkeletonPreset),
+    [uiSettings?.aiArchitectSkeletonDraft, activeSkeletonPreset]
   );
 
   const {

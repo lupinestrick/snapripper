@@ -30,10 +30,13 @@ import {
   formatSkeletonDraftText,
   importSkeletonFromSnapshot,
   nextSkeletonPresetName,
-  parseSkeletonDraftText,
+  resolveSkeletonCategories,
   resolveSkeletonDraftText,
 } from "@/services/aiArchitectIntentAdapter";
-import { buildContextPackFromSettings } from "@/services/architectContextPack";
+import {
+  buildContextPackFromSettings,
+  readContextPackConfigSource,
+} from "@/services/architectContextPack";
 import { ContextPackModal } from "./ContextPackModal";
 import { AddProviderForm } from "./AddProviderModal";
 import { AICallLimitsPanel } from "./AICallLimitsPanel";
@@ -210,10 +213,10 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
 
   if (!isOpen) return null;
 
-  const skeletonCategories =
-    uiSettings?.aiArchitectSkeletonDraft === undefined && activeSkeletonPreset
-      ? activeSkeletonPreset.categories
-      : parseSkeletonDraftText(skeletonDraftText);
+  const skeletonCategories = resolveSkeletonCategories(
+    uiSettings?.aiArchitectSkeletonDraft,
+    activeSkeletonPreset
+  );
 
   const handleSkeletonDraftChange = (text: string) => {
     setSkeletonDraftText(text);
@@ -235,7 +238,8 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
     resetSkeletonDraft(text);
     setUISettings({
       aiArchitectActiveSkeletonId: preset.id,
-      aiArchitectSkeletonDraft: text,
+      // Keep draft undefined so preset domains/keywords priors remain active until edited.
+      aiArchitectSkeletonDraft: undefined,
     });
   };
   const handleSkeletonSavePreset = () => {
@@ -250,7 +254,7 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
     setUISettings({
       aiArchitectSkeletonPresets: [...skeletonPresets, newPreset],
       aiArchitectActiveSkeletonId: newPreset.id,
-      aiArchitectSkeletonDraft: skeletonDraftText,
+      aiArchitectSkeletonDraft: undefined,
     });
     toast.success(`已保存预设「${presetName}」`);
   };
@@ -1040,7 +1044,10 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                         variant="outline"
                         size="xs"
                         pill
-                        onClick={() => setContextModalMode("import")}
+                        onClick={() => {
+                          flushSkeletonDraft();
+                          setContextModalMode("import");
+                        }}
                       >
                         导入上下文
                       </Button>
@@ -1121,12 +1128,7 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
               ? buildContextPackFromSettings(
                   activeSkeletonPreset?.name || "当前整理框架",
                   skeletonCategories,
-                  {
-                    corrections: uiSettings?.aiArchitectCorrections,
-                    taggingConfig: useConfigStore.getState().aiTaggingConfig,
-                    clusterPolicy: uiSettings?.clusterPolicy,
-                    refineGoal: uiSettings?.refineGoal,
-                  }
+                  readContextPackConfigSource(useConfigStore.getState())
                 )
               : null
           }
