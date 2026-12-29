@@ -336,20 +336,30 @@ export interface RefineTagPriors {
   phase2CandidateCount: number;
 }
 
-export function extractRefinePriors(
+export interface ExtractClusterTagPatchOptions {
+  topicTagsByTab?: Record<string, string[]>;
+  existingTabTags?: Record<string, string[]>;
+  taggingConfig?: AITaggingConfig;
+  tabs?: SideberyTab[];
+  protectHubDomains?: boolean;
+  excludedClusterIds?: Iterable<string>;
+}
+
+/**
+ * Extract an incremental, high-purity tag patch from resolved cluster names
+ * without modifying the snapshot tree structure.
+ * Skips `tail_misc`, `group_subtree`, excluded/low-purity/hub clusters,
+ * group/exempt tabs, and tabs that already carry a topic tag (preserving status tags).
+ */
+export function extractClusterTagPatch(
   report: ClusterCompressionReport,
-  plan: RefinePlan,
-  acceptedMerges: number[] = [],
-  edits?: Map<string, string>,
-  options?: {
-    topicTagsByTab?: Record<string, string[]>;
-    existingTabTags?: Record<string, string[]>;
-    taggingConfig?: AITaggingConfig;
-    tabs?: SideberyTab[];
-    protectHubDomains?: boolean;
-  }
-): RefineTagPriors {
-  const { classificationMap, labels } = refineMapping(report, plan, acceptedMerges, edits);
+  nameByClusterId: Map<string, string>,
+  options?: ExtractClusterTagPatchOptions
+): {
+  directTagPatch: Record<string, string[]>;
+  highPurityClusterIds: string[];
+  directTaggedTabCount: number;
+} {
   const existingTabTags = options?.existingTabTags || {};
   const taggingConfig = options?.taggingConfig;
   const statusTagSet = getStatusTagSet(taggingConfig);
@@ -358,42 +368,29 @@ export function extractRefinePriors(
   const strictFixed = Boolean(taggingConfig?.strictVocabulary && fixedVocabSet.size > 0);
   const maxTags = Math.max(1, Math.min(3, Math.round(taggingConfig?.maxTagsPerTab || 2)));
   const skipExempt = taggingConfig?.skipPinnedAndExempt ?? true;
+  const excludedSet = new Set(options?.excludedClusterIds || []);
 
   const tabById = new Map<string, SideberyTab>();
   for (const t of options?.tabs || []) {
     tabById.set(String(t.id), t);
   }
 
-  const anchorSet = new Set<string>();
-  const anchorVocabulary: string[] = [];
-  for (const rawLabel of labels.values()) {
-    const clean = String(rawLabel || "").trim().replace(/^#+/, "").trim();
-    if (!clean || clean.length > 16 || anchorSet.has(clean)) continue;
-    anchorSet.add(clean);
-    anchorVocabulary.push(clean);
-  }
-
-  const clusterHintsByTabId: Record<string, string> = {};
   const directTagPatch: Record<string, string[]> = {};
   const highPurityClusterIds: string[] = [];
 
   for (const c of report.clusters) {
+    if (excludedSet.has(c.id)) continue;
     if (c.cohesionReason === "tail_misc" || c.cohesionReason === "group_subtree") continue;
-    const mappedCategoryKey = classificationMap.get(String(c.tabIds[0]));
-    const resolvedName =
-      (mappedCategoryKey && labels.get(mappedCategoryKey)) ||
-      edits?.get(c.id)?.trim() ||
-      plan.names.get(c.id)?.trim();
-    const cleanTag = resolvedName ? resolvedName.replace(/^#+/, "").trim() : "";
-
-    if (cleanTag) {
-      for (const tid of c.tabIds) {
-        clusterHintsByTabId[String(tid)] = cleanTag;
-      }
-    }
-
+    const rawName = nameByClusterId.get(c.id)?.trim() || "";
+    const cleanTag = rawName ? rawName.replace(/^#+/, "").trim() : "";
     if (!cleanTag) continue;
-    if (!isHighPurityClusterForTagInheritance(c, options?.topicTagsByTab, { protectHubDomains: options?.protectHubDomains })) continue;
+    if (
+      !isHighPurityClusterForTagInheritance(c, options?.topicTagsByTab, {
+        protectHubDomains: options?.protectHubDomains,
+      })
+    ) {
+      continue;
+    }
     if (strictFixed && !fixedVocabSet.has(cleanTag)) continue;
 
     highPurityClusterIds.push(c.id);
@@ -411,12 +408,77 @@ export function extractRefinePriors(
       if (hasTopicTag) continue;
 
       const preservedStatus = prevTags.filter((t) => statusTagSet.has(String(t || "").trim()));
-      const combined = preservedStatus.length > 0
-        ? [cleanTag, ...preservedStatus].slice(0, Math.max(maxTags, 1 + preservedStatus.length))
-        : [cleanTag];
-      directTagPatch[tid] = combined;
+      directTagPatch[tid] =
+        preservedStatus.length > 0
+          ? [cleanTag, ...preservedStatus].slice(0, Math.max(maxTags, 1 + preservedStatus.length))
+          : [cleanTag];
     }
   }
+
+  return {
+    directTagPatch,
+    highPurityClusterIds,
+    directTaggedTabCount: Object.keys(directTagPatch).length,
+  };
+}
+
+export function extractRefinePriors(
+  report: ClusterCompressionReport,
+  plan: RefinePlan,
+  acceptedMerges: number[] = [],
+  edits?: Map<string, string>,
+  options?: {
+    topicTagsByTab?: Record<string, string[]>;
+    existingTabTags?: Record<string, string[]>;
+    taggingConfig?: AITaggingConfig;
+    tabs?: SideberyTab[];
+    protectHubDomains?: boolean;
+  }
+): RefineTagPriors {
+  const { classificationMap, labels } = refineMapping(report, plan, acceptedMerges, edits);
+  const existingTabTags = options?.existingTabTags || {};
+  const taggingConfig = options?.taggingConfig;
+  const skipExempt = taggingConfig?.skipPinnedAndExempt ?? true;
+
+  const tabById = new Map<string, SideberyTab>();
+  for (const t of options?.tabs || []) {
+    tabById.set(String(t.id), t);
+  }
+
+  const anchorSet = new Set<string>();
+  const anchorVocabulary: string[] = [];
+  for (const rawLabel of labels.values()) {
+    const clean = String(rawLabel || "").trim().replace(/^#+/, "").trim();
+    if (!clean || clean.length > 16 || anchorSet.has(clean)) continue;
+    anchorSet.add(clean);
+    anchorVocabulary.push(clean);
+  }
+
+  const clusterHintsByTabId: Record<string, string> = {};
+  const nameByClusterId = new Map<string, string>();
+
+  for (const c of report.clusters) {
+    if (c.cohesionReason === "tail_misc" || c.cohesionReason === "group_subtree") continue;
+    const mappedCategoryKey = classificationMap.get(String(c.tabIds[0]));
+    const resolvedName =
+      (mappedCategoryKey && labels.get(mappedCategoryKey)) ||
+      edits?.get(c.id)?.trim() ||
+      plan.names.get(c.id)?.trim();
+    const cleanTag = resolvedName ? resolvedName.replace(/^#+/, "").trim() : "";
+
+    if (cleanTag) {
+      nameByClusterId.set(c.id, cleanTag);
+      for (const tid of c.tabIds) {
+        clusterHintsByTabId[String(tid)] = cleanTag;
+      }
+    }
+  }
+
+  const { directTagPatch, highPurityClusterIds, directTaggedTabCount } = extractClusterTagPatch(
+    report,
+    nameByClusterId,
+    options
+  );
 
   let phase2CandidateCount = 0;
   for (const c of report.clusters) {
@@ -439,7 +501,7 @@ export function extractRefinePriors(
     clusterHintsByTabId,
     directTagPatch,
     highPurityClusterIds,
-    directTaggedTabCount: Object.keys(directTagPatch).length,
+    directTaggedTabCount,
     phase2CandidateCount,
   };
 }

@@ -7,6 +7,7 @@ import {
   type ClusterOverrides,
 } from "@/services/clusterOverrides";
 import {
+  extractClusterTagPatch,
   refineCandidates,
   refineMicroClustersWithAI,
   type RefinePlan,
@@ -20,6 +21,7 @@ import {
 } from "@/services/processRefineSession";
 import { useConfigStore } from "@/store/useConfigStore";
 import { useSnapshotStore } from "@/store/useSnapshotStore";
+import { flattenTabTree } from "@/services/snapshotParser";
 import { toast } from "@/store/useFeedbackStore";
 import type { ClusterCompressionReport, ClusterGranularity } from "@/types/ai";
 import type { SideberySnapshot } from "@/types/sidebery";
@@ -262,6 +264,64 @@ export function useClusterRefineController({
     }
   };
 
+  const aiTaggingConfig = useConfigStore((s) => s.aiTaggingConfig);
+  const protectHubDomains = useConfigStore((s) => s.uiSettings?.refineProtectHubDomains ?? true);
+  const aiTabTags = useSnapshotStore((s) => s.aiTabTags);
+  const rootNodes = useSnapshotStore((s) => s.rootNodes);
+  const mergeAiTabTags = useSnapshotStore((s) => s.mergeAiTabTags);
+  const allTabs = useMemo(() => flattenTabTree(rootNodes), [rootNodes]);
+
+  const markTagResult = useMemo(() => {
+    const baseReport = effectiveClusterReport || clusterReport;
+    if (!baseReport || (refineNames.size === 0 && manualNames.size === 0)) {
+      return { directTagPatch: {} as Record<string, string[]>, directTaggedTabCount: 0 };
+    }
+    const nameByClusterId = new Map<string, string>();
+    for (const [id, name] of refineNames) {
+      if (name.trim()) nameByClusterId.set(id, name);
+    }
+    for (const [id, name] of manualNames) {
+      if (name.trim()) nameByClusterId.set(id, name);
+    }
+    const result = extractClusterTagPatch(baseReport, nameByClusterId, {
+      topicTagsByTab,
+      existingTabTags: aiTabTags,
+      taggingConfig: aiTaggingConfig,
+      tabs: allTabs,
+      protectHubDomains,
+      excludedClusterIds,
+    });
+    return {
+      directTagPatch: result.directTagPatch,
+      directTaggedTabCount: result.directTaggedTabCount,
+    };
+  }, [
+    effectiveClusterReport,
+    clusterReport,
+    refineNames,
+    manualNames,
+    topicTagsByTab,
+    aiTabTags,
+    aiTaggingConfig,
+    allTabs,
+    protectHubDomains,
+    excludedClusterIds,
+  ]);
+
+  const applyMarkTagsOnly = (): boolean => {
+    if (useSnapshotStore.getState().aiTaggingTask.isRunning) {
+      toast.warning("AI 批量打标正在运行，请稍后再写入微簇标记");
+      return false;
+    }
+    if (markTagResult.directTaggedTabCount === 0) {
+      toast.info("当前没有可新增写入的高纯度微簇标记（请先运行 AI 精炼或重命名微簇）");
+      return false;
+    }
+    mergeAiTabTags(markTagResult.directTagPatch);
+    toast.success(`已写入 ${markTagResult.directTaggedTabCount} 页微簇标记（树结构未改动）`);
+    return true;
+  };
+
   return {
     refineNames,
     manualNames,
@@ -270,6 +330,8 @@ export function useClusterRefineController({
     effectiveClusterReport,
     isRefining,
     refineProgress,
+    markTagCount: markTagResult.directTaggedTabCount,
+    applyMarkTagsOnly,
     renameCluster,
     toggleExcludeCluster,
     resetOverrides,

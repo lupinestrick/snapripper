@@ -3,6 +3,7 @@ import { clusterSnapshotTabs } from "../src/services/tabClusterEngine";
 import {
   buildRefineRequest,
   evaluateClusterTagProfile,
+  extractClusterTagPatch,
   extractRefinePriors,
   inspectTailCluster,
   isHighPurityClusterForTagInheritance,
@@ -23,6 +24,62 @@ export function runClusterRefineTests() {
   assert.equal(report.clusters.length, 2);
   assert.equal(inspectTailCluster(report, report.clusters[0].id, tabs), null);
   const tailParent = { ...report, clusters: [{ ...report.clusters[0], cohesionReason: "tail_misc" as const }] };
+
+  // Shared extractClusterTagPatch: skips tail_misc/group_subtree/excluded, keeps status tags, skips existing topic tags, respects strictVocabulary
+  const tagPatchTabs = [
+    { id: "t1", parentId: -1, panelId: "work", title: "A1", url: "https://a.test/1" },
+    { id: "t2", parentId: -1, panelId: "work", title: "A2", url: "https://a.test/2" },
+    { id: "t3", parentId: -1, panelId: "work", title: "Pinned", url: "https://a.test/3", pinned: true },
+    { id: "t4", parentId: -1, panelId: "work", title: "Tail", url: "https://tail.test/1" },
+    { id: "t5", parentId: -1, panelId: "work", title: "Excl", url: "https://excl.test/1" },
+    { id: "t6", parentId: -1, panelId: "work", title: "Grp", url: "https://grp.test/1" },
+  ];
+  const tagPatchReport = {
+    ...report,
+    clusters: [
+      { id: "c_ok", labelHint: "A", tabIds: ["t1", "t2", "t3"], tabCount: 3, domains: ["a.test"], sampleTitles: ["A1"], sourcePanelIds: ["work"], sourcePanelNames: ["Work"], cohesionReason: "domain_path" as const, keywords: [] },
+      { id: "c_tail", labelHint: "T", tabIds: ["t4"], tabCount: 1, domains: ["tail.test"], sampleTitles: ["Tail"], sourcePanelIds: ["work"], sourcePanelNames: ["Work"], cohesionReason: "tail_misc" as const, keywords: [] },
+      { id: "c_excl", labelHint: "E", tabIds: ["t5"], tabCount: 1, domains: ["excl.test"], sampleTitles: ["Excl"], sourcePanelIds: ["work"], sourcePanelNames: ["Work"], cohesionReason: "domain_path" as const, keywords: [] },
+      { id: "c_grp", labelHint: "G", tabIds: ["t6"], tabCount: 1, domains: ["grp.test"], sampleTitles: ["Grp"], sourcePanelIds: ["work"], sourcePanelNames: ["Work"], cohesionReason: "group_subtree" as const, keywords: [] },
+    ],
+  };
+  const tagNames = new Map([
+    ["c_ok", "#工具"],
+    ["c_tail", "杂项"],
+    ["c_excl", "排除簇"],
+    ["c_grp", "组簇"],
+  ]);
+  const patchRes = extractClusterTagPatch(tagPatchReport, tagNames, {
+    tabs: tagPatchTabs,
+    excludedClusterIds: ["c_excl"],
+    existingTabTags: { t1: ["待读"], t2: ["已有主题"] },
+    taggingConfig: {
+      enabled: true,
+      vocabulary: [],
+      statusTags: ["待读"],
+      strictVocabulary: false,
+      maxTagsPerTab: 2,
+      batchSize: 20,
+      skipPinnedAndExempt: true,
+    } as any,
+  });
+  assert.deepEqual(patchRes.directTagPatch, { t1: ["工具", "待读"] }, "preserves status tags, skips existing topic tags, pinned, tail_misc, group_subtree, and excluded clusters");
+  assert.deepEqual(patchRes.highPurityClusterIds, ["c_ok"]);
+  assert.equal(patchRes.directTaggedTabCount, 1);
+
+  const strictBlocked = extractClusterTagPatch(tagPatchReport, tagNames, {
+    tabs: tagPatchTabs,
+    taggingConfig: {
+      enabled: true,
+      vocabulary: ["其他"],
+      statusTags: [],
+      strictVocabulary: true,
+      maxTagsPerTab: 2,
+      batchSize: 20,
+      skipPinnedAndExempt: true,
+    } as any,
+  });
+  assert.equal(strictBlocked.directTaggedTabCount, 0, "respects strictVocabulary");
   const local = inspectTailCluster(tailParent, tailParent.clusters[0].id, scoped);
   assert.equal(local?.granularity, "fine");
   assert.deepEqual(local?.clusters.flatMap(c => c.tabIds), tailParent.clusters[0].tabIds);
