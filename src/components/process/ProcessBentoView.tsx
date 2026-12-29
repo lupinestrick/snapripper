@@ -544,7 +544,7 @@ export function ProcessBentoView(props: ProcessBentoViewProps) {
             )}
 
             {selectedOp === "cluster" && (
-              <div className="flex flex-col gap-3 rounded-xl border border-[var(--border-subtle)] bg-muted/40 p-4">
+              <div className="flex flex-col rounded-xl border border-[var(--border-subtle)] bg-muted/40 p-4">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="flex flex-col gap-1.5">
                     <span className="text-[0.74rem] font-medium text-muted-foreground">
@@ -573,22 +573,29 @@ export function ProcessBentoView(props: ProcessBentoViewProps) {
                     />
                   </div>
                 </div>
-                {props.clusterMode === "ai" && (
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-[0.74rem] font-medium text-muted-foreground">
-                      输出方式
-                    </span>
-                    <SegmentGroup
-                      fullWidth
-                      size="sm"
-                      ariaLabel="微簇输出方式"
-                      value={props.clusterOutputMode}
-                      onChange={props.onChangeClusterOutputMode}
-                      options={CLUSTER_OUTPUT_OPTIONS}
-                    />
+                <div
+                  className="sr-collapse-row"
+                  data-open={props.clusterMode === "ai" ? "true" : "false"}
+                  aria-hidden={props.clusterMode !== "ai"}
+                  inert={props.clusterMode !== "ai" ? true : undefined}
+                >
+                  <div className="sr-collapse-inner">
+                    <div className="flex flex-col gap-1.5 pt-3">
+                      <span className="text-[0.74rem] font-medium text-muted-foreground">
+                        输出方式
+                      </span>
+                      <SegmentGroup
+                        fullWidth
+                        size="sm"
+                        ariaLabel="微簇输出方式"
+                        value={props.clusterOutputMode}
+                        onChange={props.onChangeClusterOutputMode}
+                        options={CLUSTER_OUTPUT_OPTIONS}
+                      />
+                    </div>
                   </div>
-                )}
-                <div className="flex flex-wrap items-center gap-2 pt-1">
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-4">
                   <Button
                     variant="outline"
                     size="xs"
@@ -625,17 +632,40 @@ export function ProcessBentoView(props: ProcessBentoViewProps) {
                     高级策略
                   </Button>
                 </div>
-                {props.isRefiningClusters && props.refineProgress && (
-                  <RefineProgressBar
-                    progress={props.refineProgress}
-                    onCancel={props.onCancelAIRefine}
-                  />
-                )}
-                {props.clusterMode === "ai" && props.refineUnavailable && !props.isRefiningClusters && (
-                  <Alert variant="warning">
-                    当前范围暂无可交由 AI 精炼的候选微簇，可切换为「本地聚拢」或调整粒度。
-                  </Alert>
-                )}
+                <div
+                  className="sr-collapse-row"
+                  data-open={props.isRefiningClusters && Boolean(props.refineProgress) ? "true" : "false"}
+                  aria-hidden={!(props.isRefiningClusters && props.refineProgress)}
+                >
+                  <div className="sr-collapse-inner">
+                    {props.isRefiningClusters && props.refineProgress && (
+                      <div className="pt-3">
+                        <RefineProgressBar
+                          progress={props.refineProgress}
+                          onCancel={props.onCancelAIRefine}
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div
+                  className="sr-collapse-row"
+                  data-open={
+                    props.clusterMode === "ai" && props.refineUnavailable && !props.isRefiningClusters
+                      ? "true"
+                      : "false"
+                  }
+                  aria-hidden={!(props.clusterMode === "ai" && props.refineUnavailable && !props.isRefiningClusters)}
+                  inert={!(props.clusterMode === "ai" && props.refineUnavailable && !props.isRefiningClusters) ? true : undefined}
+                >
+                  <div className="sr-collapse-inner">
+                    <div className="pt-3">
+                      <Alert variant="warning">
+                        当前范围暂无可交由 AI 精炼的候选微簇，可切换为「本地聚拢」或调整粒度。
+                      </Alert>
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
 

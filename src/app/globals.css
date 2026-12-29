@@ -703,6 +703,22 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
 }
 
 /* Radix UI Collapsible (handled via smooth grid-template-rows transition) */
+.sr-collapse-row {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+}
+.sr-collapse-row[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.sr-collapse-row > .sr-collapse-inner {
+  min-height: 0;
+  overflow: hidden;
+}
 
 /* Park UI Horizontal Sub-nav Strip (Workbench Panels & AI Chat History - Line Tabs) */
 .sr-hstrip {
@@ -2913,7 +2929,7 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   .sr-progress .sr-progress-range, .sr-container-select .sr-select-indicator,
   .sr-interactive-card, .sr-tree-row, .sr-session-actions,
   .sr-switch .sr-switch-thumb, .sr-tabs .sr-tabs-indicator,
-  .sr-segment-group .sr-segment-indicator { transition: none !important; }
+  .sr-segment-group .sr-segment-indicator, .sr-collapse-row { transition: none !important; }
   .sr-dialog-backdrop[data-state="open"],
   .sr-dialog-backdrop[data-state="closed"],
   .sr-dialog-content[data-state="open"],
@@ -2984,7 +3000,8 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
 [data-motion-mode="reduced"] .sr-container-select .sr-select-indicator,
 [data-motion-mode="reduced"] .sr-interactive-card,
 [data-motion-mode="reduced"] .sr-tree-row,
-[data-motion-mode="reduced"] .sr-session-actions {
+[data-motion-mode="reduced"] .sr-session-actions,
+[data-motion-mode="reduced"] .sr-collapse-row {
   transition-duration: 0ms !important;
 }
 
