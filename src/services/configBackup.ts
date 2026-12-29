@@ -96,6 +96,7 @@ const UI_ENUM_VALUES: Record<string, readonly string[]> = {
   aiArchitectCategoryBudget: ["auto", "compact", "detailed"],
   aiArchitectFlowMode: ["grill", "outline", "direct"],
   rulesLayoutMode: ["list", "grid"],
+  clusterOutputMode: ["tree", "tags"],
   dedupKeepStrategy: ["first", "last", "deepest"],
 };
 
@@ -107,7 +108,6 @@ const UI_BOOLEAN_KEYS = [
   "refineIncludeTailClusters",
   "refineProtectHubDomains",
   "refineDefaultSyncTags",
-  "clusterOutputMode",
   "workbenchShowIndentGuides",
   "workbenchDimExempt",
   "workbenchShowAiTags",

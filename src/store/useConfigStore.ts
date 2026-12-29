@@ -51,6 +51,8 @@ export type DialogStyleMode = "drawer" | "classic";
 export type DialogBackdropMode = "glass" | "blur" | "dim";
 export type MotionMode = "standard" | "reduced" | "off";
 
+export type ClusterOutputMode = "tree" | "tags";
+
 export interface UISettings {
   ruleAssistantActions: import("@/types/sidebery").RuleActionType[];
   ruleAssistantLimit: 0 | 3 | 5;
@@ -62,7 +64,7 @@ export interface UISettings {
   refineIncludeTailClusters?: boolean;
   refineProtectHubDomains?: boolean;
   refineDefaultSyncTags?: boolean;
-  clusterOutputMode?: "tree" | "tags";
+  clusterOutputMode?: ClusterOutputMode;
   clusterPolicy?: import("@/types/ai").ClusterPolicy;
   lastConfigBackupAt?: number;
   lastCredentialBackupAt?: number;

@@ -92,9 +92,27 @@ export function runConfigBackupImportTests() {
   // Replace mode swaps the rules; partial config only changes provided keys.
   const replaced = applyConfigSections(target, fullEnvelope.sections, { mode: "replace" });
   assert.deepEqual(replaced.patch.rulesSettings?.rules.map((r) => r.id), ["keep", "new-one"]);
-  const partial = applyConfigSections(target, { ui: { workbenchDensity: "compact" } });
+  const partial = applyConfigSections(target, { ui: { workbenchDensity: "compact", clusterOutputMode: "tags" } });
   assert.equal(partial.patch.uiSettings?.workbenchDensity, "compact");
+  assert.equal(partial.patch.uiSettings?.clusterOutputMode, "tags");
   assert.equal(partial.patch.uiSettings?.toastMode, target.uiSettings.toastMode);
+
+  const badClusterMode = previewConfigImport(
+    target,
+    {
+      ...fullEnvelope,
+      sections: {
+        ...fullEnvelope.sections,
+        ui: {
+          ...fullEnvelope.sections.ui!,
+          clusterOutputMode: true as unknown as "tree",
+        },
+      },
+    },
+    {}
+  );
+  assert.equal(badClusterMode.normalized.ui?.clusterOutputMode, undefined, "rejects boolean clusterOutputMode");
+  assert.ok(badClusterMode.warnings.some((w) => w.includes("clusterOutputMode")));
 
   // Preview reports available sections + summaries without mutating anything.
   const preview = previewConfigImport(target, fullEnvelope, { panelIds: ["main"], containerIds: [] });

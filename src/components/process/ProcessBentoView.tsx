@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import { Separator } from "@/components/ui/separator";
 import { SwitchRow } from "@/components/ui/switch";
-import { useConfigStore } from "@/store/useConfigStore";
+import { useConfigStore, type ClusterOutputMode } from "@/store/useConfigStore";
 import type { DomainMatchMode } from "@/services/domainMergeEngine";
 import type { DedupKeepStrategy } from "@/services/treeOperations";
 import { cn } from "@/lib/utils";
@@ -56,8 +56,8 @@ export interface ProcessBentoViewProps {
 
   clusterMode: "local" | "ai";
   onChangeClusterMode: (mode: "local" | "ai") => void;
-  clusterOutputMode: "tree" | "tags";
-  onChangeClusterOutputMode: (mode: "tree" | "tags") => void;
+  clusterOutputMode: ClusterOutputMode;
+  onChangeClusterOutputMode: (mode: ClusterOutputMode) => void;
   clusterGranularity: ClusterGranularity;
   isCustomClusterPolicy?: boolean;
   onChangeClusterGranularity: (g: ClusterGranularity) => void;
@@ -119,10 +119,36 @@ const CLUSTER_MODE_OPTIONS: Array<{ value: "local" | "ai"; label: string }> = [
   { value: "ai", label: "AI 聚拢" },
 ];
 
-const CLUSTER_OUTPUT_OPTIONS: Array<{ value: "tree" | "tags"; label: string }> = [
+const CLUSTER_OUTPUT_OPTIONS: Array<{ value: ClusterOutputMode; label: string }> = [
   { value: "tree", label: "重组树结构" },
   { value: "tags", label: "仅写入标签" },
 ];
+
+function resolveRunButtonLabel(
+  selectedOp: RailOpKey,
+  activeTitle: string,
+  props: ProcessBentoViewProps
+): string {
+  if (selectedOp === "cluster") {
+    if (props.clusterMode !== "ai") {
+      return props.clusterOutputMode === "tags" ? "需先 AI 命名" : "执行本地聚拢";
+    }
+    if (props.isRefiningClusters) return "AI 聚拢中…";
+    if (props.clusterOutputMode === "tags") {
+      return props.refineCount > 0
+        ? `AI 聚拢并打标（${props.refineCount}）`
+        : "执行 AI 聚拢（仅打标）";
+    }
+    return props.refineCount > 0 ? `AI 聚拢（${props.refineCount}）` : "执行 AI 聚拢";
+  }
+  if (selectedOp === "architect") {
+    return props.hasAICache ? "应用 AI 方案" : "前往 AI 规划";
+  }
+  if (selectedOp === "tagging" && props.isRunningTagGroup) {
+    return "处理中…";
+  }
+  return `执行${activeTitle}`;
+}
 
 const DEDUP_KEEP_OPTIONS: Array<{ value: DedupKeepStrategy; label: string }> = [
   { value: "first", label: "保留最早" },
@@ -242,28 +268,7 @@ export function ProcessBentoView(props: ProcessBentoViewProps) {
     } else if (selectedOp === "tagging") props.onRunTagGroup();
   };
 
-  const runLabel =
-    selectedOp === "cluster"
-      ? props.clusterMode === "ai"
-        ? props.isRefiningClusters
-          ? "AI 聚拢中…"
-          : props.clusterOutputMode === "tags"
-            ? props.refineCount > 0
-              ? `AI 聚拢并打标（${props.refineCount}）`
-              : "执行 AI 聚拢（仅打标）"
-            : props.refineCount > 0
-              ? `AI 聚拢（${props.refineCount}）`
-              : "执行 AI 聚拢"
-        : props.clusterOutputMode === "tags"
-          ? "需先 AI 命名"
-          : "执行本地聚拢"
-      : selectedOp === "architect"
-        ? props.hasAICache
-          ? "应用 AI 方案"
-          : "前往 AI 规划"
-        : selectedOp === "tagging" && props.isRunningTagGroup
-          ? "处理中…"
-          : `执行${activeOp.title}`;
+  const runLabel = resolveRunButtonLabel(selectedOp, activeOp.title, props);
 
   return (
     <div className="flex flex-col gap-4">
@@ -600,7 +605,12 @@ export function ProcessBentoView(props: ProcessBentoViewProps) {
                       variant="outline"
                       size="xs"
                       pill
-                      disabled={props.isRefiningClusters || Boolean(props.writeTagsDisabled)}
+                      disabled={
+                        !props.hasSnapshot ||
+                        Boolean(props.scopeEmpty) ||
+                        props.isRefiningClusters ||
+                        Boolean(props.writeTagsDisabled)
+                      }
                       onClick={props.onWriteTagsOnly}
                       title="仅将高纯度微簇命名增量写入 AI 标签（不修改树状结构）"
                     >
@@ -620,7 +630,7 @@ export function ProcessBentoView(props: ProcessBentoViewProps) {
                 </div>
                 {props.clusterMode === "local" && props.clusterOutputMode === "tags" && (
                   <Alert variant="default">
-                    仅写入标签不会直接写入本地原始提示词；请切换为「AI 聚拢」，或在「查看微簇详情」中手动重命名微簇后点击写入。
+                    本地聚拢默认名称不会直接写入标签；请切换「AI 聚拢」，或在「查看微簇详情」手动重命名后写入。
                   </Alert>
                 )}
                 {props.isRefiningClusters && props.refineProgress && (
