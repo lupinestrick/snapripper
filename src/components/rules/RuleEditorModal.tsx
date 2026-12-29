@@ -14,7 +14,14 @@ import {
 import { compileRule, isTabEligibleForRules, isWholeWordConditionSupported, matchTabWithCompiledRule, normalizeRuleToDSL } from "@/services/ruleEngine";
 import { validateRules, type RuleValidationContext, type RuleValidationIssue } from "@/services/ruleValidation";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
-import { TARGET_NONE, buildConditionTargetOptions, isRuleEditorDirty } from "./ruleCommitActions";
+import {
+  TARGET_NONE,
+  buildConditionTargetOptions,
+  isRuleEditorDirty,
+  patchRuleCondition,
+  toggleRuleConditionWholeWord,
+} from "./ruleCommitActions";
+import { WholeWordToggle } from "./WholeWordToggle";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
@@ -161,7 +168,7 @@ export function RuleEditorModal({
   const handleUpdateCondition = (idx: number, partial: Partial<RuleCondition>) => {
     const next = conditions.map((c, i) => {
       if (i !== idx) return c;
-      const merged: RuleCondition = { ...c, ...partial };
+      const merged = patchRuleCondition(c, partial);
       if (partial.field && partial.field !== c.field) {
         if (partial.field === "panel" || partial.field === "container") {
           const validOptions = partial.field === "container" ? containerOptions : panelOptions;
@@ -169,9 +176,6 @@ export function RuleEditorModal({
             merged.value = "";
           }
         }
-      }
-      if (!isWholeWordConditionSupported(merged.field, merged.operator)) {
-        delete merged.wholeWord;
       }
       return merged;
     });
@@ -477,23 +481,11 @@ export function RuleEditorModal({
                   )}
                   </div>
                   {isWholeWordConditionSupported(cond.field, cond.operator) && (
-                    <button
-                      type="button"
-                      aria-pressed={Boolean(cond.wholeWord)}
-                      aria-label={`条件 ${idx + 1} 整词匹配`}
-                      title={cond.wholeWord ? "已开启整词匹配（点击关闭）" : "仅匹配完整英文词边界（点击开启）"}
-                      onClick={() =>
-                        handleUpdateCondition(idx, { wholeWord: cond.wholeWord ? undefined : true })
-                      }
-                      className={cn(
-                        "h-[26px] shrink-0 cursor-pointer rounded-full border px-[0.48rem] text-[0.68rem] leading-none transition-colors",
-                        cond.wholeWord
-                          ? "border-[var(--accent-border)] bg-accent text-accent-foreground"
-                          : "border-[var(--border-subtle)] bg-transparent text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      整词
-                    </button>
+                    <WholeWordToggle
+                      pressed={Boolean(cond.wholeWord)}
+                      indexNumber={idx + 1}
+                      onToggle={() => handleUpdateCondition(idx, toggleRuleConditionWholeWord(cond))}
+                    />
                   )}
                   </div>
 

@@ -427,6 +427,24 @@ export interface ConditionOperatorChangeResult {
  * condition before it is committed. Returns a cleaned rule on success, or an
  * error message when the existing condition value becomes invalid.
  */
+export function patchRuleCondition(
+  condition: RuleCondition,
+  patch: Partial<RuleCondition>
+): RuleCondition {
+  const next: RuleCondition = { ...condition, ...patch };
+  if (!isWholeWordConditionSupported(next.field, next.operator) || !next.wholeWord) {
+    delete next.wholeWord;
+  }
+  return next;
+}
+
+export function toggleRuleConditionWholeWord(condition: RuleCondition): RuleCondition {
+  if (!isWholeWordConditionSupported(condition.field, condition.operator)) {
+    return patchRuleCondition(condition, { wholeWord: undefined });
+  }
+  return patchRuleCondition(condition, { wholeWord: condition.wholeWord ? undefined : true });
+}
+
 export function prepareConditionOperatorChange(
   rule: CategorizationRule,
   index: number,
@@ -438,12 +456,9 @@ export function prepareConditionOperatorChange(
   const current = conditions[index];
   if (!current) return { nextRule: null, error: "条件不存在" };
   if (current.operator === operator) return { nextRule: null, error: null };
-  const nextConditions = conditions.map((condition, i) => {
-    if (i !== index) return condition;
-    const next: RuleCondition = { ...condition, operator };
-    if (!isWholeWordConditionSupported(next.field, operator)) delete next.wholeWord;
-    return next;
-  });
+  const nextConditions = conditions.map((condition, i) =>
+    i === index ? patchRuleCondition(condition, { operator }) : condition
+  );
   const candidate: CategorizationRule = { ...normalized, conditions: nextConditions };
   const errors = getRuleFieldErrors(candidate, context, [`conditions[${index}]`]);
   if (errors.length > 0) return { nextRule: null, error: errors[0].message };

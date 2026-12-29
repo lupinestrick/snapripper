@@ -44,8 +44,11 @@ import {
   createRuleId,
   getRuleFieldErrors,
   getRuleTesterContainerHint,
+  patchRuleCondition,
   prepareConditionOperatorChange,
+  toggleRuleConditionWholeWord,
 } from "./ruleCommitActions";
+import { WholeWordToggle } from "./WholeWordToggle";
 import type { RuleHitFilter } from "./RuleHitHopup";
 import type {
   CategorizationRule,
@@ -385,22 +388,12 @@ function ConditionRow({
 }: ConditionRowProps) {
   const showWholeWord = isWholeWordConditionSupported(field, operator);
   const wholeWordButton = showWholeWord ? (
-    <button
-      type="button"
-      aria-pressed={Boolean(wholeWord)}
-      aria-label={`条件 ${indexNumber} 整词匹配`}
-      title={wholeWord ? "已开启整词匹配（点击关闭）" : "仅匹配完整英文词边界（点击开启）"}
-      onMouseDown={isPending ? (e) => e.preventDefault() : undefined}
-      onClick={onWholeWordToggle}
-      className={cn(
-        "h-[26px] shrink-0 cursor-pointer rounded-full border px-[0.48rem] text-[0.68rem] leading-none transition-colors",
-        wholeWord
-          ? "border-[var(--accent-border)] bg-accent text-accent-foreground"
-          : "border-[var(--border-subtle)] bg-transparent text-muted-foreground hover:text-foreground"
-      )}
-    >
-      整词
-    </button>
+    <WholeWordToggle
+      pressed={Boolean(wholeWord)}
+      indexNumber={indexNumber}
+      preventBlurOnMouseDown={Boolean(isPending)}
+      onToggle={onWholeWordToggle}
+    />
   ) : null;
   const removeButton = (
     <Button
@@ -1168,12 +1161,9 @@ export function RuleInspectorBody({
     if (!isTargetField) {
       if (pendingFieldEdit?.index === index) setPendingFieldEdit(null);
       if (current.field === field) return;
-      const nextConditions = conditions.map((condition, i) => {
-        if (i !== index) return condition;
-        const next: RuleCondition = { ...condition, field };
-        if (!isWholeWordConditionSupported(field, next.operator)) delete next.wholeWord;
-        return next;
-      });
+      const nextConditions = conditions.map((condition, i) =>
+        i === index ? patchRuleCondition(condition, { field }) : condition
+      );
       if (isDraft) {
         applyDraft({ conditions: nextConditions });
         return;
@@ -1189,7 +1179,9 @@ export function RuleInspectorBody({
       setPendingFieldEdit(null);
       if (current.field === field && (hasValidCurrentValue || current.value === "")) return;
       const nextConditions = conditions.map((condition, i) =>
-        i === index ? { ...condition, field, value: hasValidCurrentValue ? current.value : "" } : condition
+        i === index
+          ? patchRuleCondition(condition, { field, value: hasValidCurrentValue ? current.value : "" })
+          : condition
       );
       applyDraft({ conditions: nextConditions });
       return;
@@ -1202,7 +1194,9 @@ export function RuleInspectorBody({
     }
     if (hasValidCurrentValue || current.operator === "regex") {
       setPendingFieldEdit(null);
-      const nextConditions = conditions.map((condition, i) => (i === index ? { ...condition, field } : condition));
+      const nextConditions = conditions.map((condition, i) =>
+        i === index ? patchRuleCondition(condition, { field }) : condition
+      );
       commitCandidate({ ...normalized, conditions: nextConditions }, editLabel, [`conditions[${index}].field`]);
       return;
     }
@@ -1218,7 +1212,7 @@ export function RuleInspectorBody({
     if (pendingFieldEdit?.index === index) setPendingFieldEdit(null);
     if (current.field === nextField && current.value === val) return;
     const nextConditions = conditions.map((condition, i) =>
-      i === index ? { ...condition, field: nextField, value: val } : condition
+      i === index ? patchRuleCondition(condition, { field: nextField, value: val }) : condition
     );
     if (isDraft) {
       applyDraft({ conditions: nextConditions });
@@ -1234,12 +1228,9 @@ export function RuleInspectorBody({
     if (conditions[index]?.operator === operator) return;
     if (isDraft) {
       setConditionError(null);
-      const nextConditions = conditions.map((condition, i) => {
-        if (i !== index) return condition;
-        const next: RuleCondition = { ...condition, operator };
-        if (!isWholeWordConditionSupported(next.field, operator)) delete next.wholeWord;
-        return next;
-      });
+      const nextConditions = conditions.map((condition, i) =>
+        i === index ? patchRuleCondition(condition, { operator }) : condition
+      );
       applyDraft({ conditions: nextConditions });
       return;
     }
@@ -1263,13 +1254,9 @@ export function RuleInspectorBody({
     setConditionError(null);
     const current = conditions[index];
     if (!current || !isWholeWordConditionSupported(current.field, current.operator)) return;
-    const nextConditions = conditions.map((condition, i) => {
-      if (i !== index) return condition;
-      const next: RuleCondition = { ...condition };
-      if (next.wholeWord) delete next.wholeWord;
-      else next.wholeWord = true;
-      return next;
-    });
+    const nextConditions = conditions.map((condition, i) =>
+      i === index ? toggleRuleConditionWholeWord(condition) : condition
+    );
     if (isDraft) {
       applyDraft({ conditions: nextConditions });
       return;
@@ -1730,31 +1717,21 @@ export function RuleInspectorBody({
                         if (!prev) return prev;
                         const wasTarget = prev.field === "panel" || prev.field === "container";
                         const isTarget = val === "panel" || val === "container";
-                        const next: RuleCondition = {
-                          ...prev,
+                        return patchRuleCondition(prev, {
                           field: val,
                           value: (wasTarget || isTarget) && prev.field !== val ? "" : prev.value,
-                        };
-                        if (!isWholeWordConditionSupported(val, next.operator)) delete next.wholeWord;
-                        return next;
+                        });
                       })
                     }
                     onOperatorChange={(val) =>
-                      setPendingCondition((prev) => {
-                        if (!prev) return prev;
-                        const next: RuleCondition = { ...prev, operator: val };
-                        if (!isWholeWordConditionSupported(next.field, val)) delete next.wholeWord;
-                        return next;
-                      })
+                      setPendingCondition((prev) =>
+                        prev ? patchRuleCondition(prev, { operator: val }) : prev
+                      )
                     }
                     onWholeWordToggle={() =>
-                      setPendingCondition((prev) => {
-                        if (!prev || !isWholeWordConditionSupported(prev.field, prev.operator)) return prev;
-                        const next: RuleCondition = { ...prev };
-                        if (next.wholeWord) delete next.wholeWord;
-                        else next.wholeWord = true;
-                        return next;
-                      })
+                      setPendingCondition((prev) =>
+                        prev ? toggleRuleConditionWholeWord(prev) : prev
+                      )
                     }
                     onValueCommit={handlePendingConditionCommit}
                     onValueEscape={() => setPendingCondition(null)}

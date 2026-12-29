@@ -282,7 +282,15 @@ export function compileRule(
     normalized.scope || "all",
     normalized.targetScopeId || "",
     normalized.matchMode || "all",
-    normalized.conditions || [],
+    (normalized.conditions || []).map((c) => ({
+      id: c.id,
+      field: c.field,
+      operator: c.operator,
+      value: c.value,
+      ...(c.wholeWord && isWholeWordConditionSupported(c.field, c.operator)
+        ? { wholeWord: true }
+        : {}),
+    })),
   ]);
   const compiled: CompiledRule = {
     rule,
@@ -1198,12 +1206,12 @@ export function mergeRuleConditions(
   const normIncoming = normalizeRuleToDSL({ ...incoming, id: target.id });
 
   const existingConds = normTarget.conditions || [];
-  const seen = new Set(
-    existingConds.map((c) => `${c.field}|${c.operator}|${c.value.trim().toLowerCase()}`)
-  );
+  const conditionKey = (c: RuleCondition) =>
+    `${c.field}|${c.operator}|${c.wholeWord && isWholeWordConditionSupported(c.field, c.operator) ? "ww" : ""}|${c.value.trim().toLowerCase()}`;
+  const seen = new Set(existingConds.map(conditionKey));
 
   const additions = (normIncoming.conditions || []).filter((c) => {
-    const key = `${c.field}|${c.operator}|${c.value.trim().toLowerCase()}`;
+    const key = conditionKey(c);
     if (!c.value.trim() || seen.has(key)) return false;
     seen.add(key);
     return true;

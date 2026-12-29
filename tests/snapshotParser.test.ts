@@ -202,6 +202,19 @@ export function runSnapshotParserTests() {
       !parsedNativeV5.sidebar?.panels?.p_new,
     "serializeSnapshot does not mutate caller snapshot.sidebar.panels"
   );
+  const noSidebarV5 = parseSnapshot(
+    JSON.stringify({
+      ver: "5.2.0",
+      panels: { main: { id: "main", name: "Main" } },
+      tabs: [[[{ url: "https://no-sidebar.example.com", title: "NS", panelId: "main" }]]],
+    })
+  ).snapshot;
+  const exportedNoSidebarV5 = JSON.parse(serializeSnapshot(noSidebarV5, true));
+  assert(
+    !Object.prototype.hasOwnProperty.call(exportedNoSidebarV5, "panels") &&
+      exportedNoSidebarV5.sidebar?.panels?.main?.name === "Main",
+    "serializeSnapshot creates sidebar.panels when missing on v5 export and strips top-level panels"
+  );
 
   console.log(`Snapshot Parser Tests Completed: ${passed} passed, ${failed} failed.\n`);
   return failed === 0;

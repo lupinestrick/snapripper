@@ -9,6 +9,7 @@ import {
   getVisibleRuleHitRows,
   isDomainExcludedByRule,
   matchTabWithRule,
+  mergeRuleConditions,
   previewRulesOnTabs,
 } from "../src/services/ruleEngine";
 import { DEFAULT_RULES } from "../src/constants/rulePresets";
@@ -663,6 +664,44 @@ export function runRuleCoreP2Tests(): boolean {
     // Legacy rule without wholeWord preserves substring behavior on title
     assert.equal(matchTabWithRule(makeTab("t11", "https://ulmf.org/x", { title: "Custom Order Maid 3D2" }), legacySubstrRule), true);
 
+    // Spec coverage: domain contains with wholeWord: true still preserves COR(38) substring semantics
+    const domainWholeWordRule = makeRule("dom-ww", {
+      conditions: [{ id: "dw", field: "domain", operator: "contains", value: "google", wholeWord: true }],
+    });
+    assert.equal(matchTabWithRule(makeTab("dww", "https://mygoogle.com/"), domainWholeWordRule), true);
+
+    // url contains + wholeWord, title notContains + wholeWord, title regex ignores URL-only text
+    const urlWholeWordRule = makeRule("url-ww", {
+      conditions: [{ id: "uw", field: "url", operator: "contains", value: "ai", wholeWord: true }],
+    });
+    assert.equal(matchTabWithRule(makeTab("u1", "https://example.com/maid"), urlWholeWordRule), false);
+    assert.equal(matchTabWithRule(makeTab("u2", "https://example.com/ai/docs"), urlWholeWordRule), true);
+
+    const notContainsWholeWordRule = makeRule("nc-ww", {
+      conditions: [{ id: "ncw", field: "title", operator: "notContains", value: "ai", wholeWord: true }],
+    });
+    assert.equal(matchTabWithRule(makeTab("nc1", "https://example.com/", { title: "Maid" }), notContainsWholeWordRule), true);
+    assert.equal(matchTabWithRule(makeTab("nc2", "https://example.com/", { title: "AI Agent" }), notContainsWholeWordRule), false);
+
+    const titleRegexRule = makeRule("tr-re", {
+      conditions: [{ id: "tr", field: "title", operator: "regex", value: "livedoor" }],
+    });
+    assert.equal(matchTabWithRule(makeTab("tr1", "https://blog.livedoor.jp/", { title: "Diary" }), titleRegexRule), false);
+
+    // compileRule signature normalizes false/undefined and distinguishes true
+    const sigUndef = compileRule(makeRule("sig-u", { conditions: [{ id: "s", field: "title", operator: "contains", value: "ai" }] })).signature;
+    const sigFalse = compileRule(makeRule("sig-f", { conditions: [{ id: "s", field: "title", operator: "contains", value: "ai", wholeWord: false }] })).signature;
+    const sigTrue = compileRule(makeRule("sig-t", { conditions: [{ id: "s", field: "title", operator: "contains", value: "ai", wholeWord: true }] })).signature;
+    assert.equal(sigFalse, sigUndef);
+    assert.notEqual(sigTrue, sigUndef);
+
+    // mergeRuleConditions distinguishes wholeWord: true vs unset
+    const mergedConds = mergeRuleConditions(
+      makeRule("mg-base", { conditions: [{ id: "m1", field: "title", operator: "contains", value: "ai" }] }),
+      { name: "incoming", enabled: true, scope: "all", minThreshold: 2, conditions: [{ id: "m2", field: "title", operator: "contains", value: "ai", wholeWord: true }] }
+    );
+    assert.equal(mergedConds.conditions?.length, 2);
+
     // Compact label includes [整词]
     assert.ok(formatRuleConditionsCompact(wholeWordRule).some((label) => label.includes("[整词]")));
 
@@ -700,7 +739,14 @@ export function runRuleCoreP2Tests(): boolean {
     assert.equal(isRuleEditorDirty(wholeWordRule, toggledRule), true);
 
     // DEFAULT_RULES enable wholeWord on title keyword conditions while preserving legacy fields
-    assert.ok(DEFAULT_RULES.every((r) => (r.conditions || []).some((c) => c.field === "title" && c.wholeWord === true)));
+    assert.ok(
+      DEFAULT_RULES.every(
+        (r) =>
+          r.matchMode === "any" &&
+          (r.conditions || []).some((c) => c.field === "domain" && c.operator === "contains" && c.value === r.matchDomain) &&
+          (r.conditions || []).some((c) => c.field === "title" && c.operator === "contains" && c.wholeWord === true && c.value === r.matchKeyword)
+      )
+    );
     assert.ok(DEFAULT_RULES.every((r) => Boolean(r.matchDomain) && Boolean(r.matchKeyword)));
   }
 
