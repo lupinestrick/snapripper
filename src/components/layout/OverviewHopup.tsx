@@ -13,7 +13,9 @@ import {
 } from "@/services/overviewAnalyticsCache";
 import { extractDomain, isExemptUrl } from "@/utils/urlHelper";
 import { buildSnapshotFingerprint } from "@/services/snapshotFingerprint";
+import { isProportionReportStale } from "@/services/overviewAiAnalysis";
 import { OverviewAIAnalysisTab } from "@/components/layout/OverviewAIAnalysisTab";
+import { TopicProportionCard } from "@/components/layout/TopicProportionCard";
 import { isBoardWorkbenchStyle, openBoardColumn } from "@/services/boardNavigation";
 import { shouldHandleRowKeyActivation } from "@/utils/a11y";
 import { Dialog } from "@/components/ui/dialog";
@@ -54,6 +56,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
     rootNodes,
     duplicateUrls,
     aiTabTags,
+    proportionReport,
     setActivePanelId,
     setSearchQuery,
     setContainerFilter,
@@ -130,16 +133,21 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
 
     let groupCount = 0;
     let pinnedCount = 0;
-    let exemptCount = 0;
+    let internalExemptCount = 0;
     let duplicateTabCount = 0;
 
     for (const t of allTabs) {
       const pId = t.panelId || "main";
       panelCounts.set(pId, (panelCounts.get(pId) || 0) + 1);
 
-      if (isGroupTab(t)) groupCount++;
-      if (t.pinned) pinnedCount++;
-      if (isExemptUrl(t.url, t.pinned)) exemptCount++;
+      // Partition tabs mutually exclusively so organizable + group + pinned + internalExempt === totalTabs.
+      if (isGroupTab(t)) {
+        groupCount++;
+      } else if (t.pinned) {
+        pinnedCount++;
+      } else if (isExemptUrl(t.url, false)) {
+        internalExemptCount++;
+      }
       if (isTabInDuplicateSet(t, duplicateUrls)) duplicateTabCount++;
 
       const d = extractDomain(t.url);
@@ -228,12 +236,17 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
     const taggedTabCount = Object.keys(aiTabTags || {}).length;
     const aiTagSummary = summarizeTabTags(aiTabTags || {});
 
+    const exemptCount = pinnedCount + internalExemptCount;
+    const organizableCount = Math.max(0, allTabs.length - groupCount - exemptCount);
+
     return {
       totalTabs: allTabs.length,
       panelCount: panelEntriesList.length,
       groupCount,
       pinnedCount,
+      internalExemptCount,
       exemptCount,
+      organizableCount,
       duplicateTabCount,
       emptyPanels,
       panelRows,
@@ -421,7 +434,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                   <div className="rounded-[0.65rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[0.85rem] py-[0.7rem]">
                     <div className="text-[0.7rem] text-muted-foreground">可整理 / 总标签</div>
                     <div className="mt-[0.15rem] text-[1.15rem] font-bold">
-                      {heavyPending && !heavyAnalytics ? "—" : analytics.clusterReport.nonExemptCount}{" "}
+                      {analytics.organizableCount}{" "}
                       <span className="text-[0.75rem] font-medium text-muted-foreground">
                         / {analytics.totalTabs}
                       </span>
@@ -469,7 +482,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                     <div className="mt-[0.15rem] text-[1.15rem] font-bold">
                       {analytics.pinnedCount}{" "}
                       <span className="text-[0.75rem] font-medium text-muted-foreground">
-                        / {analytics.exemptCount}
+                        / {analytics.internalExemptCount}
                       </span>
                     </div>
                   </div>
@@ -569,6 +582,41 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                   </div>
                   <PanelLoadBar panels={analytics.panelRows} onSelect={panelId => jumpToWorkbench({ panelId })} />
                 </div>
+
+                {/* AI Topic Proportion Summary */}
+                <TopicProportionCard
+                  report={proportionReport}
+                  isStale={isProportionReportStale(
+                    proportionReport,
+                    currentFingerprint,
+                    analytics.organizableCount
+                  )}
+                  onJumpToQuery={(query) => jumpToWorkbench({ query })}
+                  action={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      pill
+                      onClick={() => setActiveTab("ai_analysis")}
+                    >
+                      <span>查看详情</span>
+                      <ArrowRight size={12} />
+                    </Button>
+                  }
+                  emptyAction={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      pill
+                      onClick={() => setActiveTab("ai_analysis")}
+                    >
+                      <Sparkles size={12} />
+                      <span>前往 AI 分析</span>
+                    </Button>
+                  }
+                />
               </>
             )}
 

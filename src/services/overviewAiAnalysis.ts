@@ -142,6 +142,21 @@ export function buildOverviewAnalysisTabsDigest(
   );
 }
 
+export function normalizeCategoryKeywords(raw: string[] | undefined): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw || []) {
+    if (typeof item !== "string") continue;
+    const clean = item.trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  return out;
+}
+
 /**
  * Determine whether a persisted ProportionReport no longer matches the active snapshot.
  */

@@ -8,6 +8,7 @@ import {
   buildOverviewStructureSummary,
   buildSkeletonPresetFromProportionReport,
   isProportionReportStale,
+  normalizeCategoryKeywords,
 } from "../src/services/overviewAiAnalysis";
 
 const SAMPLE_TABS: SideberyTab[] = [
@@ -157,6 +158,11 @@ export async function runOverviewAiAnalysisTests(): Promise<boolean> {
   );
   assert.equal(preset.name, "快照 AI 分析骨架 (2)", "disambiguates colliding preset names");
   assert.deepEqual(preset.categories[0].keywords, ["rust", "github", "k4", "k5", "k6"], "dedupes, lowercases, and caps keywords at 5");
+  assert.deepEqual(
+    normalizeCategoryKeywords([" Rust ", "", "rust", "GitHub"]),
+    ["Rust", "GitHub"],
+    "normalizeCategoryKeywords trims, removes blanks, and dedupes case-insensitively while preserving display casing"
+  );
 
   // 5. analyzeTabProportions supports {{structureSummary}}, observations cap, snapshotFingerprint, and AbortSignal
   const originalFetch = globalThis.fetch;

@@ -12,13 +12,14 @@ import {
   buildOverviewStructureSummary,
   buildSkeletonPresetFromProportionReport,
   isProportionReportStale,
+  normalizeCategoryKeywords,
   type OverviewStructureMetrics,
 } from "@/services/overviewAiAnalysis";
+import { TopicProportionCard } from "@/components/layout/TopicProportionCard";
 import { AIModelDropdown } from "@/components/ai/AIModelDropdown";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { PanelLoadBar } from "@/components/ui/PanelLoadBar";
 import {
   AlertTriangle,
   ArrowRight,
@@ -39,21 +40,6 @@ interface OverviewAIAnalysisTabProps {
   onJumpToQuery: (query: string) => void;
   onGoToArchitect: () => void;
   onGoToSettings: () => void;
-}
-
-function normalizeKeywords(raw: string[] | undefined): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const item of raw || []) {
-    if (typeof item !== "string") continue;
-    const clean = item.trim();
-    if (!clean) continue;
-    const key = clean.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(clean);
-  }
-  return out;
 }
 
 export function OverviewAIAnalysisTab({
@@ -112,19 +98,11 @@ export function OverviewAIAnalysisTab({
   const redactEnabled = uiSettings?.redactSensitiveForAI !== false;
   const currentNonExemptCount = Math.max(
     0,
-    structureMetrics.totalTabs - structureMetrics.exemptCount
+    structureMetrics.totalTabs - structureMetrics.groupCount - structureMetrics.exemptCount
   );
   const isStale = useMemo(
     () => isProportionReportStale(proportionReport, currentFingerprint, currentNonExemptCount),
     [proportionReport, currentFingerprint, currentNonExemptCount]
-  );
-
-  const hasAnyKeyword = useMemo(
-    () =>
-      Boolean(
-        proportionReport?.categories.some((c) => normalizeKeywords(c.keywords).length > 0)
-      ),
-    [proportionReport]
   );
 
   const handleCancel = () => {
@@ -327,46 +305,16 @@ export function OverviewAIAnalysisTab({
       {proportionReport && (
         <>
           {/* Proportion Distribution Bar */}
-          <div className="flex flex-col gap-2.5 rounded-[0.7rem] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[0.8rem] font-semibold">主题占比分布</span>
-              <span className="text-[0.7rem] text-muted-foreground">
-                已分析 {proportionReport.totalAnalyzed} 项 · 豁免 {proportionReport.excludedCount} 项
-                {proportionReport.generatedAt
-                  ? ` · ${new Date(proportionReport.generatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
-                  : ""}
-              </span>
-            </div>
-            <PanelLoadBar
-              formatMode="percent"
-              label="主题占比分布"
-              selectHint={hasAnyKeyword ? "点击按首个关键词筛选" : ""}
-              panels={proportionReport.categories.map((cat) => {
-                const kws = normalizeKeywords(cat.keywords);
-                return {
-                  id: cat.id,
-                  name: cat.name,
-                  count: cat.ratio,
-                  color: cat.color,
-                  detail: hasAnyKeyword && kws.length === 0 ? "无关键词可筛选" : undefined,
-                };
-              })}
-              onSelect={
-                hasAnyKeyword
-                  ? (catId) => {
-                      const target = proportionReport.categories.find((c) => c.id === catId);
-                      const firstKw = normalizeKeywords(target?.keywords)[0];
-                      if (firstKw) onJumpToQuery(firstKw);
-                    }
-                  : undefined
-              }
-            />
-          </div>
+          <TopicProportionCard
+            report={proportionReport}
+            isStale={isStale}
+            onJumpToQuery={onJumpToQuery}
+          />
 
           {/* Category Cards */}
           <div className="grid grid-cols-[repeat(auto-fit,minmax(230px,1fr))] gap-[0.55rem]">
             {proportionReport.categories.map((cat) => {
-              const keywords = normalizeKeywords(cat.keywords);
+              const keywords = normalizeCategoryKeywords(cat.keywords);
               return (
                 <div
                   key={cat.id}
