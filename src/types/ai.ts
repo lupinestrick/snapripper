@@ -439,6 +439,8 @@ export interface ThinkingTrace {
 export interface CategorySkeletonItem {
   name: string;
   description?: string;
+  domains?: string[];
+  keywords?: string[];
 }
 
 export interface CategorySkeletonPreset {

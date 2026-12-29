@@ -39,7 +39,10 @@ import {
   ExternalLink,
   Scissors,
   BookmarkPlus,
+  Package,
 } from "lucide-react";
+import { buildContextPackFromScheme } from "@/services/architectContextPack";
+import { ContextPackModal } from "./ContextPackModal";
 
 interface SchemeCardProps {
   scheme: ReorganizationScheme;
@@ -73,6 +76,7 @@ export const SchemeCard = React.memo(function SchemeCard({
   topicTagsByTab,
 }: SchemeCardProps) {
   const [allTabsClusterId, setAllTabsClusterId] = useState<string | null>(null);
+  const [contextExportOpen, setContextExportOpen] = useState(false);
   const [extraChipsByScheme, setExtraChipsByScheme] = useState<Record<string, Array<{ label: string; prompt: string }>>>({});
   const [isLoadingMoreChips, setIsLoadingMoreChips] = useState(false);
   const rootNodes = useSnapshotStore((s) => s.rootNodes);
@@ -496,6 +500,18 @@ export const SchemeCard = React.memo(function SchemeCard({
               <span>蓝图画布</span>
             </Button>
           )}
+
+          <Button
+            variant="ghost"
+            size="xs"
+            pill
+            onClick={() => setContextExportOpen(true)}
+            title="导出此方案的框架上下文（不含标签 URL/标题）"
+            className="text-[0.72rem]"
+          >
+            <Package size={12} aria-hidden="true" />
+            <span>导出上下文</span>
+          </Button>
 
           <Button
             variant="outline"
@@ -1173,6 +1189,19 @@ export const SchemeCard = React.memo(function SchemeCard({
             </Dialog.Content>
           </Dialog.Positioner>
         </Dialog.Root>
+      )}
+      {contextExportOpen && (
+        <ContextPackModal
+          open
+          mode="export"
+          pack={buildContextPackFromScheme(scheme, clusterReport, {
+            corrections: useConfigStore.getState().uiSettings?.aiArchitectCorrections,
+            taggingConfig: useConfigStore.getState().aiTaggingConfig,
+            clusterPolicy: useConfigStore.getState().uiSettings?.clusterPolicy,
+            refineGoal: useConfigStore.getState().uiSettings?.refineGoal,
+          })}
+          onClose={() => setContextExportOpen(false)}
+        />
       )}
     </div>
   );

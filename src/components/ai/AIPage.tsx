@@ -631,8 +631,11 @@ export function AIPage() {
     activeSkeletonPreset
   );
   const activeSkeletonCategories = useMemo<CategorySkeletonItem[]>(
-    () => parseSkeletonDraftText(skeletonDraftText),
-    [skeletonDraftText]
+    () =>
+      uiSettings?.aiArchitectSkeletonDraft === undefined && activeSkeletonPreset
+        ? activeSkeletonPreset.categories
+        : parseSkeletonDraftText(skeletonDraftText),
+    [uiSettings?.aiArchitectSkeletonDraft, activeSkeletonPreset, skeletonDraftText]
   );
 
   const {

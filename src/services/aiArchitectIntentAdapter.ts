@@ -107,15 +107,21 @@ export function formatCategorySkeletonForPrompt(
     .map((c) => ({
       name: String(c.name || "").trim(),
       description: String(c.description || "").trim(),
+      domains: (c.domains || []).map((d) => String(d).trim()).filter(Boolean).slice(0, 5),
+      keywords: (c.keywords || []).map((k) => String(k).trim()).filter(Boolean).slice(0, 5),
     }))
     .filter((c) => c.name.length > 0)
     .slice(0, 16);
 
   if (valid.length === 0) return undefined;
 
-  const lines = valid.map((c) =>
-    c.description ? `- ${c.name}（${c.description}）` : `- ${c.name}`
-  );
+  const lines = valid.map((c) => {
+    const hints: string[] = [];
+    if (c.description) hints.push(c.description);
+    if (c.domains.length > 0) hints.push(`常见域名: ${c.domains.join(", ")}`);
+    if (c.keywords.length > 0) hints.push(`关键词: ${c.keywords.join(", ")}`);
+    return hints.length > 0 ? `- ${c.name}（${hints.join("；")}）` : `- ${c.name}`;
+  });
 
   return `\n\n【用户目标分类骨架（优先归入以下大类；仅在确实无法归入时才可补充少量新大类）】:\n${lines.join("\n")}`;
 }

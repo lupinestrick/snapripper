@@ -33,6 +33,8 @@ import {
   parseSkeletonDraftText,
   resolveSkeletonDraftText,
 } from "@/services/aiArchitectIntentAdapter";
+import { buildContextPackFromSettings } from "@/services/architectContextPack";
+import { ContextPackModal } from "./ContextPackModal";
 import { AddProviderForm } from "./AddProviderModal";
 import { AICallLimitsPanel } from "./AICallLimitsPanel";
 import { Dialog } from "@/components/ui/dialog";
@@ -181,6 +183,7 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
   }, [activeProviderSlot]);
   const [addProviderOpen, setAddProviderOpen] = useState(false);
   const [isSearchingApiModels, setIsSearchingApiModels] = useState(false);
+  const [contextModalMode, setContextModalMode] = useState<"export" | "import" | null>(null);
 
   const skeletonPresets = uiSettings?.aiArchitectSkeletonPresets || [];
   const activeSkeletonId = uiSettings?.aiArchitectActiveSkeletonId || "";
@@ -207,7 +210,10 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
 
   if (!isOpen) return null;
 
-  const skeletonCategories = parseSkeletonDraftText(skeletonDraftText);
+  const skeletonCategories =
+    uiSettings?.aiArchitectSkeletonDraft === undefined && activeSkeletonPreset
+      ? activeSkeletonPreset.categories
+      : parseSkeletonDraftText(skeletonDraftText);
 
   const handleSkeletonDraftChange = (text: string) => {
     setSkeletonDraftText(text);
@@ -1022,6 +1028,22 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
                       >
                         清空
                       </Button>
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        pill
+                        onClick={() => setContextModalMode("export")}
+                      >
+                        导出上下文
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        pill
+                        onClick={() => setContextModalMode("import")}
+                      >
+                        导入上下文
+                      </Button>
                     </div>
                   </fieldset>
                   <div>
@@ -1090,6 +1112,27 @@ function AIModelSettingsHopupContent({ isOpen, onClose, initialTab = "dropdown",
           </Dialog.Content>
         </Dialog.Positioner>
       </Dialog.Root>
+      {contextModalMode && (
+        <ContextPackModal
+          open
+          mode={contextModalMode}
+          pack={
+            contextModalMode === "export"
+              ? buildContextPackFromSettings(
+                  activeSkeletonPreset?.name || "当前整理框架",
+                  skeletonCategories,
+                  {
+                    corrections: uiSettings?.aiArchitectCorrections,
+                    taggingConfig: useConfigStore.getState().aiTaggingConfig,
+                    clusterPolicy: uiSettings?.clusterPolicy,
+                    refineGoal: uiSettings?.refineGoal,
+                  }
+                )
+              : null
+          }
+          onClose={() => setContextModalMode(null)}
+        />
+      )}
     </>
   );
 }
