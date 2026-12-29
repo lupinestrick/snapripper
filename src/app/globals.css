@@ -207,6 +207,11 @@ textarea.sr-ai-composer-input::-webkit-scrollbar {
   font-size: var(--font-caption);
   font-variant-numeric: tabular-nums;
 }
+.sr-container-select[data-stacked="true"] {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.35rem;
+}
 .sr-container-select .sr-select-label { color: var(--text-muted); flex-shrink: 0; }
 .sr-container-select .sr-select-control { width: 200px; max-width: 100%; min-width: 0; }
 .sr-container-select-positioner {

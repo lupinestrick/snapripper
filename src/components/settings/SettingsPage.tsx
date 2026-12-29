@@ -3073,11 +3073,11 @@ export function SettingsPage() {
         </div>
       </Card.Root>
 
-      {/* Section 4: Local Storage & Cache Persistence */}
+      {/* Section 4: Local Storage & Privacy */}
       <Card.Root padding="1rem 1.25rem" className="mb-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-[0.95rem] font-semibold">本地缓存</h2>
+            <h2 className="text-[0.95rem] font-semibold">本地缓存与隐私</h2>
             {fileName && (
               <Badge
                 variant="subtle"
@@ -3101,19 +3101,19 @@ export function SettingsPage() {
           </Button>
         </div>
 
-        <div className="mt-3 flex flex-col gap-2">
+        <div className="mt-2.5 flex flex-col gap-3">
           <p className="m-0 text-[0.72rem] leading-[1.5] text-muted-foreground">
-            快照、AI 标签、AI 对话与撤销记录以明文保存在本机浏览器（IndexedDB / localStorage），不会上传服务器；规则助手对话保存在 localStorage。可改为仅本次会话保存或设置自动过期。
+            数据明文保存在本机浏览器，不上传服务器。
           </p>
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <UnifiedSelect
               label="持久化方式"
               ariaLabel="快照与 AI 对话持久化方式"
               value={dataPersistence.mode}
               onChange={(val) => updateDataPersistence({ mode: val as DataPersistenceMode })}
               options={[
-                { value: "persistent", label: "持久保存（IndexedDB）" },
-                { value: "session-only", label: "仅本次会话（关闭浏览器即清除）" },
+                { value: "persistent", label: "持久保存" },
+                { value: "session-only", label: "仅本次会话" },
               ]}
               stackVertical
             />
@@ -3123,7 +3123,7 @@ export function SettingsPage() {
               value={String(dataPersistence.retentionDays)}
               onChange={(val) => updateDataPersistence({ retentionDays: Number(val) })}
               options={[
-                { value: "0", label: "永不自动清除" },
+                { value: "0", label: "永不清除" },
                 { value: "1", label: "1 天后" },
                 { value: "7", label: "7 天后" },
                 { value: "30", label: "30 天后" },
@@ -3132,12 +3132,13 @@ export function SettingsPage() {
               disabled={dataPersistence.mode === "session-only"}
             />
           </div>
-          <div className="pt-1">
+          <div className="border-t border-[var(--border-subtle)] pt-3">
             <SwitchRow
+              variant="inline"
               checked={uiSettings?.redactSensitiveForAI !== false}
               onChange={(checked: boolean) => setUISettings({ redactSensitiveForAI: checked })}
               label="AI 隐私脱敏"
-              description="发往外部 LLM 前遮盖邮箱地址与敏感 URL 参数值（如 pwd、token、key），不影响本地快照与导出"
+              description="发往外部 LLM 前遮盖邮箱与敏感 URL 参数值（pwd、token、key）"
             />
           </div>
         </div>
