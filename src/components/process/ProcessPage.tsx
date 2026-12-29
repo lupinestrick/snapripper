@@ -199,6 +199,7 @@ export function ProcessPage() {
   };
   const includeTailInRefine = Boolean(uiSettings.refineIncludeTailClusters);
   const protectHubDomains = uiSettings.refineProtectHubDomains ?? true;
+  const clusterOutputMode = uiSettings.clusterOutputMode ?? "tree";
   const defaultSyncTagsOnRefine = uiSettings.refineDefaultSyncTags ?? true;
   const [activePresetId, setActivePresetId] = useState<PipelinePresetId | null>("cleanup");
 
@@ -1112,11 +1113,18 @@ export function ProcessPage() {
             onToggleCreateGroupTabs={() => setCreateGroupTabs(!createGroupTabs)}
             clusterMode={clusterMode}
             onChangeClusterMode={handleClusterModeChange}
+            clusterOutputMode={clusterOutputMode}
+            onChangeClusterOutputMode={(mode) => setUISettings({ clusterOutputMode: mode })}
             clusterGranularity={clusterGranularity}
             isCustomClusterPolicy={isCustomClusterPolicy}
             onChangeClusterGranularity={setClusterGranularity}
             refineCount={refineCount}
             refineUnavailable={refineUnavailable}
+            writeTagCount={clusterRefine.writeTagCount}
+            writeTagsDisabled={clusterRefine.isTaggingRunning}
+            onWriteTagsOnly={() => {
+              clusterRefine.applyClusterTagsOnly();
+            }}
             scopeEmpty={scopeEmpty}
             isRefiningClusters={isRefiningClusters}
             refineProgress={refineProgress}
@@ -1127,7 +1135,7 @@ export function ProcessPage() {
               if (scopeEmpty) return;
               if (clusterMode === "ai") {
                 void handleRunAIClusterRefine(effectiveClusterReport);
-              } else {
+              } else if (clusterOutputMode !== "tags") {
                 runDiffComputation({
                   enableDedup: false,
                   enableRules: false,
@@ -1650,7 +1658,7 @@ export function ProcessPage() {
                 )}
                 {refinePriors && (
                   <Button
-                    variant="outline"
+                    variant={clusterOutputMode === "tags" ? "solid" : "outline"}
                     size="sm"
                     disabled={
                       isRunningTagGroup ||
@@ -1680,7 +1688,7 @@ export function ProcessPage() {
                   </Button>
                 )}
                 <Button
-                  variant="solid"
+                  variant={clusterOutputMode === "tags" ? "outline" : "solid"}
                   size="sm"
                   disabled={scopeEmpty || [...nameEdits.values()].some((name) => !name.trim())}
                   onClick={previewRefinement}

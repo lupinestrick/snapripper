@@ -56,11 +56,16 @@ export interface ProcessBentoViewProps {
 
   clusterMode: "local" | "ai";
   onChangeClusterMode: (mode: "local" | "ai") => void;
+  clusterOutputMode: "tree" | "tags";
+  onChangeClusterOutputMode: (mode: "tree" | "tags") => void;
   clusterGranularity: ClusterGranularity;
   isCustomClusterPolicy?: boolean;
   onChangeClusterGranularity: (g: ClusterGranularity) => void;
   refineCount: number;
   refineUnavailable: boolean;
+  writeTagCount: number;
+  writeTagsDisabled?: boolean;
+  onWriteTagsOnly: () => void;
   scopeEmpty?: boolean;
   isRefiningClusters: boolean;
   refineProgress?: RefineProgress | null;
@@ -112,6 +117,11 @@ const GRANULARITY_OPTIONS: Array<{ value: ClusterGranularity; label: string }> =
 const CLUSTER_MODE_OPTIONS: Array<{ value: "local" | "ai"; label: string }> = [
   { value: "local", label: "本地聚拢" },
   { value: "ai", label: "AI 聚拢" },
+];
+
+const CLUSTER_OUTPUT_OPTIONS: Array<{ value: "tree" | "tags"; label: string }> = [
+  { value: "tree", label: "重组树结构" },
+  { value: "tags", label: "仅写入标签" },
 ];
 
 const DEDUP_KEEP_OPTIONS: Array<{ value: DedupKeepStrategy; label: string }> = [
@@ -210,10 +220,15 @@ export function ProcessBentoView(props: ProcessBentoViewProps) {
     selectedOp === "cluster" &&
     props.clusterMode === "ai" &&
     (props.refineUnavailable || props.isRefiningClusters || !!props.scopeEmpty);
+  const isClusterLocalTagsBlocked =
+    selectedOp === "cluster" &&
+    props.clusterMode === "local" &&
+    props.clusterOutputMode === "tags";
   const isRunDisabled =
     !props.hasSnapshot ||
     (selectedOp === "tagging" && props.isRunningTagGroup) ||
     isClusterAiBlocked ||
+    isClusterLocalTagsBlocked ||
     (selectedOp === "cluster" && !!props.scopeEmpty);
 
   const handleRunActive = () => {
@@ -232,10 +247,16 @@ export function ProcessBentoView(props: ProcessBentoViewProps) {
       ? props.clusterMode === "ai"
         ? props.isRefiningClusters
           ? "AI 聚拢中…"
-          : props.refineCount > 0
-            ? `AI 聚拢（${props.refineCount}）`
-            : "执行 AI 聚拢"
-        : "执行本地聚拢"
+          : props.clusterOutputMode === "tags"
+            ? props.refineCount > 0
+              ? `AI 聚拢并打标（${props.refineCount}）`
+              : "执行 AI 聚拢（仅打标）"
+            : props.refineCount > 0
+              ? `AI 聚拢（${props.refineCount}）`
+              : "执行 AI 聚拢"
+        : props.clusterOutputMode === "tags"
+          ? "需先 AI 命名"
+          : "执行本地聚拢"
       : selectedOp === "architect"
         ? props.hasAICache
           ? "应用 AI 方案"
@@ -552,6 +573,19 @@ export function ProcessBentoView(props: ProcessBentoViewProps) {
                     />
                   </div>
                 </div>
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-[0.74rem] font-medium text-muted-foreground">
+                    输出方式
+                  </span>
+                  <SegmentGroup
+                    fullWidth
+                    size="sm"
+                    ariaLabel="微簇输出方式"
+                    value={props.clusterOutputMode}
+                    onChange={props.onChangeClusterOutputMode}
+                    options={CLUSTER_OUTPUT_OPTIONS}
+                  />
+                </div>
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <Button
                     variant="outline"
@@ -561,6 +595,19 @@ export function ProcessBentoView(props: ProcessBentoViewProps) {
                   >
                     查看微簇详情
                   </Button>
+                  {props.writeTagCount > 0 && (
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      pill
+                      disabled={props.isRefiningClusters || Boolean(props.writeTagsDisabled)}
+                      onClick={props.onWriteTagsOnly}
+                      title="仅将高纯度微簇命名增量写入 AI 标签（不修改树状结构）"
+                    >
+                      <Tag size={12} aria-hidden="true" />
+                      <span>仅写入标签 ({props.writeTagCount})</span>
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
                     size="xs"
@@ -571,6 +618,11 @@ export function ProcessBentoView(props: ProcessBentoViewProps) {
                     高级策略
                   </Button>
                 </div>
+                {props.clusterMode === "local" && props.clusterOutputMode === "tags" && (
+                  <Alert variant="default">
+                    仅写入标签不会直接写入本地原始提示词；请切换为「AI 聚拢」，或在「查看微簇详情」中手动重命名微簇后点击写入。
+                  </Alert>
+                )}
                 {props.isRefiningClusters && props.refineProgress && (
                   <RefineProgressBar
                     progress={props.refineProgress}

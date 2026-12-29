@@ -107,6 +107,7 @@ const UI_BOOLEAN_KEYS = [
   "refineIncludeTailClusters",
   "refineProtectHubDomains",
   "refineDefaultSyncTags",
+  "clusterOutputMode",
   "workbenchShowIndentGuides",
   "workbenchDimExempt",
   "workbenchShowAiTags",

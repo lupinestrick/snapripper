@@ -62,6 +62,7 @@ export interface UISettings {
   refineIncludeTailClusters?: boolean;
   refineProtectHubDomains?: boolean;
   refineDefaultSyncTags?: boolean;
+  clusterOutputMode?: "tree" | "tags";
   clusterPolicy?: import("@/types/ai").ClusterPolicy;
   lastConfigBackupAt?: number;
   lastCredentialBackupAt?: number;
@@ -124,6 +125,7 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   refineIncludeTailClusters: false,
   refineProtectHubDomains: true,
   refineDefaultSyncTags: true,
+  clusterOutputMode: "tree",
   clusterPolicy: {
     minClusterSize: 2,
     simThreshold: 0.25,
