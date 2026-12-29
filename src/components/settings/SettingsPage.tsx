@@ -3137,8 +3137,8 @@ export function SettingsPage() {
               variant="inline"
               checked={uiSettings?.redactSensitiveForAI !== false}
               onChange={(checked: boolean) => setUISettings({ redactSensitiveForAI: checked })}
-              label="AI 隐私脱敏"
-              description="发往外部 LLM 前遮盖邮箱与敏感 URL 参数值（pwd、token、key）"
+              label={<span className="text-[0.82rem] font-medium text-[var(--text-main)]">AI 隐私脱敏</span>}
+              description="发往外部 LLM 前遮盖邮箱与敏感 URL 参数值（如 pwd、token、key），不影响本地快照与导出"
             />
           </div>
         </div>

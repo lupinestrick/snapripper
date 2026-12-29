@@ -64,11 +64,7 @@ export function UnifiedSelect({
     <div
       data-slot="select-field"
       data-stacked={stackVertical ? "true" : undefined}
-      className={cn(
-        "sr-container-select",
-        stackVertical && "flex-col items-stretch gap-[0.35rem]",
-        className
-      )}
+      className={cn("sr-container-select", className)}
     >
       {labelAction ? (
         <div className="flex flex-col items-start gap-[0.15rem]">
