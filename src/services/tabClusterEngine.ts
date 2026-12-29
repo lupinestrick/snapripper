@@ -85,12 +85,121 @@ interface AtomicClusterUnit {
 const SITE_SUFFIX_RE =
   /\s*(?:-|–|—|\||·|•)\s*(?:youtube|bilibili|哔哩哔哩|github|知乎|zhihu|stack\s*overflow|wikipedia|mdn(?:\s*web\s*docs)?|google\s*(?:搜索|search)?|bing|baidu|百度一下)\s*$/i;
 
+const TEMPLATE_SUFFIX_RE =
+  /\s*(?:-|–|—|\||·|•)\s*powered\s+by\s+[^-–—|·•]{1,40}\s*$/i;
+
+const TRAILING_SEGMENT_RE =
+  /^(.*?)(?:\s+-\s+|\s*[|–—·•]\s*)([^|–—·•]{1,32})\s*$/;
+
+const MIN_SUFFIX_DOMAIN_TABS = 5;
+const MIN_SUFFIX_OCCURRENCES = 5;
+const MIN_SUFFIX_RATIO = 0.5;
+const DOMAIN_RESCUE_MIN_TABS = 3;
+const ADAPTIVE_CLUSTER_MIN_TABS = 300;
+
+function stripTemplateSuffixes(text: string): string {
+  let current = text.trim();
+  for (let i = 0; i < 3; i++) {
+    const next = current
+      .replace(TEMPLATE_SUFFIX_RE, "")
+      .replace(SITE_SUFFIX_RE, "")
+      .trim();
+    if (!next || next === current) break;
+    current = next;
+  }
+  return current;
+}
+
+function extractTrailingSuffix(text: string): { stem: string; suffix: string } | null {
+  const match = text.match(TRAILING_SEGMENT_RE);
+  if (!match) return null;
+  const stem = match[1].trim();
+  const suffix = match[2].trim().toLowerCase();
+  if (!stem || !suffix || suffix.length > 32) return null;
+  return { stem, suffix };
+}
+
 /**
- * 轻量中英日分词器：清洗常见站点后缀并提取 ASCII 词元与 CJK 词段，用于无依赖本地语义相似度聚类
+ * Detect recurring trailing title suffixes per domain (e.g. `| DLsite`, `| BOOTH`,
+ * `| Anime-Sharing`) so noisy site labels do not pollute similarity tokens.
+ */
+export function detectFrequentSiteSuffixes(tabs: SideberyTab[]): Map<string, Set<string>> {
+  const domainCounts = new Map<string, number>();
+  const suffixFreqByDomain = new Map<string, Map<string, number>>();
+
+  for (const tab of tabs) {
+    if (isGroupTab(tab) || !tab.title) continue;
+    const domain = extractDomain(tab.url);
+    if (!domain || domain === "other" || domain === "unknown") continue;
+    domainCounts.set(domain, (domainCounts.get(domain) || 0) + 1);
+
+    const cleaned = stripTemplateSuffixes(tab.title);
+    const parsed = extractTrailingSuffix(cleaned);
+    if (!parsed) continue;
+    let map = suffixFreqByDomain.get(domain);
+    if (!map) {
+      map = new Map<string, number>();
+      suffixFreqByDomain.set(domain, map);
+    }
+    map.set(parsed.suffix, (map.get(parsed.suffix) || 0) + 1);
+  }
+
+  const result = new Map<string, Set<string>>();
+  for (const [domain, freqMap] of suffixFreqByDomain.entries()) {
+    const total = domainCounts.get(domain) || 0;
+    if (total < MIN_SUFFIX_DOMAIN_TABS) continue;
+    const detected = new Set<string>();
+    for (const [suffix, count] of freqMap.entries()) {
+      if (count >= MIN_SUFFIX_OCCURRENCES && count / total >= MIN_SUFFIX_RATIO) {
+        detected.add(suffix);
+      }
+    }
+    if (detected.size > 0) result.set(domain, detected);
+  }
+  return result;
+}
+
+function stripFrequentSiteSuffix(text: string, suffixes?: ReadonlySet<string>): string {
+  if (!text) return "";
+  let current = stripTemplateSuffixes(text);
+  if (!suffixes || suffixes.size === 0) return current;
+  for (let i = 0; i < 3; i++) {
+    const parsed = extractTrailingSuffix(current);
+    if (!parsed || !suffixes.has(parsed.suffix)) break;
+    current = parsed.stem;
+  }
+  return current || text;
+}
+
+function resolveAdaptiveMaxClusters(
+  granularity: ClusterGranularity,
+  nonExemptCount: number,
+  effectivePolicy: ClusterPolicy,
+  hasExplicitMaxClusters: boolean
+): number {
+  if (hasExplicitMaxClusters || nonExemptCount < ADAPTIVE_CLUSTER_MIN_TABS) {
+    return effectivePolicy.maxClusters;
+  }
+  const base = effectivePolicy.maxClusters;
+  if (granularity === "coarse") {
+    return Math.min(36, Math.max(base, Math.ceil(nonExemptCount / 36)));
+  }
+  if (granularity === "fine") {
+    return Math.min(100, Math.max(base, Math.ceil(nonExemptCount / 14)));
+  }
+  return Math.min(72, Math.max(base, Math.ceil(nonExemptCount / 20)));
+}
+
+const KATAKANA_RUN_RE = /[\u30a0-\u30ffー]{2,}/g;
+const JP_PARTICLE_SPLIT_RE =
+  /(?:(?<=[\u4e00-\u9fff])(?:から|まで|[のをにがではもとへ])(?=$|[\s\u4e00-\u9fff])|(?<=^|\s)(?:から|まで)(?=[\u4e00-\u9fff]))/g;
+
+/**
+ * 轻量中英日分词器：清洗常见站点后缀并提取 ASCII 词元、完整片假名词与 CJK 词段，用于无依赖本地语义相似度聚类
  */
 export function tokenizeTabText(text: string): string[] {
   if (!text) return [];
-  const cleaned = text.replace(SITE_SUFFIX_RE, "").trim();
+  const cleaned = stripTemplateSuffixes(text);
   const normalized = (cleaned || text).toLowerCase();
   const tokens: string[] = [];
 
@@ -102,19 +211,32 @@ export function tokenizeTabText(text: string): string[] {
     }
   }
 
-  // 2. CJK contiguous runs -> whole word (if <= 4 chars) or 2-char segments
-  const cjkRuns = normalized.match(/[\u4e00-\u9fff\u3040-\u30ff\u31f0-\u31ff]{2,}/g) || [];
-  for (const run of cjkRuns) {
-    if (run.length <= 4) {
-      if (!STOPWORDS.has(run)) tokens.push(run);
-    } else {
-      for (let i = 0; i < run.length - 1; i += 2) {
-        const seg = run.slice(i, i + 2);
-        if (!STOPWORDS.has(seg)) tokens.push(seg);
-      }
-      if (run.length % 2 === 1) {
-        const tailSeg = run.slice(run.length - 2);
-        if (!STOPWORDS.has(tailSeg)) tokens.push(tailSeg);
+  // 2. Keep contiguous katakana loanwords intact (keep trailing chōonpu `ー`, e.g. シスター)
+  const katakanaMatches = normalized.match(KATAKANA_RUN_RE) || [];
+  for (const rawKata of katakanaMatches) {
+    const kata = rawKata.replace(/^ー+/, "");
+    if (kata.length >= 2 && !/^ー+$/.test(kata) && !STOPWORDS.has(kata)) {
+      tokens.push(kata);
+    }
+  }
+
+  // 3. Remaining CJK runs: neutralize katakana first, split at Japanese particles adjacent to kanji
+  const withoutKatakana = normalized.replace(KATAKANA_RUN_RE, " ");
+  const cjkRuns = withoutKatakana.match(/[\u4e00-\u9fff\u3040-\u309f\u31f0-\u31ff]{2,}/g) || [];
+  for (const rawRun of cjkRuns) {
+    const parts = rawRun.split(JP_PARTICLE_SPLIT_RE).filter((seg) => seg.length >= 2);
+    for (const run of parts) {
+      if (run.length <= 4) {
+        if (!STOPWORDS.has(run)) tokens.push(run);
+      } else {
+        for (let i = 0; i < run.length - 1; i += 2) {
+          const seg = run.slice(i, i + 2);
+          if (!STOPWORDS.has(seg)) tokens.push(seg);
+        }
+        if (run.length % 2 === 1) {
+          const tailSeg = run.slice(run.length - 2);
+          if (!STOPWORDS.has(tailSeg)) tokens.push(tailSeg);
+        }
       }
     }
   }
@@ -409,6 +531,12 @@ export function clusterSnapshotTabs(
   }
 
   // Step 1: 构建树并拆分原子聚类单元（保留原生 Group 与小中型父子树）
+  const frequentSuffixes = detectFrequentSiteSuffixes(tabs);
+  const tokenizeForTab = (title: string, domain: string) => {
+    const cleaned = stripFrequentSiteSuffix(title, frequentSuffixes.get(domain));
+    return tokenizeTabText(cleaned || domain.split(".")[0] || "");
+  };
+
   const rootNodes = buildTabTree(tabs);
   const lockedClusters: Omit<TabMicroCluster, "id">[] = [];
   const looseUnits: AtomicClusterUnit[] = [];
@@ -416,7 +544,7 @@ export function clusterSnapshotTabs(
   const makeUnit = (tab: SideberyTab, reason: ClusterCohesionReason): AtomicClusterUnit => {
     const domain = extractDomain(tab.url);
     const title = tab.title || "";
-    const tokens = tokenizeTabText(title || domain.split(".")[0] || "");
+    const tokens = tokenizeForTab(title, domain);
     return {
       tabIds: [String(tab.id)],
       tabs: [tab],
@@ -444,8 +572,14 @@ export function clusterSnapshotTabs(
 
     if (isNativeGroupSubtree || isCompactTreeSubtree) {
       const reason: ClusterCohesionReason = isNativeGroupSubtree ? "group_subtree" : "tree_subtree";
-      const allTokens = tokenizeTabText(
-        subtreeTabs.map((t) => `${t.title || ""} ${extractDomain(t.url)}`).join(" ")
+      const allTokens = Array.from(
+        new Set(
+          subtreeTabs.flatMap((t) => {
+            const domain = extractDomain(t.url);
+            const cleanedTitle = stripFrequentSiteSuffix(t.title || "", frequentSuffixes.get(domain));
+            return tokenizeTabText(`${cleanedTitle} ${domain}`);
+          })
+        )
       );
       const domains = subtreeTabs
         .filter((t) => !isGroupTab(t))
@@ -627,7 +761,12 @@ export function clusterSnapshotTabs(
   const workingGroups = rawWorkingGroups;
 
   // Step 4: 根据目标压缩区间收敛极小长尾孤岛，确保总微簇数在 AI 最佳阅读窗口内
-  const maxClusters = effectivePolicy.maxClusters;
+  const maxClusters = resolveAdaptiveMaxClusters(
+    granularity,
+    nonExemptCount,
+    effectivePolicy,
+    typeof policy?.maxClusters === "number" && Number.isFinite(policy.maxClusters)
+  );
   const rawClusters: Omit<TabMicroCluster, "id">[] = [
     ...lockedClusters,
     ...workingGroups.map((g) => mergeUnitsToCluster(g.units, g.reason, g.preferredLabel)),
@@ -644,33 +783,98 @@ export function clusterSnapshotTabs(
 
     // Keep complete local clusters as leaves. A summary is an addressable view,
     // not a new local classification. Tag rescue never cuts a tree or a mixed bucket.
-    const leaves: TabMicroCluster[] = tailPool.map((c, i) => ({ ...c, id: 'local_' + (i + 1),
-      sourcePanelNames: c.sourcePanelIds.map(id => panelMeta[id]?.name || id) }));
+    const leaves: TabMicroCluster[] = tailPool.map((c, i) => ({
+      ...c,
+      id: "local_" + (i + 1),
+      sourcePanelNames: c.sourcePanelIds.map((id) => panelMeta[id]?.name || id),
+    }));
     const tagBuckets = new Map<string, TabMicroCluster[]>();
-    const tail: TabMicroCluster[] = [];
+    const afterTagRescue: TabMicroCluster[] = [];
     for (const leaf of leaves) {
       const tag = tabTags?.[leaf.tabIds[0]]?.[0];
-      if (tag && leaf.cohesionReason !== 'tree_subtree' && leaf.cohesionReason !== 'group_subtree' &&
-          leaf.tabIds.every(id => tabTags[id]?.[0] === tag)) {
+      if (
+        tag &&
+        leaf.cohesionReason !== "tree_subtree" &&
+        leaf.cohesionReason !== "group_subtree" &&
+        leaf.tabIds.every((id) => tabTags[id]?.[0] === tag)
+      ) {
         const bucket = tagBuckets.get(tag) || [];
         bucket.push(leaf);
         tagBuckets.set(tag, bucket);
-      } else tail.push(leaf);
+      } else {
+        afterTagRescue.push(leaf);
+      }
     }
-    const summarize = (members: TabMicroCluster[], labelHint: string, reason: ClusterCohesionReason): Omit<TabMicroCluster, 'id'> => {
-      const tabIds = members.flatMap(c => c.tabIds);
-      const sourcePanelIds = [...new Set(members.flatMap(c => c.sourcePanelIds))];
-      return { labelHint, cohesionReason: reason, members, tabIds, tabCount: tabIds.length,
-        sourcePanelIds, sourcePanelNames: sourcePanelIds.map(id => panelMeta[id]?.name || id),
-        domains: [...new Set(members.flatMap(c => c.domains))].slice(0, 5),
-        keywords: [...new Set(members.flatMap(c => c.keywords))].slice(0, 5),
-        sampleTitles: [...new Set(members.flatMap(c => c.sampleTitles))].slice(0, 4) };
+    const summarize = (
+      members: TabMicroCluster[],
+      labelHint: string,
+      reason: ClusterCohesionReason
+    ): Omit<TabMicroCluster, "id"> => {
+      const tabIds = members.flatMap((c) => c.tabIds);
+      const sourcePanelIds = [...new Set(members.flatMap((c) => c.sourcePanelIds))];
+      return {
+        labelHint,
+        cohesionReason: reason,
+        members,
+        tabIds,
+        tabCount: tabIds.length,
+        sourcePanelIds,
+        sourcePanelNames: sourcePanelIds.map((id) => panelMeta[id]?.name || id),
+        domains: [...new Set(members.flatMap((c) => c.domains))].slice(0, 5),
+        keywords: [...new Set(members.flatMap((c) => c.keywords))].slice(0, 5),
+        sampleTitles: [...new Set(members.flatMap((c) => c.sampleTitles))].slice(0, 4),
+      };
     };
-    const rescuedTagClusters = [];
+    const rescuedTagClusters: Omit<TabMicroCluster, "id">[] = [];
     for (const [tag, members] of tagBuckets) {
-      if (members.reduce((n,c) => n + c.tabCount, 0) < 2) tail.push(...members);
-      else rescuedTagClusters.push(summarize(members, '🏷️ ' + tag + ' · 零散聚合', 'semantic_topic'));
+      if (members.reduce((n, c) => n + c.tabCount, 0) < 2) afterTagRescue.push(...members);
+      else rescuedTagClusters.push(summarize(members, "🏷️ " + tag + " · 零散聚合", "semantic_topic"));
     }
+
+    // Rescue non-locked leaves sharing a primary domain (>= DOMAIN_RESCUE_MIN_TABS total)
+    // as lossless domain_path summaries so fragmented heavy domains are not buried in tail_misc.
+    const domainBuckets = new Map<string, TabMicroCluster[]>();
+    const tail: TabMicroCluster[] = [];
+    for (const leaf of afterTagRescue) {
+      const primaryDomain = leaf.domains[0] || "";
+      const canGroupByDomain =
+        leaf.cohesionReason !== "tree_subtree" &&
+        leaf.cohesionReason !== "group_subtree" &&
+        primaryDomain &&
+        primaryDomain !== "other" &&
+        primaryDomain !== "unknown" &&
+        primaryDomain !== "group";
+      if (!canGroupByDomain) {
+        tail.push(leaf);
+        continue;
+      }
+      const bucket = domainBuckets.get(primaryDomain) || [];
+      bucket.push(leaf);
+      domainBuckets.set(primaryDomain, bucket);
+    }
+    const rescuedDomainClusters: Omit<TabMicroCluster, "id">[] = [];
+    for (const [domain, members] of domainBuckets.entries()) {
+      const total = members.reduce((n, c) => n + c.tabCount, 0);
+      if (total < DOMAIN_RESCUE_MIN_TABS) {
+        tail.push(...members);
+      } else {
+        const label =
+          members.length === 1
+            ? members[0].labelHint
+            : `${domain} · 域名聚合 (${members.length} 个本地簇)`;
+        rescuedDomainClusters.push(summarize(members, label, "domain_path"));
+      }
+    }
+
+    const slots = maxClusters - keepHead.length;
+    const promoted = sortClustersBySizeAndKey([...rescuedTagClusters, ...rescuedDomainClusters]);
+    const maxPromoted = tail.length > 0 ? Math.max(0, slots - 1) : slots;
+    if (promoted.length > maxPromoted) {
+      // Flatten overflow summaries back into leaf pool so `members` stays strictly 1-level deep.
+      const overflowLeaves = promoted.splice(maxPromoted).flatMap((c) => c.members!);
+      tail.push(...overflowLeaves);
+    }
+
     const byPanel = new Map<string, TabMicroCluster[]>();
     for (const leaf of tail) {
       const key = JSON.stringify([...leaf.sourcePanelIds].sort());
@@ -678,14 +882,23 @@ export function clusterSnapshotTabs(
       bucket.push(leaf);
       byPanel.set(key, bucket);
     }
-    const tailClusters = [...byPanel.values()].map(members => summarize(members,
-      '长尾聚合 · ' + members[0].sourcePanelNames.join(' / ') + ' (' + members.length + ' 个本地簇)', 'tail_misc'));
-    const summaries = [...rescuedTagClusters, ...tailClusters];
-    const slots = maxClusters - keepHead.length;
+    const tailClusters = [...byPanel.values()].map((members) =>
+      summarize(
+        members,
+        "长尾聚合 · " + members[0].sourcePanelNames.join(" / ") + " (" + members.length + " 个本地簇)",
+        "tail_misc"
+      )
+    );
+    const summaries = [...promoted, ...tailClusters];
     if (summaries.length > slots) {
-      // Many panels / rescue tags must not undo the request budget. Only fold the view.
-      const overflow = summaries.splice(slots - 1).flatMap(c => c.members!);
-      summaries.push(summarize(overflow, '长尾聚合 · 多个本地簇 (' + overflow.length + ')', 'tail_misc'));
+      // Many panels must not undo the request budget. Only fold the tail_misc view.
+      const tailOnlySlots = Math.max(1, slots - promoted.length);
+      const overflow = tailClusters.splice(tailOnlySlots - 1).flatMap((c) => c.members!);
+      summaries.splice(
+        promoted.length + tailOnlySlots - 1,
+        summaries.length,
+        summarize(overflow, "长尾聚合 · 多个本地簇 (" + overflow.length + ")", "tail_misc")
+      );
     }
     finalRawClusters = sortClustersBySizeAndKey([...keepHead, ...summaries]);
   }

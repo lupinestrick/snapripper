@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import type { AIChatMessage, ReorganizationScheme } from "../src/types/ai";
 import type { SideberyTab } from "../src/types/sidebery";
-import { clusterSnapshotTabs, formatClusterReportForPrompt, scopeClusterReport, localMicroClusters } from "../src/services/tabClusterEngine";
+import {
+  clusterSnapshotTabs,
+  detectFrequentSiteSuffixes,
+  formatClusterReportForPrompt,
+  localMicroClusters,
+  scopeClusterReport,
+  tokenizeTabText,
+} from "../src/services/tabClusterEngine";
 import { applyClusterSplit, expandLocalSummary, reportForScheme } from "../src/services/schemeClusterSplit";
 import { inspectTailCluster } from "../src/services/aiClusterRefineService";
 import { applySchemeToSnapshot } from "../src/services/aiArchitectEngine";
@@ -105,6 +112,75 @@ export function runClusterIntegrityTests() {
     idMap(forward),
     idMap(reversed),
     "cluster ids are stable across input order"
+  );
+
+  // P1-1: Auto-detect frequent trailing site suffixes per domain (ignoring rare suffixes)
+  const suffixTabs: SideberyTab[] = [
+    ...Array.from({ length: 5 }, (_, i) => ({
+      id: `ds${i}`,
+      parentId: -1,
+      panelId: "p1",
+      title: `Work Title ${i} | ExampleShop - R18`,
+      url: `https://shop.example/work/${i}`,
+    })),
+    {
+      id: "ds_other",
+      parentId: -1,
+      panelId: "p1",
+      title: "Special Page | RareTag",
+      url: "https://shop.example/special",
+    },
+    ...Array.from({ length: 4 }, (_, i) => ({
+      id: `small${i}`,
+      parentId: -1,
+      panelId: "p1",
+      title: `Item ${i} | SmallSite`,
+      url: `https://small.example/item/${i}`,
+    })),
+  ];
+  const detected = detectFrequentSiteSuffixes(suffixTabs);
+  assert.deepEqual([...(detected.get("shop.example") || [])], ["exampleshop - r18"]);
+  assert.equal(detected.has("small.example"), false, "domains with < 5 tabs do not trigger suffix stripping");
+
+  // P1-2: Japanese katakana retention (including trailing chōonpu), particle split, template suffix cleanup
+  const jpTokens = tokenizeTabText("頽廃のシスター [エロトランス] アンノウンヒプノ");
+  assert.ok(jpTokens.includes("シスター"), "keeps katakana word with trailing ー intact");
+  assert.ok(jpTokens.includes("エロトランス") && jpTokens.includes("アンノウンヒプノ"), "keeps contiguous katakana words intact");
+  assert.ok(jpTokens.includes("頽廃"), "splits trailing Japanese particle の off kanji noun");
+  const discuzTokens = tokenizeTabText("VAM 专区 - ZodGame论坛 - Powered by Discuz!");
+  assert.ok(!discuzTokens.includes("discuz") && !discuzTokens.includes("powered"), "strips Powered by template suffix");
+
+  // P1-3: Adaptive maxClusters for large snapshots (>= 300) vs explicit override
+  const largeTabs: SideberyTab[] = Array.from({ length: 500 }, (_, i) => [
+    { id: `lgp${i}`, parentId: -1, panelId: "main", title: `RootTopic${i}`, url: `https://site${i}.example/root` },
+    { id: `lgc${i}`, parentId: `lgp${i}`, panelId: "main", title: `ChildTopic${i}`, url: `https://site${i}.example/child` },
+  ]).flat();
+  const adaptiveCoarse = clusterSnapshotTabs(largeTabs, undefined, "coarse");
+  assert.ok(
+    adaptiveCoarse.clusters.length > 20 && adaptiveCoarse.clusters.length <= 36,
+    `adaptive coarse scales above 20 and stays <= 36 (got ${adaptiveCoarse.clusters.length})`
+  );
+  const explicitSmall = clusterSnapshotTabs(largeTabs, undefined, "coarse", undefined, { maxClusters: 15 });
+  assert.ok(explicitSmall.clusters.length <= 15, "explicit policy.maxClusters overrides adaptive scaling");
+
+  // P1-4: Lossless domain_path rescue inside tailPool (flat 1-level members & full tab recovery)
+  const rescueTabs: SideberyTab[] = [
+    ...Array.from({ length: 20 }, (_, i) => [tab(`grp${i}`), tab(`gc${i}`, `grp${i}`)]).flat(),
+    { id: "rd1", parentId: -1, panelId: "work", title: "Alpha", url: "https://rescue.example/a" },
+    { id: "rd2", parentId: -1, panelId: "work", title: "Beta", url: "https://rescue.example/b" },
+    { id: "rd3", parentId: -1, panelId: "work", title: "Gamma", url: "https://rescue.example/c" },
+    { id: "iso1", parentId: -1, panelId: "work", title: "Solo", url: "https://solo.example/x" },
+  ];
+  const rescuedReport = clusterSnapshotTabs(rescueTabs, undefined, "coarse");
+  assert.ok(rescuedReport.clusters.length <= 20, "small snapshot coarse remains <= 20");
+  assert.deepEqual(
+    localMicroClusters(rescuedReport).flatMap((c) => c.tabIds).sort(),
+    rescueTabs.map((t) => String(t.id)).sort(),
+    "domain rescue keeps localMicroClusters lossless"
+  );
+  assert.ok(
+    rescuedReport.clusters.every((c) => !c.members || c.members.every((m) => !m.members)),
+    "summary members stay strictly 1-level deep"
   );
 
   console.log("Microcluster split isolation, saved reports, tail provenance, exclusion and stability tests passed.");
