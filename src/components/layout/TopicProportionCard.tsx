@@ -4,9 +4,10 @@ import React, { useMemo } from "react";
 import type { ProportionReport } from "@/types/ai";
 import type { SideberyTab } from "@/types/sidebery";
 import {
+  buildCategoryMergedSearch,
   buildTabSearchIndex,
-  pickBestCategoryKeyword,
   resolveCategoryKeywordMatches,
+  type CategoryMergedSearch,
   type TabSearchIndex,
 } from "@/services/overviewAiAnalysis";
 import { Badge } from "@/components/ui/badge";
@@ -38,21 +39,24 @@ export function TopicProportionCard({
   );
   const resolvedIndex = searchIndex ?? internalIndex!;
 
-  const bestByCategoryId = useMemo(() => {
-    const map = new Map<string, { keyword: string; hits: number } | null>();
+  const mergedByCategoryId = useMemo(() => {
+    const map = new Map<string, CategoryMergedSearch | null>();
     if (!report) return map;
     for (const cat of report.categories) {
-      map.set(cat.id, pickBestCategoryKeyword(resolveCategoryKeywordMatches(cat, resolvedIndex)));
+      map.set(
+        cat.id,
+        buildCategoryMergedSearch(resolveCategoryKeywordMatches(cat, resolvedIndex), resolvedIndex)
+      );
     }
     return map;
   }, [report, resolvedIndex]);
 
   const hasAnySearchable = useMemo(() => {
-    for (const best of bestByCategoryId.values()) {
-      if (best) return true;
+    for (const merged of mergedByCategoryId.values()) {
+      if (merged) return true;
     }
     return false;
-  }, [bestByCategoryId]);
+  }, [mergedByCategoryId]);
 
   if (!report) {
     return (
@@ -97,23 +101,23 @@ export function TopicProportionCard({
       <PanelLoadBar
         formatMode="percent"
         label="主题占比分布"
-        selectHint={hasAnySearchable ? "点击按命中最高关键词筛选" : ""}
+        selectHint={hasAnySearchable ? "点击合并正则筛选整类" : ""}
         panels={report.categories.map((cat) => {
-          const best = bestByCategoryId.get(cat.id) ?? null;
+          const merged = mergedByCategoryId.get(cat.id) ?? null;
           return {
             id: cat.id,
             name: cat.name,
             count: cat.ratio,
             color: cat.color,
-            detail: best ? `筛选「${best.keyword}」（${best.hits} 项）` : "无可匹配关键词",
-            detailTone: best ? "muted" : "warning",
+            detail: merged ? `筛选全部（${merged.hits} 项）` : "无可匹配关键词",
+            detailTone: merged ? "muted" : "warning",
           };
         })}
         onSelect={
           hasAnySearchable
             ? (catId) => {
-                const best = bestByCategoryId.get(catId);
-                if (best) onJumpToQuery(best.keyword);
+                const merged = mergedByCategoryId.get(catId);
+                if (merged) onJumpToQuery(merged.query);
               }
             : undefined
         }

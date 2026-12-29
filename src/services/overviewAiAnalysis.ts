@@ -4,6 +4,11 @@ import type { ClusterReport } from "@/services/overviewAnalyticsCache";
 import { extractDomain, isExemptUrl, redactSensitiveTextForAI } from "@/utils/urlHelper";
 import { isGroupTab } from "@/services/snapshotParser";
 import { createSkeletonPresetId, disambiguatePresetName } from "@/services/architectContextPack";
+import {
+  buildMergedSearchRegexQuery,
+  compileTabSearchMatcher,
+  escapeRegExpLiteral,
+} from "@/utils/tabSearch";
 
 export interface OverviewDistributionRow {
   id: string;
@@ -173,8 +178,9 @@ export interface TabSearchIndex {
   domains: Set<string>;
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export interface CategoryMergedSearch {
+  query: string;
+  hits: number;
 }
 
 /** Pre-lowercase tab titles/URLs and collect real domains once for fast keyword hit checks. */
@@ -194,13 +200,13 @@ export function buildTabSearchIndex(tabs: SideberyTab[]): TabSearchIndex {
   return { entries, domains };
 }
 
-/** Count literal title/URL substring hits, matching workbench list & board filter semantics. */
+/** Count literal or regex title/URL hits, matching workbench list & board filter semantics. */
 export function countKeywordTabHits(keyword: string, index: TabSearchIndex): number {
-  const q = keyword.trim().toLowerCase();
-  if (!q) return 0;
+  const matcher = compileTabSearchMatcher(keyword);
+  if (matcher.mode === "empty" || matcher.error) return 0;
   let hits = 0;
   for (const entry of index.entries) {
-    if (entry.title.includes(q) || entry.url.includes(q)) hits += 1;
+    if (matcher.matches(entry.title, entry.url)) hits += 1;
   }
   return hits;
 }
@@ -229,7 +235,7 @@ export function extractMentionedDomains(
       continue;
     }
     if (!lower.includes(domain)) continue;
-    const boundaryRe = new RegExp(`(?:^|[^a-z0-9.-])${escapeRegExp(domain)}(?:$|[^a-z0-9.-])`, "i");
+    const boundaryRe = new RegExp(`(?:^|[^a-z0-9.-])${escapeRegExpLiteral(domain)}(?:$|[^a-z0-9.-])`, "i");
     if (boundaryRe.test(lower)) {
       seen.add(domain);
       matched.push(domain);
@@ -272,6 +278,18 @@ export function pickBestCategoryKeyword(
     }
   }
   return best;
+}
+
+/** Merge all matching keywords (`hits > 0`) into one regex OR query and compute real union hit count. */
+export function buildCategoryMergedSearch(
+  matches: CategoryKeywordMatch[],
+  index: TabSearchIndex
+): CategoryMergedSearch | null {
+  const validTerms = matches.filter((m) => m.hits > 0).map((m) => m.keyword);
+  const query = buildMergedSearchRegexQuery(validTerms);
+  if (!query) return null;
+  const hits = countKeywordTabHits(query, index);
+  return hits > 0 ? { query, hits } : null;
 }
 
 /**

@@ -4,6 +4,7 @@ import type { SideberyTab } from "../src/types/sidebery";
 import type { ClusterReport } from "../src/services/overviewAnalyticsCache";
 import { analyzeTabProportions } from "../src/services/aiService";
 import {
+  buildCategoryMergedSearch,
   buildOverviewAnalysisTabsDigest,
   buildOverviewStructureSummary,
   buildSkeletonPresetFromProportionReport,
@@ -205,6 +206,22 @@ export async function runOverviewAiAnalysisTests(): Promise<boolean> {
     "skips 0-hit terms and preserves first tie"
   );
   assert.equal(pickBestCategoryKeyword([{ keyword: "无命中", hits: 0 }]), null);
+
+  // Merged category search computes union hits without double-counting overlapping terms
+  const merged = buildCategoryMergedSearch(
+    [
+      { keyword: "github.com", hits: 1 },
+      { keyword: "Rust", hits: 1 },
+      { keyword: "抽象概念词", hits: 0 },
+    ],
+    searchIdx
+  );
+  assert.deepEqual(
+    merged,
+    { query: "/Rust|github\\.com/i", hits: 2 },
+    "merges valid terms into regex OR query and counts unique tab hits"
+  );
+  assert.equal(buildCategoryMergedSearch([{ keyword: "无命中", hits: 0 }], searchIdx), null);
 
   // 5. analyzeTabProportions supports {{structureSummary}}, observations cap, snapshotFingerprint, and AbortSignal
   const originalFetch = globalThis.fetch;

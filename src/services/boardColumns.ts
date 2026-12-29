@@ -13,6 +13,7 @@ import {
 } from "./treeOperations";
 import { buildWorkbenchRulePredicate, type RuleEligibilityOptions } from "./ruleEngine";
 import { isGroupTab } from "./snapshotParser";
+import { compileTabSearchMatcher, type TabSearchRegexError } from "@/utils/tabSearch";
 
 export {
   boardConditionsEqual,
@@ -216,12 +217,9 @@ export function buildBoardTabMatcher(
 ): (tab: SideberyTab) => boolean {
   const n = normalizeBoardConditions(conditions);
   const predicate = buildBoardTabPredicate(n, context);
-  const q = (n.query || "").toLowerCase();
+  const matcher = compileTabSearchMatcher(n.query || "");
   return (tab: SideberyTab): boolean =>
-    predicate(tab) &&
-    (!q ||
-      (tab.title || "").toLowerCase().includes(q) ||
-      (tab.url || "").toLowerCase().includes(q));
+    predicate(tab) && (matcher.mode === "empty" || matcher.matches(tab.title, tab.url));
 }
 
 /** Ids of the tabs a column holds on their own merits. */
@@ -304,9 +302,10 @@ export function searchBoardTabs(
   query: string,
   panels: BoardPanelEntry[],
   limit = BOARD_SEARCH_RESULT_LIMIT
-): { results: BoardSearchResult[]; total: number } {
-  const q = query.trim().toLowerCase();
-  if (!q) return { results: [], total: 0 };
+): { results: BoardSearchResult[]; total: number; error: TabSearchRegexError | null } {
+  const matcher = compileTabSearchMatcher(query);
+  if (matcher.mode === "empty") return { results: [], total: 0, error: null };
+  if (matcher.error) return { results: [], total: 0, error: matcher.error };
 
   const rank = new Map<string, number>();
   panels.forEach((panel, index) => rank.set(panel.id, index));
@@ -315,9 +314,7 @@ export function searchBoardTabs(
   const matches: { tab: SideberyTab; order: number }[] = [];
   tabs.forEach((tab, index) => {
     if (isGroupTab(tab)) return;
-    const title = (tab.title || "").toLowerCase();
-    const url = (tab.url || "").toLowerCase();
-    if (!title.includes(q) && !url.includes(q)) return;
+    if (!matcher.matches(tab.title, tab.url)) return;
     matches.push({ tab, order: index });
   });
 
@@ -329,6 +326,7 @@ export function searchBoardTabs(
 
   return {
     total: matches.length,
+    error: null,
     results: matches.slice(0, limit).map(({ tab }) => {
       const panelId = tab.panelId || "main";
       return {

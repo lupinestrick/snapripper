@@ -6,6 +6,7 @@ import { runAIRestructureTests } from "./aiRestructure.test";
 import { runDiffEngineTests } from "./diffEngine.test";
 import { runArchitectContextPackTests } from "./architectContextPack.test";
 import { runOverviewAiAnalysisTests } from "./overviewAiAnalysis.test";
+import { runTabSearchTests } from "./tabSearch.test";
 import { runClusterRefineTests, runClusterRefineStreamingTests } from "./clusterRefine.test";
 import { runSchemeQualityTests } from "./schemeQuality.test";
 import { runAiArchitectIntentTests } from "./aiArchitectIntent.test";
@@ -70,6 +71,7 @@ const p25 = runRuleCoreP2Tests();
 const p27 = runWorkbenchProcessP2Tests();
 const p28 = runSettingsFeedbackTests();
 const p30 = runProcessClusteringDiffP3Tests();
+const p33 = runTabSearchTests();
 
 let p10 = false;
 let p11 = false;
@@ -120,7 +122,7 @@ runAiPromptPolicyTests()
   })
   .then((ok) => {
     p26 = ok;
-    if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13 && p14 && p15 && p16 && p17 && p18 && p19 && p20 && p21 && p22 && p23 && p24 && p25 && p26 && p27 && p28 && p29 && p30 && p31 && p32) {
+    if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13 && p14 && p15 && p16 && p17 && p18 && p19 && p20 && p21 && p22 && p23 && p24 && p25 && p26 && p27 && p28 && p29 && p30 && p31 && p32 && p33) {
       console.log("\n🎉 ALL TESTS PASSED SUCCESSFULLY!");
       process.exit(0);
     } else {

@@ -263,7 +263,7 @@ export function runBoardColumnsTests(): boolean {
     assert.equal(limited.results.length, 2);
     assert.equal(limited.total, 3, "the total is reported even when rows are capped");
 
-    assert.deepEqual(searchBoardTabs(tabs, "   ", panels), { results: [], total: 0 });
+    assert.deepEqual(searchBoardTabs(tabs, "   ", panels), { results: [], total: 0, error: null });
   }, "board search covers the whole tree in panel order and reports its total");
 
   // Stored column definitions are read back exactly, or not at all: a definition

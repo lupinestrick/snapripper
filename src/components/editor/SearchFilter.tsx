@@ -7,6 +7,7 @@ import { useConfigStore } from "@/store/useConfigStore";
 import { flattenTabTree } from "@/services/snapshotParser";
 import { filterTreeWithMatchCount } from "@/services/treeOperations";
 import { buildWorkbenchRulePredicate } from "@/services/ruleEngine";
+import { compileTabSearchMatcher, getTabSearchErrorMessage } from "@/utils/tabSearch";
 import { Button } from "@/components/ui/button";
 import { UnifiedSelect } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -213,6 +214,10 @@ export function SearchFilter({
     }).matchCount;
   }, [providedMatchCount, rootNodes, searchQuery, panelFilter, containerFilter, onlyDuplicates, onlyPinned, duplicateUrls, combinedPredicate]);
   const matchCount = computedMatchCount;
+  const searchErrorMessage = React.useMemo(
+    () => getTabSearchErrorMessage(compileTabSearchMatcher(searchQuery).error),
+    [searchQuery]
+  );
   const clearFilters = () => {
     setSearchQuery("");
     setActivePanelId(null);
@@ -407,9 +412,18 @@ export function SearchFilter({
             </Button>
           )}
 
-          <span className="whitespace-nowrap pl-[0.2rem] text-[0.72rem] text-muted-foreground">
-            {hasFilterBadges || searchQuery.trim() ? `${matchCount} / ${totalTabs} 项` : `${totalTabs} 项`}
-            {pinnedCount > 0 ? ` · ${pinnedCount} 置顶` : ""}
+          <span
+            className={cn(
+              "whitespace-nowrap pl-[0.2rem] text-[0.72rem]",
+              searchErrorMessage ? "text-[var(--danger)]" : "text-muted-foreground"
+            )}
+          >
+            {searchErrorMessage
+              ? searchErrorMessage
+              : hasFilterBadges || searchQuery.trim()
+                ? `${matchCount} / ${totalTabs} 项`
+                : `${totalTabs} 项`}
+            {!searchErrorMessage && pinnedCount > 0 ? ` · ${pinnedCount} 置顶` : ""}
           </span>
         </div>
 

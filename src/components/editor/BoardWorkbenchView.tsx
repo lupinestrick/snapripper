@@ -373,7 +373,7 @@ export function BoardWorkbenchView({
     [tabPanelMap, panels, data, stopAutoScroll]
   );
   const trimmed = query.trim();
-  const { results, total } = useMemo(
+  const { results, total, error: searchError } = useMemo(
     () => searchBoardTabs(allTabs, query, panels),
     [allTabs, query, panels]
   );
@@ -605,6 +605,7 @@ export function BoardWorkbenchView({
                 id={SEARCH_LIST_ID}
                 results={results}
                 total={total}
+                error={searchError}
                 selectedIds={selectedIds}
                 activeIndex={activeIndex}
                 onToggleSelect={toggleRow}

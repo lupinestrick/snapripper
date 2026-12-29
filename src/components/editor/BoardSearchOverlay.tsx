@@ -10,6 +10,7 @@ import React from "react";
 import { Copy } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { extractDomain } from "@/utils/urlHelper";
+import { getTabSearchErrorMessage, type TabSearchRegexError } from "@/utils/tabSearch";
 import type { BoardSearchResult } from "@/services/boardColumns";
 import { copyTabUrl, openTabUrl } from "./workbenchParts";
 
@@ -17,6 +18,7 @@ interface BoardSearchOverlayProps {
   id: string;
   results: BoardSearchResult[];
   total: number;
+  error?: TabSearchRegexError | null;
   selectedIds: Set<string>;
   activeIndex: number;
   onToggleSelect: (id: string) => void;
@@ -28,21 +30,29 @@ export function BoardSearchOverlay({
   id,
   results,
   total,
+  error,
   selectedIds,
   activeIndex,
   onToggleSelect,
   onMakeColumn,
   onHighlight,
 }: BoardSearchOverlayProps) {
+  const errorMessage = getTabSearchErrorMessage(error);
   return (
     // Keeping the search box focused while the list is clicked.
     <div className="wb-c-pop" onMouseDown={(e) => e.preventDefault()}>
       <div className="wb-c-pop-head">
-        <span>
-          {total} 个结果
-          {total > results.length ? `（显示前 ${results.length} 条）` : ""}
+        <span className={errorMessage ? "text-[var(--danger)]" : undefined}>
+          {errorMessage
+            ? errorMessage
+            : `${total} 个结果${total > results.length ? `（显示前 ${results.length} 条）` : ""}`}
         </span>
-        <button type="button" className="wb-c-pop-make" onClick={onMakeColumn}>
+        <button
+          type="button"
+          className="wb-c-pop-make"
+          disabled={Boolean(errorMessage)}
+          onClick={onMakeColumn}
+        >
           把这次搜索做成列
         </button>
       </div>
@@ -86,7 +96,9 @@ export function BoardSearchOverlay({
             </button>
           </li>
         ))}
-        {results.length === 0 && <li className="wb-c-pop-empty">无匹配标签</li>}
+        {results.length === 0 && (
+          <li className="wb-c-pop-empty">{errorMessage || "无匹配标签"}</li>
+        )}
       </ul>
     </div>
   );

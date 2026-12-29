@@ -1,6 +1,7 @@
 import { SideberyTab, TabTreeNode, SideberyPanel, SideberyContainer } from "@/types/sidebery";
 import { cleanUrlForAI, isExemptUrl } from "@/utils/urlHelper";
 import { createIdAllocator } from "@/utils/idAllocator";
+import { compileTabSearchMatcher } from "@/utils/tabSearch";
 import { isGroupTab } from "./snapshotParser";
 
 /**
@@ -148,7 +149,7 @@ export function buildTreeFilterPredicate(
   query: string,
   options?: TreeFilterOptions
 ): (tab: SideberyTab) => boolean {
-  const q = query.trim().toLowerCase();
+  const matcher = compileTabSearchMatcher(query);
 
   return (tab: SideberyTab): boolean => {
     if (options?.containerId && tab.containerId !== options.containerId) return false;
@@ -161,10 +162,8 @@ export function buildTreeFilterPredicate(
     }
     if (options?.tabPredicate && !options.tabPredicate(tab)) return false;
 
-    if (!q) return true;
-    const titleMatch = tab.title?.toLowerCase().includes(q);
-    const urlMatch = tab.url?.toLowerCase().includes(q);
-    return !!(titleMatch || urlMatch);
+    if (matcher.mode === "empty") return true;
+    return matcher.matches(tab.title, tab.url);
   };
 }
 

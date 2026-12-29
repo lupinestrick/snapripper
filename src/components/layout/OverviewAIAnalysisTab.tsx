@@ -8,6 +8,7 @@ import { useSnapshotStore } from "@/store/useSnapshotStore";
 import { toast } from "@/store/useFeedbackStore";
 import { analyzeTabProportions, checkAICallLimits } from "@/services/aiService";
 import {
+  buildCategoryMergedSearch,
   buildOverviewAnalysisTabsDigest,
   buildOverviewStructureSummary,
   buildSkeletonPresetFromProportionReport,
@@ -316,6 +317,7 @@ export function OverviewAIAnalysisTab({
           <div className="grid grid-cols-[repeat(auto-fit,minmax(230px,1fr))] gap-[0.55rem]">
             {proportionReport.categories.map((cat) => {
               const keywordMatches = resolveCategoryKeywordMatches(cat, tabSearchIndex);
+              const mergedSearch = buildCategoryMergedSearch(keywordMatches, tabSearchIndex);
               return (
                 <div
                   key={cat.id}
@@ -331,9 +333,24 @@ export function OverviewAIAnalysisTab({
                         {cat.name}
                       </span>
                     </div>
-                    <Badge variant="subtle" size="sm" className="shrink-0 text-[0.68rem]">
-                      {cat.ratio}%
-                    </Badge>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {mergedSearch && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          pill
+                          onClick={() => onJumpToQuery(mergedSearch.query)}
+                          className="min-h-0 px-1.5 py-0.5 text-[0.66rem] text-accent-foreground"
+                          title={`使用正则 ${mergedSearch.query} 筛选该分类`}
+                        >
+                          筛选 · {mergedSearch.hits}
+                        </Button>
+                      )}
+                      <Badge variant="subtle" size="sm" className="shrink-0 text-[0.68rem]">
+                        {cat.ratio}%
+                      </Badge>
+                    </div>
                   </div>
                   {cat.description && (
                     <p className="m-0 text-[0.72rem] leading-relaxed text-muted-foreground">
