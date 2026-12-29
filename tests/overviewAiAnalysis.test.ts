@@ -7,8 +7,12 @@ import {
   buildOverviewAnalysisTabsDigest,
   buildOverviewStructureSummary,
   buildSkeletonPresetFromProportionReport,
+  buildTabSearchIndex,
+  extractMentionedDomains,
   isProportionReportStale,
   normalizeCategoryKeywords,
+  pickBestCategoryKeyword,
+  resolveCategoryKeywordMatches,
 } from "../src/services/overviewAiAnalysis";
 
 const SAMPLE_TABS: SideberyTab[] = [
@@ -165,6 +169,40 @@ export async function runOverviewAiAnalysisTests(): Promise<boolean> {
     "normalizeCategoryKeywords trims, removes blanks, and dedupes case-insensitively while preserving display casing"
   );
 
+  // 4b. Keyword hit verification & domain boundary fallback from description
+  assert.deepEqual(
+    extractMentionedDomains("来自 example.com 和 github.com 的文档", ["x.com", "example.com", "github.com"]),
+    ["example.com", "github.com"],
+    "domain boundary prevents x.com from matching inside example.com"
+  );
+  const searchIdx = buildTabSearchIndex(SAMPLE_TABS);
+  const matches = resolveCategoryKeywordMatches(
+    {
+      description: "包含 github.com 议题页与抽象说明",
+      keywords: ["抽象概念词", "Rust"],
+    },
+    searchIdx
+  );
+  assert.deepEqual(
+    matches,
+    [
+      { keyword: "github.com", hits: 1 },
+      { keyword: "抽象概念词", hits: 0 },
+      { keyword: "Rust", hits: 1 },
+    ],
+    "merges description-mentioned real domains with keywords and counts live hits"
+  );
+  assert.deepEqual(
+    pickBestCategoryKeyword([
+      { keyword: "抽象概念词", hits: 0 },
+      { keyword: "github.com", hits: 1 },
+      { keyword: "doc.rust-lang.org", hits: 1 },
+    ]),
+    { keyword: "github.com", hits: 1 },
+    "skips 0-hit terms and preserves first tie"
+  );
+  assert.equal(pickBestCategoryKeyword([{ keyword: "无命中", hits: 0 }]), null);
+
   // 5. analyzeTabProportions supports {{structureSummary}}, observations cap, snapshotFingerprint, and AbortSignal
   const originalFetch = globalThis.fetch;
   let capturedPrompt = "";
@@ -278,6 +316,45 @@ export async function runOverviewAiAnalysisTests(): Promise<boolean> {
       structureSummary: structure,
     });
     assert.equal(omittedAction.suggestedAction, undefined, "blank suggestedAction stays undefined");
+
+    // Verify analyzeTabProportions backfills real domains mentioned in description into keywords
+    globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+      if (init?.signal?.aborted) {
+        const abortErr = new Error("Aborted");
+        abortErr.name = "AbortError";
+        throw abortErr;
+      }
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  categories: [
+                    {
+                      name: "开发",
+                      ratio: 100,
+                      description: "来自 github.com 的问题页与 doc.rust-lang.org 文档",
+                      keywords: ["抽象开发词"],
+                    },
+                  ],
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
+    }) as typeof fetch;
+    const backfilled = await analyzeTabProportions(SAMPLE_TABS, TEST_AI_CONFIG, undefined, undefined, {
+      tabsSummaryOverride: digest,
+      structureSummary: structure,
+    });
+    assert.ok(
+      backfilled.categories[0].keywords?.includes("github.com") &&
+        backfilled.categories[0].keywords?.includes("doc.rust-lang.org"),
+      "backfills real snapshot domains mentioned in description ahead of model keywords"
+    );
 
     // Verify AbortSignal stops the request
     const abortController = new AbortController();

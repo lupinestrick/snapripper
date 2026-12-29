@@ -11,8 +11,9 @@ import {
   buildOverviewAnalysisTabsDigest,
   buildOverviewStructureSummary,
   buildSkeletonPresetFromProportionReport,
+  buildTabSearchIndex,
   isProportionReportStale,
-  normalizeCategoryKeywords,
+  resolveCategoryKeywordMatches,
   type OverviewStructureMetrics,
 } from "@/services/overviewAiAnalysis";
 import { TopicProportionCard } from "@/components/layout/TopicProportionCard";
@@ -101,6 +102,8 @@ export function OverviewAIAnalysisTab({
     () => isProportionReportStale(proportionReport, currentFingerprint, currentNonExemptCount),
     [proportionReport, currentFingerprint, currentNonExemptCount]
   );
+
+  const tabSearchIndex = useMemo(() => buildTabSearchIndex(allTabs), [allTabs]);
 
   const handleCancel = () => {
     abortRef.current?.abort();
@@ -303,6 +306,7 @@ export function OverviewAIAnalysisTab({
           {/* Proportion Distribution Bar (skip redundant badge when stale Alert is visible above) */}
           <TopicProportionCard
             report={proportionReport}
+            tabs={allTabs}
             isStale={isStale && isAnalyzing}
             onJumpToQuery={onJumpToQuery}
           />
@@ -310,7 +314,7 @@ export function OverviewAIAnalysisTab({
           {/* Category Cards */}
           <div className="grid grid-cols-[repeat(auto-fit,minmax(230px,1fr))] gap-[0.55rem]">
             {proportionReport.categories.map((cat) => {
-              const keywords = normalizeCategoryKeywords(cat.keywords);
+              const keywordMatches = resolveCategoryKeywordMatches(cat, tabSearchIndex);
               return (
                 <div
                   key={cat.id}
@@ -335,20 +339,26 @@ export function OverviewAIAnalysisTab({
                       {cat.description}
                     </p>
                   )}
-                  {keywords.length > 0 && (
+                  {keywordMatches.length > 0 && (
                     <div className="mt-0.5 flex flex-wrap gap-1">
-                      {keywords.map((kw) => (
+                      {keywordMatches.map((item) => (
                         <Button
-                          key={kw.toLowerCase()}
+                          key={item.keyword.toLowerCase()}
                           type="button"
                           variant="outline"
                           size="xs"
                           pill
-                          onClick={() => onJumpToQuery(kw)}
-                          className="min-h-0 border-[var(--border-subtle)] bg-card px-2 py-0.5 text-[0.68rem] text-foreground"
-                          title="点击前往工作台筛选该关键词"
+                          disabled={item.hits === 0}
+                          onClick={() => onJumpToQuery(item.keyword)}
+                          className="min-h-0 border-[var(--border-subtle)] bg-card px-2 py-0.5 text-[0.68rem] text-foreground disabled:text-muted-foreground disabled:opacity-55"
+                          title={
+                            item.hits > 0
+                              ? `点击前往工作台筛选「${item.keyword}」（${item.hits} 项）`
+                              : "当前快照无匹配标题或 URL"
+                          }
                         >
-                          {kw}
+                          <span>{item.keyword}</span>
+                          <span className="tabular-nums text-muted-foreground">· {item.hits}</span>
                         </Button>
                       ))}
                     </div>

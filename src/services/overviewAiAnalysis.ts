@@ -160,6 +160,102 @@ export function normalizeCategoryKeywords(raw: string[] | undefined): string[] {
   return out;
 }
 
+const IGNORED_SEARCH_DOMAINS = new Set(["other", "unknown", "group", "file:", "data:", "blob:"]);
+
+export interface CategoryKeywordMatch {
+  keyword: string;
+  hits: number;
+}
+
+export interface TabSearchIndex {
+  entries: Array<{ title: string; url: string }>;
+  domains: Set<string>;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Pre-lowercase tab titles/URLs and collect real domains once for fast keyword hit checks. */
+export function buildTabSearchIndex(tabs: SideberyTab[]): TabSearchIndex {
+  const entries: Array<{ title: string; url: string }> = [];
+  const domains = new Set<string>();
+  for (const t of tabs) {
+    entries.push({
+      title: (t.title || "").toLowerCase(),
+      url: (t.url || "").toLowerCase(),
+    });
+    const d = extractDomain(t.url).toLowerCase();
+    if (d && d.length >= 4 && !d.includes(":") && !IGNORED_SEARCH_DOMAINS.has(d)) {
+      domains.add(d);
+    }
+  }
+  return { entries, domains };
+}
+
+/** Count literal title/URL substring hits, matching workbench list & board filter semantics. */
+export function countKeywordTabHits(keyword: string, index: TabSearchIndex): number {
+  const q = keyword.trim().toLowerCase();
+  if (!q) return 0;
+  let hits = 0;
+  for (const entry of index.entries) {
+    if (entry.title.includes(q) || entry.url.includes(q)) hits += 1;
+  }
+  return hits;
+}
+
+/**
+ * Find real snapshot domains explicitly mentioned in category description text.
+ * Uses domain boundaries so `x.com` does not falsely match `example.com`.
+ */
+export function extractMentionedDomains(
+  description: string | undefined,
+  knownDomains: Iterable<string>
+): string[] {
+  if (!description) return [];
+  const lower = description.toLowerCase();
+  const seen = new Set<string>();
+  const matched: string[] = [];
+  for (const rawDomain of knownDomains) {
+    const domain = rawDomain.trim().toLowerCase();
+    if (!domain || domain.length < 4 || seen.has(domain)) continue;
+    if (!lower.includes(domain)) continue;
+    const boundaryRe = new RegExp(`(?:^|[^a-z0-9.-])${escapeRegExp(domain)}(?:$|[^a-z0-9.-])`, "i");
+    if (boundaryRe.test(lower)) {
+      seen.add(domain);
+      matched.push(domain);
+    }
+  }
+  return matched;
+}
+
+/** Combine description-mentioned snapshot domains with category keywords and annotate live hit counts. */
+export function resolveCategoryKeywordMatches(
+  category: { description?: string; keywords?: string[] },
+  index: TabSearchIndex
+): CategoryKeywordMatch[] {
+  const mentioned = extractMentionedDomains(category.description, index.domains);
+  const terms = normalizeCategoryKeywords([...mentioned, ...(category.keywords || [])]);
+  return terms.map((keyword) => ({
+    keyword,
+    hits: countKeywordTabHits(keyword, index),
+  }));
+}
+
+/** Return the highest-hit searchable keyword (`hits > 0`), preserving order on ties. */
+export function pickBestCategoryKeyword(
+  matches: CategoryKeywordMatch[]
+): CategoryKeywordMatch | null {
+  let best: CategoryKeywordMatch | null = null;
+  for (const item of matches) {
+    if (item.hits <= 0) continue;
+    if (!best || item.hits > best.hits) {
+      best = item;
+    }
+  }
+  return best;
+}
+
 /**
  * Determine whether a persisted ProportionReport no longer matches the active snapshot.
  */

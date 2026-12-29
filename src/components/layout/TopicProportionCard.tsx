@@ -2,13 +2,19 @@
 
 import React, { useMemo } from "react";
 import type { ProportionReport } from "@/types/ai";
-import { normalizeCategoryKeywords } from "@/services/overviewAiAnalysis";
+import type { SideberyTab } from "@/types/sidebery";
+import {
+  buildTabSearchIndex,
+  pickBestCategoryKeyword,
+  resolveCategoryKeywordMatches,
+} from "@/services/overviewAiAnalysis";
 import { Badge } from "@/components/ui/badge";
 import { PanelLoadBar } from "@/components/ui/PanelLoadBar";
 import { Sparkles } from "lucide-react";
 
 interface TopicProportionCardProps {
   report: ProportionReport | null;
+  tabs: SideberyTab[];
   isStale?: boolean;
   onJumpToQuery: (query: string) => void;
   action?: React.ReactNode;
@@ -17,18 +23,28 @@ interface TopicProportionCardProps {
 
 export function TopicProportionCard({
   report,
+  tabs,
   isStale = false,
   onJumpToQuery,
   action,
   emptyAction,
 }: TopicProportionCardProps) {
-  const hasAnyKeyword = useMemo(
-    () =>
-      Boolean(
-        report?.categories.some((c) => normalizeCategoryKeywords(c.keywords).length > 0)
-      ),
-    [report]
-  );
+  const bestByCategoryId = useMemo(() => {
+    const map = new Map<string, { keyword: string; hits: number } | null>();
+    if (!report) return map;
+    const index = buildTabSearchIndex(tabs);
+    for (const cat of report.categories) {
+      map.set(cat.id, pickBestCategoryKeyword(resolveCategoryKeywordMatches(cat, index)));
+    }
+    return map;
+  }, [report, tabs]);
+
+  const hasAnySearchable = useMemo(() => {
+    for (const best of bestByCategoryId.values()) {
+      if (best) return true;
+    }
+    return false;
+  }, [bestByCategoryId]);
 
   if (!report) {
     return (
@@ -73,23 +89,22 @@ export function TopicProportionCard({
       <PanelLoadBar
         formatMode="percent"
         label="主题占比分布"
-        selectHint={hasAnyKeyword ? "点击按首个关键词筛选" : ""}
+        selectHint={hasAnySearchable ? "点击按命中最高关键词筛选" : ""}
         panels={report.categories.map((cat) => {
-          const kws = normalizeCategoryKeywords(cat.keywords);
+          const best = bestByCategoryId.get(cat.id) ?? null;
           return {
             id: cat.id,
             name: cat.name,
             count: cat.ratio,
             color: cat.color,
-            detail: hasAnyKeyword && kws.length === 0 ? "无关键词可筛选" : undefined,
+            detail: best ? `筛选「${best.keyword}」（${best.hits} 项）` : "无可匹配关键词",
           };
         })}
         onSelect={
-          hasAnyKeyword
+          hasAnySearchable
             ? (catId) => {
-                const target = report.categories.find((c) => c.id === catId);
-                const firstKw = normalizeCategoryKeywords(target?.keywords)[0];
-                if (firstKw) onJumpToQuery(firstKw);
+                const best = bestByCategoryId.get(catId);
+                if (best) onJumpToQuery(best.keyword);
               }
             : undefined
         }

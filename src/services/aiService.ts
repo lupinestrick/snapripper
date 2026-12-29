@@ -15,6 +15,11 @@ import { cleanUrlForAI, extractDomain, isExemptUrl, redactSensitiveTextForAI } f
 import { AI_EVIDENCE_POLICY, DEFAULT_PROPORTION_ANALYSIS_PROMPT, DEFAULT_RULES_GENERATOR_PROMPT } from "@/constants/aiPrompts";
 import { matchTabWithRule } from "./ruleEngine";
 import { isGroupTab } from "./snapshotParser";
+import {
+  buildTabSearchIndex,
+  extractMentionedDomains,
+  normalizeCategoryKeywords,
+} from "./overviewAiAnalysis";
 
 const PRESET_COLORS = [
   "#3b82f6", // blue
@@ -1967,6 +1972,7 @@ export async function analyzeTabProportions(
 
   const isDecimal = totalRatio > 0 && totalRatio <= 1.05;
   const multiplier = isDecimal ? 100 : 1;
+  const searchIndex = buildTabSearchIndex(nonExemptTabs);
 
   const categories: CategoryProportion[] = parsedItems.map(({ cat, r, i }) => {
     const rawVal = r * multiplier;
@@ -1974,14 +1980,19 @@ export async function analyzeTabProportions(
       ? Math.round((rawVal / totalRatio) * 100)
       : Math.round(rawVal);
 
+    const description = typeof cat.description === "string" ? cat.description : "";
+    const mentionedDomains = extractMentionedDomains(description, searchIndex.domains);
+    const rawKeywords = Array.isArray(cat.keywords) ? cat.keywords.map(String) : [];
+    const mergedKeywords = normalizeCategoryKeywords([...mentionedDomains, ...rawKeywords]);
+
     return {
       id: `cat_${i}_${Date.now()}`,
       name: String(cat.name || `分类 ${i + 1}`).trim(),
       color: cat.color || PRESET_COLORS[i % PRESET_COLORS.length],
       ratio: finalRatio,
       targetRatio: finalRatio,
-      description: cat.description || "",
-      keywords: Array.isArray(cat.keywords) ? cat.keywords.map(String) : undefined,
+      description,
+      keywords: mergedKeywords.length > 0 ? mergedKeywords : undefined,
       matchCount: 0,
     };
   });

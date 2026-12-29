@@ -586,6 +586,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                 {/* AI Topic Proportion Summary */}
                 <TopicProportionCard
                   report={proportionReport}
+                  tabs={allTabs}
                   isStale={isProportionReportStale(
                     proportionReport,
                     currentFingerprint,
