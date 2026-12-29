@@ -1548,8 +1548,13 @@
   font-weight: 600;
   cursor: pointer;
 }
-.wb-c-pop-make:hover {
+.wb-c-pop-make:hover:not(:disabled) {
   background: var(--accent-subtle);
+}
+.wb-c-pop-make:disabled {
+  color: var(--text-muted);
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 .wb-c-pop-list {
   list-style: none;

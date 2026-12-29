@@ -42,7 +42,7 @@ export function BoardSearchOverlay({
     // Keeping the search box focused while the list is clicked.
     <div className="wb-c-pop" onMouseDown={(e) => e.preventDefault()}>
       <div className="wb-c-pop-head">
-        <span className={errorMessage ? "text-[var(--danger)]" : undefined}>
+        <span className={errorMessage ? "text-destructive" : undefined}>
           {errorMessage
             ? errorMessage
             : `${total} 个结果${total > results.length ? `（显示前 ${results.length} 条）` : ""}`}
@@ -96,9 +96,7 @@ export function BoardSearchOverlay({
             </button>
           </li>
         ))}
-        {results.length === 0 && (
-          <li className="wb-c-pop-empty">{errorMessage || "无匹配标签"}</li>
-        )}
+        {results.length === 0 && !errorMessage && <li className="wb-c-pop-empty">无匹配标签</li>}
       </ul>
     </div>
   );

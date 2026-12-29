@@ -30,6 +30,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
 import { extractDomain } from "@/utils/urlHelper";
+import { compileTabSearchMatcher } from "@/utils/tabSearch";
 import { boardStaleMessage, searchBoardTabs } from "@/services/boardColumns";
 import {
   openBoardColumn,
@@ -459,6 +460,7 @@ export function BoardWorkbenchView({
     }
     if (e.key === "Enter" && activeIndex < 0) {
       e.preventDefault();
+      if (searchError) return;
       setBoardFilterQuery(trimmed);
       closeOverlay();
       return;
@@ -483,12 +485,16 @@ export function BoardWorkbenchView({
 
   const makeColumnFromSearch = () => {
     const q = trimmed || boardFilterQuery.trim();
-    if (!q) return;
+    if (!q || compileTabSearchMatcher(q).error) return;
     saveBoardColumn({ conditions: { query: q } });
     setQuery("");
     setBoardFilterQuery("");
     closeOverlay();
   };
+  const canSaveColumn = Boolean(
+    (trimmed || boardFilterQuery.trim()) &&
+      !(trimmed ? searchError : compileTabSearchMatcher(boardFilterQuery).error)
+  );
 
   // ---- column dialog ----
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -711,6 +717,7 @@ export function BoardWorkbenchView({
                 <button
                   type="button"
                   className="wb-c-pill"
+                  disabled={!canSaveColumn}
                   title="将当前筛选条件保存为一个新的独立筛选列"
                   onClick={makeColumnFromSearch}
                 >

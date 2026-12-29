@@ -12,7 +12,6 @@ import {
   extractMentionedDomains,
   isProportionReportStale,
   normalizeCategoryKeywords,
-  pickBestCategoryKeyword,
   resolveCategoryKeywordMatches,
 } from "../src/services/overviewAiAnalysis";
 
@@ -196,17 +195,6 @@ export async function runOverviewAiAnalysisTests(): Promise<boolean> {
     ],
     "merges description-mentioned real domains with keywords and counts live hits"
   );
-  assert.deepEqual(
-    pickBestCategoryKeyword([
-      { keyword: "抽象概念词", hits: 0 },
-      { keyword: "github.com", hits: 1 },
-      { keyword: "doc.rust-lang.org", hits: 1 },
-    ]),
-    { keyword: "github.com", hits: 1 },
-    "skips 0-hit terms and preserves first tie"
-  );
-  assert.equal(pickBestCategoryKeyword([{ keyword: "无命中", hits: 0 }]), null);
-
   // Merged category search computes union hits without double-counting overlapping terms
   const merged = buildCategoryMergedSearch(
     [

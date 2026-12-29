@@ -342,7 +342,11 @@ export function OverviewAIAnalysisTab({
                           pill
                           onClick={() => onJumpToQuery(mergedSearch.query)}
                           className="min-h-0 px-1.5 py-0.5 text-[0.66rem] text-accent-foreground"
-                          title={`使用正则 ${mergedSearch.query} 筛选该分类`}
+                          title={
+                            mergedSearch.query.startsWith("/")
+                              ? `使用正则 ${mergedSearch.query} 筛选该分类`
+                              : `使用「${mergedSearch.query}」筛选该分类`
+                          }
                         >
                           筛选 · {mergedSearch.hits}
                         </Button>

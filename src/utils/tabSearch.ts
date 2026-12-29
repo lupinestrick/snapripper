@@ -5,15 +5,30 @@ export type TabSearchRegexError = "invalid" | "unsafe";
 export interface CompiledTabSearchMatcher {
   mode: "empty" | "literal" | "regex";
   query: string;
-  regex: RegExp | null;
   error: TabSearchRegexError | null;
   matches: (title: string | undefined, url: string | undefined) => boolean;
 }
 
 const REGEX_LITERAL_RE = /^\/(.+)\/([imu]*)$/;
+const MAX_SEARCH_REGEX_LENGTH = 200;
 
 export function escapeRegExpLiteral(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export function normalizeUniqueTerms(raw: string[] | undefined): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw || []) {
+    if (typeof item !== "string") continue;
+    const clean = item.trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  return out;
 }
 
 export function getTabSearchErrorMessage(error: TabSearchRegexError | null | undefined): string | null {
@@ -25,7 +40,7 @@ export function getTabSearchErrorMessage(error: TabSearchRegexError | null | und
 /**
  * Compile a workbench/board search query.
  * Strings matching `/pattern/flags` (non-empty pattern, only `i`/`m`/`u` flags)
- * compile as regex (always case-insensitive by default) guarded by `isUnsafeRegexPattern`;
+ * compile as regex (always case-insensitive by default) guarded by length cap & `isUnsafeRegexPattern`;
  * all other inputs stay literal case-insensitive substring searches.
  */
 export function compileTabSearchMatcher(rawQuery: string): CompiledTabSearchMatcher {
@@ -34,7 +49,6 @@ export function compileTabSearchMatcher(rawQuery: string): CompiledTabSearchMatc
     return {
       mode: "empty",
       query: "",
-      regex: null,
       error: null,
       matches: () => true,
     };
@@ -44,11 +58,10 @@ export function compileTabSearchMatcher(rawQuery: string): CompiledTabSearchMatc
   if (regexMatch) {
     const pattern = regexMatch[1];
     const rawFlags = regexMatch[2];
-    if (isUnsafeRegexPattern(pattern)) {
+    if (pattern.length > MAX_SEARCH_REGEX_LENGTH || isUnsafeRegexPattern(pattern)) {
       return {
         mode: "regex",
         query: trimmed,
-        regex: null,
         error: "unsafe",
         matches: () => false,
       };
@@ -59,7 +72,6 @@ export function compileTabSearchMatcher(rawQuery: string): CompiledTabSearchMatc
       return {
         mode: "regex",
         query: trimmed,
-        regex: compiled,
         error: null,
         matches: (title, url) => compiled.test(title || "") || compiled.test(url || ""),
       };
@@ -67,7 +79,6 @@ export function compileTabSearchMatcher(rawQuery: string): CompiledTabSearchMatc
       return {
         mode: "regex",
         query: trimmed,
-        regex: null,
         error: "invalid",
         matches: () => false,
       };
@@ -78,7 +89,6 @@ export function compileTabSearchMatcher(rawQuery: string): CompiledTabSearchMatc
   return {
     mode: "literal",
     query: lower,
-    regex: null,
     error: null,
     matches: (title, url) =>
       (title || "").toLowerCase().includes(lower) || (url || "").toLowerCase().includes(lower),
@@ -90,17 +100,7 @@ export function compileTabSearchMatcher(rawQuery: string): CompiledTabSearchMatc
  * Deduplicates case-insensitively and drops longer terms already covered by a shorter term.
  */
 export function buildMergedSearchRegexQuery(keywords: string[]): string {
-  const seen = new Set<string>();
-  const cleaned: string[] = [];
-  for (const raw of keywords) {
-    if (typeof raw !== "string") continue;
-    const trimmed = raw.trim();
-    if (!trimmed) continue;
-    const key = trimmed.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    cleaned.push(trimmed);
-  }
+  const cleaned = normalizeUniqueTerms(keywords);
   if (cleaned.length === 0) return "";
 
   const byLength = [...cleaned].sort((a, b) => a.length - b.length);

@@ -44,6 +44,15 @@ export function runTabSearchTests(): boolean {
   assert.equal(unsafe.matches("aaaaa", "https://a.test"), false);
   assert.equal(getTabSearchErrorMessage(unsafe.error), "正则风险过高");
 
+  const tooLong = compileTabSearchMatcher(`/${"a".repeat(201)}/i`);
+  assert.equal(tooLong.error, "unsafe");
+  assert.equal(tooLong.matches("a".repeat(250), "https://a.test"), false);
+
+  // Slash inside keyword remains searchable when merged
+  const slashMerged = buildMergedSearchRegexQuery(["r/runtoJapan", "github.com"]);
+  assert.equal(compileTabSearchMatcher(slashMerged).error, null);
+  assert.equal(TABS.filter(buildTreeFilterPredicate(slashMerged)).length, 2);
+
   // 4. Merged regex query dedupes, drops subsumed longer terms, and escapes regex metacharacters
   assert.equal(
     buildMergedSearchRegexQuery(["right.com.cn", "github.com", "GitHub", "OpenWrt", "  ", ""]),

@@ -415,7 +415,7 @@ export function SearchFilter({
           <span
             className={cn(
               "whitespace-nowrap pl-[0.2rem] text-[0.72rem]",
-              searchErrorMessage ? "text-[var(--danger)]" : "text-muted-foreground"
+              searchErrorMessage ? "text-destructive" : "text-muted-foreground"
             )}
           >
             {searchErrorMessage

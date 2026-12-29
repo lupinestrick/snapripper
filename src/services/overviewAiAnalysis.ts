@@ -8,6 +8,7 @@ import {
   buildMergedSearchRegexQuery,
   compileTabSearchMatcher,
   escapeRegExpLiteral,
+  normalizeUniqueTerms,
 } from "@/utils/tabSearch";
 
 export interface OverviewDistributionRow {
@@ -150,20 +151,7 @@ export function buildOverviewAnalysisTabsDigest(
   );
 }
 
-export function normalizeCategoryKeywords(raw: string[] | undefined): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const item of raw || []) {
-    if (typeof item !== "string") continue;
-    const clean = item.trim();
-    if (!clean) continue;
-    const key = clean.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(clean);
-  }
-  return out;
-}
+export const normalizeCategoryKeywords = normalizeUniqueTerms;
 
 const IGNORED_SEARCH_DOMAINS = new Set(["other", "unknown", "group"]);
 const MIN_SEARCH_DOMAIN_LENGTH = 4;
@@ -264,20 +252,6 @@ export function resolveCategoryKeywordMatches(
     keyword,
     hits: countKeywordTabHits(keyword, index),
   }));
-}
-
-/** Return the highest-hit searchable keyword (`hits > 0`), preserving order on ties. */
-export function pickBestCategoryKeyword(
-  matches: CategoryKeywordMatch[]
-): CategoryKeywordMatch | null {
-  let best: CategoryKeywordMatch | null = null;
-  for (const item of matches) {
-    if (item.hits <= 0) continue;
-    if (!best || item.hits > best.hits) {
-      best = item;
-    }
-  }
-  return best;
 }
 
 /** Merge all matching keywords (`hits > 0`) into one regex OR query and compute real union hit count. */
