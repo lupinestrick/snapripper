@@ -353,14 +353,14 @@ export function runWorkbenchProcessP2Tests(): boolean {
   check(() => {
     const processPage = readSource("src/components/process/ProcessPage.tsx");
     assert.match(processPage, /AbortController\(/, "inspector refine uses an AbortController");
-    assert.match(processPage, /inspectorRefineControllerRef/, "inspector refine tracks its controller");
+    assert.match(processPage, /refineControllerRef/, "refine tracks its controller");
     assert.match(processPage, /signal:\s*controller\.signal/, "refine request receives the abort signal");
     assert.match(processPage, /isInspectorRefineResultCurrent\(/, "refine result is validated against the live fingerprint");
     assert.match(processPage, /已放弃本次 AI 精炼结果/, "stale result warns the user");
-    const cancelStart = processPage.indexOf("const cancelInspectorAIRefine");
+    const cancelStart = processPage.indexOf("const cancelAIRefine");
     const cancelBlock = processPage.slice(cancelStart, cancelStart + 400);
     assert.match(cancelBlock, /\.abort\(\)/, "cancel aborts the in-flight refine request");
-    assert.match(processPage, /onCancelAIRefine=\{cancelInspectorAIRefine\}/, "inspector receives the cancel handler");
+    assert.match(processPage, /onCancelAIRefine=\{cancelAIRefine\}/, "inspector receives the cancel handler");
     const micro = readSource("src/components/process/MicroClusterInspectorModal.tsx");
     assert.match(micro, /onCancelAIRefine/, "inspector modal exposes cancel prop");
     assert.match(micro, /取消精炼/, "inspector modal renders a cancel refine control");

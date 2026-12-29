@@ -186,14 +186,40 @@ export async function runClusterRefineStreamingTests(): Promise<boolean> {
     assert.equal(plan.names.get(report.clusters[0].id), "流式名称");
     const phases = events.map((e) => e.phase);
     assert.equal(phases[0], "preparing");
-    assert.ok(phases.includes("thinking"), "emits thinking phase on reasoning chunks");
-    assert.ok(phases.includes("generating"), "emits generating phase on content chunks");
+    const thinkingIdx = phases.indexOf("thinking");
+    const generatingIdx = phases.indexOf("generating");
+    assert.ok(thinkingIdx > 0 && generatingIdx > thinkingIdx, "thinking strictly precedes generating");
     assert.equal(phases[phases.length - 1], "parsing");
-    assert.ok(events[events.length - 1].reasoningChars > 0);
-    assert.ok(events[events.length - 1].contentChars > 0);
+    assert.equal(events[events.length - 1].reasoningChars, "先分析两个微簇主题".length);
+    assert.equal(events[events.length - 1].contentChars, `{"names":[{"id":"${report.clusters[0].id}","name":"流式名称"}],"merges":[]}`.length);
     assert.equal(events[0].clusterCount, report.clusters.length);
 
-    // AbortSignal rejects with AbortError
+    // Omitting onProgress must NOT force stream: true
+    let capturedStreamFlag: unknown = "unset";
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+      capturedStreamFlag = JSON.parse(String(init?.body || "{}")).stream;
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: JSON.stringify({ names: [{ id: report.clusters[0].id, name: "非流式" }], merges: [] }) } }],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
+    }) as typeof fetch;
+    await refineMicroClustersWithAI(
+      {
+        provider: "openai",
+        baseURL: "https://api.example.test/v1",
+        apiKey: "test-key",
+        model: "gpt-4o-mini",
+        type: "openai",
+      },
+      report,
+      { refineGoal: "names", refineIncludeTitles: true }
+    );
+    assert.notEqual(capturedStreamFlag, true, "omitting onProgress does not force streaming");
+
+    // Pre-aborted AbortSignal rejects with AbortError without emitting preparing
+    const abortedEvents: RefineProgress[] = [];
     const controller = new AbortController();
     controller.abort();
     await assert.rejects(
@@ -208,10 +234,11 @@ export async function runClusterRefineStreamingTests(): Promise<boolean> {
           },
           report,
           { refineGoal: "names", refineIncludeTitles: true },
-          { signal: controller.signal, onProgress: () => {} }
+          { signal: controller.signal, onProgress: (p) => abortedEvents.push(p) }
         ),
       (err: unknown) => (err as { name?: string })?.name === "AbortError"
     );
+    assert.equal(abortedEvents.length, 0, "pre-aborted call emits no progress events");
 
     console.log("Cluster refine streaming progress & abort tests passed.");
     return true;

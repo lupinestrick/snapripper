@@ -324,12 +324,6 @@ export function ClusterSettingsModal(props: ClusterSettingsModalProps) {
                             : `用 AI 精炼此簇（${refineCandidates(props.tailReport).length} 个摘要）`}
                         </span>
                       </Button>
-                      {props.isRefiningClusters && props.refineProgress && (
-                        <RefineProgressBar
-                          progress={props.refineProgress}
-                          onCancel={props.onCancelAIRefine}
-                        />
-                      )}
                     </>
                   )}
                 </div>
@@ -339,6 +333,13 @@ export function ClusterSettingsModal(props: ClusterSettingsModalProps) {
             {/* 3. AI 聚拢 */}
             <section className="border-t border-[var(--border-subtle)] pt-4">
               <SectionTitle>AI 聚拢</SectionTitle>
+              {props.isRefiningClusters && props.refineProgress && (
+                <RefineProgressBar
+                  progress={props.refineProgress}
+                  onCancel={props.onCancelAIRefine}
+                  className="mb-3"
+                />
+              )}
               <div className="mb-3 grid grid-cols-2 gap-[0.55rem]">
                 {(
                   [

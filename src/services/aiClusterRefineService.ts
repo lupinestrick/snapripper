@@ -467,6 +467,9 @@ export async function refineMicroClustersWithAI(
     onProgress?: (progress: RefineProgress) => void;
   }
 ) {
+  if (options?.signal?.aborted) {
+    throw new DOMException("Aborted", "AbortError");
+  }
   const startedAt = Date.now();
   const clusterCount = refineCandidates(report, {
     includeTailClusters: options?.includeTailClusters,
@@ -492,6 +495,12 @@ export async function refineMicroClustersWithAI(
     includeTailClusters: options?.includeTailClusters,
     customSystemPrompt: options?.customSystemPrompt,
   });
+  const enableStream = options?.stream ?? Boolean(onProgress);
+  const attachReasoning =
+    enableStream !== false && Boolean(onProgress || options?.onReasoningChunk);
+  const attachContent =
+    enableStream !== false && Boolean(onProgress || options?.onContentChunk);
+
   const raw = await sendAIConversationRequest(
     config,
     system,
@@ -499,17 +508,24 @@ export async function refineMicroClustersWithAI(
     {
       ...options,
       taskKind: "light",
-      stream: options?.stream ?? Boolean(onProgress),
-      onReasoningChunk: (chunk, fullReasoning) => {
-        reasoningChars = fullReasoning.length;
-        emitProgress(contentChars > 0 ? "generating" : "thinking", lastPhase !== "thinking" && contentChars === 0);
-        options?.onReasoningChunk?.(chunk, fullReasoning);
-      },
-      onContentChunk: (chunk, fullContent) => {
-        contentChars = fullContent.length;
-        emitProgress("generating", lastPhase !== "generating");
-        options?.onContentChunk?.(chunk, fullContent);
-      },
+      stream: enableStream,
+      onReasoningChunk: attachReasoning
+        ? (chunk, fullReasoning) => {
+            reasoningChars = fullReasoning.length;
+            emitProgress(
+              contentChars > 0 ? "generating" : "thinking",
+              lastPhase !== "thinking" && contentChars === 0
+            );
+            options?.onReasoningChunk?.(chunk, fullReasoning);
+          }
+        : undefined,
+      onContentChunk: attachContent
+        ? (chunk, fullContent) => {
+            contentChars = fullContent.length;
+            emitProgress("generating", lastPhase !== "generating");
+            options?.onContentChunk?.(chunk, fullContent);
+          }
+        : undefined,
     }
   );
   emitProgress("parsing", true);

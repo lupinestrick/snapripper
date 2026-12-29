@@ -177,7 +177,7 @@ export function MicroClusterInspectorModal({
                   <span>还原</span>
                 </Button>
               )}
-              {isRefining && onCancelAIRefine && (
+              {isRefining && onCancelAIRefine && !refineProgress && (
                 <Button
                   variant="outline"
                   size="xs"
