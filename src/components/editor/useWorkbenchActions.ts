@@ -12,7 +12,7 @@ import { buildDraftRuleFromTabs } from "@/services/ruleEngine";
 import { checkAICallLimits } from "@/services/aiService";
 import { confirmAction, toast } from "@/store/useFeedbackStore";
 import { MOCK_SIDEBERY_SNAPSHOT } from "@/utils/mockSnapshot";
-import { normalizeUrlForDedup } from "@/services/treeOperations";
+import { isTabInDuplicateSet } from "@/services/treeOperations";
 import type { SideberyTab } from "@/types/sidebery";
 
 export function useWorkbenchActions(allTabs: SideberyTab[], selectedIds: Set<string>) {
@@ -177,7 +177,10 @@ export function useWorkbenchActions(allTabs: SideberyTab[], selectedIds: Set<str
   // ---- small lookups ----
   const tagsFor = useCallback((tabId: string | number) => aiTabTags[String(tabId)], [aiTabTags]);
   const isDuplicateTab = useCallback(
-    (url: string) => duplicateUrls.has(normalizeUrlForDedup(url)),
+    (
+      tab: Pick<SideberyTab, "url" | "containerId"> &
+        Partial<Pick<SideberyTab, "pinned" | "isGroup">>
+    ) => isTabInDuplicateSet(tab, duplicateUrls),
     [duplicateUrls]
   );
   const showTags =

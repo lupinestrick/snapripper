@@ -474,7 +474,7 @@ function LedgerRow({
   const container = node.tab.containerId ? data.containers[node.tab.containerId] : null;
   const tags = data.showTags && !group ? data.tagsFor(node.tab.id) : undefined;
   const dim = dimExempt && (node.isExempt || node.tab.pinned) && !group;
-  const duplicate = !group && data.isDuplicateTab(node.tab.url);
+  const duplicate = !group && data.isDuplicateTab(node.tab);
   const title = node.tab.title || "无标题";
   const visualDepth = Math.min(depth, 6);
 

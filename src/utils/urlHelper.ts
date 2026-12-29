@@ -128,6 +128,28 @@ export function redactSensitiveTextForAI(
   });
 }
 
+function redactRawQueryParams(rawUrl: string): string {
+  const qIdx = rawUrl.indexOf("?");
+  if (qIdx < 0) return rawUrl;
+  const hashIdx = rawUrl.indexOf("#", qIdx);
+  const query = hashIdx >= 0 ? rawUrl.slice(qIdx + 1, hashIdx) : rawUrl.slice(qIdx + 1);
+  const suffix = hashIdx >= 0 ? rawUrl.slice(hashIdx) : "";
+  const redacted = query
+    .split("&")
+    .map((part) => {
+      const eq = part.indexOf("=");
+      if (eq < 0) return part;
+      const key = part.slice(0, eq);
+      let decodedKey = key;
+      try {
+        decodedKey = decodeURIComponent(key);
+      } catch {}
+      return SENSITIVE_QUERY_PARAMS.has(decodedKey.toLowerCase()) ? `${key}=***` : part;
+    })
+    .join("&");
+  return `${rawUrl.slice(0, qIdx)}?${redacted}${suffix}`;
+}
+
 export function cleanUrlForAI(
   url: string,
   redactSensitive: boolean = activeRedactSensitiveForAI
@@ -149,23 +171,23 @@ export function cleanUrlForAI(
     ];
     trackingParams.forEach((param) => parsed.searchParams.delete(param));
 
-    if (redactSensitive) {
-      const nextEntries: Array<[string, string]> = [];
-      for (const [k, v] of parsed.searchParams.entries()) {
-        nextEntries.push([k, SENSITIVE_QUERY_PARAMS.has(k.toLowerCase()) ? "***" : v]);
-      }
-      parsed.search = "";
-      for (const [k, v] of nextEntries) {
-        parsed.searchParams.append(k, v);
+    const queryParts: string[] = [];
+    for (const [k, v] of parsed.searchParams.entries()) {
+      const encodedKey = encodeURIComponent(k);
+      if (redactSensitive && SENSITIVE_QUERY_PARAMS.has(k.toLowerCase())) {
+        queryParts.push(`${encodedKey}=***`);
+      } else {
+        queryParts.push(`${encodedKey}=${encodeURIComponent(v)}`);
       }
     }
 
     const cleanPath = parsed.pathname.length > 50 ? parsed.pathname.substring(0, 50) + "..." : parsed.pathname;
-    const remainingQuery = parsed.searchParams.toString();
-    const querySuffix = remainingQuery ? `?${remainingQuery}` : "";
+    const querySuffix = queryParts.length > 0 ? `?${queryParts.join("&")}` : "";
     return `${parsed.hostname.replace(/^www\./, "")}${cleanPath === "/" ? "" : cleanPath}${querySuffix}`;
   } catch {
-    return redactSensitiveTextForAI(url.substring(0, 60), redactSensitive);
+    const truncated = url.substring(0, 60);
+    if (!redactSensitive) return truncated;
+    return redactSensitiveTextForAI(redactRawQueryParams(truncated), true);
   }
 }
 

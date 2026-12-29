@@ -80,7 +80,7 @@ function collectGroupIds(nodes: TabTreeNode[], out: string[]): void {
 
 function countTreeMeta(
   nodes: TabTreeNode[],
-  isDuplicateTab: (url: string) => boolean
+  isDuplicateTab: (tab: TabTreeNode["tab"]) => boolean
 ): { dupCount: number; pinnedCount: number } {
   let dupCount = 0;
   let pinnedCount = 0;
@@ -88,7 +88,7 @@ function countTreeMeta(
     for (const n of list) {
       const grp = isGroupNode(n);
       if (n.tab.pinned) pinnedCount++;
-      if (!grp && isDuplicateTab(n.tab.url)) dupCount++;
+      if (!grp && isDuplicateTab(n.tab)) dupCount++;
       if (n.children?.length) walk(n.children);
     }
   };
@@ -1377,7 +1377,7 @@ function BoardCard({
   const container = node.tab.containerId ? data.containers[node.tab.containerId] : null;
   const tags = data.showTags && !group ? data.tagsFor(node.tab.id) : undefined;
   const dim = dimExempt && (node.isExempt || node.tab.pinned) && !group;
-  const duplicate = !group && data.isDuplicateTab(node.tab.url);
+  const duplicate = !group && data.isDuplicateTab(node.tab);
   const title = node.tab.title || "无标题";
   const visualDepth = Math.min(depth, 5);
 

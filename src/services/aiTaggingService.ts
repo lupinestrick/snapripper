@@ -2,7 +2,7 @@ import { AI_EVIDENCE_POLICY, DEFAULT_TAB_TAGGING_PROMPT } from "@/constants/aiPr
 import { SideberyTab } from "@/types/sidebery";
 import { AICallSettings, AIConfig, AITaggingConfig, AIUsageStats, ClusterCompressionReport } from "@/types/ai";
 import { isGroupTab } from "./snapshotParser";
-import { extractDomain, isExemptUrl, redactSensitiveTextForAI } from "@/utils/urlHelper";
+import { cleanUrlForAI, extractDomain, isExemptUrl, redactSensitiveTextForAI } from "@/utils/urlHelper";
 import {
   abortableDelay,
   checkAICallLimits,
@@ -231,8 +231,10 @@ function formatTabCompactForTagging(
   includeUrls: boolean,
   clusterHint?: string
 ): string {
-  const title = (tab.title || "").trim().replace(/\s+/g, " ").slice(0, 72) || "无标题";
-  const hintSuffix = clusterHint ? ` [簇:${clusterHint}]` : "";
+  const title = redactSensitiveTextForAI(
+    (tab.title || "").trim().replace(/\s+/g, " ").slice(0, 72) || "无标题"
+  );
+  const hintSuffix = clusterHint ? ` [簇:${redactSensitiveTextForAI(clusterHint)}]` : "";
   if (!includeUrls) {
     return `- [${tab.id}] ${title}${hintSuffix}`;
   }
@@ -244,7 +246,7 @@ function formatTabCompactForTagging(
   } catch {
     pathSnippet = "";
   }
-  const loc = domain ? `${domain}${pathSnippet}` : (tab.url || "").slice(0, 64);
+  const loc = domain ? `${domain}${pathSnippet}` : cleanUrlForAI(tab.url || "").slice(0, 64);
   return `- [${tab.id}] (${loc}) ${title}${hintSuffix}`;
 }
 

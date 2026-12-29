@@ -38,7 +38,7 @@ import { DiffSettingsModal } from "./DiffSettingsModal";
 import { ClusterSettingsModal } from "./ClusterSettingsModal";
 import { MicroClusterInspectorModal } from "./MicroClusterInspectorModal";
 import { flattenTabTree } from "@/services/snapshotParser";
-import { getDuplicateUrlSet } from "@/services/treeOperations";
+import { getDuplicateUrlSet, isTabInDuplicateSet } from "@/services/treeOperations";
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
 import { Dialog } from "@/components/ui/dialog";
 import { CLASSIC_DIALOG_LAYOUT } from "@/constants/dialogLayout";
@@ -242,10 +242,7 @@ export function ProcessPage() {
 
   const duplicateUrlSet = useMemo(() => getDuplicateUrlSet(allTabs), [allTabs]);
   const totalDuplicateTabs = useMemo(
-    () =>
-      allTabs.filter(
-        (t) => duplicateUrlSet.has((t.url || "").replace(/#.*$/, "").trim()) && !t.pinned
-      ).length,
+    () => allTabs.filter((t) => isTabInDuplicateSet(t, duplicateUrlSet)).length,
     [allTabs, duplicateUrlSet]
   );
 

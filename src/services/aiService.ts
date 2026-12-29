@@ -1984,7 +1984,7 @@ export async function classifyTabs(
     const chunkSummary = chunk.map((t) => ({
       id: String(t.id),
       domain: extractDomain(t.url),
-      title: (t.title || "").slice(0, 45),
+      title: redactSensitiveTextForAI((t.title || "").slice(0, 45)),
     }));
 
     const categoryList = categories.map((c) => ({ id: c.id, name: c.name }));
@@ -2239,7 +2239,7 @@ export async function findSimilarTabsForCategory(
     const chunkSummary = chunk.map((t) => ({
       id: String(t.id),
       domain: extractDomain(t.url),
-      title: (t.title || "").slice(0, 45),
+      title: redactSensitiveTextForAI((t.title || "").slice(0, 45)),
     }));
 
     const systemPrompt = "你是一个高精度的浏览器标签页分类助手。请根据指定分类特征，从待选列表中筛选出语义高度相关的标签页。必须严格只返回纯 JSON 格式的字符串数组，包含匹配的标签 id，例如 [\"id1\", \"id2\"]。无匹配项请返回 []。";

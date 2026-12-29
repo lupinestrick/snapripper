@@ -995,9 +995,9 @@ export function SnapshotFileHopupModal({ isOpen, onClose }: SnapshotFileHopupMod
                               >
                                 {p.name} ({p.count})
                                 {p.inNav === false && (
-                                  <span className="ml-1 rounded bg-muted px-1 py-[1px] text-[0.6rem] text-muted-foreground">
+                                  <Badge variant="outline" size="sm" className="ml-1 px-1 py-0 text-[0.6rem] text-muted-foreground">
                                     隐藏
-                                  </span>
+                                  </Badge>
                                 )}
                               </Button>
                             );

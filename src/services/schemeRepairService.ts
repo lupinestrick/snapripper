@@ -6,6 +6,7 @@ import type {
 } from "@/types/ai";
 import { type AICallOptions, sendAIConversationRequest } from "./aiService";
 import { extractSchemesFromAIResponse } from "./aiArchitectEngine";
+import { redactSensitiveTextForAI } from "@/utils/urlHelper";
 import { type SchemeIssue, validateScheme } from "./schemeQuality";
 
 /**
@@ -74,7 +75,7 @@ export function buildSchemeRepairRequest(
       validClusterIds: report.clusters.map((cluster) => cluster.id),
       clusters: report.clusters.map((cluster) => ({
         id: cluster.id,
-        label: cluster.labelHint,
+        label: redactSensitiveTextForAI(cluster.labelHint),
         count: cluster.tabCount,
       })),
       errors: errorList,

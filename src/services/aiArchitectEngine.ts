@@ -42,6 +42,7 @@ import {
   pruneEmptyGroups,
 } from "./treeOperations";
 import { buildTabTree, flattenTabTree, isGroupTab } from "./snapshotParser";
+import { redactSensitiveTextForAI } from "@/utils/urlHelper";
 import {
   clusterSnapshotTabs,
   formatClusterReportForPrompt,
@@ -332,7 +333,7 @@ export function buildClusterSplitPrompt(
       : "";
   return `你是浏览器标签页微簇拆分专家。请将用户给出的单个微簇内的标签页按有证据支持的主题边界拆分；2 到 5 个子簇仅为软偏好。无法可靠拆分或无需改动时返回 []，保持原簇。
 现有分类参考：${mergedTargets.join("、") || "无"}${skeletonHint}
-待拆分微簇：${cluster.labelHint}（共 ${tabs.length} 个标签页）
+待拆分微簇：${redactSensitiveTextForAI(cluster.labelHint)}（共 ${tabs.length} 个标签页）
 要求：
 1. 每个标签页 ID 必须原样来自输入，且每个 ID 只能出现一次；无法确认主题的标签可不分配，由系统保留为未分类。
 2. targetCategory 优先复用目标分类骨架与「现有分类参考」中最贴切的名称，若都不合适可起有证据支持的新分类名；证据不足使用“未分类”，不可默认塞入首个分类。
@@ -360,12 +361,12 @@ export async function splitClusterWithAI(
       const segs = parsed.pathname.split("/").filter(Boolean).slice(0, 2);
       const q = parsed.searchParams.get("q") || parsed.searchParams.get("search_query") || parsed.searchParams.get("wd");
       domainAndPath = segs.length > 0 ? `${host}/${segs.join("/")}` : host;
-      if (q) domainAndPath += `?q=${q.slice(0, 24)}`;
+      if (q) domainAndPath += `?q=${redactSensitiveTextForAI(q.slice(0, 24))}`;
     } catch {
       domainAndPath = "";
     }
     const tagHint = t.aiTags && t.aiTags.length > 0 ? ` [标签:${t.aiTags.slice(0, 3).join(",")}]` : "";
-    return `- [${t.id}] (${domainAndPath})${tagHint} ${(t.title || "").slice(0, 80)}`;
+    return `- [${t.id}] (${domainAndPath})${tagHint} ${redactSensitiveTextForAI((t.title || "").slice(0, 80))}`;
   });
 
   const systemPrompt = buildClusterSplitPrompt(
@@ -375,7 +376,7 @@ export async function splitClusterWithAI(
     options?.targetCategoryNames
   );
 
-  const userPrompt = `待拆分微簇：${cluster.labelHint}（共 ${tabs.length} 个标签页）\n${tabLines.join("\n")}`;
+  const userPrompt = `待拆分微簇：${redactSensitiveTextForAI(cluster.labelHint)}（共 ${tabs.length} 个标签页）\n${tabLines.join("\n")}`;
   const raw = await sendAIConversationRequest(
     config,
     systemPrompt,

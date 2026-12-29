@@ -181,7 +181,7 @@ export function computeSnapshotHealth(
   let groupCount = 0;
   let duplicateTabCount = 0;
   let effectiveTabs = 0;
-  const seenNormalizedUrls = new Map<string, number>();
+  const seenDedupKeys = new Map<string, number>();
 
   for (const tab of windowTabs) {
     const pId = tab.panelId || "main";
@@ -200,7 +200,7 @@ export function computeSnapshotHealth(
       effectiveTabs++;
       if (isDeduplicableTab(tab)) {
         const key = getTabDedupKey(tab);
-        seenNormalizedUrls.set(key, (seenNormalizedUrls.get(key) || 0) + 1);
+        seenDedupKeys.set(key, (seenDedupKeys.get(key) || 0) + 1);
       }
     }
   }
@@ -210,7 +210,7 @@ export function computeSnapshotHealth(
   for (const tab of windowTabs) {
     if (!isDeduplicableTab(tab)) continue;
     const key = getTabDedupKey(tab);
-    if ((seenNormalizedUrls.get(key) || 0) > 1 || duplicateUrls.has(key)) {
+    if ((seenDedupKeys.get(key) || 0) > 1 || duplicateUrls.has(key)) {
       duplicateTabCount++;
     }
   }

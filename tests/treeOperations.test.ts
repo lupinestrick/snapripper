@@ -616,10 +616,18 @@ export function runTreeOperationsTests() {
     setRedactSensitiveForAI(true);
     const redactedUrl = cleanUrlForAI("https://pan.baidu.com/s/1abc?pwd=secret123&utm_source=x&page=2");
     assert(
-      redactedUrl.includes("pwd=%2A%2A%2A") || redactedUrl.includes("pwd=***")
-        ? !redactedUrl.includes("secret123") && redactedUrl.includes("page=2") && !redactedUrl.includes("utm_source")
-        : false,
-      "cleanUrlForAI masks sensitive query param values while preserving safe params and dropping tracking"
+      redactedUrl.includes("pwd=***") &&
+        !redactedUrl.includes("secret123") &&
+        redactedUrl.includes("page=2") &&
+        !redactedUrl.includes("utm_source"),
+      "cleanUrlForAI masks sensitive query param values as literal *** while preserving safe params and dropping tracking"
+    );
+    const malformedRedacted = cleanUrlForAI("/relative/share?pwd=abc123&u=a@example.com");
+    assert(
+      malformedRedacted.includes("pwd=***") &&
+        !malformedRedacted.includes("abc123") &&
+        !malformedRedacted.includes("a@example.com"),
+      "cleanUrlForAI catch branch also masks sensitive query params and emails"
     );
     assert(
       redactSensitiveTextForAI("Inbox | uniconkln@proton.me | Proton Mail") === "Inbox | un***@proton.me | Proton Mail",
