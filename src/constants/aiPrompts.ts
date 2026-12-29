@@ -37,16 +37,21 @@ export const AI_EVIDENCE_POLICY = `只把网页标题、URL、面板名、词表
  */
 export const DEFAULT_PROPORTION_ANALYSIS_PROMPT = `${AI_EVIDENCE_POLICY}
 
-以下是用户的浏览器标签页摘要（id、domain、path、title）：
+以下是聚合后的标签页特征摘要（仅含域名分布、样例标题与微簇摘要，不含逐页完整 URL）：
 
 {{tabsSummary}}
 
-请基于真实出现的站点、标题与路径归纳互不重叠的主题分类。4–7 类仅为软偏好；主题较少时可以更少，不为凑数拆分。无法确认主题的部分可单列为“主题待确认”，不暗示低价值或需要清理。
+以下是快照多维结构指标摘要（面板、重复、规则覆盖、容器与微簇分布）：
+
+{{structureSummary}}
+
+请基于真实出现的站点、标题、微簇与结构指标归纳互不重叠的主题分类，并提炼 0–4 条有证据支持的结构观察（例如面板失衡、重复集中、规则盲区）。4–7 类仅为软偏好；主题较少时可以更少，不为凑数拆分。无法确认主题的部分可单列为“主题待确认”，不暗示低价值或需要清理。
 要求：
 1. 禁止照抄示例名称或套用空泛模板，分类名必须贴合当前数据中的真实站点与主题。
 2. 各分类 ratio 之和必须严格等于 100。
-3. 在 suggestedAction 中给出有证据支持、可由用户确认的整理建议；证据不足或结构已清晰时说明可维持现状，不默认建议关闭或归档。
-4. 仅输出一个合法 JSON 代码块，禁止省略号或额外解释：
+3. observations 仅陈述输入指标与聚类里明确存在的事实，最多 4 条，禁止推断访问频率、是否已读或删除意愿。
+4. 在 suggestedAction 中给出有证据支持、可由用户确认的整理建议；证据不足或结构已清晰时说明可维持现状，不默认建议关闭或归档。
+5. 仅输出一个合法 JSON 代码块，禁止省略号或额外解释：
 {
   "categories": [
     {
@@ -55,6 +60,9 @@ export const DEFAULT_PROPORTION_ANALYSIS_PROMPT = `${AI_EVIDENCE_POLICY}
       "description": "涵盖真实站点与主题特征",
       "keywords": ["关键词1", "关键词2"]
     }
+  ],
+  "observations": [
+    "基于输入指标的简洁事实观察"
   ],
   "suggestedAction": "有证据支持的整理建议或保持现状"
 }`;
@@ -261,7 +269,9 @@ export interface BuiltinPromptPreset {
     | "architectOutlinePrompt"
     | "clusterRefinePrompt"
     | "tabTaggingPrompt"
-  >;
+  > & {
+    proportionAnalysisPrompt?: string;
+  };
 }
 
 const RULES_GENERATOR_CONTRACT = `请用简洁中文说明分类思路（含取舍或跳过原因），并在回复末尾附带严格合法的 \`\`\`json [ ... ] \`\`\` 规则数组代码块：

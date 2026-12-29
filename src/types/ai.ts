@@ -150,6 +150,9 @@ export interface ProportionReport {
   excludedCount: number;
   categories: CategoryProportion[];
   suggestedAction?: string;
+  observations?: string[];
+  generatedAt?: number;
+  snapshotFingerprint?: string;
 }
 
 export interface TabClassificationResult {

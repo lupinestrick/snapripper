@@ -5,6 +5,7 @@ import { runDomainMergeTests } from "./domainMergeEngine.test";
 import { runAIRestructureTests } from "./aiRestructure.test";
 import { runDiffEngineTests } from "./diffEngine.test";
 import { runArchitectContextPackTests } from "./architectContextPack.test";
+import { runOverviewAiAnalysisTests } from "./overviewAiAnalysis.test";
 import { runClusterRefineTests, runClusterRefineStreamingTests } from "./clusterRefine.test";
 import { runSchemeQualityTests } from "./schemeQuality.test";
 import { runAiArchitectIntentTests } from "./aiArchitectIntent.test";
@@ -81,7 +82,10 @@ let p18 = false;
 let p24 = false;
 let p26 = false;
 let p29 = false;
+let p32 = false;
 runAiPromptPolicyTests()
+  .then(() => runOverviewAiAnalysisTests())
+  .then((ok) => { p32 = ok; })
   .then(() => runClusterRefineStreamingTests())
   .then(() => runAiTaggingVerificationLoopTest())
   .then((ok) => { p11 = ok; })
@@ -116,7 +120,7 @@ runAiPromptPolicyTests()
   })
   .then((ok) => {
     p26 = ok;
-    if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13 && p14 && p15 && p16 && p17 && p18 && p19 && p20 && p21 && p22 && p23 && p24 && p25 && p26 && p27 && p28 && p29 && p30 && p31) {
+    if (p1 && p2 && p3 && p4.failed === 0 && p5 && p6 && p7 && p8 && p9 && p10 && p11 && p12 && p13 && p14 && p15 && p16 && p17 && p18 && p19 && p20 && p21 && p22 && p23 && p24 && p25 && p26 && p27 && p28 && p29 && p30 && p31 && p32) {
       console.log("\n🎉 ALL TESTS PASSED SUCCESSFULLY!");
       process.exit(0);
     } else {

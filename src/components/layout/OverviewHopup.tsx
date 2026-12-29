@@ -12,6 +12,8 @@ import {
   type OverviewHeavyAnalytics,
 } from "@/services/overviewAnalyticsCache";
 import { extractDomain, isExemptUrl } from "@/utils/urlHelper";
+import { buildSnapshotFingerprint } from "@/services/snapshotFingerprint";
+import { OverviewAIAnalysisTab } from "@/components/layout/OverviewAIAnalysisTab";
 import { isBoardWorkbenchStyle, openBoardColumn } from "@/services/boardNavigation";
 import { shouldHandleRowKeyActivation } from "@/utils/a11y";
 import { Dialog } from "@/components/ui/dialog";
@@ -40,12 +42,14 @@ interface OverviewHopupProps {
   onClose: () => void;
 }
 
-type OverviewTab = "overview" | "domains" | "rules_clusters";
+type OverviewTab = "overview" | "domains" | "rules_clusters" | "ai_analysis";
 
 export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
   const {
     rawSnapshot,
     initialSnapshot,
+    initialLoadedAt,
+    fileName,
     activeWindowId,
     rootNodes,
     duplicateUrls,
@@ -254,6 +258,27 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
     [selectedClusterId, analytics]
   );
 
+  const currentFingerprint = useMemo(
+    () => buildSnapshotFingerprint(fileName, initialLoadedAt, rawSnapshot),
+    [fileName, initialLoadedAt, rawSnapshot]
+  );
+
+  const ensureHeavyAnalytics = () => {
+    const next = computeOverviewHeavyAnalytics({
+      rawSnapshot: rawSnapshot!,
+      initialSnapshot,
+      activeWindowId,
+      rootNodes,
+      tabs: allTabs,
+      rules,
+      exemptPinned,
+      exemptInternalPages,
+    });
+    setHeavyAnalytics(next);
+    setHeavyPending(false);
+    return next;
+  };
+
   const maxDomainCount = analytics?.topDomains[0]?.count || 1;
 
   if (!isOpen) return null;
@@ -371,6 +396,7 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
               { value: "overview", label: "概览", icon: <Layers size={13} /> },
               { value: "domains", label: "域名与容器", icon: <Globe size={13} /> },
               { value: "rules_clusters", label: "规则与聚类", icon: <SlidersHorizontal size={13} /> },
+              { value: "ai_analysis", label: "AI 分析", icon: <Sparkles size={13} /> },
             ]}
           />
 
@@ -914,6 +940,34 @@ export function OverviewHopup({ isOpen, onClose }: OverviewHopupProps) {
                   )}
                 </div>
               </>
+            )}
+
+            {activeTab === "ai_analysis" && (
+              <OverviewAIAnalysisTab
+                allTabs={allTabs}
+                currentFingerprint={currentFingerprint}
+                panelRows={analytics.panelRows}
+                containerRows={analytics.containerRows}
+                totalTabs={analytics.totalTabs}
+                pinnedCount={analytics.pinnedCount}
+                exemptCount={analytics.exemptCount}
+                groupCount={analytics.groupCount}
+                duplicateTabCount={analytics.duplicateTabCount}
+                emptyPanelCount={analytics.emptyPanels.length}
+                taggedTabCount={analytics.taggedTabCount}
+                ruleCount={rules.length}
+                heavyAnalytics={heavyAnalytics}
+                ensureHeavyAnalytics={ensureHeavyAnalytics}
+                onJumpToQuery={(query) => jumpToWorkbench({ query })}
+                onGoToArchitect={() => {
+                  setActivePage("ai");
+                  onClose();
+                }}
+                onGoToSettings={() => {
+                  setActivePage("settings");
+                  onClose();
+                }}
+              />
             )}
           </div>
         </Dialog.Content>

@@ -1361,9 +1361,10 @@ export async function sendAIConversationRequest(
 export async function sendAIChatRequest(
   config: AIConfig,
   systemPrompt: string,
-  userPrompt: string
+  userPrompt: string,
+  options?: AICallOptions
 ): Promise<string> {
-  return sendAIConversationRequest(config, systemPrompt, [{ role: "user", content: userPrompt }]);
+  return sendAIConversationRequest(config, systemPrompt, [{ role: "user", content: userPrompt }], options);
 }
 
 export const TEST_AI_CONNECTION_TIMEOUT_MS = 15_000;
@@ -1860,7 +1861,13 @@ export async function analyzeTabProportions(
   tabs: SideberyTab[],
   config: AIConfig,
   onProgress?: (status: string) => void,
-  customPrompt?: string
+  customPrompt?: string,
+  options?: {
+    signal?: AbortSignal;
+    structureSummary?: string;
+    tabsSummaryOverride?: string;
+    snapshotFingerprint?: string;
+  }
 ): Promise<ProportionReport> {
   onProgress?.("正在提取标签指纹并过滤固定与特殊页面...");
 
@@ -1875,15 +1882,27 @@ export async function analyzeTabProportions(
 
   const systemPrompt = "你是一个专业的浏览器标签页管理专家。必须严格返回合法的 JSON 格式，不要包含任何闲聊文本。";
   const promptTemplate = (customPrompt && customPrompt.trim()) ? customPrompt.trim() : DEFAULT_PROPORTION_ANALYSIS_PROMPT;
-  const tabsJson = generateTabsSummary(nonExemptTabs);
-  const userPrompt = promptTemplate.includes("{{tabsSummary}}")
+  const tabsJson = options?.tabsSummaryOverride?.trim() || generateTabsSummary(nonExemptTabs);
+  const structureText = options?.structureSummary?.trim() || "";
+  let userPrompt = promptTemplate.includes("{{tabsSummary}}")
     ? promptTemplate.replace("{{tabsSummary}}", tabsJson)
     : `${promptTemplate}\n\n${tabsJson}`;
+
+  if (userPrompt.includes("{{structureSummary}}")) {
+    userPrompt = userPrompt.replace(
+      "{{structureSummary}}",
+      structureText || "（未提供额外结构指标摘要）"
+    );
+  } else if (structureText) {
+    userPrompt = `${userPrompt}\n\n【快照多维结构指标摘要】：\n${structureText}`;
+  }
 
   const resolvedModelName = resolveModel(config);
   onProgress?.(`已生成特征摘要，正在连接 AI 模型 (${resolvedModelName}) 分析归纳比例...`);
 
-  const rawContent = await sendAIChatRequest(config, systemPrompt, userPrompt);
+  const rawContent = await sendAIChatRequest(config, systemPrompt, userPrompt, {
+    signal: options?.signal,
+  });
 
   onProgress?.("AI 响应完成，正在解析并校验分类结构...");
 
@@ -1955,11 +1974,22 @@ export async function analyzeTabProportions(
     };
   });
 
+  const observations = Array.isArray(parsed?.observations)
+    ? parsed.observations
+        .filter((item: unknown): item is string => typeof item === "string")
+        .map((item: string) => item.trim())
+        .filter(Boolean)
+        .slice(0, 4)
+    : undefined;
+
   return {
     totalAnalyzed: nonExemptTabs.length,
     excludedCount,
     categories,
     suggestedAction: parsed.suggestedAction || "建议按上述比例分类并折叠为分组。",
+    ...(observations && observations.length > 0 ? { observations } : {}),
+    generatedAt: Date.now(),
+    ...(options?.snapshotFingerprint ? { snapshotFingerprint: options.snapshotFingerprint } : {}),
   };
 }
 

@@ -443,7 +443,7 @@ interface ContextPackApplyUIPatch {
   refineGoal?: RefineGoal;
 }
 
-function disambiguatePresetName(base: string, existing: CategorySkeletonPreset[]): string {
+export function disambiguatePresetName(base: string, existing: CategorySkeletonPreset[]): string {
   const used = new Set(existing.map((p) => p.name.trim().toLowerCase()));
   const clean = base.trim();
   if (!used.has(clean.toLowerCase())) return clean;

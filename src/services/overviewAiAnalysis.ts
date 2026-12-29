@@ -1,0 +1,202 @@
+import type { CategorySkeletonPreset, ProportionReport } from "@/types/ai";
+import type { SideberyTab } from "@/types/sidebery";
+import type { ClusterReport } from "@/services/overviewAnalyticsCache";
+import { extractDomain, isExemptUrl, redactSensitiveTextForAI } from "@/utils/urlHelper";
+import { disambiguatePresetName } from "@/services/architectContextPack";
+
+export interface OverviewAnalysisPanelRow {
+  id: string;
+  name: string;
+  count: number;
+  pct: number;
+}
+
+export interface OverviewAnalysisContainerRow {
+  id: string;
+  name: string;
+  count: number;
+  pct: number;
+}
+
+export interface OverviewStructureInput {
+  totalTabs: number;
+  nonExemptCount: number;
+  pinnedCount: number;
+  exemptCount: number;
+  groupCount: number;
+  duplicateTabCount: number;
+  emptyPanelCount: number;
+  panelRows: OverviewAnalysisPanelRow[];
+  containerRows: OverviewAnalysisContainerRow[];
+  ruleCount: number;
+  ruleMatchedTotal: number;
+  ruleEligibleCount: number;
+  ruleCoveragePct: number;
+  unmatchedRuleCount: number;
+  taggedTabCount: number;
+  clusterReport: ClusterReport;
+}
+
+const MAX_PANELS_IN_SUMMARY = 12;
+const MAX_CONTAINERS_IN_SUMMARY = 8;
+const MAX_DOMAINS_IN_DIGEST = 25;
+const MAX_SAMPLE_TITLES_PER_DOMAIN = 3;
+const MAX_CLUSTERS_IN_DIGEST = 16;
+const MAX_KEYWORDS_PER_CATEGORY = 5;
+
+/**
+ * Build a compact, zero-URL multi-dimensional structure digest for AI Snapshot Analysis.
+ */
+export function buildOverviewStructureSummary(
+  input: OverviewStructureInput,
+  redact?: boolean
+): string {
+  const safe = (text: string) => redactSensitiveTextForAI(text, redact);
+
+  const panels = [...input.panelRows]
+    .sort((a, b) => b.count - a.count)
+    .slice(0, MAX_PANELS_IN_SUMMARY)
+    .map((p) => `${safe(p.name)}(${p.count}, ${p.pct}%)`);
+
+  const containers = [...input.containerRows]
+    .sort((a, b) => b.count - a.count)
+    .slice(0, MAX_CONTAINERS_IN_SUMMARY)
+    .map((c) => `${safe(c.name)}(${c.count}, ${c.pct}%)`);
+
+  const lines = [
+    `规模：总标签 ${input.totalTabs}，可整理 ${input.nonExemptCount}，固定 ${input.pinnedCount}，豁免 ${input.exemptCount}，原生组 ${input.groupCount}`,
+    `冗余与空面板：重复 URL 标签 ${input.duplicateTabCount}，空面板 ${input.emptyPanelCount}`,
+    `规则覆盖：现有规则 ${input.ruleCount} 条，命中 ${input.ruleMatchedTotal} / ${input.ruleEligibleCount}（${input.ruleCoveragePct}%），未命中 ${input.unmatchedRuleCount}`,
+    `AI 标签：已打标 ${input.taggedTabCount} 页`,
+    `面板分布：${panels.length > 0 ? panels.join("；") : "无"}`,
+    `容器分布：${containers.length > 0 ? containers.join("；") : "无"}`,
+    `微簇聚类：共 ${input.clusterReport.clusters.length} 簇，压缩率 ${input.clusterReport.compressionRatio}%`,
+  ];
+
+  return lines.join("\n");
+}
+
+/**
+ * Build an aggregated domain + micro-cluster digest without ever including raw per-tab URLs.
+ */
+export function buildOverviewAnalysisTabsDigest(
+  tabs: SideberyTab[],
+  clusterReport: ClusterReport,
+  redact?: boolean
+): string {
+  const safe = (text: string) => redactSensitiveTextForAI(text, redact);
+  const nonExempt = tabs.filter((t) => !isExemptUrl(t.url, t.pinned));
+
+  const domainMap = new Map<string, { count: number; sampleTitles: string[]; seen: Set<string> }>();
+  for (const t of nonExempt) {
+    const domain = extractDomain(t.url);
+    const cleanedTitle = safe((t.title || "").trim()).slice(0, 40);
+    let entry = domainMap.get(domain);
+    if (!entry) {
+      entry = { count: 0, sampleTitles: [], seen: new Set<string>() };
+      domainMap.set(domain, entry);
+    }
+    entry.count += 1;
+    if (
+      cleanedTitle &&
+      entry.sampleTitles.length < MAX_SAMPLE_TITLES_PER_DOMAIN &&
+      !entry.seen.has(cleanedTitle)
+    ) {
+      entry.seen.add(cleanedTitle);
+      entry.sampleTitles.push(cleanedTitle);
+    }
+  }
+
+  const sortedDomains = Array.from(domainMap.entries()).sort((a, b) => b[1].count - a[1].count);
+  const topDomains = sortedDomains.slice(0, MAX_DOMAINS_IN_DIGEST).map(([domain, data]) => ({
+    domain,
+    count: data.count,
+    pct: nonExempt.length > 0 ? `${((data.count / nonExempt.length) * 100).toFixed(1)}%` : "0%",
+    ...(data.sampleTitles.length > 0 ? { sampleTitles: data.sampleTitles } : {}),
+  }));
+
+  const tailDomains = sortedDomains.slice(MAX_DOMAINS_IN_DIGEST);
+  if (tailDomains.length > 0) {
+    const tailCount = tailDomains.reduce((sum, [, data]) => sum + data.count, 0);
+    topDomains.push({
+      domain: `其他长尾站点（共 ${tailDomains.length} 个）`,
+      count: tailCount,
+      pct: nonExempt.length > 0 ? `${((tailCount / nonExempt.length) * 100).toFixed(1)}%` : "0%",
+    });
+  }
+
+  const topClusters = clusterReport.clusters.slice(0, MAX_CLUSTERS_IN_DIGEST).map((c) => ({
+    id: c.id,
+    label: safe(c.labelHint),
+    count: c.tabCount,
+    domains: (c.domains || []).slice(0, 3),
+    reason: c.cohesionReason,
+  }));
+
+  return JSON.stringify(
+    {
+      totalAnalyzed: nonExempt.length,
+      domainDistribution: topDomains,
+      microClusters: topClusters,
+    },
+    null,
+    1
+  );
+}
+
+/**
+ * Determine whether a persisted ProportionReport no longer matches the active snapshot.
+ */
+export function isProportionReportStale(
+  report: ProportionReport | null | undefined,
+  currentFingerprint: string,
+  currentNonExemptCount: number
+): boolean {
+  if (!report) return false;
+  if (report.snapshotFingerprint && currentFingerprint) {
+    if (report.snapshotFingerprint !== currentFingerprint) return true;
+  }
+  return report.totalAnalyzed !== currentNonExemptCount;
+}
+
+/**
+ * Convert an AI analysis ProportionReport into a CategorySkeletonPreset,
+ * preserving keywords as priors and disambiguating colliding preset names.
+ */
+export function buildSkeletonPresetFromProportionReport(
+  report: ProportionReport,
+  existingPresets: CategorySkeletonPreset[],
+  baseName = "快照 AI 分析骨架"
+): CategorySkeletonPreset {
+  const name = disambiguatePresetName(baseName, existingPresets);
+  const id =
+    globalThis.crypto?.randomUUID?.() ||
+    `ctx_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+  const categories = report.categories
+    .map((c) => {
+      const cleanName = c.name.trim();
+      if (!cleanName) return null;
+      const keywords = Array.from(
+        new Set(
+          (c.keywords || [])
+            .filter((k): k is string => typeof k === "string")
+            .map((k) => k.trim().toLowerCase())
+            .filter(Boolean)
+        )
+      ).slice(0, MAX_KEYWORDS_PER_CATEGORY);
+      const description = (c.description || "").trim();
+      return {
+        name: cleanName,
+        ...(description ? { description } : {}),
+        ...(keywords.length > 0 ? { keywords } : {}),
+      };
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
+
+  return {
+    id,
+    name,
+    categories,
+  };
+}

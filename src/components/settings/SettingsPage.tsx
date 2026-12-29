@@ -104,6 +104,7 @@ import {
 } from "lucide-react";
 import {
   BUILTIN_PROMPT_PRESETS,
+  DEFAULT_PROPORTION_ANALYSIS_PROMPT,
   DEFAULT_RULES_GENERATOR_PROMPT,
   DEFAULT_AI_ARCHITECT_PROMPT,
   DEFAULT_ARCHITECT_DIAGNOSIS_PROMPT,
@@ -176,6 +177,15 @@ const PROMPT_TEMPLATE_ITEMS = [
     defaultVal: DEFAULT_TAB_TAGGING_PROMPT,
     placeholder: "AI 逐页打标主指导语...",
     rows: 6,
+  },
+  {
+    key: "proportionAnalysisPrompt",
+    shortLabel: "快照分析",
+    title: "8. 快照多维分析 - AI 分析",
+    usage: "在「快照多维分析 → AI 分析」生效，支持 {{tabsSummary}} 与 {{structureSummary}} 占位符。",
+    defaultVal: DEFAULT_PROPORTION_ANALYSIS_PROMPT,
+    placeholder: "快照多维 AI 分析提示词...",
+    rows: 8,
   },
 ] as const;
 
@@ -382,6 +392,7 @@ export function SettingsPage() {
     architectOutlinePrompt: aiPrompts?.architectOutlinePrompt ?? DEFAULT_ARCHITECT_OUTLINE_PROMPT,
     clusterRefinePrompt: aiPrompts?.clusterRefinePrompt ?? DEFAULT_CLUSTER_REFINE_PROMPT,
     tabTaggingPrompt: aiPrompts?.tabTaggingPrompt ?? DEFAULT_TAB_TAGGING_PROMPT,
+    proportionAnalysisPrompt: aiPrompts?.proportionAnalysisPrompt ?? DEFAULT_PROPORTION_ANALYSIS_PROMPT,
   });
 
   const handleApplyPromptProfile = (profileId: string) => {
