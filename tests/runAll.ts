@@ -4,7 +4,7 @@ import { runTreeOperationsTests } from "./treeOperations.test";
 import { runDomainMergeTests } from "./domainMergeEngine.test";
 import { runAIRestructureTests } from "./aiRestructure.test";
 import { runDiffEngineTests } from "./diffEngine.test";
-import { runClusterRefineTests } from "./clusterRefine.test";
+import { runClusterRefineTests, runClusterRefineStreamingTests } from "./clusterRefine.test";
 import { runSchemeQualityTests } from "./schemeQuality.test";
 import { runAiArchitectIntentTests } from "./aiArchitectIntent.test";
 import { runRuleReliabilityTests } from "./ruleReliability.test";
@@ -80,6 +80,7 @@ let p24 = false;
 let p26 = false;
 let p29 = false;
 runAiPromptPolicyTests()
+  .then(() => runClusterRefineStreamingTests())
   .then(() => runAiTaggingVerificationLoopTest())
   .then((ok) => { p11 = ok; })
   .then(() => runRuleReliabilityTests())

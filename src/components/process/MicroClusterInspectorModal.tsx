@@ -21,6 +21,8 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { SegmentGroup } from "@/components/ui/segment-group";
 import { cn } from "@/lib/utils";
+import type { RefineProgress } from "@/services/aiClusterRefineService";
+import { RefineProgressBar } from "./RefineProgressBar";
 import type { ClusterCompressionReport, ClusterGranularity } from "@/types/ai";
 import type { SideberyTab } from "@/types/sidebery";
 import { shouldHandleRowKeyActivation } from "@/utils/a11y";
@@ -49,6 +51,7 @@ export interface MicroClusterInspectorModalProps {
   onToggleExcludeCluster: (clusterId: string) => void;
   onResetOverrides: () => void;
   isRefining: boolean;
+  refineProgress?: RefineProgress | null;
   refineDisabled: boolean;
   onRunAIRefine: () => void;
   onCancelAIRefine?: () => void;
@@ -71,6 +74,7 @@ export function MicroClusterInspectorModal({
   onToggleExcludeCluster,
   onResetOverrides,
   isRefining,
+  refineProgress,
   refineDisabled,
   onRunAIRefine,
   onCancelAIRefine,
@@ -196,6 +200,12 @@ export function MicroClusterInspectorModal({
               </Button>
             </div>
           </div>
+
+          {isRefining && refineProgress && (
+            <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.1rem] py-2">
+              <RefineProgressBar progress={refineProgress} onCancel={onCancelAIRefine} />
+            </div>
+          )}
 
           {/* Search & Quick Filter Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-[1.1rem] py-2">

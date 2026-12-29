@@ -444,6 +444,18 @@ export function extractRefinePriors(
   };
 }
 
+export type RefineProgressPhase = "preparing" | "thinking" | "generating" | "parsing";
+
+export interface RefineProgress {
+  phase: RefineProgressPhase;
+  startedAt: number;
+  reasoningChars: number;
+  contentChars: number;
+  clusterCount: number;
+}
+
+const PROGRESS_THROTTLE_MS = 120;
+
 export async function refineMicroClustersWithAI(
   config: AIConfig,
   report: ClusterCompressionReport,
@@ -452,8 +464,29 @@ export async function refineMicroClustersWithAI(
     topicTagsByTab?: Record<string, string[]>;
     includeTailClusters?: boolean;
     customSystemPrompt?: string;
+    onProgress?: (progress: RefineProgress) => void;
   }
 ) {
+  const startedAt = Date.now();
+  const clusterCount = refineCandidates(report, {
+    includeTailClusters: options?.includeTailClusters,
+  }).length;
+  const onProgress = options?.onProgress;
+  let lastPhase: RefineProgressPhase = "preparing";
+  let lastEmitAt = 0;
+  let reasoningChars = 0;
+  let contentChars = 0;
+
+  const emitProgress = (phase: RefineProgressPhase, force = false) => {
+    if (!onProgress) return;
+    const now = Date.now();
+    if (!force && phase === lastPhase && now - lastEmitAt < PROGRESS_THROTTLE_MS) return;
+    lastPhase = phase;
+    lastEmitAt = now;
+    onProgress({ phase, startedAt, reasoningChars, contentChars, clusterCount });
+  };
+
+  emitProgress("preparing", true);
   const { system, content } = buildRefineRequest(report, settings, {
     topicTagsByTab: options?.topicTagsByTab,
     includeTailClusters: options?.includeTailClusters,
@@ -463,8 +496,23 @@ export async function refineMicroClustersWithAI(
     config,
     system,
     [{ role: "user", content }],
-    { ...options, taskKind: "light" }
+    {
+      ...options,
+      taskKind: "light",
+      stream: options?.stream ?? Boolean(onProgress),
+      onReasoningChunk: (chunk, fullReasoning) => {
+        reasoningChars = fullReasoning.length;
+        emitProgress(contentChars > 0 ? "generating" : "thinking", lastPhase !== "thinking" && contentChars === 0);
+        options?.onReasoningChunk?.(chunk, fullReasoning);
+      },
+      onContentChunk: (chunk, fullContent) => {
+        contentChars = fullContent.length;
+        emitProgress("generating", lastPhase !== "generating");
+        options?.onContentChunk?.(chunk, fullContent);
+      },
+    }
   );
+  emitProgress("parsing", true);
   return parseRefinePlan(raw, report, settings.refineGoal, {
     includeTailClusters: options?.includeTailClusters,
   });

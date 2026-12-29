@@ -24,6 +24,8 @@ import { useConfigStore } from "@/store/useConfigStore";
 import type { DomainMatchMode } from "@/services/domainMergeEngine";
 import type { DedupKeepStrategy } from "@/services/treeOperations";
 import { cn } from "@/lib/utils";
+import { RefineProgressBar } from "./RefineProgressBar";
+import type { RefineProgress } from "@/services/aiClusterRefineService";
 import type { ClusterGranularity } from "@/types/ai";
 
 export interface ProcessPresetSummary {
@@ -61,6 +63,8 @@ export interface ProcessBentoViewProps {
   refineUnavailable: boolean;
   scopeEmpty?: boolean;
   isRefiningClusters: boolean;
+  refineProgress?: RefineProgress | null;
+  onCancelAIRefine?: () => void;
   onOpenClusterSettings: (tab: "local" | "ai") => void;
   onOpenClusterInspector: () => void;
   onRunClusterAction: () => void;
@@ -567,7 +571,13 @@ export function ProcessBentoView(props: ProcessBentoViewProps) {
                     高级策略
                   </Button>
                 </div>
-                {props.clusterMode === "ai" && props.refineUnavailable && (
+                {props.isRefiningClusters && props.refineProgress && (
+                  <RefineProgressBar
+                    progress={props.refineProgress}
+                    onCancel={props.onCancelAIRefine}
+                  />
+                )}
+                {props.clusterMode === "ai" && props.refineUnavailable && !props.isRefiningClusters && (
                   <Alert variant="warning">
                     当前范围暂无可交由 AI 精炼的候选微簇，可切换为「本地聚拢」或调整粒度。
                   </Alert>

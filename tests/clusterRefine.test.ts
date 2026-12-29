@@ -8,7 +8,9 @@ import {
   isHighPurityClusterForTagInheritance,
   parseRefinePlan,
   refineMapping,
+  refineMicroClustersWithAI,
   selectRefineTabs,
+  type RefineProgress,
 } from "../src/services/aiClusterRefineService";
 import { computeSnapshotDiff } from "../src/services/diffEngine";
 
@@ -129,4 +131,91 @@ export function runClusterRefineTests() {
   assert.equal(strictPriors.clusterHintsByTabId["d1"], "Rust文档");
 
   console.log("Cluster refine scope, validation, independent names and opt-in merge tests passed.");
+}
+
+export async function runClusterRefineStreamingTests(): Promise<boolean> {
+  const tabs = ["alpha", "beta"].map((name) => ({
+    id: name,
+    parentId: -1,
+    panelId: "work",
+    title: name,
+    url: `https://${name}.test`,
+  }));
+  const report = clusterSnapshotTabs(tabs, {}, "fine");
+  const prevFetch = globalThis.fetch;
+  try {
+    const events: RefineProgress[] = [];
+    const sseChunks = [
+      'data: {"choices":[{"delta":{"reasoning_content":"先分析两个微簇主题"}}]}\n\n',
+      'data: {"choices":[{"delta":{"content":"{\\"names\\":[{\\"id\\":\\""}}]}\n\n',
+      `data: {"choices":[{"delta":{"content":"${report.clusters[0].id}\\",\\"name\\":\\"流式名称\\"}],\\"merges\\":[]}"}}]}\n\n`,
+      "data: [DONE]\n\n",
+    ];
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+      if (init?.signal?.aborted) {
+        throw new DOMException("Aborted", "AbortError");
+      }
+      assert.equal(JSON.parse(String(init?.body || "{}")).stream, true);
+      const stream = new ReadableStream({
+        start(controller) {
+          const enc = new TextEncoder();
+          for (const chunk of sseChunks) controller.enqueue(enc.encode(chunk));
+          controller.close();
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      });
+    }) as typeof fetch;
+
+    const plan = await refineMicroClustersWithAI(
+      {
+        provider: "openai",
+        baseURL: "https://api.example.test/v1",
+        apiKey: "test-key",
+        model: "gpt-4o-mini",
+        type: "openai",
+      },
+      report,
+      { refineGoal: "names", refineIncludeTitles: true },
+      {
+        onProgress: (p) => events.push(p),
+      }
+    );
+    assert.equal(plan.names.get(report.clusters[0].id), "流式名称");
+    const phases = events.map((e) => e.phase);
+    assert.equal(phases[0], "preparing");
+    assert.ok(phases.includes("thinking"), "emits thinking phase on reasoning chunks");
+    assert.ok(phases.includes("generating"), "emits generating phase on content chunks");
+    assert.equal(phases[phases.length - 1], "parsing");
+    assert.ok(events[events.length - 1].reasoningChars > 0);
+    assert.ok(events[events.length - 1].contentChars > 0);
+    assert.equal(events[0].clusterCount, report.clusters.length);
+
+    // AbortSignal rejects with AbortError
+    const controller = new AbortController();
+    controller.abort();
+    await assert.rejects(
+      () =>
+        refineMicroClustersWithAI(
+          {
+            provider: "openai",
+            baseURL: "https://api.example.test/v1",
+            apiKey: "test-key",
+            model: "gpt-4o-mini",
+            type: "openai",
+          },
+          report,
+          { refineGoal: "names", refineIncludeTitles: true },
+          { signal: controller.signal, onProgress: () => {} }
+        ),
+      (err: unknown) => (err as { name?: string })?.name === "AbortError"
+    );
+
+    console.log("Cluster refine streaming progress & abort tests passed.");
+    return true;
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
 }

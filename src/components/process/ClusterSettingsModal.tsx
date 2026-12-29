@@ -18,7 +18,8 @@ import {
   type ClusterPolicy,
   matchClusterPolicyPreset,
 } from "@/types/ai";
-import { refineCandidates } from "@/services/aiClusterRefineService";
+import { refineCandidates, type RefineProgress } from "@/services/aiClusterRefineService";
+import { RefineProgressBar } from "./RefineProgressBar";
 
 interface ClusterSettingsModalProps {
   open: boolean;
@@ -50,6 +51,8 @@ interface ClusterSettingsModalProps {
   tailSelectionId: string | null;
   onToggleTailSelection: (id: string) => void;
   isRefiningClusters: boolean;
+  refineProgress?: RefineProgress | null;
+  onCancelAIRefine?: () => void;
   onRefineTailCluster: (report: ClusterCompressionReport) => void;
 }
 
@@ -321,6 +324,12 @@ export function ClusterSettingsModal(props: ClusterSettingsModalProps) {
                             : `用 AI 精炼此簇（${refineCandidates(props.tailReport).length} 个摘要）`}
                         </span>
                       </Button>
+                      {props.isRefiningClusters && props.refineProgress && (
+                        <RefineProgressBar
+                          progress={props.refineProgress}
+                          onCancel={props.onCancelAIRefine}
+                        />
+                      )}
                     </>
                   )}
                 </div>

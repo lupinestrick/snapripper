@@ -15,6 +15,7 @@ import {
   refineMapping,
   refineMicroClustersWithAI,
   RefinePlan,
+  type RefineProgress,
   selectRefineTabs,
 } from "@/services/aiClusterRefineService";
 import { buildArchitectTagSignals } from "@/services/aiArchitectTagAdapter";
@@ -174,6 +175,7 @@ export function ProcessPage() {
   const [pipelineModalOpen, setPipelineModalOpen] = useState(false);
   const [clusterMode, setClusterMode] = useState<ClusterMode>("local");
   const [isRefiningClusters, setIsRefiningClusters] = useState(false);
+  const [refineProgress, setRefineProgress] = useState<RefineProgress | null>(null);
   const [refineSession, setRefineSession] = useState<RefineSession | null>(null);
   const [acceptedMerges, setAcceptedMerges] = useState<number[]>([]);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -478,7 +480,17 @@ export function ProcessPage() {
       return;
     }
 
+    const controller = new AbortController();
+    inspectorRefineControllerRef.current?.abort();
+    inspectorRefineControllerRef.current = controller;
     setIsRefiningClusters(true);
+    setRefineProgress({
+      phase: "preparing",
+      startedAt: Date.now(),
+      reasoningChars: 0,
+      contentChars: 0,
+      clusterCount: refineCandidates(report, { includeTailClusters: includeTailInRefine }).length,
+    });
     try {
 
       let usageRecorded = false;
@@ -490,6 +502,12 @@ export function ProcessPage() {
           topicTagsByTab: effectiveTopicTags,
           includeTailClusters: includeTailInRefine,
           customSystemPrompt: currentConfig.aiPrompts?.clusterRefinePrompt,
+          signal: controller.signal,
+          onProgress: (p) => {
+            if (!controller.signal.aborted && inspectorRefineControllerRef.current === controller) {
+              setRefineProgress(p);
+            }
+          },
           onUsage: (u) => {
             usageRecorded = true;
             currentConfig.recordAIUsage(u);
@@ -499,6 +517,7 @@ export function ProcessPage() {
       if (!usageRecorded) {
         currentConfig.recordAIUsage({ promptTokens: 0, completionTokens: 0 });
       }
+      if (controller.signal.aborted) return;
 
       if (useSnapshotStore.getState().rawSnapshot !== rawSnapshot || readLiveScopeKey() !== scopeKey) {
         toast.warning("快照或处理范围已变化，请重新精炼");
@@ -523,9 +542,17 @@ export function ProcessPage() {
       setClusterSettings(null);
       setReviewOpen(true);
     } catch (err: any) {
-      toast.error(`AI 微簇精炼失败: ${err?.message || "请求异常"}`);
+      if (err?.name === "AbortError" || controller.signal.aborted) {
+        toast.info("已取消 AI 聚拢");
+      } else {
+        toast.error(`AI 微簇精炼失败: ${err?.message || "请求异常"}`);
+      }
     } finally {
-      setIsRefiningClusters(false);
+      if (inspectorRefineControllerRef.current === controller) {
+        inspectorRefineControllerRef.current = null;
+        setIsRefiningClusters(false);
+        setRefineProgress(null);
+      }
     }
   };
 
@@ -1194,6 +1221,8 @@ export function ProcessPage() {
             refineUnavailable={refineUnavailable}
             scopeEmpty={scopeEmpty}
             isRefiningClusters={isRefiningClusters}
+            refineProgress={refineProgress}
+            onCancelAIRefine={cancelInspectorAIRefine}
             onOpenClusterSettings={(tab) => setClusterSettings(tab)}
             onOpenClusterInspector={() => setClusterInspectorOpen(true)}
             onRunClusterAction={() => {
@@ -1499,6 +1528,7 @@ export function ProcessPage() {
             toast.info("已还原为本地微簇默认状态");
           }}
           isRefining={isRefiningClusters}
+          refineProgress={refineProgress}
           refineDisabled={refineUnavailable}
           onRunAIRefine={() => {
             if (!effectiveClusterReport || isRefiningClusters || refineUnavailable) return;
@@ -1523,6 +1553,15 @@ export function ProcessPage() {
             inspectorRefineControllerRef.current?.abort();
             inspectorRefineControllerRef.current = controller;
             setIsRefiningClusters(true);
+            setRefineProgress({
+              phase: "preparing",
+              startedAt: Date.now(),
+              reasoningChars: 0,
+              contentChars: 0,
+              clusterCount: refineCandidates(effectiveClusterReport, {
+                includeTailClusters: includeTailInRefine,
+              }).length,
+            });
             void (async () => {
               try {
                 let usageRecorded = false;
@@ -1535,6 +1574,11 @@ export function ProcessPage() {
                     includeTailClusters: includeTailInRefine,
                     customSystemPrompt: currentConfig.aiPrompts?.clusterRefinePrompt,
                     signal: controller.signal,
+                    onProgress: (p) => {
+                      if (!controller.signal.aborted && inspectorRefineControllerRef.current === controller) {
+                        setRefineProgress(p);
+                      }
+                    },
                     onUsage: (u) => {
                       usageRecorded = true;
                       currentConfig.recordAIUsage(u);
@@ -1578,6 +1622,7 @@ export function ProcessPage() {
                 if (inspectorRefineControllerRef.current === controller) {
                   inspectorRefineControllerRef.current = null;
                   setIsRefiningClusters(false);
+                  setRefineProgress(null);
                 }
               }
             })();
@@ -1620,6 +1665,8 @@ export function ProcessPage() {
           )
         }
         isRefiningClusters={isRefiningClusters}
+        refineProgress={refineProgress}
+        onCancelAIRefine={cancelInspectorAIRefine}
         onRefineTailCluster={(report) => void handleRunAIClusterRefine(report)}
       />
       {refineSession && reviewOpen && (
