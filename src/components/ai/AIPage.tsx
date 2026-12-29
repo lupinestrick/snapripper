@@ -79,9 +79,9 @@ import {
   refineCandidates,
   refineMicroClustersWithAI,
 } from "@/services/aiClusterRefineService";
-import { ClusterSettingsModal } from "@/components/process/ClusterSettingsModal";
-import { MicroClusterInspectorModal } from "@/components/process/MicroClusterInspectorModal";
-import { reconcileClusterOverrides, applyClusterOverrides } from "@/services/clusterOverrides";
+import { ClusterSettingsModal } from "@/components/cluster/ClusterSettingsModal";
+import { MicroClusterInspectorModal } from "@/components/cluster/MicroClusterInspectorModal";
+import { useClusterRefineController } from "@/components/cluster/useClusterRefineController";
 import {
   getChatScrollTrigger,
   isBatchSplitResultStale,
@@ -502,10 +502,6 @@ export function AIPage() {
   const [clusterInspectorOpen, setClusterInspectorOpen] = useState(false);
   const [clusterSettingsModalOpen, setClusterSettingsModalOpen] = useState(false);
   const [addProviderModalOpen, setAddProviderModalOpen] = useState(false);
-  const [isRefiningArchitectClusters, setIsRefiningArchitectClusters] = useState(false);
-  const [architectRefineNames, setArchitectRefineNames] = useState<Map<string, string>>(() => new Map());
-  const [architectManualNames, setArchitectManualNames] = useState<Map<string, string>>(() => new Map());
-  const [architectExcludedClusterIds, setArchitectExcludedClusterIds] = useState<string[]>([]);
   const [tailSelection, setTailSelection] = useState<{ parent: ClusterCompressionReport; id: string } | null>(null);
   const [modelSettingsHopupOpen, setModelSettingsHopupOpen] = useState(false);
   const [settingsHopupTab, setSettingsHopupTab] = useState<AIModelSettingsTab>("dropdown");
@@ -668,95 +664,32 @@ export function AIPage() {
     );
   }, [rawSnapshot, allTabs, granularity, architectTagSignals, clusterPolicy, exemptPinned, exemptInternalPages]);
 
-  // Preserve session-only rename/exclude overrides for clusters whose tab set
-  // survives tag batches, coupling or granularity changes; reset on snapshot change.
-  const architectOverrideContextRef = useRef<{
-    snapshot: SideberySnapshot | null;
-    report: ClusterCompressionReport | null;
-  } | null>(null);
-  useEffect(() => {
-    const previous = architectOverrideContextRef.current;
-    const next = { snapshot: rawSnapshot, report: clusterReport ?? null };
-    if (!previous) {
-      architectOverrideContextRef.current = next;
-      return;
-    }
-    const reconciled = reconcileClusterOverrides({
-      previous: { ...previous, scopeKey: "all" },
-      next: { ...next, scopeKey: "all" },
-      overrides: {
-        refineNames: architectRefineNames,
-        manualNames: architectManualNames,
-        excludedClusterIds: architectExcludedClusterIds,
-      },
-    });
-    setArchitectRefineNames(reconciled.refineNames);
-    setArchitectManualNames(reconciled.manualNames);
-    setArchitectExcludedClusterIds(reconciled.excludedClusterIds);
-    if (previous.report !== next.report) setTailSelection(null);
-    architectOverrideContextRef.current = next;
-    // Reconcile only when the derived report/base changes, not on override edits.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clusterReport, rawSnapshot]);
-
-  const effectiveClusterReport = useMemo<ClusterCompressionReport | undefined>(() => {
-    return (
-      applyClusterOverrides(clusterReport ?? null, {
-        refineNames: architectRefineNames,
-        manualNames: architectManualNames,
-        excludedClusterIds: architectExcludedClusterIds,
-      }) ?? undefined
-    );
-  }, [clusterReport, architectRefineNames, architectManualNames, architectExcludedClusterIds]);
+  const allTabIds = useMemo(() => allTabs.map((t) => t.id), [allTabs]);
+  const architectClusterRefine = useClusterRefineController({
+    rawSnapshot,
+    scopeKey: "all",
+    getLiveScopeKey: () => "all",
+    granularity,
+    tabIds: allTabIds,
+    clusterReport: clusterReport ?? null,
+    topicTagsByTab: architectTagSignals.enabled ? architectTagSignals.topicTagsByTab : undefined,
+    includeTailClusters: Boolean(uiSettings.refineIncludeTailClusters),
+    onReportChange: () => setTailSelection(null),
+    defaultSuccessMessage: (count) => `已完成 ${count} 个微簇 AI 语义命名，生成方案时将自动采用`,
+  });
+  const {
+    refineNames: architectRefineNames,
+    manualNames: architectManualNames,
+    excludedClusterIds: architectExcludedClusterIds,
+  } = architectClusterRefine;
+  const effectiveClusterReport = architectClusterRefine.effectiveClusterReport ?? undefined;
+  const isRefiningArchitectClusters = architectClusterRefine.isRefining;
 
   const handleRunArchitectClusterRefine = async (targetReport?: ClusterCompressionReport | null) => {
     const report = targetReport ?? effectiveClusterReport ?? clusterReport;
-    const includeTail = Boolean(uiSettings.refineIncludeTailClusters);
-    if (!report || isRefiningArchitectClusters || !refineCandidates(report, { includeTailClusters: includeTail }).length) {
-      return;
-    }
-    const limitCheck = checkAICallLimits(aiCallSettings, aiUsageStats);
-    if (!limitCheck.ok) {
-      toast.warning(limitCheck.reason || "已触发 AI 调用限制");
-      return;
-    }
-    setIsRefiningArchitectClusters(true);
-    try {
-      let usageRecorded = false;
-      const plan = await refineMicroClustersWithAI(
-        { ...aiConfig, callSettings: aiCallSettings },
-        report,
-        uiSettings,
-        {
-          topicTagsByTab: architectTagSignals.enabled ? architectTagSignals.topicTagsByTab : undefined,
-          includeTailClusters: includeTail,
-          customSystemPrompt: aiPrompts?.clusterRefinePrompt,
-          onUsage: (u) => {
-            usageRecorded = true;
-            recordAIUsage(u);
-          },
-        }
-      );
-      if (!usageRecorded) {
-        recordAIUsage({ promptTokens: 0, completionTokens: 0 });
-      }
-      if (plan.names.size > 0) {
-        setArchitectRefineNames((prev) => {
-          const next = new Map(prev);
-          for (const [id, name] of plan.names) {
-            next.set(id, name);
-          }
-          return next;
-        });
-        toast.success(`已完成 ${plan.names.size} 个微簇 AI 语义命名，生成方案时将自动采用`);
-      } else {
-        toast.info("AI 未返回可采纳的新命名建议");
-      }
-    } catch (err: any) {
-      toast.error(`AI 微簇精炼失败: ${err?.message || "请求异常"}`);
-    } finally {
-      setIsRefiningArchitectClusters(false);
-    }
+    await architectClusterRefine.runRefine(report, {
+      abortMessage: "已取消 AI 精炼",
+    });
   };
 
   const inspectorTailReport = useMemo(
@@ -3181,32 +3114,21 @@ export function AIPage() {
           onChangeGranularity={setGranularity}
           isCustomClusterPolicy={isCustomClusterPolicy}
           onOpenClusterSettings={() => setClusterSettingsModalOpen(true)}
-          refineNames={architectRefineNames}
-          manualNames={architectManualNames}
-          excludedClusterIds={architectExcludedClusterIds}
-          onRenameCluster={(clusterId, name) =>
-            setArchitectManualNames((prev) => new Map(prev).set(clusterId, name))
-          }
-          onToggleExcludeCluster={(clusterId) =>
-            setArchitectExcludedClusterIds((prev) =>
-              prev.includes(clusterId)
-                ? prev.filter((id) => id !== clusterId)
-                : [...prev, clusterId]
-            )
-          }
-          onResetOverrides={() => {
-            setArchitectRefineNames(new Map());
-            setArchitectManualNames(new Map());
-            setArchitectExcludedClusterIds([]);
-            toast.info("已还原为本地微簇默认状态");
-          }}
+          refineNames={architectClusterRefine.refineNames}
+          manualNames={architectClusterRefine.manualNames}
+          excludedClusterIds={architectClusterRefine.excludedClusterIds}
+          onRenameCluster={architectClusterRefine.renameCluster}
+          onToggleExcludeCluster={architectClusterRefine.toggleExcludeCluster}
+          onResetOverrides={architectClusterRefine.resetOverrides}
           isRefining={isRefiningArchitectClusters}
+          refineProgress={architectClusterRefine.refineProgress}
           refineDisabled={
             !refineCandidates(effectiveClusterReport || clusterReport, {
               includeTailClusters: Boolean(uiSettings.refineIncludeTailClusters),
             }).length
           }
           onRunAIRefine={() => void handleRunArchitectClusterRefine(effectiveClusterReport || clusterReport)}
+          onCancelAIRefine={architectClusterRefine.cancelRefine}
         />
       )}
 
@@ -3276,6 +3198,8 @@ export function AIPage() {
           )
         }
         isRefiningClusters={isRefiningArchitectClusters}
+        refineProgress={architectClusterRefine.refineProgress}
+        onCancelAIRefine={architectClusterRefine.cancelRefine}
         onRefineTailCluster={(report) => void handleRunArchitectClusterRefine(report)}
       />
 

@@ -24,7 +24,7 @@ import { useConfigStore } from "@/store/useConfigStore";
 import type { DomainMatchMode } from "@/services/domainMergeEngine";
 import type { DedupKeepStrategy } from "@/services/treeOperations";
 import { cn } from "@/lib/utils";
-import { RefineProgressBar } from "./RefineProgressBar";
+import { RefineProgressBar } from "@/components/cluster/RefineProgressBar";
 import type { RefineProgress } from "@/services/aiClusterRefineService";
 import type { ClusterGranularity } from "@/types/ai";
 

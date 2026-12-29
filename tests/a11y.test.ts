@@ -176,7 +176,7 @@ export function runA11yTests(): boolean {
     const diffHopup = readSource("src/components/process/DiffHopupModal.tsx");
     assert.match(diffHopup, /aria-expanded=\{/, "DiffHopup tree nodes should expose expanded state");
     assert.match(diffHopup, /shouldHandleRowKeyActivation/, "DiffHopup tree nodes should handle keyboard activation");
-    const micro = readSource("src/components/process/MicroClusterInspectorModal.tsx");
+    const micro = readSource("src/components/cluster/MicroClusterInspectorModal.tsx");
     assert.match(micro, /aria-expanded=\{isEditingThis \? undefined : isExpanded\}/, "micro-cluster rows should expose expanded state");
     assert.match(micro, /shouldHandleRowKeyActivation/, "micro-cluster rows should handle keyboard activation");
     const settings = readSource("src/components/settings/SettingsPage.tsx");

@@ -94,7 +94,7 @@ export function runWorkbenchProcessP2Tests(): boolean {
       /setUISettings\(\{\s*clusterPolicy:\s*\{\s*\.\.\.CLUSTER_POLICY_PRESETS\[g\]\s*\}\s*\}\)/,
       "ProcessPage must not overwrite the whole policy with a hardcoded preset"
     );
-    const clusterSettings = readSource("src/components/process/ClusterSettingsModal.tsx");
+    const clusterSettings = readSource("src/components/cluster/ClusterSettingsModal.tsx");
     assert.match(clusterSettings, /applyGranularityPreset\(/, "ClusterSettingsModal preset switch uses shared helper");
     assert.match(
       clusterSettings,
@@ -351,17 +351,18 @@ export function runWorkbenchProcessP2Tests(): boolean {
   }, "inspector refine result validity rejects snapshot, scope and granularity changes");
 
   check(() => {
+    const controller = readSource("src/components/cluster/useClusterRefineController.ts");
     const processPage = readSource("src/components/process/ProcessPage.tsx");
-    assert.match(processPage, /AbortController\(/, "inspector refine uses an AbortController");
-    assert.match(processPage, /refineControllerRef/, "refine tracks its controller");
-    assert.match(processPage, /signal:\s*controller\.signal/, "refine request receives the abort signal");
-    assert.match(processPage, /isInspectorRefineResultCurrent\(/, "refine result is validated against the live fingerprint");
-    assert.match(processPage, /已放弃本次 AI 精炼结果/, "stale result warns the user");
-    const cancelStart = processPage.indexOf("const cancelAIRefine");
-    const cancelBlock = processPage.slice(cancelStart, cancelStart + 400);
+    assert.match(controller, /AbortController\(/, "shared refine controller uses an AbortController");
+    assert.match(controller, /refineControllerRef/, "shared refine controller tracks its controller");
+    assert.match(controller, /signal:\s*controller\.signal/, "refine request receives the abort signal");
+    assert.match(controller, /isInspectorRefineResultCurrent\(/, "refine result is validated against the live fingerprint");
+    assert.match(controller, /已放弃本次 AI 精炼结果/, "stale result warns the user");
+    const cancelStart = controller.indexOf("const cancelRefine");
+    const cancelBlock = controller.slice(cancelStart, cancelStart + 200);
     assert.match(cancelBlock, /\.abort\(\)/, "cancel aborts the in-flight refine request");
     assert.match(processPage, /onCancelAIRefine=\{cancelAIRefine\}/, "inspector receives the cancel handler");
-    const micro = readSource("src/components/process/MicroClusterInspectorModal.tsx");
+    const micro = readSource("src/components/cluster/MicroClusterInspectorModal.tsx");
     assert.match(micro, /onCancelAIRefine/, "inspector modal exposes cancel prop");
     assert.match(micro, /取消精炼/, "inspector modal renders a cancel refine control");
     assert.match(micro, /disabled=\{isRefining\}/, "granularity switch is disabled while refining");
@@ -662,7 +663,7 @@ export function runWorkbenchProcessP2Tests(): boolean {
     const aiDiff = readSource("src/components/ai/AIDiffModal.tsx");
     assert.match(aiDiff, /aria-pressed=\{isActive\}/, "AI diff panel strip buttons expose pressed state");
 
-    const inspector = readSource("src/components/process/MicroClusterInspectorModal.tsx");
+    const inspector = readSource("src/components/cluster/MicroClusterInspectorModal.tsx");
     assert.match(inspector, /aria-pressed=\{active\}/, "inspector filter pills expose pressed state");
 
     const workbench = readSource("src/components/editor/WorkbenchView.tsx");
@@ -693,7 +694,7 @@ export function runWorkbenchProcessP2Tests(): boolean {
     const aiDiff = readSource("src/components/ai/AIDiffModal.tsx");
     assert.match(aiDiff, /aria-label=\{strategy === "panel" && viewMode === "changes" \? "搜索新建面板名、标签标题或来源面板" : "搜索标签标题、域名或新建分类"\}/, "AI diff search input has accessible name");
 
-    const inspector = readSource("src/components/process/MicroClusterInspectorModal.tsx");
+    const inspector = readSource("src/components/cluster/MicroClusterInspectorModal.tsx");
     assert.match(inspector, /aria-label="搜索簇 ID、名称、域名或标题"/, "inspector search input has accessible name");
     assert.match(inspector, /aria-label="清空搜索"/, "inspector clear icon button has accessible name");
     assert.match(inspector, /aria-label="簇名称"/, "inspector rename input has accessible name");

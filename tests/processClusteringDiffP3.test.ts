@@ -255,7 +255,7 @@ export function runProcessClusteringDiffP3Tests(): boolean {
       "precomputed search index matches all tab titles"
     );
 
-    const micro = readSource("src/components/process/MicroClusterInspectorModal.tsx");
+    const micro = readSource("src/components/cluster/MicroClusterInspectorModal.tsx");
     assert.match(micro, /className="animate-spin"/, "inspector loading icon uses the defined animate-spin class");
     assert.doesNotMatch(micro, /sr-spin/, "inspector no longer references the undefined sr-spin class");
     assert.match(micro, /filterInspectorClusters\(/, "inspector uses the shared cluster search filter");

@@ -15,7 +15,6 @@ import {
   refineMapping,
   refineMicroClustersWithAI,
   RefinePlan,
-  type RefineProgress,
   selectRefineTabs,
 } from "@/services/aiClusterRefineService";
 import { buildArchitectTagSignals } from "@/services/aiArchitectTagAdapter";
@@ -36,8 +35,9 @@ import {
 } from "@/types/ai";
 import { DiffHopupModal } from "./DiffHopupModal";
 import { DiffSettingsModal } from "./DiffSettingsModal";
-import { ClusterSettingsModal } from "./ClusterSettingsModal";
-import { MicroClusterInspectorModal } from "./MicroClusterInspectorModal";
+import { ClusterSettingsModal } from "@/components/cluster/ClusterSettingsModal";
+import { MicroClusterInspectorModal } from "@/components/cluster/MicroClusterInspectorModal";
+import { useClusterRefineController } from "@/components/cluster/useClusterRefineController";
 import { flattenTabTree } from "@/services/snapshotParser";
 import { getDuplicateUrlSet, isTabInDuplicateSet } from "@/services/treeOperations";
 import { SidebarDrawerTrigger } from "@/components/layout/AppSidebar";
@@ -174,56 +174,16 @@ export function ProcessPage() {
   const [pageSettingsOpen, setPageSettingsOpen] = useState(false);
   const [pipelineModalOpen, setPipelineModalOpen] = useState(false);
   const [clusterMode, setClusterMode] = useState<ClusterMode>("local");
-  const [isRefiningClusters, setIsRefiningClusters] = useState(false);
-  const [refineProgress, setRefineProgress] = useState<RefineProgress | null>(null);
+  const [isTagGroupingPhase1, setIsTagGroupingPhase1] = useState(false);
   const [refineSession, setRefineSession] = useState<RefineSession | null>(null);
   const [acceptedMerges, setAcceptedMerges] = useState<number[]>([]);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [clusterSettings, setClusterSettings] = useState<"local" | "ai" | null>(null);
   const [clusterInspectorOpen, setClusterInspectorOpen] = useState(false);
-  const [processRefineNames, setProcessRefineNames] = useState<Map<string, string>>(() => new Map());
-  const [processManualNames, setProcessManualNames] = useState<Map<string, string>>(() => new Map());
-  const [processExcludedClusterIds, setProcessExcludedClusterIds] = useState<string[]>([]);
   const [nameEdits, setNameEdits] = useState(new Map<string, string>());
   const [syncTagsOnRefineApply, setSyncTagsOnRefineApply] = useState(true);
   const [tailSelection, setTailSelection] = useState<{ parent: ClusterCompressionReport; id: string } | null>(null);
   const [appliedNotification, setAppliedNotification] = useState<string | null>(null);
-  const refineControllerRef = useRef<AbortController | null>(null);
-  useEffect(() => {
-    return () => {
-      refineControllerRef.current?.abort();
-      refineControllerRef.current = null;
-    };
-  }, []);
-
-  const beginRefineRun = (targetReport: ClusterCompressionReport) => {
-    const controller = new AbortController();
-    refineControllerRef.current?.abort();
-    refineControllerRef.current = controller;
-    setIsRefiningClusters(true);
-    setRefineProgress({
-      phase: "preparing",
-      startedAt: Date.now(),
-      reasoningChars: 0,
-      contentChars: 0,
-      clusterCount: refineCandidates(targetReport, { includeTailClusters: includeTailInRefine }).length,
-    });
-    return {
-      controller,
-      onProgress: (p: RefineProgress) => {
-        if (!controller.signal.aborted && refineControllerRef.current === controller) {
-          setRefineProgress(p);
-        }
-      },
-      finish: () => {
-        if (refineControllerRef.current === controller) {
-          refineControllerRef.current = null;
-          setIsRefiningClusters(false);
-          setRefineProgress(null);
-        }
-      },
-    };
-  };
   const clusterPolicy = useMemo(
     () => normalizeClusterPolicy(uiSettings.clusterPolicy),
     [uiSettings.clusterPolicy]
@@ -322,53 +282,23 @@ export function ProcessPage() {
   const clusterReport = useMemo(() => rawSnapshot && scopedTabs.length
     ? clusterSnapshotTabs(scopedTabs, rawSnapshot.panels, clusterGranularity, effectiveTopicTags, clusterPolicy) : null,
     [rawSnapshot, scopedTabs, clusterGranularity, effectiveTopicTags, clusterPolicy]);
-  const clusterOverrides = useMemo<ClusterOverrides>(
-    () => ({
-      refineNames: processRefineNames,
-      manualNames: processManualNames,
-      excludedClusterIds: processExcludedClusterIds,
-    }),
-    [processRefineNames, processManualNames, processExcludedClusterIds]
-  );
-  const overrideContextRef = useRef<{
-    snapshot: SideberySnapshot | null;
-    scopeKey: string;
-    report: ClusterCompressionReport | null;
-  } | null>(null);
-  useEffect(() => {
-    const previous = overrideContextRef.current;
-    const next = { snapshot: rawSnapshot, scopeKey, report: clusterReport };
-    if (!previous) {
-      overrideContextRef.current = next;
-      return;
-    }
-    const reconciled = reconcileClusterOverrides({
-      previous,
-      next,
-      overrides: {
-        refineNames: processRefineNames,
-        manualNames: processManualNames,
-        excludedClusterIds: processExcludedClusterIds,
-      },
-    });
-    setProcessRefineNames(reconciled.refineNames);
-    setProcessManualNames(reconciled.manualNames);
-    setProcessExcludedClusterIds(reconciled.excludedClusterIds);
-    if (
-      previous.snapshot !== rawSnapshot ||
-      previous.scopeKey !== scopeKey ||
-      previous.report !== clusterReport
-    ) {
-      setTailSelection(null);
-    }
-    overrideContextRef.current = next;
-    // Reconcile only when the derived report/base changes, not on override edits.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clusterReport, rawSnapshot, scopeKey]);
-  const effectiveClusterReport = useMemo<ClusterCompressionReport | null>(
-    () => applyClusterOverrides(clusterReport, clusterOverrides),
-    [clusterReport, clusterOverrides]
-  );
+  const scopedTabIds = useMemo(() => scopedTabs.map((t) => t.id), [scopedTabs]);
+  const clusterRefine = useClusterRefineController({
+    rawSnapshot,
+    scopeKey,
+    getLiveScopeKey: readLiveScopeKey,
+    granularity: clusterGranularity,
+    tabIds: scopedTabIds,
+    clusterReport,
+    topicTagsByTab: effectiveTopicTags,
+    includeTailClusters: includeTailInRefine,
+    onReportChange: () => setTailSelection(null),
+  });
+  const clusterOverrides = clusterRefine.overrides;
+  const effectiveClusterReport = clusterRefine.effectiveClusterReport;
+  const isRefiningClusters = clusterRefine.isRefining || isTagGroupingPhase1;
+  const refineProgress = clusterRefine.refineProgress;
+  const cancelAIRefine = clusterRefine.cancelRefine;
   const tailReport = useMemo(() => {
     if (!tailSelection || !effectiveClusterReport) return null;
     const stillPresent = effectiveClusterReport.clusters.some(
@@ -500,70 +430,32 @@ export function ProcessPage() {
   };
 
   const handleRunAIClusterRefine = async (report: ClusterCompressionReport | null, steps?: PipelineStepState) => {
-    if (!rawSnapshot || isRefiningClusters || !effectiveClusterReport || !report || !refineCandidates(report, { includeTailClusters: includeTailInRefine }).length) return;
-    const scopeKey = readLiveScopeKey();
+    if (!rawSnapshot || isRefiningClusters || !effectiveClusterReport || !report) return;
     const currentConfig = useConfigStore.getState();
-    const limitCheck = checkAICallLimits(currentConfig.aiCallSettings, currentConfig.aiUsageStats);
-    if (!limitCheck.ok) {
-      toast.warning(limitCheck.reason || "已触发 AI 调用限制");
-      return;
-    }
-
-    const { controller, onProgress, finish } = beginRefineRun(report);
-    try {
-      let usageRecorded = false;
-      const plan = await refineMicroClustersWithAI(
-        { ...currentConfig.aiConfig, callSettings: currentConfig.aiCallSettings },
-        report,
-        currentConfig.uiSettings,
-        {
-          topicTagsByTab: effectiveTopicTags,
-          includeTailClusters: includeTailInRefine,
-          customSystemPrompt: currentConfig.aiPrompts?.clusterRefinePrompt,
-          signal: controller.signal,
-          onProgress,
-          onUsage: (u) => {
-            usageRecorded = true;
-            currentConfig.recordAIUsage(u);
-          },
-        }
-      );
-      if (!usageRecorded) {
-        currentConfig.recordAIUsage({ promptTokens: 0, completionTokens: 0 });
-      }
-      if (controller.signal.aborted) return;
-
-      if (useSnapshotStore.getState().rawSnapshot !== rawSnapshot || readLiveScopeKey() !== scopeKey) {
-        toast.warning("快照或处理范围已变化，请重新精炼");
-        return;
-      }
-      const cachedAssignments = steps?.enableAI && aiProcessedCache
-        ? new Map(Object.entries(aiProcessedCache.classificationMap || {}).filter(([, name]) => aiProcessedCache.categoryNames.includes(name))) : undefined;
-      const fingerprint = buildRefineFingerprint({
-        baseSnapshot: rawSnapshot,
-        scopeKey,
-        granularity: clusterGranularity,
-        tabIds: scopedTabs.map((t) => t.id),
-      });
-      setRefineSession({ base: rawSnapshot, scopeKey, fingerprint, report, plan, steps, cachedAssignments });
-      setAcceptedMerges([]);
-      setNameEdits(new Map());
-      setSyncTagsOnRefineApply(
-        Boolean(currentConfig.aiTaggingConfig?.clusterCoupling ?? true) &&
-          (currentConfig.uiSettings.refineDefaultSyncTags ?? true)
-      );
-      setDiffModalOpen(false);
-      setClusterSettings(null);
-      setReviewOpen(true);
-    } catch (err: any) {
-      if (err?.name === "AbortError" || controller.signal.aborted) {
-        toast.info("已取消 AI 聚拢");
-      } else {
-        toast.error(`AI 微簇精炼失败: ${err?.message || "请求异常"}`);
-      }
-    } finally {
-      finish();
-    }
+    const originScopeKey = readLiveScopeKey();
+    await clusterRefine.runRefine(report, {
+      staleMessage: "快照或处理范围已变化，请重新精炼",
+      onPlan: (plan, resolvedReport) => {
+        const cachedAssignments = steps?.enableAI && aiProcessedCache
+          ? new Map(Object.entries(aiProcessedCache.classificationMap || {}).filter(([, name]) => aiProcessedCache.categoryNames.includes(name))) : undefined;
+        const fingerprint = buildRefineFingerprint({
+          baseSnapshot: rawSnapshot,
+          scopeKey: originScopeKey,
+          granularity: clusterGranularity,
+          tabIds: scopedTabIds,
+        });
+        setRefineSession({ base: rawSnapshot, scopeKey: originScopeKey, fingerprint, report: resolvedReport, plan, steps, cachedAssignments });
+        setAcceptedMerges([]);
+        setNameEdits(new Map());
+        setSyncTagsOnRefineApply(
+          Boolean(currentConfig.aiTaggingConfig?.clusterCoupling ?? true) &&
+            (currentConfig.uiSettings.refineDefaultSyncTags ?? true)
+        );
+        setDiffModalOpen(false);
+        setClusterSettings(null);
+        setReviewOpen(true);
+      },
+    });
   };
 
   const validSession = (session: RefineSession) => {
@@ -582,10 +474,6 @@ export function ProcessPage() {
     setDiffModalOpen(false);
     setRefineSession(null);
     return false;
-  };
-
-  const cancelAIRefine = () => {
-    refineControllerRef.current?.abort();
   };
 
   const previewRefinement = () => {
@@ -786,7 +674,7 @@ export function ProcessPage() {
           protectHubDomains,
         });
         if (fullClusterReport && refineCandidates(fullClusterReport).length > 0) {
-          setIsRefiningClusters(true);
+          setIsTagGroupingPhase1(true);
           try {
             let usageRecorded = false;
             const plan = await refineMicroClustersWithAI(
@@ -827,7 +715,7 @@ export function ProcessPage() {
             if (phase1Err?.name === "AbortError") throw phase1Err;
             // Fallback gracefully to direct per-tab batch tagging if cluster refine fails
           } finally {
-            setIsRefiningClusters(false);
+            setIsTagGroupingPhase1(false);
           }
         }
 
@@ -1518,104 +1406,20 @@ export function ProcessPage() {
           onChangeGranularity={setClusterGranularity}
           isCustomClusterPolicy={isCustomClusterPolicy}
           onOpenClusterSettings={() => setClusterSettings("local")}
-          refineNames={processRefineNames}
-          manualNames={processManualNames}
-          excludedClusterIds={processExcludedClusterIds}
-          onRenameCluster={(clusterId, name) =>
-            setProcessManualNames((prev) => new Map(prev).set(clusterId, name))
-          }
-          onToggleExcludeCluster={(clusterId) =>
-            setProcessExcludedClusterIds((prev) =>
-              prev.includes(clusterId)
-                ? prev.filter((id) => id !== clusterId)
-                : [...prev, clusterId]
-            )
-          }
-          onResetOverrides={() => {
-            setProcessRefineNames(new Map());
-            setProcessManualNames(new Map());
-            setProcessExcludedClusterIds([]);
-            toast.info("已还原为本地微簇默认状态");
-          }}
+          refineNames={clusterRefine.refineNames}
+          manualNames={clusterRefine.manualNames}
+          excludedClusterIds={clusterRefine.excludedClusterIds}
+          onRenameCluster={clusterRefine.renameCluster}
+          onToggleExcludeCluster={clusterRefine.toggleExcludeCluster}
+          onResetOverrides={clusterRefine.resetOverrides}
           isRefining={isRefiningClusters}
           refineProgress={refineProgress}
           refineDisabled={refineUnavailable}
           onRunAIRefine={() => {
             if (!effectiveClusterReport || isRefiningClusters || refineUnavailable) return;
-            const currentConfig = useConfigStore.getState();
-            const limitCheck = checkAICallLimits(currentConfig.aiCallSettings, currentConfig.aiUsageStats);
-            if (!limitCheck.ok) {
-              toast.warning(limitCheck.reason || "已触发 AI 调用限制");
-              return;
-            }
-            const originSnapshot = useSnapshotStore.getState().rawSnapshot;
-            if (!originSnapshot) return;
-            const originScopeKey = readLiveScopeKey();
-            const originGranularity = clusterGranularity;
-            const originTabIds = scopedTabs.map((t) => t.id);
-            const fingerprint = buildRefineFingerprint({
-              baseSnapshot: originSnapshot,
-              scopeKey: originScopeKey,
-              granularity: originGranularity,
-              tabIds: originTabIds,
+            void clusterRefine.runRefine(effectiveClusterReport, {
+              abortMessage: "已中止 AI 精炼",
             });
-            const { controller, onProgress, finish } = beginRefineRun(effectiveClusterReport);
-            void (async () => {
-              try {
-                let usageRecorded = false;
-                const plan = await refineMicroClustersWithAI(
-                  { ...currentConfig.aiConfig, callSettings: currentConfig.aiCallSettings },
-                  effectiveClusterReport,
-                  currentConfig.uiSettings,
-                  {
-                    topicTagsByTab: effectiveTopicTags,
-                    includeTailClusters: includeTailInRefine,
-                    customSystemPrompt: currentConfig.aiPrompts?.clusterRefinePrompt,
-                    signal: controller.signal,
-                    onProgress,
-                    onUsage: (u) => {
-                      usageRecorded = true;
-                      currentConfig.recordAIUsage(u);
-                    },
-                  }
-                );
-                if (!usageRecorded) {
-                  currentConfig.recordAIUsage({ promptTokens: 0, completionTokens: 0 });
-                }
-                if (controller.signal.aborted) return;
-                const liveSnapshot = useSnapshotStore.getState().rawSnapshot;
-                const stillCurrent = isInspectorRefineResultCurrent(fingerprint, {
-                  baseSnapshot: liveSnapshot,
-                  scopeKey: readLiveScopeKey(),
-                  granularity: clusterGranularity,
-                  tabIds: scopedTabs.map((t) => t.id),
-                });
-                if (!stillCurrent) {
-                  toast.warning("快照、范围或粒度已变化，已放弃本次 AI 精炼结果");
-                  return;
-                }
-                if (plan.names.size > 0) {
-                  setProcessRefineNames((prev) => {
-                    const next = new Map(prev);
-                    for (const [id, name] of plan.names) {
-                      next.set(id, name);
-                    }
-                    return next;
-                  });
-                  toast.success(`已完成 ${plan.names.size} 个微簇 AI 语义命名`);
-                } else {
-                  toast.info("AI 未返回可采纳的新命名建议");
-                }
-              } catch (err: any) {
-                if (err?.name === "AbortError" || controller.signal.aborted) {
-                  toast.info("已中止 AI 精炼");
-                } else {
-                  toast.error(`AI 微簇精炼失败: ${err?.message || "请求异常"}`);
-                }
-              } finally {
-                finish();
-              }
-            })();
           }}
           onCancelAIRefine={cancelAIRefine}
         />
