@@ -1135,7 +1135,7 @@ export function ProcessPage() {
               if (scopeEmpty) return;
               if (clusterMode === "ai") {
                 void handleRunAIClusterRefine(effectiveClusterReport);
-              } else if (clusterOutputMode !== "tags") {
+              } else {
                 runDiffComputation({
                   enableDedup: false,
                   enableRules: false,

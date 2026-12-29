@@ -131,7 +131,7 @@ function resolveRunButtonLabel(
 ): string {
   if (selectedOp === "cluster") {
     if (props.clusterMode !== "ai") {
-      return props.clusterOutputMode === "tags" ? "需先 AI 命名" : "执行本地聚拢";
+      return "执行本地聚拢";
     }
     if (props.isRefiningClusters) return "AI 聚拢中…";
     if (props.clusterOutputMode === "tags") {
@@ -246,15 +246,10 @@ export function ProcessBentoView(props: ProcessBentoViewProps) {
     selectedOp === "cluster" &&
     props.clusterMode === "ai" &&
     (props.refineUnavailable || props.isRefiningClusters || !!props.scopeEmpty);
-  const isClusterLocalTagsBlocked =
-    selectedOp === "cluster" &&
-    props.clusterMode === "local" &&
-    props.clusterOutputMode === "tags";
   const isRunDisabled =
     !props.hasSnapshot ||
     (selectedOp === "tagging" && props.isRunningTagGroup) ||
     isClusterAiBlocked ||
-    isClusterLocalTagsBlocked ||
     (selectedOp === "cluster" && !!props.scopeEmpty);
 
   const handleRunActive = () => {
@@ -578,19 +573,21 @@ export function ProcessBentoView(props: ProcessBentoViewProps) {
                     />
                   </div>
                 </div>
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-[0.74rem] font-medium text-muted-foreground">
-                    输出方式
-                  </span>
-                  <SegmentGroup
-                    fullWidth
-                    size="sm"
-                    ariaLabel="微簇输出方式"
-                    value={props.clusterOutputMode}
-                    onChange={props.onChangeClusterOutputMode}
-                    options={CLUSTER_OUTPUT_OPTIONS}
-                  />
-                </div>
+                {props.clusterMode === "ai" && (
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-[0.74rem] font-medium text-muted-foreground">
+                      输出方式
+                    </span>
+                    <SegmentGroup
+                      fullWidth
+                      size="sm"
+                      ariaLabel="微簇输出方式"
+                      value={props.clusterOutputMode}
+                      onChange={props.onChangeClusterOutputMode}
+                      options={CLUSTER_OUTPUT_OPTIONS}
+                    />
+                  </div>
+                )}
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <Button
                     variant="outline"
@@ -628,11 +625,6 @@ export function ProcessBentoView(props: ProcessBentoViewProps) {
                     高级策略
                   </Button>
                 </div>
-                {props.clusterMode === "local" && props.clusterOutputMode === "tags" && (
-                  <Alert variant="default">
-                    本地聚拢默认名称不会直接写入标签；请切换「AI 聚拢」，或在「查看微簇详情」手动重命名后写入。
-                  </Alert>
-                )}
                 {props.isRefiningClusters && props.refineProgress && (
                   <RefineProgressBar
                     progress={props.refineProgress}
