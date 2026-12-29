@@ -88,16 +88,35 @@ const SITE_SUFFIX_RE =
 const TEMPLATE_SUFFIX_RE =
   /\s*(?:-|–|—|\||·|•)\s*powered\s+by\s+[^-–—|·•]{1,40}\s*$/i;
 
-const TRAILING_SEGMENT_RE =
-  /^(.*?)(?:\s+-\s+|\s*[|–—·•]\s*)([^|–—·•]{1,32})\s*$/;
+const MAX_SUFFIX_LENGTH = 32;
+const HARD_TRAILING_SEGMENT_RE = new RegExp(
+  `^(.*)\\s*[|–—·•]\\s*([^|–—·•]{1,${MAX_SUFFIX_LENGTH}})\\s*$`
+);
+const DASH_TRAILING_SEGMENT_RE = new RegExp(
+  `^(.*)\\s+-\\s+([^|–—·•]{1,${MAX_SUFFIX_LENGTH}})\\s*$`
+);
 
 const MIN_SUFFIX_DOMAIN_TABS = 5;
 const MIN_SUFFIX_OCCURRENCES = 5;
 const MIN_SUFFIX_RATIO = 0.5;
 const DOMAIN_RESCUE_MIN_TABS = 3;
 const ADAPTIVE_CLUSTER_MIN_TABS = 300;
+const ADAPTIVE_CLUSTER_LIMITS: Record<ClusterGranularity, { cap: number; divisor: number }> = {
+  coarse: { cap: 36, divisor: 36 },
+  balanced: { cap: 72, divisor: 20 },
+  fine: { cap: 100, divisor: 14 },
+};
+const SYNTHETIC_DOMAINS = new Set(["other", "unknown", "group"]);
 
-function stripTemplateSuffixes(text: string): string {
+function isRealDomain(domain: string): boolean {
+  return Boolean(domain) && !SYNTHETIC_DOMAINS.has(domain);
+}
+
+function isLockedSubtreeReason(reason: ClusterCohesionReason): boolean {
+  return reason === "tree_subtree" || reason === "group_subtree";
+}
+
+function stripKnownSuffixes(text: string): string {
   let current = text.trim();
   for (let i = 0; i < 3; i++) {
     const next = current
@@ -111,11 +130,11 @@ function stripTemplateSuffixes(text: string): string {
 }
 
 function extractTrailingSuffix(text: string): { stem: string; suffix: string } | null {
-  const match = text.match(TRAILING_SEGMENT_RE);
+  const match = text.match(HARD_TRAILING_SEGMENT_RE) || text.match(DASH_TRAILING_SEGMENT_RE);
   if (!match) return null;
   const stem = match[1].trim();
   const suffix = match[2].trim().toLowerCase();
-  if (!stem || !suffix || suffix.length > 32) return null;
+  if (!stem || !suffix || suffix.length > MAX_SUFFIX_LENGTH) return null;
   return { stem, suffix };
 }
 
@@ -123,17 +142,21 @@ function extractTrailingSuffix(text: string): { stem: string; suffix: string } |
  * Detect recurring trailing title suffixes per domain (e.g. `| DLsite`, `| BOOTH`,
  * `| Anime-Sharing`) so noisy site labels do not pollute similarity tokens.
  */
-export function detectFrequentSiteSuffixes(tabs: SideberyTab[]): Map<string, Set<string>> {
+export function detectFrequentSiteSuffixes(
+  tabs: SideberyTab[],
+  eligibility?: RuleEligibilityOptions
+): Map<string, Set<string>> {
   const domainCounts = new Map<string, number>();
   const suffixFreqByDomain = new Map<string, Map<string, number>>();
 
   for (const tab of tabs) {
-    if (isGroupTab(tab) || !tab.title) continue;
+    if (isGroupTab(tab) || isTabProtectedExempt(tab, eligibility)) continue;
     const domain = extractDomain(tab.url);
-    if (!domain || domain === "other" || domain === "unknown") continue;
+    if (!isRealDomain(domain)) continue;
     domainCounts.set(domain, (domainCounts.get(domain) || 0) + 1);
+    if (!tab.title) continue;
 
-    const cleaned = stripTemplateSuffixes(tab.title);
+    const cleaned = stripKnownSuffixes(tab.title);
     const parsed = extractTrailingSuffix(cleaned);
     if (!parsed) continue;
     let map = suffixFreqByDomain.get(domain);
@@ -161,7 +184,7 @@ export function detectFrequentSiteSuffixes(tabs: SideberyTab[]): Map<string, Set
 
 function stripFrequentSiteSuffix(text: string, suffixes?: ReadonlySet<string>): string {
   if (!text) return "";
-  let current = stripTemplateSuffixes(text);
+  let current = stripKnownSuffixes(text);
   if (!suffixes || suffixes.size === 0) return current;
   for (let i = 0; i < 3; i++) {
     const parsed = extractTrailingSuffix(current);
@@ -180,26 +203,22 @@ function resolveAdaptiveMaxClusters(
   if (hasExplicitMaxClusters || nonExemptCount < ADAPTIVE_CLUSTER_MIN_TABS) {
     return effectivePolicy.maxClusters;
   }
-  const base = effectivePolicy.maxClusters;
-  if (granularity === "coarse") {
-    return Math.min(36, Math.max(base, Math.ceil(nonExemptCount / 36)));
-  }
-  if (granularity === "fine") {
-    return Math.min(100, Math.max(base, Math.ceil(nonExemptCount / 14)));
-  }
-  return Math.min(72, Math.max(base, Math.ceil(nonExemptCount / 20)));
+  const { cap, divisor } = ADAPTIVE_CLUSTER_LIMITS[granularity] || ADAPTIVE_CLUSTER_LIMITS.balanced;
+  return Math.min(cap, Math.max(effectivePolicy.maxClusters, Math.ceil(nonExemptCount / divisor)));
 }
 
 const KATAKANA_RUN_RE = /[\u30a0-\u30ffー]{2,}/g;
+const KATAKANA_MARKER = "\uE000";
+// Split Japanese particles adjacent to kanji or a katakana marker (preserving pure Chinese & pure hiragana words).
 const JP_PARTICLE_SPLIT_RE =
-  /(?:(?<=[\u4e00-\u9fff])(?:から|まで|[のをにがではもとへ])(?=$|[\s\u4e00-\u9fff])|(?<=^|\s)(?:から|まで)(?=[\u4e00-\u9fff]))/g;
+  /(?:(?<=[\u4e00-\u9fff\uE000])(?:からの|までの|から|まで|[のをにがではもとへ])(?=$|[\s\u4e00-\u9fff\uE000])|(?<=^|\s)(?:からの|までの|から|まで|[のをにがではもとへ])(?=[\u4e00-\u9fff\uE000]))/g;
 
 /**
  * 轻量中英日分词器：清洗常见站点后缀并提取 ASCII 词元、完整片假名词与 CJK 词段，用于无依赖本地语义相似度聚类
  */
 export function tokenizeTabText(text: string): string[] {
   if (!text) return [];
-  const cleaned = stripTemplateSuffixes(text);
+  const cleaned = stripKnownSuffixes(text);
   const normalized = (cleaned || text).toLowerCase();
   const tokens: string[] = [];
 
@@ -215,16 +234,19 @@ export function tokenizeTabText(text: string): string[] {
   const katakanaMatches = normalized.match(KATAKANA_RUN_RE) || [];
   for (const rawKata of katakanaMatches) {
     const kata = rawKata.replace(/^ー+/, "");
-    if (kata.length >= 2 && !/^ー+$/.test(kata) && !STOPWORDS.has(kata)) {
+    if (kata.length >= 2 && !STOPWORDS.has(kata)) {
       tokens.push(kata);
     }
   }
 
-  // 3. Remaining CJK runs: neutralize katakana first, split at Japanese particles adjacent to kanji
-  const withoutKatakana = normalized.replace(KATAKANA_RUN_RE, " ");
-  const cjkRuns = withoutKatakana.match(/[\u4e00-\u9fff\u3040-\u309f\u31f0-\u31ff]{2,}/g) || [];
+  // 3. Remaining CJK runs: replace katakana with a boundary marker so particles adjacent to katakana split cleanly
+  const marked = normalized.replace(KATAKANA_RUN_RE, KATAKANA_MARKER);
+  const cjkRuns = marked.match(/[\u4e00-\u9fff\u3040-\u309f\u31f0-\u31ff\uE000]{2,}/g) || [];
   for (const rawRun of cjkRuns) {
-    const parts = rawRun.split(JP_PARTICLE_SPLIT_RE).filter((seg) => seg.length >= 2);
+    const parts = rawRun
+      .split(JP_PARTICLE_SPLIT_RE)
+      .flatMap((seg) => seg.split(KATAKANA_MARKER))
+      .filter((seg) => seg.length >= 2);
     for (const run of parts) {
       if (run.length <= 4) {
         if (!STOPWORDS.has(run)) tokens.push(run);
@@ -531,7 +553,7 @@ export function clusterSnapshotTabs(
   }
 
   // Step 1: 构建树并拆分原子聚类单元（保留原生 Group 与小中型父子树）
-  const frequentSuffixes = detectFrequentSiteSuffixes(tabs);
+  const frequentSuffixes = detectFrequentSiteSuffixes(tabs, eligibility);
   const tokenizeForTab = (title: string, domain: string) => {
     const cleaned = stripFrequentSiteSuffix(title, frequentSuffixes.get(domain));
     return tokenizeTabText(cleaned || domain.split(".")[0] || "");
@@ -794,8 +816,7 @@ export function clusterSnapshotTabs(
       const tag = tabTags?.[leaf.tabIds[0]]?.[0];
       if (
         tag &&
-        leaf.cohesionReason !== "tree_subtree" &&
-        leaf.cohesionReason !== "group_subtree" &&
+        !isLockedSubtreeReason(leaf.cohesionReason) &&
         leaf.tabIds.every((id) => tabTags[id]?.[0] === tag)
       ) {
         const bucket = tagBuckets.get(tag) || [];
@@ -838,12 +859,7 @@ export function clusterSnapshotTabs(
     for (const leaf of afterTagRescue) {
       const primaryDomain = leaf.domains[0] || "";
       const canGroupByDomain =
-        leaf.cohesionReason !== "tree_subtree" &&
-        leaf.cohesionReason !== "group_subtree" &&
-        primaryDomain &&
-        primaryDomain !== "other" &&
-        primaryDomain !== "unknown" &&
-        primaryDomain !== "group";
+        !isLockedSubtreeReason(leaf.cohesionReason) && isRealDomain(primaryDomain);
       if (!canGroupByDomain) {
         tail.push(leaf);
         continue;
@@ -868,7 +884,8 @@ export function clusterSnapshotTabs(
 
     const slots = maxClusters - keepHead.length;
     const promoted = sortClustersBySizeAndKey([...rescuedTagClusters, ...rescuedDomainClusters]);
-    const maxPromoted = tail.length > 0 ? Math.max(0, slots - 1) : slots;
+    const maxPromoted =
+      tail.length > 0 || promoted.length > slots ? Math.max(0, slots - 1) : slots;
     if (promoted.length > maxPromoted) {
       // Flatten overflow summaries back into leaf pool so `members` stays strictly 1-level deep.
       const overflowLeaves = promoted.splice(maxPromoted).flatMap((c) => c.members!);
